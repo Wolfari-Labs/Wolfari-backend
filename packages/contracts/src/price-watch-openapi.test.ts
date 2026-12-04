@@ -9,7 +9,7 @@ describe.each([
   ['CRLF', '\r\n'],
 ])('Price Watch OpenAPI (%s)', (_style, newline) => {
   const document = source.replace(/\r?\n/g, newline);
-  it('documents API133–139 exactly once and keeps internal fields private', () => {
+  it('documents API133–139 and source capabilities exactly once and keeps internal fields private', () => {
     for (const operation of [
       'createPriceWatch',
       'listPriceWatches',
@@ -19,6 +19,7 @@ describe.each([
       'stopPriceWatch',
       'stopPriceWatchById',
       'listPriceObservations',
+      'getPriceWatchCapabilities',
     ]) {
       expect(document.match(new RegExp(`operationId: ${operation}\\b`, 'g'))).toHaveLength(1);
     }

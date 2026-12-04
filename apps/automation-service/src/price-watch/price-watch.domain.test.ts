@@ -6,6 +6,7 @@ import {
   mergeWatchPatch,
   normalizeWatch,
   pageLimit,
+  providerCapabilities,
   transition,
 } from './price-watch.domain';
 
@@ -169,5 +170,56 @@ describe('price watch domain', () => {
     expect(expectedVersion(1)).toBe(1);
     code(() => pageLimit(101), 'VALIDATION_FAILED');
     code(() => expectedVersion(0), 'VALIDATION_FAILED');
+  });
+});
+
+describe('providerCapabilities', () => {
+  it('limits live sources to one-way economy for one adult in VND', () => {
+    for (const provider of ['SEARCHAPI_GOOGLE_FLIGHTS', 'TRAVELPAYOUTS_CACHE'] as const)
+      expect(providerCapabilities(provider)).toEqual({
+        journey_types: ['ONE_WAY'],
+        cabin_classes: ['ECONOMY'],
+        adults: { min: 1, max: 1 },
+        children: { min: 0, max: 0 },
+        infants: { min: 0, max: 0 },
+        max_passengers: 1,
+        currencies: ['VND'],
+      });
+  });
+
+  it('returns a fresh copy so callers cannot change the shared rule', () => {
+    const first = providerCapabilities('MOCK_FLIGHT');
+    first.cabin_classes.pop();
+    expect(providerCapabilities('MOCK_FLIGHT').cabin_classes).toHaveLength(4);
+  });
+
+  it('rejects each unsupported live query field with PROVIDER_QUERY_UNSUPPORTED', () => {
+    const supported: AutomationV1.PriceWatchWrite = {
+      ...input(),
+      provider: 'SEARCHAPI_GOOGLE_FLIGHTS',
+      return_date: undefined,
+      journey_type: AutomationV1.JourneyType.JOURNEY_TYPE_ONE_WAY,
+      passengers: { adults: 1, children: 0, infants: 0 },
+    };
+    expect(normalizeWatch(supported, context, now).query.provider).toBe('SEARCHAPI_GOOGLE_FLIGHTS');
+    for (const patch of [
+      {
+        journey_type: AutomationV1.JourneyType.JOURNEY_TYPE_ROUND_TRIP,
+        return_date: '2026-11-03',
+      },
+      { cabin_class: 'PREMIUM_ECONOMY' },
+      { passengers: { adults: 2, children: 0, infants: 0 } },
+      { passengers: { adults: 1, children: 1, infants: 0 } },
+      { passengers: { adults: 1, children: 0, infants: 1 } },
+    ]) {
+      try {
+        normalizeWatch({ ...supported, ...patch }, context, now);
+        expect.unreachable();
+      } catch (error) {
+        expect((error as PriceWatchError).details).toEqual({
+          reason: 'PROVIDER_QUERY_UNSUPPORTED',
+        });
+      }
+    }
   });
 });

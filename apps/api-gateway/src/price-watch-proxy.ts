@@ -26,7 +26,8 @@ import {
 } from './trip-http';
 
 type Route = {
-  kind: 'create' | 'list' | 'update' | 'pause' | 'resume' | 'stop' | 'observations';
+  kind:
+    'create' | 'list' | 'update' | 'pause' | 'resume' | 'stop' | 'observations' | 'capabilities';
   tripId?: string;
   watchId?: string;
 };
@@ -42,6 +43,8 @@ export function priceWatchRoute(method: string, path: string): Route | null {
     if (method === 'GET') return { kind: 'list', tripId: match[1]!.toLowerCase() };
     return null;
   }
+  if (path === '/api/v1/price-watches/capabilities')
+    return method === 'GET' ? { kind: 'capabilities' } : null;
   match = /^\/api\/v1\/price-watches\/([^/]+)(?:\/(pause|resume|stop|observations))?$/.exec(path);
   if (!match) return null;
   if (!uuid.test(match[1]!)) throw new RequestError('Invalid watch id');
@@ -233,6 +236,45 @@ function projectObservation(value: unknown) {
   };
 }
 
+/** proto3 omits zero values, so a missing count is 0; anything else must be a small integer. */
+function count(value: unknown): number {
+  if (value === undefined) return 0;
+  if (!Number.isInteger(value) || Number(value) < 0 || Number(value) > 99)
+    throw new Error('Invalid Automation response');
+  return Number(value);
+}
+
+function passengerRange(value: unknown) {
+  const item = value === undefined ? {} : responseRecord(value);
+  const range = { min: count(item.min), max: count(item.max) };
+  if (range.min > range.max) throw new Error('Invalid Automation response');
+  return range;
+}
+
+function strings(value: unknown): string[] {
+  return list(value).map(requiredString);
+}
+
+export function projectCapabilities(value: unknown) {
+  const item = responseRecord(value);
+  const adults = passengerRange(item.adults);
+  if (adults.min < 1) throw new Error('Invalid Automation response');
+  return {
+    provider: requiredString(item.provider),
+    available: item.available === true,
+    unavailable_reason: optionalString(item.unavailable_reason),
+    journey_types: list(item.journey_types).map((entry) => enumName(entry, journeyTypes)),
+    cabin_classes: strings(item.cabin_classes),
+    passengers: {
+      adults,
+      children: passengerRange(item.children),
+      infants: passengerRange(item.infants),
+      max_total: count(item.max_passengers),
+    },
+    currencies: strings(item.currencies),
+  };
+}
+
 function queryPage(url: URL): { limit: number; cursor?: string } {
   ensureQuery(url, ['limit', 'cursor']);
   const rawLimit = url.searchParams.get('limit');
@@ -281,10 +323,23 @@ export class PriceWatchProxy {
       );
     }
     if (!parsed) return fail(response, 404, 'RESOURCE_NOT_FOUND');
-    const writeRequest = parsed.kind !== 'list' && parsed.kind !== 'observations';
+    const writeRequest =
+      parsed.kind !== 'list' && parsed.kind !== 'observations' && parsed.kind !== 'capabilities';
     const auth = await authenticate(request, response, this.validateSession, writeRequest);
     if (!auth) return;
     try {
+      if (parsed.kind === 'capabilities') {
+        ensureQuery(url, []);
+        const result = await this.client.call<RpcMessage, RpcMessage>(
+          'GetPriceWatchCapabilities',
+          { actor_user_id: auth.actorUserId },
+          auth.correlationId,
+        );
+        return json(response, 200, {
+          data: projectCapabilities(result),
+          meta: { correlation_id: auth.correlationId },
+        });
+      }
       if (parsed.kind === 'list' || parsed.kind === 'observations') {
         const page = queryPage(url);
         const result = await this.client.call<RpcMessage, RpcMessage>(

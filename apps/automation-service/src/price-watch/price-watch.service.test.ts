@@ -337,3 +337,89 @@ describe('PriceWatchService provider selection', () => {
     });
   });
 });
+
+describe('PriceWatchService capabilities', () => {
+  const capabilities = (config: Record<string, string>) =>
+    new PriceWatchService(
+      {
+        get: (key: string) =>
+          config[key] ?? (key === 'AUTOMATION_CURSOR_SECRET' ? 's'.repeat(32) : undefined),
+      } as never,
+      {} as never,
+      {} as never,
+    ).capabilities({ actor_user_id: userId });
+  const liveOnly = {
+    journey_types: ['ONE_WAY'],
+    cabin_classes: ['ECONOMY'],
+    adults: { min: 1, max: 1 },
+    children: { min: 0, max: 0 },
+    infants: { min: 0, max: 0 },
+    max_passengers: 1,
+    currencies: ['VND'],
+  };
+
+  it('reports the narrow query set of a ready SearchApi source', () => {
+    expect(
+      capabilities({
+        PRICE_WATCH_PROVIDER: 'SEARCHAPI_GOOGLE_FLIGHTS',
+        SEARCHAPI_API_KEY: 'unit-only-key',
+        PRICE_WATCH_WORKER_ENABLED: 'true',
+      }),
+    ).toEqual({
+      provider: 'SEARCHAPI_GOOGLE_FLIGHTS',
+      available: true,
+      unavailable_reason: null,
+      ...liveOnly,
+    });
+  });
+
+  it('keeps the limits but marks a live source unavailable until the worker can run', () => {
+    expect(
+      capabilities({
+        PRICE_WATCH_PROVIDER: 'TRAVELPAYOUTS_CACHE',
+        TRAVELPAYOUTS_TOKEN: 'unit-only-token',
+        PRICE_WATCH_WORKER_ENABLED: 'true',
+      }),
+    ).toEqual({
+      provider: 'TRAVELPAYOUTS_CACHE',
+      available: false,
+      unavailable_reason: 'PRICE_PROVIDER_NOT_CONFIGURED',
+      ...liveOnly,
+    });
+  });
+
+  it('offers every query shape for the local mock source only outside production', () => {
+    const local = capabilities({ PRICE_WATCH_PROVIDER: 'MOCK_FLIGHT' });
+    expect(local).toMatchObject({
+      provider: 'MOCK_FLIGHT',
+      available: true,
+      journey_types: ['ONE_WAY', 'ROUND_TRIP'],
+      cabin_classes: ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'],
+      adults: { min: 1, max: 9 },
+      max_passengers: 9,
+    });
+    expect(
+      capabilities({ PRICE_WATCH_PROVIDER: 'MOCK_FLIGHT', NODE_ENV: 'production' }),
+    ).toMatchObject({ available: false, unavailable_reason: 'PRICE_PROVIDER_NOT_CONFIGURED' });
+  });
+
+  it('treats an unknown configured source as unavailable with the narrowest limits', () => {
+    expect(capabilities({ PRICE_WATCH_PROVIDER: 'NEW_SOURCE' })).toEqual({
+      provider: 'NEW_SOURCE',
+      available: false,
+      unavailable_reason: 'PRICE_PROVIDER_NOT_CONFIGURED',
+      ...liveOnly,
+    });
+  });
+
+  it('rejects a missing actor', () => {
+    expect(() => capabilities({}).provider).not.toThrow();
+    expect(() =>
+      new PriceWatchService(
+        { get: () => 's'.repeat(32) } as never,
+        {} as never,
+        {} as never,
+      ).capabilities({ actor_user_id: 'nope' }),
+    ).toThrow();
+  });
+});

@@ -344,6 +344,29 @@ export interface CancelReminderResponse {
   result_json?: string | undefined;
 }
 
+/** What the configured price source can watch, so clients only offer supported queries. */
+export interface GetPriceWatchCapabilitiesRequest {
+  actor_user_id?: string | undefined;
+}
+
+export interface PassengerLimit {
+  min?: number | undefined;
+  max?: number | undefined;
+}
+
+export interface GetPriceWatchCapabilitiesResponse {
+  provider?: string | undefined;
+  available?: boolean | undefined;
+  unavailable_reason?: string | undefined;
+  journey_types?: JourneyType[] | undefined;
+  cabin_classes?: string[] | undefined;
+  adults?: PassengerLimit | undefined;
+  children?: PassengerLimit | undefined;
+  infants?: PassengerLimit | undefined;
+  max_passengers?: number | undefined;
+  currencies?: string[] | undefined;
+}
+
 export const WOLFARI_AUTOMATION_V1_PACKAGE_NAME = "wolfari.automation.v1";
 
 export interface AutomationServiceClient {
@@ -390,6 +413,11 @@ export interface AutomationServiceClient {
     request: ListPriceObservationsRequest,
     metadata?: Metadata,
   ): Observable<ListPriceObservationsResponse>;
+
+  getPriceWatchCapabilities(
+    request: GetPriceWatchCapabilitiesRequest,
+    metadata?: Metadata,
+  ): Observable<GetPriceWatchCapabilitiesResponse>;
 }
 
 export interface AutomationServiceController {
@@ -478,6 +506,14 @@ export interface AutomationServiceController {
     request: ListPriceObservationsRequest,
     metadata?: Metadata,
   ): Promise<ListPriceObservationsResponse> | Observable<ListPriceObservationsResponse> | ListPriceObservationsResponse;
+
+  getPriceWatchCapabilities(
+    request: GetPriceWatchCapabilitiesRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<GetPriceWatchCapabilitiesResponse>
+    | Observable<GetPriceWatchCapabilitiesResponse>
+    | GetPriceWatchCapabilitiesResponse;
 }
 
 export function AutomationServiceControllerMethods() {
@@ -499,6 +535,7 @@ export function AutomationServiceControllerMethods() {
       "resumePriceWatch",
       "stopPriceWatch",
       "listPriceObservations",
+      "getPriceWatchCapabilities",
     ];
     for (const method of grpcMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);

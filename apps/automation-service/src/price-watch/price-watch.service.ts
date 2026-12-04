@@ -5,12 +5,16 @@ import { PriceWatchAccessService, type PriceTripContext } from './price-watch-ac
 import { PriceWatchCursor } from './price-watch.cursor';
 import {
   expectedVersion,
+  isPriceProvider,
   mergeWatchPatch,
   normalizeWatch,
   pageLimit,
+  providerCapabilities,
   transition,
   watchUuid,
   type NormalizedWatchWrite,
+  type PriceProvider,
+  type ProviderCapabilities,
 } from './price-watch.domain';
 import { priceWatchFail } from './price-watch.errors';
 import { configuredFlightProvider, liveFlightProviderReady } from './price-watch-provider';
@@ -41,8 +45,7 @@ export class PriceWatchService {
     const clientRequestId = watchUuid(request.client_request_id);
     if (!request.watch) return priceWatchFail('VALIDATION_FAILED');
     const context = await this.writeContext(tripId, userId, correlationId);
-    const defaultProvider = configuredFlightProvider(this.config) ?? 'TRAVELPAYOUTS_CACHE';
-    const provider = request.watch.provider || defaultProvider;
+    const provider = request.watch.provider || this.defaultProvider();
     const value = normalizeWatch(
       { ...request.watch, provider },
       {
@@ -136,20 +139,55 @@ export class PriceWatchService {
     );
   }
 
-  private validateProvider(value: NormalizedWatchWrite) {
+  /** The source a new watch uses when the client omits provider. */
+  private defaultProvider(): string {
+    return configuredFlightProvider(this.config) ?? 'TRAVELPAYOUTS_CACHE';
+  }
+
+  private mockAllowed(): boolean {
+    return (
+      this.config.get<string>('NODE_ENV') !== 'production' &&
+      configuredFlightProvider(this.config) === 'MOCK_FLIGHT'
+    );
+  }
+
+  private liveProviderReady(provider: string): boolean {
     const configured = configuredFlightProvider(this.config);
-    if (
-      value.query.provider === 'MOCK_FLIGHT' &&
-      (this.config.get<string>('NODE_ENV') === 'production' || configured !== 'MOCK_FLIGHT')
-    )
+    return (
+      configured === provider &&
+      this.config.get<string>('PRICE_WATCH_WORKER_ENABLED') === 'true' &&
+      liveFlightProviderReady(this.config, configured)
+    );
+  }
+
+  private validateProvider(value: NormalizedWatchWrite) {
+    if (value.query.provider === 'MOCK_FLIGHT' && !this.mockAllowed())
       return priceWatchFail('VALIDATION_FAILED');
-    if (
-      value.query.provider !== 'MOCK_FLIGHT' &&
-      (configured !== value.query.provider ||
-        this.config.get<string>('PRICE_WATCH_WORKER_ENABLED') !== 'true' ||
-        !liveFlightProviderReady(this.config, configured))
-    )
+    if (value.query.provider !== 'MOCK_FLIGHT' && !this.liveProviderReady(value.query.provider))
       return priceWatchFail('SERVICE_UNAVAILABLE', { reason: 'PRICE_PROVIDER_NOT_CONFIGURED' });
+  }
+
+  /**
+   * What a new watch can ask for with the configured source. Any signed-in user may read it: it
+   * names the deployment's source and its limits, never credentials or Trip data.
+   */
+  capabilities(request: AutomationV1.GetPriceWatchCapabilitiesRequest): ProviderCapabilities & {
+    provider: string;
+    available: boolean;
+    unavailable_reason: 'PRICE_PROVIDER_NOT_CONFIGURED' | null;
+  } {
+    watchUuid(request.actor_user_id);
+    const provider = this.defaultProvider();
+    const known = isPriceProvider(provider);
+    const available =
+      known && (provider === 'MOCK_FLIGHT' ? this.mockAllowed() : this.liveProviderReady(provider));
+    return {
+      provider,
+      available,
+      unavailable_reason: available ? null : 'PRICE_PROVIDER_NOT_CONFIGURED',
+      // An unknown configured name is treated as a live source: the narrowest query set.
+      ...providerCapabilities(known ? provider : ('TRAVELPAYOUTS_CACHE' as PriceProvider)),
+    };
   }
 
   async observations(

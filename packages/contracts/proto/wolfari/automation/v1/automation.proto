@@ -20,6 +20,7 @@ service AutomationService {
   rpc ResumePriceWatch(ResumePriceWatchRequest) returns (ResumePriceWatchResponse);
   rpc StopPriceWatch(StopPriceWatchRequest) returns (StopPriceWatchResponse);
   rpc ListPriceObservations(ListPriceObservationsRequest) returns (ListPriceObservationsResponse);
+  rpc GetPriceWatchCapabilities(GetPriceWatchCapabilitiesRequest) returns (GetPriceWatchCapabilitiesResponse);
 }
 
 enum NotificationGroup {
@@ -301,3 +302,26 @@ message CancelReminderRequest {
   string reminder_id = 4;
 }
 message CancelReminderResponse { string result_json = 1; }
+
+// What the configured price source can watch, so clients only offer supported queries.
+message GetPriceWatchCapabilitiesRequest {
+  string actor_user_id = 1;
+}
+
+message PassengerLimit {
+  int32 min = 1;
+  int32 max = 2;
+}
+
+message GetPriceWatchCapabilitiesResponse {
+  string provider = 1;
+  bool available = 2;
+  optional string unavailable_reason = 3;
+  repeated JourneyType journey_types = 4;
+  repeated string cabin_classes = 5;
+  PassengerLimit adults = 6;
+  PassengerLimit children = 7;
+  PassengerLimit infants = 8;
+  int32 max_passengers = 9;
+  repeated string currencies = 10;
+}

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { RequestError } from './trip-http';
-import { priceSourceFailure, priceWatchRoute, priceWatchWrite } from './price-watch-proxy';
+import {
+  priceSourceFailure,
+  priceWatchRoute,
+  priceWatchWrite,
+  projectCapabilities,
+} from './price-watch-proxy';
 
 const trip = '11111111-1111-4111-8111-111111111111';
 const watch = '22222222-2222-4222-8222-222222222222';
@@ -113,5 +118,65 @@ describe('price watch HTTP boundary', () => {
       RequestError,
     );
     expect(() => priceWatchWrite({ expected_version: 1 }, true)).toThrowError(RequestError);
+  });
+});
+
+describe('price watch capabilities', () => {
+  it('routes only GET /price-watches/capabilities before the watch-id routes', () => {
+    expect(priceWatchRoute('GET', '/api/v1/price-watches/capabilities')).toEqual({
+      kind: 'capabilities',
+    });
+    expect(priceWatchRoute('POST', '/api/v1/price-watches/capabilities')).toBeNull();
+    expect(() => priceWatchRoute('GET', '/api/v1/price-watches/capability')).toThrowError(
+      RequestError,
+    );
+  });
+
+  it('projects proto3 output, where zero, false and empty values are omitted', () => {
+    expect(
+      projectCapabilities({
+        provider: 'SEARCHAPI_GOOGLE_FLIGHTS',
+        available: true,
+        journey_types: ['JOURNEY_TYPE_ONE_WAY'],
+        cabin_classes: ['ECONOMY'],
+        adults: { min: 1, max: 1 },
+        children: {},
+        max_passengers: 1,
+        currencies: ['VND'],
+      }),
+    ).toEqual({
+      provider: 'SEARCHAPI_GOOGLE_FLIGHTS',
+      available: true,
+      unavailable_reason: null,
+      journey_types: ['ONE_WAY'],
+      cabin_classes: ['ECONOMY'],
+      passengers: {
+        adults: { min: 1, max: 1 },
+        children: { min: 0, max: 0 },
+        infants: { min: 0, max: 0 },
+        max_total: 1,
+      },
+      currencies: ['VND'],
+    });
+    expect(
+      projectCapabilities({
+        provider: 'TRAVELPAYOUTS_CACHE',
+        unavailable_reason: 'PRICE_PROVIDER_NOT_CONFIGURED',
+        journey_types: [1, 2],
+        adults: { min: 1, max: 9 },
+      }),
+    ).toMatchObject({
+      available: false,
+      unavailable_reason: 'PRICE_PROVIDER_NOT_CONFIGURED',
+      journey_types: ['ONE_WAY', 'ROUND_TRIP'],
+    });
+  });
+
+  it('rejects malformed Automation output instead of passing it to clients', () => {
+    expect(() => projectCapabilities({ provider: 'X', adults: { min: 0, max: 1 } })).toThrow();
+    expect(() => projectCapabilities({ provider: 'X', adults: { min: 2, max: 1 } })).toThrow();
+    expect(() =>
+      projectCapabilities({ provider: 'X', adults: { min: 1, max: 1 }, journey_types: [7] }),
+    ).toThrow();
   });
 });

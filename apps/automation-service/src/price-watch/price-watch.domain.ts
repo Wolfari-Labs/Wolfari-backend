@@ -22,6 +22,77 @@ export interface NormalizedPriceQuery {
   departure_at: string;
 }
 
+export type PriceProvider = NormalizedPriceQuery['provider'];
+export type CabinClass = NormalizedPriceQuery['cabin_class'];
+
+export interface PassengerRange {
+  min: number;
+  max: number;
+}
+
+/** What one price source can watch. Create/update and the capabilities RPC share this rule. */
+export interface ProviderCapabilities {
+  journey_types: Journey[];
+  cabin_classes: CabinClass[];
+  adults: PassengerRange;
+  children: PassengerRange;
+  infants: PassengerRange;
+  max_passengers: number;
+  currencies: Array<NormalizedPriceQuery['currency']>;
+}
+
+const ALL_CABINS: CabinClass[] = ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'];
+
+/**
+ * SearchApi Google Flights and the Travelpayouts cache are queried as one-way economy for one adult
+ * in VND, so a watch for any other mix would compare against the wrong published fare.
+ */
+export function providerCapabilities(provider: PriceProvider): ProviderCapabilities {
+  if (provider === 'MOCK_FLIGHT')
+    return {
+      journey_types: ['ONE_WAY', 'ROUND_TRIP'],
+      cabin_classes: [...ALL_CABINS],
+      adults: { min: 1, max: 9 },
+      children: { min: 0, max: 9 },
+      infants: { min: 0, max: 9 },
+      max_passengers: 9,
+      currencies: ['VND'],
+    };
+  return {
+    journey_types: ['ONE_WAY'],
+    cabin_classes: ['ECONOMY'],
+    adults: { min: 1, max: 1 },
+    children: { min: 0, max: 0 },
+    infants: { min: 0, max: 0 },
+    max_passengers: 1,
+    currencies: ['VND'],
+  };
+}
+
+export function isPriceProvider(value: unknown): value is PriceProvider {
+  return (
+    value === 'MOCK_FLIGHT' ||
+    value === 'TRAVELPAYOUTS_CACHE' ||
+    value === 'SEARCHAPI_GOOGLE_FLIGHTS'
+  );
+}
+
+function withinCapabilities(
+  capabilities: ProviderCapabilities,
+  query: { journey: Journey; cabin: string; adults: number; children: number; infants: number },
+): boolean {
+  const inRange = (value: number, range: PassengerRange) =>
+    value >= range.min && value <= range.max;
+  return (
+    capabilities.journey_types.includes(query.journey) &&
+    (capabilities.cabin_classes as string[]).includes(query.cabin) &&
+    inRange(query.adults, capabilities.adults) &&
+    inRange(query.children, capabilities.children) &&
+    inRange(query.infants, capabilities.infants) &&
+    query.adults + query.children + query.infants <= capabilities.max_passengers
+  );
+}
+
 export interface NormalizedWatchWrite {
   query: NormalizedPriceQuery;
   threshold_price: string;
@@ -141,12 +212,7 @@ export function normalizeWatch(
   now = new Date(),
 ): NormalizedWatchWrite {
   const provider = text(value.provider, 50);
-  if (
-    provider !== 'MOCK_FLIGHT' &&
-    provider !== 'TRAVELPAYOUTS_CACHE' &&
-    provider !== 'SEARCHAPI_GOOGLE_FLIGHTS'
-  )
-    return priceWatchFail('VALIDATION_FAILED');
+  if (!isPriceProvider(provider)) return priceWatchFail('VALIDATION_FAILED');
   const origin = text(value.origin, 3);
   const destination = text(value.destination, 3);
   if (!IATA.test(origin) || !IATA.test(destination) || origin === destination)
@@ -161,8 +227,7 @@ export function normalizeWatch(
     return priceWatchFail('VALIDATION_FAILED');
   if (returnDate && returnDate < departureDate) return priceWatchFail('VALIDATION_FAILED');
   const cabin = text(value.cabin_class ?? 'ECONOMY', 30);
-  if (!['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'].includes(cabin))
-    return priceWatchFail('VALIDATION_FAILED');
+  if (!(ALL_CABINS as string[]).includes(cabin)) return priceWatchFail('VALIDATION_FAILED');
   const currency = text(value.currency, 3);
   if (currency !== 'VND') return priceWatchFail('VALIDATION_FAILED');
   const departureAt = timestamp(value.departure_at);
@@ -171,12 +236,11 @@ export function normalizeWatch(
   const mix = passengers(value.passengers);
   // Compare published reference fares for the same passenger mix and cabin.
   if (
-    provider !== 'MOCK_FLIGHT' &&
-    (tripJourney !== 'ONE_WAY' ||
-      cabin !== 'ECONOMY' ||
-      mix.adults !== 1 ||
-      mix.children !== 0 ||
-      mix.infants !== 0)
+    !withinCapabilities(providerCapabilities(provider), {
+      journey: tripJourney,
+      cabin,
+      ...mix,
+    })
   )
     return priceWatchFail('VALIDATION_FAILED', { reason: 'PROVIDER_QUERY_UNSUPPORTED' });
   const query: NormalizedPriceQuery = {

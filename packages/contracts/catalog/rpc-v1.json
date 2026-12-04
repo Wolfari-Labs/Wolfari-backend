@@ -758,6 +758,16 @@
     "source": "DDL/API/Event v1.1 API139"
   },
   {
+    "package": "wolfari.automation.v1",
+    "service": "AutomationService",
+    "method": "GetPriceWatchCapabilities",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Price Watch provider capabilities 2026-11-26"
+  },
+  {
     "package": "wolfari.finance.v1",
     "service": "FinanceService",
     "method": "ListFundTransactions",

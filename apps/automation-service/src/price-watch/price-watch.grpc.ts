@@ -353,6 +353,32 @@ export class PriceWatchGrpcController implements AutomationV1.AutomationServiceC
     }));
   }
 
+  getPriceWatchCapabilities(
+    request: AutomationV1.GetPriceWatchCapabilitiesRequest,
+    metadata?: Metadata,
+  ) {
+    this.authorize('GetPriceWatchCapabilities', metadata);
+    return this.execute(async () => {
+      const result = this.service.capabilities(request);
+      return {
+        provider: result.provider,
+        available: result.available,
+        unavailable_reason: result.unavailable_reason ?? undefined,
+        journey_types: result.journey_types.map((item) =>
+          item === 'ONE_WAY'
+            ? AutomationV1.JourneyType.JOURNEY_TYPE_ONE_WAY
+            : AutomationV1.JourneyType.JOURNEY_TYPE_ROUND_TRIP,
+        ),
+        cabin_classes: result.cabin_classes,
+        adults: result.adults,
+        children: result.children,
+        infants: result.infants,
+        max_passengers: result.max_passengers,
+        currencies: result.currencies,
+      };
+    });
+  }
+
   listPriceObservations(request: AutomationV1.ListPriceObservationsRequest, metadata?: Metadata) {
     const correlation = this.authorize('ListPriceObservations', metadata);
     return this.execute(async () => {

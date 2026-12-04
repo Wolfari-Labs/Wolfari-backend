@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: Wolfari Price Watch API
-  version: 1.1.0
-  description: API133–139 manages watches and reads observations. The configured provider supplies reference prices in VND. SearchApi Google Flights and Travelpayouts support one-way economy for one adult. Clients can omit provider to use the configured source.
+  version: 1.2.0
+  description: API133–139 manages watches and reads observations. The configured provider supplies reference prices in VND. SearchApi Google Flights and Travelpayouts support one-way economy for one adult. Clients can omit provider to use the configured source, and read GET /price-watches/capabilities first to offer only the queries that source accepts.
 servers:
   - url: http://127.0.0.1:3000/api/v1
 security:
@@ -203,6 +203,58 @@ components:
       properties:
         correlation_id: { type: string, format: uuid }
         next_cursor: { type: [string, 'null'] }
+    PassengerRange:
+      type: object
+      additionalProperties: false
+      required: [min, max]
+      properties:
+        min: { type: integer, minimum: 0, maximum: 9 }
+        max: { type: integer, minimum: 0, maximum: 9 }
+    PriceWatchCapabilities:
+      type: object
+      additionalProperties: false
+      description: Query limits of the source a new watch uses when provider is omitted. A create outside these limits returns 400 with error.details.reason PROVIDER_QUERY_UNSUPPORTED. Infants must also not exceed adults.
+      required:
+        [
+          provider,
+          available,
+          unavailable_reason,
+          journey_types,
+          cabin_classes,
+          passengers,
+          currencies,
+        ]
+      properties:
+        provider: { type: string, examples: [SEARCHAPI_GOOGLE_FLIGHTS] }
+        available:
+          type: boolean
+          description: False when a create would return 503 PRICE_PROVIDER_NOT_CONFIGURED.
+        unavailable_reason: { type: [string, 'null'], enum: [PRICE_PROVIDER_NOT_CONFIGURED, null] }
+        journey_types:
+          type: array
+          items: { type: string, enum: [ONE_WAY, ROUND_TRIP] }
+        cabin_classes:
+          type: array
+          items: { type: string, enum: [ECONOMY, PREMIUM_ECONOMY, BUSINESS, FIRST] }
+        passengers:
+          type: object
+          additionalProperties: false
+          required: [adults, children, infants, max_total]
+          properties:
+            adults: { $ref: '#/components/schemas/PassengerRange' }
+            children: { $ref: '#/components/schemas/PassengerRange' }
+            infants: { $ref: '#/components/schemas/PassengerRange' }
+            max_total: { type: integer, minimum: 1, maximum: 9 }
+        currencies:
+          type: array
+          items: { type: string, enum: [VND] }
+    PriceWatchCapabilitiesResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/PriceWatchCapabilities' }
+        meta: { $ref: '#/components/schemas/Meta' }
     PriceWatchResponse:
       type: object
       additionalProperties: false
@@ -359,6 +411,20 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /price-watches/capabilities:
+    get:
+      operationId: getPriceWatchCapabilities
+      description: What the configured price source can watch. Read it before showing the create form; it carries no Trip data or credentials.
+      responses:
+        '200':
+          description: Current source limits
+          content:
+            {
+              application/json:
+                { schema: { $ref: '#/components/schemas/PriceWatchCapabilitiesResponse' } },
+            }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /price-watches/{watch_id}:
     parameters: [{ $ref: '#/components/parameters/WatchId' }]
     delete:
