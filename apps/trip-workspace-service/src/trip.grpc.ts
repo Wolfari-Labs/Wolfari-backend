@@ -267,6 +267,9 @@ export class TripGrpcController implements TripV1.TripServiceController {
   ): Promise<TripV1.MutatePlanItemResponse> {
     const correlation = this.authorize('MutatePlanItem', metadata);
     return this.execute(async () => {
+      // The route order: one write over every selected location (fields_json.location_ids).
+      if (request.entity_type === 'SELECTED_LOCATION' && request.action === 'REORDER')
+        return { version: (await this.locations.reorder(request, correlation)).version };
       if (!this.planItems) throw new Error('Plan collection service missing');
       const result = await this.planItems.mutate(request, correlation);
       return {

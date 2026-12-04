@@ -137,7 +137,7 @@ export async function readPlanLists(client: QueryClient, tripId: string, version
   const locations = await client.query<LocationRow>(
     `SELECT id,trip_id,name,address,
     latitude::text,longitude::text,provider,provider_place_id,source,opening_hours,fetched_at,metadata
-    FROM selected_locations WHERE trip_id=$1 ORDER BY created_at,id`,
+    FROM selected_locations WHERE trip_id=$1 ORDER BY position NULLS LAST,created_at,id`,
     [tripId],
   );
   const dress = await client.query<DressCodeRow>(

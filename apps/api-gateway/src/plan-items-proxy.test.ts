@@ -16,6 +16,13 @@ describe('Plan collection Gateway routes', () => {
     expect(planItemRoute('DELETE', root + '/packing-items/' + id)).toMatchObject({
       action: 'DELETE',
     });
+    expect(planItemRoute('PUT', root + '/selected-locations/order')).toMatchObject({
+      entity_type: 'SELECTED_LOCATION',
+      action: 'REORDER',
+      item_id: undefined,
+    });
+    expect(planItemRoute('POST', root + '/selected-locations/order')).toBeNull();
+    expect(() => planItemRoute('PUT', root + '/packing-items/order')).toThrow();
     expect(planItemRoute('POST', root + '/dress-codes')).toBeNull();
     expect(planItemRoute('PATCH', root + '/packing-items')).toBeNull();
     expect(() => planItemRoute('POST', '/api/v1/trips/invalid/packing-items')).toThrow();

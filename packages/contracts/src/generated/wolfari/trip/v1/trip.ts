@@ -771,11 +771,14 @@ export interface MutatePlanItemRequest {
   expected_plan_version?:
     | number
     | undefined;
-  /** DRESS_CODE or PACKING_ITEM */
+  /** DRESS_CODE, PACKING_ITEM or SELECTED_LOCATION */
   entity_type?:
     | string
     | undefined;
-  /** CREATE, UPDATE, DELETE, COMPLETE (packing only) */
+  /**
+   * CREATE, UPDATE, DELETE, COMPLETE (packing only), REORDER (selected locations only: no item_id,
+   * fields_json {"location_ids":[...]} names every location of the Trip once, in the new order)
+   */
   action?: string | undefined;
   item_id?: string | undefined;
   fields_json?: string | undefined;

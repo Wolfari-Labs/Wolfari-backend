@@ -596,8 +596,10 @@ message MutatePlanItemRequest {
   string actor_user_id = 2;
   string trip_id = 3;
   int32 expected_plan_version = 4;
-  string entity_type = 5; // DRESS_CODE or PACKING_ITEM
-  string action = 6; // CREATE, UPDATE, DELETE, COMPLETE (packing only)
+  string entity_type = 5; // DRESS_CODE, PACKING_ITEM or SELECTED_LOCATION
+  // CREATE, UPDATE, DELETE, COMPLETE (packing only), REORDER (selected locations only: no item_id,
+  // fields_json {"location_ids":[...]} names every location of the Trip once, in the new order)
+  string action = 6;
   optional string item_id = 7;
   string fields_json = 8;
 }

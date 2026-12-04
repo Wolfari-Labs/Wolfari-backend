@@ -553,6 +553,11 @@
       "document": "plan-items.openapi.json"
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/trips/{id}/selected-locations/order",
+      "document": "plan-items.openapi.json"
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/trips/{id}/selected-locations/{id}",
       "document": "plan-items.openapi.json"
@@ -844,7 +849,7 @@
     "payment-instruction-http.ts": "36967543d80a976ccf537b1e70088247622c36dc8a234a3af0a269e501ca9542",
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
     "places-proxy.ts": "cfba106f1c5309437c9f3c788afde927c352c88846e381d64f446c331d174d7e",
-    "plan-items-proxy.ts": "96d7aef5e3cb6af0319728eb702b3e8b019118156ece492d3c162982006d29ce",
+    "plan-items-proxy.ts": "9317c0447280332f9d70b41f79aa56a448b4f0198d1b644170915f5ac3abf953",
     "plan-proxy.ts": "8dcb7bd8db2521018460a0b9cb18bed5ff31363ae67b1b74dd3de46972b2f21b",
     "poi-image-http.ts": "3c5d74a6be0acccd7df7049e95fa9b51c9e02489d71c9a1bf7966315764071a9",
     "price-watch-proxy.ts": "fbd141b174109737d2808f85d75c4e16382908810cab7a1ec2e0190ec4e2bd37",

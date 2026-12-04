@@ -25,6 +25,18 @@ export function planItemRoute(method: string, path: string) {
     );
   if (!match) return null;
   const [, tripId, collection, itemId, completion] = match;
+  // PUT …/selected-locations/order saves the route order (every location, once).
+  if (collection === 'selected-locations' && itemId === 'order' && !completion) {
+    if (!uuid.test(tripId!)) throw new RequestError('Invalid ID');
+    return method === 'PUT'
+      ? {
+          trip_id: tripId!.toLowerCase(),
+          item_id: undefined,
+          entity_type: 'SELECTED_LOCATION',
+          action: 'REORDER',
+        }
+      : null;
+  }
   if (!uuid.test(tripId!) || (itemId && !uuid.test(itemId))) throw new RequestError('Invalid ID');
   const entity_type = collection === 'selected-locations' ? 'SELECTED_LOCATION' : 'PACKING_ITEM';
   const action =
@@ -87,6 +99,52 @@ export class PlanItemsProxy {
       meta: { correlation_id: auth.correlationId, export_revision: version.export_revision },
     });
   }
+  /** Saves the order of the Trip's selected locations; answers with the new Plan version. */
+  private async reorderLocations(
+    tripId: string,
+    body: Record<string, unknown>,
+    request: IncomingMessage,
+    response: ServerResponse,
+    auth: { actorUserId: string; correlationId: string },
+  ) {
+    onlyKeys(body, ['expected_plan_version', 'location_ids']);
+    const revision = body.expected_plan_version;
+    if (
+      typeof revision !== 'number' ||
+      !Number.isInteger(revision) ||
+      revision < 1 ||
+      revision > 2147483647
+    )
+      throw new RequestError('Invalid version');
+    const ids = body.location_ids;
+    if (
+      !Array.isArray(ids) ||
+      !ids.length ||
+      ids.length > 500 ||
+      ids.some((id) => typeof id !== 'string' || !uuid.test(id))
+    )
+      throw new RequestError('Invalid order');
+    const result = await this.client.call(
+      'MutatePlanItem',
+      {
+        operation_id: idempotencyKey(request, true),
+        actor_user_id: auth.actorUserId,
+        trip_id: tripId,
+        expected_plan_version: revision,
+        entity_type: 'SELECTED_LOCATION',
+        action: 'REORDER',
+        fields_json: JSON.stringify({
+          location_ids: ids.map((id) => (id as string).toLowerCase()),
+        }),
+      },
+      auth.correlationId,
+    );
+    const version = projectPlanVersion(result.version);
+    json(response, 200, {
+      data: version,
+      meta: { correlation_id: auth.correlationId, export_revision: version.export_revision },
+    });
+  }
   constructor(private readonly validateSession: SessionValidator) {
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202',
       secret = process.env.GATEWAY_TRIP_SECRET ?? '';
@@ -109,6 +167,8 @@ export class PlanItemsProxy {
       if (!auth) return;
       ensureQuery(url, []);
       const body = record(await requestBody(request));
+      if (route.action === 'REORDER')
+        return await this.reorderLocations(route.trip_id, body, request, response, auth);
       if (
         route.entity_type === 'SELECTED_LOCATION' &&
         route.action === 'CREATE' &&
