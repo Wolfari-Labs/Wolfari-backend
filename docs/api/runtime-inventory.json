@@ -858,7 +858,7 @@
     "plan-proxy.ts": "ba58fa327bc8289c38792de796fd1688df26e54bc8ef18846f5547bb69a563e7",
     "poi-image-http.ts": "3c5d74a6be0acccd7df7049e95fa9b51c9e02489d71c9a1bf7966315764071a9",
     "price-watch-proxy.ts": "fbd141b174109737d2808f85d75c4e16382908810cab7a1ec2e0190ec4e2bd37",
-    "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",
+    "qr-payment-http.ts": "6e575de455e8d6e82ef9f1212f7c135974e8210ee327a22719ec9f165cb7c504",
     "readiness.controller.ts": "e72e10024680f9fbf0f8c2f6e1f121ddbe6895016f6533d740bd1131cf954624",
     "recommendation-proxy.ts": "46009de337527c270bcda152f0d9cfc51bc304c62d30a0257dd9393da0ef468f",
     "refund-http.ts": "788baa9e7010cb02faa10ed4cc698591054469ec1751a43453f0be4d5c42680d",

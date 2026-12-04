@@ -137,6 +137,15 @@ describe('QR MoMo checkout sandbox HTTP', () => {
     expect(ok.status).toBe(302);
     expect(ok.headers.location).toBe(`exp://127.0.0.1:8081/--/payment-return?order_id=${order}`);
   });
+  it('bounces a finished VietQR bank transfer (expense ID) back into the app', async () => {
+    const expense = 'A0000000-0000-4000-8000-00000000000B';
+    const app = Buffer.from('wolfarimobile://payment-return').toString('base64url');
+    const ok = await call(`/api/v1/qr-payments/payment-return/${app}?transfer=${expense}`, { call: vi.fn(), close: vi.fn() }, 'GET', undefined, '');
+    expect(ok.status).toBe(302);
+    expect(ok.headers.location).toBe(`wolfarimobile://payment-return?transfer=${expense.toLowerCase()}`);
+    for (const query of ['transfer=not-an-id', '', `transfer=${expense}&orderId=bad`])
+      expect((await call(`/api/v1/qr-payments/payment-return/${app}?${query}`, { call: vi.fn(), close: vi.fn() }, 'GET', undefined, '')).status).toBe(400);
+  });
   it('refuses bounces to anything but the Wolfari app', async () => {
     const evil = Buffer.from('https://evil.example/payment-return').toString('base64url');
     expect((await call(`/api/v1/qr-payments/payment-return/${evil}?orderId=${order}`, { call: vi.fn(), close: vi.fn() }, 'GET', undefined, '')).status).toBe(400);

@@ -20,7 +20,11 @@ export function qrPaymentRoute(path: string): string | undefined {
 }
 
 const RETURN_PREFIX = '/api/v1/qr-payments/payment-return/';
-/** Unauthenticated page MoMo sends the browser to; it only bounces into the Wolfari app. */
+/**
+ * Unauthenticated page a payment sends the browser to; it only bounces into the Wolfari app.
+ * MoMo adds its `orderId`; a bank app finishing a VietQR transfer opens it with the Wolfari
+ * expense ID in `transfer`.
+ */
 export function paymentReturnRoute(path: string): string | undefined {
   return path.startsWith(RETURN_PREFIX) ? path.slice(RETURN_PREFIX.length) : undefined;
 }
@@ -48,10 +52,15 @@ export function paymentAppReturn(token: string): URL | undefined {
 export function handlePaymentReturn(request: IncomingMessage, response: ServerResponse, url: URL, token: string) {
   if (request.method !== 'GET') return fail(response, 404, 'RESOURCE_NOT_FOUND');
   const target = paymentAppReturn(token);
-  const order = url.searchParams.get('orderId') ?? '';
-  if (!target || !/^\d{6}_w[a-f0-9]{24}$/.test(order)) return fail(response, 400, 'VALIDATION_FAILED');
-  // The status here is unsigned and only a hint; the app asks Finance for the real result.
-  target.searchParams.set('order_id', order);
+  const order = url.searchParams.get('orderId');
+  const transfer = url.searchParams.get('transfer');
+  if (!target) return fail(response, 400, 'VALIDATION_FAILED');
+  // Both are unsigned hints. For MoMo the app asks Finance for the real result; for a bank
+  // transfer the app records the expense its holder already prepared, which can be reversed.
+  if (order !== null && /^\d{6}_w[a-f0-9]{24}$/.test(order)) target.searchParams.set('order_id', order);
+  else if (order === null && transfer !== null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transfer))
+    target.searchParams.set('transfer', transfer.toLowerCase());
+  else return fail(response, 400, 'VALIDATION_FAILED');
   response.writeHead(302, { location: target.href, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
   response.end();
 }
