@@ -34,6 +34,7 @@ service TripService {
   rpc GetInvitationDelivery(GetInvitationDeliveryRequest) returns (GetInvitationDeliveryResponse);
   rpc GetExportWorkerContext(GetExportWorkerContextRequest) returns (GetExportWorkerContextResponse);
   rpc GetPlan(GetPlanRequest) returns (GetPlanResponse);
+  rpc GetPlanConflicts(GetPlanConflictsRequest) returns (GetPlanConflictsResponse);
   rpc MutatePlanItem(MutatePlanItemRequest) returns (MutatePlanItemResponse);
   rpc PreviewRecommendation(PreviewRecommendationRequest) returns (PreviewRecommendationResponse);
   rpc ApplyRecommendation(ApplyRecommendationRequest) returns (ApplyRecommendationResponse);
@@ -547,6 +548,31 @@ message PlanVersion { string trip_id = 1; int32 plan_version = 2; int32 export_r
 
 message GetPlanRequest { string actor_user_id = 1; string trip_id = 2; }
 message GetPlanResponse { Plan plan = 1; }
+
+// Advisory schedule checks over the current Plan; nothing here blocks a write.
+enum PlanConflictKind {
+  PLAN_CONFLICT_KIND_UNSPECIFIED = 0;
+  PLAN_CONFLICT_KIND_OVERLAP = 1;        // two timed activities share time
+  PLAN_CONFLICT_KIND_TIGHT_TRANSFER = 2; // the gap is shorter than the drive between places
+  PLAN_CONFLICT_KIND_LONG_DAY = 3;       // more than 12 planned hours in one day
+  PLAN_CONFLICT_KIND_PAST_MIDNIGHT = 4;  // an activity ends on a later day than it starts
+}
+message PlanConflict {
+  PlanConflictKind kind = 1;
+  string plan_date = 2; // YYYY-MM-DD in the trip time zone
+  repeated string activity_ids = 3;
+  optional int32 overlap_seconds = 4;
+  optional int32 gap_seconds = 5;
+  optional int32 travel_seconds = 6;
+  optional int32 planned_seconds = 7;
+}
+message GetPlanConflictsRequest { string actor_user_id = 1; string trip_id = 2; }
+message GetPlanConflictsResponse {
+  int32 plan_version = 1;
+  repeated PlanConflict conflicts = 2;
+  // False when some travel times could not be looked up, so transfers were not all checked.
+  bool travel_checked = 3;
+}
 
 message CreateActivityRequest {
   string operation_id = 1; string actor_user_id = 2; string trip_id = 3;

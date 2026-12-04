@@ -287,7 +287,7 @@ describe('RouteService', () => {
   });
 });
 
-it('GetRoute rejects callers other than the API Gateway before routing', async () => {
+it('GetRoute rejects a caller without its secret before routing', async () => {
   const route = vi.fn(async () => ({}));
   const controller = new RouteController(
     { route } as unknown as RouteService,
@@ -299,5 +299,22 @@ it('GetRoute rejects callers other than the API Gateway before routing', async (
   await expect(controller.getRoute(request, metadata)).rejects.toThrow();
   expect(route).not.toHaveBeenCalled();
   metadata.set('x-service-secret', 's'.repeat(64));
+  await expect(controller.getRoute(request, metadata)).resolves.toEqual({});
+});
+
+it('GetRoute also answers Trip with its own secret, for Plan conflict checks', async () => {
+  const route = vi.fn(async () => ({}));
+  const controller = new RouteController(
+    { route } as unknown as RouteService,
+    new ConfigService({
+      GATEWAY_TRAVEL_SECRET: 's'.repeat(64),
+      TRIP_TRAVEL_SECRET: 't'.repeat(64),
+    }),
+  );
+  const metadata = new Metadata();
+  metadata.set('x-caller-service', 'Trip');
+  metadata.set('x-service-secret', 's'.repeat(64));
+  await expect(controller.getRoute(request, metadata)).rejects.toThrow();
+  metadata.set('x-service-secret', 't'.repeat(64));
   await expect(controller.getRoute(request, metadata)).resolves.toEqual({});
 });

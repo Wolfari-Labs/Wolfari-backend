@@ -54,6 +54,38 @@ export class TravelClient implements OnApplicationShutdown {
       ),
     );
   }
+  /**
+   * Driving time between two points in seconds, or null when there is no road route. Used by the
+   * Plan conflict check, which treats a rejection as "not checked".
+   */
+  async driveSeconds(
+    from: { latitude: number; longitude: number },
+    to: { latitude: number; longitude: number },
+    correlation: string,
+  ): Promise<number | null> {
+    if (!this.client) throw new Error('Travel unavailable');
+    const method = service.GetRoute as unknown as MethodDefinition<
+      TravelV1.GetRouteRequest,
+      TravelV1.GetRouteResponse
+    >;
+    const metadata = new Metadata();
+    metadata.set('x-caller-service', 'Trip');
+    metadata.set('x-service-secret', this.secret);
+    metadata.set('x-correlation-id', correlation);
+    const response = await new Promise<TravelV1.GetRouteResponse>((resolve, reject) =>
+      this.client!.makeUnaryRequest(
+        method.path,
+        method.requestSerialize,
+        method.responseDeserialize,
+        { coordinates: [from, to], mode: TravelV1.RouteMode.ROUTE_MODE_DRIVING },
+        metadata,
+        { deadline: Date.now() + 4000 },
+        (error, value) => (error ? reject(error) : resolve(value as TravelV1.GetRouteResponse)),
+      ),
+    );
+    const seconds = response.data?.duration_seconds;
+    return typeof seconds === 'number' && Number.isFinite(seconds) ? seconds : null;
+  }
   onApplicationShutdown() {
     this.client?.close();
   }

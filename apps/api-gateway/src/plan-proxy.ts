@@ -30,7 +30,15 @@ import {
 
 type DressKind = 'dress-list' | 'dress-create' | 'dress-update' | 'dress-delete';
 type Route = {
-  kind: 'get' | 'create' | 'update' | 'delete' | 'reorder' | 'completion' | DressKind;
+  kind:
+    | 'get'
+    | 'conflicts'
+    | 'create'
+    | 'update'
+    | 'delete'
+    | 'reorder'
+    | 'completion'
+    | DressKind;
   tripId: string;
   activityId?: string;
   dressCodeId?: string;
@@ -75,6 +83,8 @@ export function planRoute(method: string, path: string): Route | null {
   const [, tripId, group, part, completion] = match;
   let kind: Route['kind'];
   if (group === 'plan' && !part && method === 'GET') kind = 'get';
+  else if (group === 'plan' && part === 'conflicts' && !completion && method === 'GET')
+    kind = 'conflicts';
   else if (group === 'activities' && !part && method === 'POST') kind = 'create';
   else if (group === 'activities' && part === 'order' && !completion && method === 'PUT')
     kind = 'reorder';
@@ -192,6 +202,35 @@ export function projectPackingItem(value: unknown) {
     completed_by_user_id: optionalString(row.completed_by_user_id),
     completed_at: optionalTime(row.completed_at),
     plan_version: requiredInteger(row.plan_version),
+  };
+}
+const conflictKinds = { 1: 'OVERLAP', 2: 'TIGHT_TRANSFER', 3: 'LONG_DAY', 4: 'PAST_MIDNIGHT' };
+const optionalSeconds = (value: unknown) =>
+  value === undefined || value === null ? null : nonNegativeInteger(value);
+/** Advisory schedule conflicts of a Plan (overlaps, tight transfers, long days). */
+export function projectPlanConflicts(value: unknown) {
+  const row = responseRecord(value);
+  const conflicts = row.conflicts ?? [];
+  const travelChecked = row.travel_checked ?? false;
+  if (!Array.isArray(conflicts) || typeof travelChecked !== 'boolean')
+    throw new Error('Invalid Plan response');
+  return {
+    plan_version: requiredInteger(row.plan_version),
+    travel_checked: travelChecked,
+    items: conflicts.map((entry) => {
+      const conflict = responseRecord(entry);
+      const ids = conflict.activity_ids ?? [];
+      if (!Array.isArray(ids) || !ids.length) throw new Error('Invalid Plan response');
+      return {
+        kind: enumValue(conflict.kind, conflictKinds),
+        plan_date: requiredString(conflict.plan_date),
+        activity_ids: ids.map((id) => requiredString(id)),
+        overlap_seconds: optionalSeconds(conflict.overlap_seconds),
+        gap_seconds: optionalSeconds(conflict.gap_seconds),
+        travel_seconds: optionalSeconds(conflict.travel_seconds),
+        planned_seconds: optionalSeconds(conflict.planned_seconds),
+      };
+    }),
   };
 }
 export function projectPlanVersion(value: unknown) {
@@ -423,7 +462,8 @@ export class PlanProxy {
       );
     }
     if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
-    const read = route.kind === 'get' || route.kind === 'dress-list';
+    const read =
+      route.kind === 'get' || route.kind === 'conflicts' || route.kind === 'dress-list';
     const auth = await authenticate(request, response, this.validateSession, !read);
     if (!auth) return;
     try {
@@ -437,6 +477,17 @@ export class PlanProxy {
         return json(response, 200, {
           data,
           meta: { correlation_id: auth.correlationId, export_revision: data.export_revision },
+        });
+      }
+      if (route.kind === 'conflicts') {
+        const result = await this.client.call(
+          'GetPlanConflicts',
+          { actor_user_id: auth.actorUserId, trip_id: route.tripId },
+          auth.correlationId,
+        );
+        return json(response, 200, {
+          data: projectPlanConflicts(result),
+          meta: { correlation_id: auth.correlationId },
         });
       }
       if (route.kind === 'dress-list') {

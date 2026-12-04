@@ -146,6 +146,119 @@
         }
       }
     },
+    "/api/v1/trips/{trip_id}/plan/conflicts": {
+      "get": {
+        "operationId": "getPlanConflicts",
+        "summary": "Schedule conflicts in the shared Plan",
+        "description": "Advisory checks for the current Plan; nothing blocks a write. Active membership required, same as reading the Plan. Days are Trip-timezone dates (scheduled_date, else the day the start time falls on). OVERLAP: two timed activities share time (overlap_seconds). TIGHT_TRANSFER: consecutive timed activities at two different places whose gap (gap_seconds, under 3 h) is shorter than the driving time (travel_seconds) from Travel.GetRoute; at most 40 transfers are looked up per request. LONG_DAY: more than 12 h of planned time in one day, overlaps counted once (planned_seconds; activity_ids lists the day). PAST_MIDNIGHT: an activity ends on a later day than it starts. travel_checked is false when Travel is unavailable or a lookup failed, so transfers may be missing. Activities without both times are not checked.",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Conflicts, ordered by day then kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PlanConflicts"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/trips/{trip_id}/activities": {
       "post": {
         "operationId": "createActivity",
@@ -2458,6 +2571,91 @@
             "type": "string",
             "nullable": true,
             "description": "Always null: one complete page."
+          }
+        }
+      },
+      "PlanConflict": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "plan_date",
+          "activity_ids",
+          "overlap_seconds",
+          "gap_seconds",
+          "travel_seconds",
+          "planned_seconds"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "OVERLAP",
+              "TIGHT_TRANSFER",
+              "LONG_DAY",
+              "PAST_MIDNIGHT"
+            ]
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "activity_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "overlap_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "nullable": true
+          },
+          "gap_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "nullable": true
+          },
+          "travel_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "nullable": true
+          },
+          "planned_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "nullable": true
+          }
+        }
+      },
+      "PlanConflicts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan_version",
+          "travel_checked",
+          "items"
+        ],
+        "properties": {
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "travel_checked": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanConflict"
+            }
           }
         }
       }

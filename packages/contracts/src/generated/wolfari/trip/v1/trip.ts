@@ -60,6 +60,20 @@ export enum DressScope {
   UNRECOGNIZED = -1,
 }
 
+/** Advisory schedule checks over the current Plan; nothing here blocks a write. */
+export enum PlanConflictKind {
+  PLAN_CONFLICT_KIND_UNSPECIFIED = 0,
+  /** PLAN_CONFLICT_KIND_OVERLAP - two timed activities share time */
+  PLAN_CONFLICT_KIND_OVERLAP = 1,
+  /** PLAN_CONFLICT_KIND_TIGHT_TRANSFER - the gap is shorter than the drive between places */
+  PLAN_CONFLICT_KIND_TIGHT_TRANSFER = 2,
+  /** PLAN_CONFLICT_KIND_LONG_DAY - more than 12 planned hours in one day */
+  PLAN_CONFLICT_KIND_LONG_DAY = 3,
+  /** PLAN_CONFLICT_KIND_PAST_MIDNIGHT - an activity ends on a later day than it starts */
+  PLAN_CONFLICT_KIND_PAST_MIDNIGHT = 4,
+  UNRECOGNIZED = -1,
+}
+
 export interface SaveSelectedLocationRequest {
   operation_id?: string | undefined;
   actor_user_id?: string | undefined;
@@ -678,6 +692,33 @@ export interface GetPlanResponse {
   plan?: Plan | undefined;
 }
 
+export interface PlanConflict {
+  kind?:
+    | PlanConflictKind
+    | undefined;
+  /** YYYY-MM-DD in the trip time zone */
+  plan_date?: string | undefined;
+  activity_ids?: string[] | undefined;
+  overlap_seconds?: number | undefined;
+  gap_seconds?: number | undefined;
+  travel_seconds?: number | undefined;
+  planned_seconds?: number | undefined;
+}
+
+export interface GetPlanConflictsRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+}
+
+export interface GetPlanConflictsResponse {
+  plan_version?: number | undefined;
+  conflicts?:
+    | PlanConflict[]
+    | undefined;
+  /** False when some travel times could not be looked up, so transfers were not all checked. */
+  travel_checked?: boolean | undefined;
+}
+
 export interface CreateActivityRequest {
   operation_id?: string | undefined;
   actor_user_id?: string | undefined;
@@ -1053,6 +1094,8 @@ export interface TripServiceClient {
 
   getPlan(request: GetPlanRequest, metadata?: Metadata): Observable<GetPlanResponse>;
 
+  getPlanConflicts(request: GetPlanConflictsRequest, metadata?: Metadata): Observable<GetPlanConflictsResponse>;
+
   mutatePlanItem(request: MutatePlanItemRequest, metadata?: Metadata): Observable<MutatePlanItemResponse>;
 
   previewRecommendation(
@@ -1258,6 +1301,11 @@ export interface TripServiceController {
     metadata?: Metadata,
   ): Promise<GetPlanResponse> | Observable<GetPlanResponse> | GetPlanResponse;
 
+  getPlanConflicts(
+    request: GetPlanConflictsRequest,
+    metadata?: Metadata,
+  ): Promise<GetPlanConflictsResponse> | Observable<GetPlanConflictsResponse> | GetPlanConflictsResponse;
+
   mutatePlanItem(
     request: MutatePlanItemRequest,
     metadata?: Metadata,
@@ -1376,6 +1424,7 @@ export function TripServiceControllerMethods() {
       "getInvitationDelivery",
       "getExportWorkerContext",
       "getPlan",
+      "getPlanConflicts",
       "mutatePlanItem",
       "previewRecommendation",
       "applyRecommendation",

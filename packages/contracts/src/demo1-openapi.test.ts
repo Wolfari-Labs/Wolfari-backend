@@ -54,7 +54,7 @@ describe('Demo 1 executable REST contracts', () => {
         components: spec.components,
       });
   });
-  it('maps all twelve documented Plan, Dress code and image operations to the real router', () => {
+  it('maps all thirteen documented Plan, conflict, Dress code and image operations to the real router', () => {
     let count = 0;
     for (const [path, item] of Object.entries(specs[0].paths)) {
       for (const method of Object.keys(item as object).filter((key) =>
@@ -68,7 +68,7 @@ describe('Demo 1 executable REST contracts', () => {
         count++;
       }
     }
-    expect(count).toBe(12);
+    expect(count).toBe(13);
   });
   it('reaches authentication for all nine documented Fund operations (no service/network call)', async () => {
     let count = 0;

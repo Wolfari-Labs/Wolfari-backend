@@ -550,6 +550,16 @@
   {
     "package": "wolfari.trip.v1",
     "service": "TripService",
+    "method": "GetPlanConflicts",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 12000,
+    "source": "Plan schedule conflicts 2026-12-01: overlaps, tight transfers (Travel.GetRoute), long days"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
     "method": "CreateActivity",
     "callers": [
       "ApiGateway"

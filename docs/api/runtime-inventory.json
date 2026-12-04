@@ -573,6 +573,11 @@
       "document": "plan.openapi.json"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/plan/conflicts",
+      "document": "plan.openapi.json"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/trips/{id}/activities",
       "document": "plan.openapi.json"
@@ -850,7 +855,7 @@
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
     "places-proxy.ts": "cfba106f1c5309437c9f3c788afde927c352c88846e381d64f446c331d174d7e",
     "plan-items-proxy.ts": "9317c0447280332f9d70b41f79aa56a448b4f0198d1b644170915f5ac3abf953",
-    "plan-proxy.ts": "8dcb7bd8db2521018460a0b9cb18bed5ff31363ae67b1b74dd3de46972b2f21b",
+    "plan-proxy.ts": "ba58fa327bc8289c38792de796fd1688df26e54bc8ef18846f5547bb69a563e7",
     "poi-image-http.ts": "3c5d74a6be0acccd7df7049e95fa9b51c9e02489d71c9a1bf7966315764071a9",
     "price-watch-proxy.ts": "fbd141b174109737d2808f85d75c4e16382908810cab7a1ec2e0190ec4e2bd37",
     "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",

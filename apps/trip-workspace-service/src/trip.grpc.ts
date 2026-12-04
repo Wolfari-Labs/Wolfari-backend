@@ -5,6 +5,7 @@ import { TripCoverService } from './trip-cover.service';
 import { PlanItemsService } from './planning/plan-items.service';
 import { RecommendationService } from './planning/recommendation.service';
 import { PlanGrpcHandlers } from './planning/plan.grpc';
+import { PlanConflictService } from './planning/plan-conflicts.service';
 import { LocationService } from './planning/location.service';
 import { LifecycleService } from './operations/lifecycle.service';
 import { MemberProfilesService } from './membership/member-profiles.service';
@@ -55,6 +56,13 @@ const protoToPlanPolicy: Partial<Record<CommonV1.PlanPolicy, PlanEditPolicy>> = 
   [CommonV1.PlanPolicy.PLAN_POLICY_OWNER_ONLY]: 'OWNER_ONLY',
   [CommonV1.PlanPolicy.PLAN_POLICY_SELECTED_MEMBERS]: 'SELECTED_MEMBERS',
   [CommonV1.PlanPolicy.PLAN_POLICY_ALL_MEMBERS]: 'ALL_MEMBERS',
+};
+
+const conflictKind = {
+  OVERLAP: TripV1.PlanConflictKind.PLAN_CONFLICT_KIND_OVERLAP,
+  TIGHT_TRANSFER: TripV1.PlanConflictKind.PLAN_CONFLICT_KIND_TIGHT_TRANSFER,
+  LONG_DAY: TripV1.PlanConflictKind.PLAN_CONFLICT_KIND_LONG_DAY,
+  PAST_MIDNIGHT: TripV1.PlanConflictKind.PLAN_CONFLICT_KIND_PAST_MIDNIGHT,
 };
 
 function protobufTrip(value: TripView): TripV1.Trip {
@@ -153,6 +161,7 @@ export class TripGrpcController implements TripV1.TripServiceController {
     private readonly dressImages?: DressCodeImageService,
     private readonly covers?: TripCoverService,
     private readonly recommendations?: RecommendationService,
+    private readonly planConflicts?: PlanConflictService,
   ) {}
 
   saveSelectedLocation(request: TripV1.SaveSelectedLocationRequest, metadata?: Metadata) {
@@ -334,6 +343,29 @@ export class TripGrpcController implements TripV1.TripServiceController {
 
   getPlan(request: TripV1.GetPlanRequest, metadata?: Metadata) {
     return this.plans.getPlan(request, metadata);
+  }
+
+  getPlanConflicts(
+    request: TripV1.GetPlanConflictsRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.GetPlanConflictsResponse> {
+    const correlationId = this.authorize('GetPlanConflicts', metadata);
+    return this.execute(async () => {
+      if (!this.planConflicts) throw Error('Plan conflicts unavailable');
+      const result = await this.planConflicts.conflicts(
+        request.actor_user_id,
+        request.trip_id,
+        correlationId,
+      );
+      return {
+        plan_version: result.plan_version,
+        travel_checked: result.travel_checked,
+        conflicts: result.conflicts.map((conflict) => ({
+          ...conflict,
+          kind: conflictKind[conflict.kind],
+        })),
+      };
+    });
   }
 
   createActivity(request: TripV1.CreateActivityRequest, metadata?: Metadata) {
