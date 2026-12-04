@@ -151,7 +151,12 @@ export interface ListTripsRequest {
   actor_user_id?: string | undefined;
   limit?: number | undefined;
   cursor?: string | undefined;
-  lifecycle?: TripLifecycle | undefined;
+  lifecycle?:
+    | TripLifecycle
+    | undefined;
+  /** Both or neither: only trips whose [start_at, end_at) overlaps [overlaps_from, overlaps_to). */
+  overlaps_from?: Timestamp | undefined;
+  overlaps_to?: Timestamp | undefined;
 }
 
 export interface ListTripsResponse {

@@ -287,12 +287,23 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
         - name: cursor
           in: query
-          description: Opaque cursor bound to the caller and the lifecycle filter.
+          description: Opaque cursor bound to the caller, the lifecycle filter and the overlap window.
           schema: { type: string, minLength: 1, maxLength: 4096 }
         - name: lifecycle
           in: query
           description: Omit to exclude archived and deleted Trips. Deleted Trips are never returned.
           schema: { type: string, enum: [UPCOMING, ONGOING, COMPLETED, ARCHIVED] }
+        - name: overlaps_from
+          in: query
+          description: >-
+            With overlaps_to (both or neither): only Trips whose [start_at, end_at) overlaps
+            [overlaps_from, overlaps_to), e.g. to warn about a date clash before creating a Trip.
+            RFC 3339 with offset; the window must be positive and at most 400 days.
+          schema: { type: string, format: date-time }
+        - name: overlaps_to
+          in: query
+          description: End of the overlap window (exclusive). Required with overlaps_from.
+          schema: { type: string, format: date-time }
       responses:
         '200':
           description: Membership-scoped Trip page.

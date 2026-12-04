@@ -209,6 +209,10 @@ export class TripGrpcController implements TripV1.TripServiceController {
         limit: request.limit,
         cursor: request.cursor,
         lifecycle,
+        ...(request.overlaps_from === undefined
+          ? {}
+          : { overlapsFrom: timestamp(request.overlaps_from) }),
+        ...(request.overlaps_to === undefined ? {} : { overlapsTo: timestamp(request.overlaps_to) }),
       });
       return {
         items: result.items.map(protobufTrip),

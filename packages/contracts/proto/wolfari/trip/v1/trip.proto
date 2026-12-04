@@ -148,6 +148,9 @@ message ListTripsRequest {
   int32 limit = 2;
   optional string cursor = 3;
   optional TripLifecycle lifecycle = 4;
+  // Both or neither: only trips whose [start_at, end_at) overlaps [overlaps_from, overlaps_to).
+  google.protobuf.Timestamp overlaps_from = 5;
+  google.protobuf.Timestamp overlaps_to = 6;
 }
 message ListTripsResponse {
   repeated Trip items = 1;

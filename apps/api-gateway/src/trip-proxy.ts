@@ -395,7 +395,7 @@ export class TripProxy {
         });
       }
       if (route.route === 'list') {
-        ensureQuery(url, ['limit', 'cursor', 'lifecycle']);
+        ensureQuery(url, ['limit', 'cursor', 'lifecycle', 'overlaps_from', 'overlaps_to']);
         const rawLimit = url.searchParams.get('limit');
         if (rawLimit !== null && !/^(?:[1-9]|[1-9]\d|100)$/.test(rawLimit))
           throw new RequestError('Invalid limit');
@@ -405,12 +405,22 @@ export class TripProxy {
         const lifecycle = url.searchParams.get('lifecycle');
         if (lifecycle !== null && lifecycleValues[lifecycle] === undefined)
           throw new RequestError('Invalid lifecycle');
+        const overlapsFrom = url.searchParams.get('overlaps_from');
+        const overlapsTo = url.searchParams.get('overlaps_to');
+        if ((overlapsFrom === null) !== (overlapsTo === null))
+          throw new RequestError('Invalid overlap window');
         result = await this.client.listTrips(
           {
             actor_user_id: actorUserId,
             limit: rawLimit === null ? 20 : Number(rawLimit),
             ...(cursor === null ? {} : { cursor }),
             ...(lifecycle === null ? {} : { lifecycle: lifecycleValues[lifecycle] }),
+            ...(overlapsFrom === null || overlapsTo === null
+              ? {}
+              : {
+                  overlaps_from: parseTimestamp(overlapsFrom),
+                  overlaps_to: parseTimestamp(overlapsTo),
+                }),
           },
           correlationId,
         );

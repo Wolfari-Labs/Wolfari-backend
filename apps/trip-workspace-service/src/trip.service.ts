@@ -81,7 +81,13 @@ export interface ListTripsInput {
   limit?: unknown;
   cursor?: unknown;
   lifecycle?: unknown;
+  /** Both or neither: keep trips whose [start_at, end_at) overlaps [from, to). */
+  overlapsFrom?: Date;
+  overlapsTo?: Date;
 }
+
+/** The overlap window as ISO instants; it is bound into the cursor like the lifecycle filter. */
+type Window = { from: string; to: string } | null;
 
 type TripRow = {
   id: string;
@@ -185,7 +191,12 @@ function project(row: TripRow, now = new Date()): TripView {
   };
 }
 
-function cursorFor(actorUserId: string, lifecycle: TripLifecycle | null, row: TripRow): string {
+function cursorFor(
+  actorUserId: string,
+  lifecycle: TripLifecycle | null,
+  row: TripRow,
+  window: Window = null,
+): string {
   return Buffer.from(
     JSON.stringify({
       version: 1,
@@ -193,6 +204,7 @@ function cursorFor(actorUserId: string, lifecycle: TripLifecycle | null, row: Tr
       lifecycle,
       created_at: iso(row.created_at),
       id: row.id,
+      ...(window ? { window } : {}),
     }),
   ).toString('base64url');
 }
@@ -201,6 +213,7 @@ export function parseCursor(
   raw: unknown,
   actorUserId: string,
   lifecycle: TripLifecycle | null,
+  window: Window = null,
 ): { createdAt: string | null; id: string | null } {
   if (raw === undefined || raw === null || raw === '') return { createdAt: null, id: null };
   if (typeof raw !== 'string' || raw.length > 2048) return fail('VALIDATION_FAILED', 400);
@@ -208,10 +221,14 @@ export function parseCursor(
     const decoded = Buffer.from(raw, 'base64url');
     if (decoded.toString('base64url') !== raw) return fail('VALIDATION_FAILED', 400);
     const value = JSON.parse(decoded.toString('utf8')) as Record<string, unknown>;
+    const keys = 'actor_user_id,created_at,id,lifecycle,version' + (window ? ',window' : '');
+    const cursorWindow = value?.window as Record<string, unknown> | undefined;
     if (
       !value ||
       Array.isArray(value) ||
-      Object.keys(value).sort().join(',') !== 'actor_user_id,created_at,id,lifecycle,version' ||
+      Object.keys(value).sort().join(',') !== keys ||
+      (window !== null &&
+        (cursorWindow?.from !== window.from || cursorWindow?.to !== window.to)) ||
       value.version !== 1 ||
       value.actor_user_id !== actorUserId ||
       value.lifecycle !== lifecycle ||
@@ -396,7 +413,23 @@ export class TripService {
     ) {
       return fail('VALIDATION_FAILED', 400);
     }
-    const cursor = parseCursor(input.cursor, actorUserId, lifecycle);
+    const hasFrom = input.overlapsFrom !== undefined,
+      hasTo = input.overlapsTo !== undefined;
+    if (hasFrom !== hasTo) return fail('VALIDATION_FAILED', 400);
+    let window: Window = null;
+    if (hasFrom) {
+      const from = input.overlapsFrom!,
+        to = input.overlapsTo!;
+      if (
+        Number.isNaN(from.getTime()) ||
+        Number.isNaN(to.getTime()) ||
+        to <= from ||
+        to.getTime() - from.getTime() > 400 * 86_400_000
+      )
+        return fail('VALIDATION_FAILED', 400);
+      window = { from: from.toISOString(), to: to.toISOString() };
+    }
+    const cursor = parseCursor(input.cursor, actorUserId, lifecycle, window);
     const now = new Date();
     const lifecycleSql: Record<TripLifecycle | 'DEFAULT', string> = {
       DEFAULT: 't.archived_at IS NULL',
@@ -419,16 +452,25 @@ export class TripService {
          AND ($2::timestamptz IS NULL OR (t.created_at,t.id)<($2::timestamptz,$3::uuid))
          AND $4::timestamptz IS NOT NULL
          AND ${lifecycleSql[lifecycle ?? 'DEFAULT']}
+         AND ($6::timestamptz IS NULL OR (t.start_at<$7::timestamptz AND t.end_at>$6::timestamptz))
        ORDER BY t.created_at DESC,t.id DESC
        LIMIT $5`,
-      [actorUserId, cursor.createdAt, cursor.id, now, limit + 1],
+      [
+        actorUserId,
+        cursor.createdAt,
+        cursor.id,
+        now,
+        limit + 1,
+        window?.from ?? null,
+        window?.to ?? null,
+      ],
     );
     const shown = result.rows.slice(0, limit);
     const last = shown.at(-1);
     return {
       items: shown.map((row) => project(row, now)),
       next_cursor:
-        result.rows.length > limit && last ? cursorFor(actorUserId, lifecycle, last) : null,
+        result.rows.length > limit && last ? cursorFor(actorUserId, lifecycle, last, window) : null,
     };
   }
 
