@@ -1,0 +1,137 @@
+{
+  "version": "dss-foundation-fixture-v1",
+  "evidence_class": "TEST_FIXTURE",
+  "attribution": "Wolfari synthetic test inputs. No source observations.",
+  "boundary_revision": "8b78ba5118715e1fa81769286724db79346abf52",
+  "data_revision": "TEST_FIXTURE-R1",
+  "graph_revision": "TEST_FIXTURE-G1",
+  "mode": "DRIVING",
+  "profile": "TEST_FIXTURE-driving",
+  "fetched_at": "2026-12-01T00:00:00Z",
+  "regions": [
+    {
+      "province_code": "01",
+      "name": "Hà Nội",
+      "latitude": 21.0285,
+      "longitude": 105.8542
+    },
+    {
+      "province_code": "22",
+      "name": "Quảng Ninh",
+      "latitude": 20.951,
+      "longitude": 107.082
+    },
+    {
+      "province_code": "31",
+      "name": "Hải Phòng",
+      "latitude": 20.858,
+      "longitude": 106.68
+    },
+    {
+      "province_code": "46",
+      "name": "Huế",
+      "latitude": 16.4637,
+      "longitude": 107.5909
+    },
+    {
+      "province_code": "48",
+      "name": "Đà Nẵng",
+      "latitude": 16.055,
+      "longitude": 108.203
+    },
+    {
+      "province_code": "79",
+      "name": "Hồ Chí Minh",
+      "latitude": 10.7769,
+      "longitude": 106.7009
+    }
+  ],
+  "day": {
+    "date": "2026-12-05",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "window": ["2026-12-05T09:00:00+07:00", "2026-12-05T12:00:00+07:00"],
+    "by_occurrence": [
+      {
+        "id": "late",
+        "place": "museum",
+        "duration_minutes": 30,
+        "windows": [["2026-12-05T10:20:00+07:00", "2026-12-05T11:05:00+07:00"]]
+      },
+      {
+        "id": "early",
+        "place": "museum",
+        "duration_minutes": 20,
+        "windows": [["2026-12-05T09:00:00+07:00", "2026-12-05T09:30:00+07:00"]]
+      },
+      {
+        "id": "anchor",
+        "place": "venue",
+        "duration_minutes": 30,
+        "fixed": ["2026-12-05T09:40:00+07:00", "2026-12-05T10:10:00+07:00"],
+        "windows": null
+      }
+    ],
+    "nodes": ["museum", "venue", "island"],
+    "directed_seconds": [
+      [0, 300, null],
+      [600, 0, null],
+      [null, null, 0]
+    ],
+    "witness": [
+      {
+        "id": "early",
+        "start": "2026-12-05T09:00:00+07:00",
+        "end": "2026-12-05T09:20:00+07:00"
+      },
+      {
+        "id": "anchor",
+        "start": "2026-12-05T09:40:00+07:00",
+        "end": "2026-12-05T10:10:00+07:00"
+      },
+      {
+        "id": "late",
+        "start": "2026-12-05T10:20:00+07:00",
+        "end": "2026-12-05T10:50:00+07:00"
+      }
+    ]
+  },
+  "duration_policy_v1": {
+    "museum": 90,
+    "historic": 60,
+    "gallery": 45,
+    "temple": 45,
+    "viewpoint": 30,
+    "bridge": 20,
+    "market": 60,
+    "restaurant": 60,
+    "cafe": 45,
+    "shopping": 60,
+    "park": 60,
+    "beach": 90,
+    "old_quarter": 90,
+    "craft_village": 90,
+    "zoo": 120,
+    "theme_park": 180,
+    "water_park": 180,
+    "playground": 45,
+    "walking_street": 60,
+    "food_street": 60,
+    "attraction": 60,
+    "bar_nightlife": 90,
+    "entertainment": 90,
+    "sports_recreation": 60,
+    "wellness": 60
+  },
+  "no_automatic_duration": [
+    "nature_area",
+    "cave",
+    "waterfall",
+    "campground",
+    "trailhead",
+    "performance_venue",
+    "transport_hub",
+    "accommodation",
+    "traveler_service",
+    "other"
+  ]
+}
