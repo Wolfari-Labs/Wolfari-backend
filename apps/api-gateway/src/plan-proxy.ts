@@ -152,6 +152,7 @@ export function projectLocation(value: unknown) {
     source: enumValue(row.source, sources),
     fetched_at: optionalTime(row.fetched_at),
     metadata: responseRecord(JSON.parse(requiredString(row.metadata_json))),
+    ...(row.planning_facts_json ? { planning_facts: responseRecord(JSON.parse(requiredString(row.planning_facts_json))) } : {}),
     opening_hours:
       row.opening_hours_json === undefined
         ? null

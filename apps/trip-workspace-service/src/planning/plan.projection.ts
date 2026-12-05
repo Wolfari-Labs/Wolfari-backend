@@ -1,5 +1,8 @@
 import { iso, type QueryClient } from '../trip-common';
 
+import type { PlanningFacts } from '@wolfari/dss-core';
+import { savedPlanningFacts } from './dss-selection';
+
 export type PlanPolicy = 'OWNER_ONLY' | 'ALL_MEMBERS' | 'SELECTED_MEMBERS';
 export type ActivityStatus = 'TODO' | 'COMPLETED';
 export type EntitySource = 'MANUAL' | 'PROVIDER' | 'DSS';
@@ -51,6 +54,7 @@ export interface LocationRow {
   provider_place_id: string | null;
   source: EntitySource;
   opening_hours: unknown;
+  planning_facts?: PlanningFacts | null;
   fetched_at: DbTime | null;
   metadata: Record<string, unknown>;
 }
@@ -115,7 +119,7 @@ export function projectLocation(row: LocationRow, version: number) {
   const metadata = Object.fromEntries(
     Object.entries(row.metadata).filter(([key]) => LOCATION_METADATA_KEYS.includes(key)),
   );
-  return { ...row, fetched_at: time(row.fetched_at), metadata, plan_version: version };
+  return { ...row, planning_facts: savedPlanningFacts(row), fetched_at: time(row.fetched_at), metadata, plan_version: version };
 }
 export function projectDressCode(row: DressCodeRow, version: number) {
   const { reference_image_key, ...publicRow } = row;
@@ -136,7 +140,7 @@ export async function readPlanLists(client: QueryClient, tripId: string, version
   );
   const locations = await client.query<LocationRow>(
     `SELECT id,trip_id,name,address,
-    latitude::text,longitude::text,provider,provider_place_id,source,opening_hours,fetched_at,metadata
+    latitude::text,longitude::text,provider,provider_place_id,source,opening_hours,fetched_at,metadata,planning_facts
     FROM selected_locations WHERE trip_id=$1 ORDER BY created_at,id`,
     [tripId],
   );

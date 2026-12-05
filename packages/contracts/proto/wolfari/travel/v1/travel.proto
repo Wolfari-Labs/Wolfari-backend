@@ -66,6 +66,7 @@ message Place {
   google.protobuf.Timestamp fetched_at = 23;
   // POI-IMAGES (additive): best licensed photo of the place; absent when none was found.
   PlaceImage hero_image = 24;
+  optional string planning_facts_json = 25; // Versioned nullable field evidence.
 }
 // A licensed photo stored by Wolfari; `sha256` names it, variants are 320/640/1280 px wide WebP.
 message PlaceImage {
@@ -105,6 +106,7 @@ message SearchPlacesRequest {
   bool geocode = 7;
   BoundingBox bbox = 8; // POI-OVERTURE: when set, radius_m and query are ignored.
   optional int32 limit = 9;
+  repeated string dss_region_codes = 10;
 }
 message SearchPlacesResponse {
   repeated Place data = 1;

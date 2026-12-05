@@ -242,13 +242,14 @@ export class PlacesService {
     });
     const curated: TravelV1.Place[] = catalog.slice(0, limit).map((poi) => {
       const place = catalogSnapshot(poi);
-      const golden = poi.source_dataset !== 'overture';
+      const golden = !poi.source_dataset || poi.source_dataset === 'golden';
       return {
         id: poi.wolfari_key,
         name: place.name,
         address: place.address,
         coordinates: { latitude: place.latitude, longitude: place.longitude },
         opening_hours: [],
+        planning_facts_json: JSON.stringify(place.planning_facts),
         categories: place.categories,
         attribution: place.attribution,
         selection_token: sign(place),
@@ -260,7 +261,7 @@ export class PlacesService {
         ...(poi.typical_duration_min ? { typical_duration_min: poi.typical_duration_min } : {}),
         activity_type: poi.activity_type ?? '',
         dress_code_hint: poi.dress_code_hint ?? '',
-        source_dataset: golden ? 'golden' : 'overture',
+        source_dataset: golden ? 'golden' : poi.source_dataset!,
         category_group: poiCategoryGroup(poi.category) ?? '',
         province_code: poi.province_code ?? '',
         province_name: vnProvinceName(poi.province_code),

@@ -1,3 +1,4 @@
+import type { PlanningFacts, Field, Hours } from '@wolfari/dss-core';
 import type { PlaceSnapshot } from '@wolfari/common';
 import type { DatabaseProvider } from '@wolfari/database';
 
@@ -25,6 +26,10 @@ export type CatalogPoi = {
   source_release: string | null;
   fetched_at: Date | null;
   coord_pileup: boolean;
+  planning_facts?: PlanningFacts | null;
+  opening_hours?: string | null;
+  license?: string;
+  snapshot_version?: string;
   snapshot_at: Date;
   sim: number | null;
   distance_m: number;
@@ -64,7 +69,8 @@ const DISTANCE_SQL = `(2 * 6371000 * asin(sqrt(
 const COLUMNS = `p.id AS poi_id, p.wolfari_key, p.tier, p.name_vi, p.name_en, p.aliases, p.category,
   p.latitude::float8 AS latitude, p.longitude::float8 AS longitude, p.coord_verified, p.address,
   p.typical_duration_min, p.activity_type, p.dress_code_hint, p.attribution, p.province_code,
-  p.confidence::float8 AS confidence, p.source_dataset, p.source_release, p.fetched_at, p.coord_pileup`;
+  p.confidence::float8 AS confidence, p.source_dataset, p.source_release, p.fetched_at, p.coord_pileup,
+  p.planning_facts, p.opening_hours, p.license`;
 
 /** Fuzzy fallback threshold: 0.6 (default) pulls ~100k GIN candidates for short common words. */
 export const FUZZY_WORD_SIMILARITY = 0.7;
@@ -86,7 +92,7 @@ SELECT *, (tier IN (1, 2, 3) AND (exact OR contains)) AS golden_hit FROM (
     EXISTS (SELECT 1 FROM unnest(p.aliases || ARRAY[p.name_vi::text, coalesce(p.name_en, '')::text]) n
             WHERE lower(unaccent(n)) = q.t) AS exact
   FROM pois p CROSS JOIN q
-  WHERE p.snapshot_id = $5 AND p.category = ANY($2::text[])
+  WHERE p.discoverable AND p.snapshot_id = $5 AND p.category = ANY($2::text[])
     ${boxed ? 'AND p.latitude BETWEEN $7 AND $8 AND p.longitude BETWEEN $9 AND $10' : ''}
     AND ${fuzzy ? 'q.t <% p.search_text' : "p.search_text LIKE '%' || q.pattern || '%'"}
 ) hit
@@ -99,7 +105,7 @@ const NEARBY_SQL = `SELECT * FROM (
   SELECT ${COLUMNS}, NULL::float8 AS sim, false AS exact, false AS golden_hit,
     ${DISTANCE_SQL.replaceAll('$LAT', '$2').replaceAll('$LON', '$3')} AS distance_m
   FROM pois p
-  WHERE p.snapshot_id = $9 AND p.category = ANY($1::text[])
+  WHERE p.discoverable AND p.snapshot_id = $9 AND p.category = ANY($1::text[])
     AND p.latitude BETWEEN $5 AND $6 AND p.longitude BETWEEN $7 AND $8
 ) near
 WHERE distance_m <= $4
@@ -110,7 +116,7 @@ LIMIT $10`;
 const BBOX_SQL = `SELECT ${COLUMNS}, NULL::float8 AS sim, false AS exact, false AS golden_hit,
     ${DISTANCE_SQL.replaceAll('$LAT', '$2').replaceAll('$LON', '$3')} AS distance_m
   FROM pois p
-  WHERE p.snapshot_id = $1 AND p.category = ANY($4::text[])
+  WHERE p.discoverable AND p.snapshot_id = $1 AND p.category = ANY($4::text[])
     AND p.latitude BETWEEN $5 AND $6 AND p.longitude BETWEEN $7 AND $8
     AND (NOT p.coord_pileup OR p.tier IN (1, 2, 3))
   ORDER BY p.tier, p.confidence DESC, p.wolfari_key
@@ -161,7 +167,7 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
   if (!snapshot) return empty;
   const codes = [...input.codes];
   const at = (rows: Omit<CatalogPoi, 'snapshot_at'>[]) =>
-    rows.map((row) => ({ ...row, snapshot_at: snapshot.created_at }) as CatalogPoi);
+    rows.map((row) => ({ ...row, snapshot_version: snapshot.version, snapshot_at: snapshot.created_at }) as CatalogPoi);
 
   if (input.bbox) {
     const limit = Math.min(input.limit ?? DEFAULT_BBOX_LIMIT, MAX_LIMIT);
@@ -246,7 +252,22 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
 
 /** Signed-selection snapshot for a catalogue hit; provider_place_id = wolfari_key. */
 export function catalogSnapshot(poi: CatalogPoi): PlaceSnapshot {
+  const evidence = { source: poi.source_dataset ?? 'golden', record_id: poi.wolfari_key,
+    revision: poi.source_release, license: poi.license ?? null, attribution: poi.attribution,
+    fetched_at: poi.fetched_at?.toISOString() ?? null };
+  const field = <T>(value:T | null, status:Field<T>['status']):Field<T> =>
+    ({ value, origin:'PROVIDER', status, evidence, stale:null });
+  const facts:PlanningFacts = poi.planning_facts ?? {
+    version:'dss-facts-v1', canonical_key:poi.wolfari_key, catalog_revision:poi.snapshot_version ?? null,
+    coordinates:field({ latitude:poi.latitude, longitude:poi.longitude, pileup:poi.coord_pileup,
+      quality:poi.coord_pileup ? 'SUSPECT' : 'PROVIDER_REPORTED' },'SOURCE_SUPPORTED'),
+    region:field<never>(null,'UNKNOWN'),
+    hours:field<Hours>(poi.opening_hours ? {raw:poi.opening_hours,timezone:'Asia/Ho_Chi_Minh',
+      kind:'ACCESS',parser_version:null,windows:[],exceptions:[]} : null,'UNKNOWN'),
+    duration_minutes:field(poi.typical_duration_min, poi.typical_duration_min ? 'SOURCE_SUPPORTED' : 'NOT_FETCHED'),
+  };
   return {
+    planning_facts: facts,
     provider: 'WOLFARI',
     provider_place_id: poi.wolfari_key,
     name: poi.name_vi,

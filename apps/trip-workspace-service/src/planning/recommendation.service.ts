@@ -238,11 +238,11 @@ export class RecommendationService {
         ...(a.scheduled_date ? { scheduled_date: a.scheduled_date } : {}),
       })),
       selected_locations: lists.selected_locations
-        .filter((l) => l.latitude !== null && l.longitude !== null)
         .map((l) => ({
+          planning_facts_json: JSON.stringify(l.planning_facts),
           id: l.id,
           name: l.name,
-          coordinates: { latitude: Number(l.latitude), longitude: Number(l.longitude) },
+          coordinates: l.latitude === null || l.longitude === null ? undefined : { latitude: Number(l.latitude), longitude: Number(l.longitude) },
         })),
       dress_codes: lists.dress_codes.map((d) => ({
         id: d.id,
