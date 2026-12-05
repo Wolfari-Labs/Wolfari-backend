@@ -1,45 +1,26 @@
-# Trạng thái thực thi Travel DSS
+# Travel DSS status
 
-| Trường | Giá trị ban đầu |
+| Field | Value |
 |---|---|
-| pack_version | WOLFARI-DSS-EXECUTION-PACK 1.0 |
-| execution_initialized | false |
-| checkpoint_id | NONE |
-| checkpoint_path | NONE |
-| checkpoint_sha256 | NONE |
-| phase_current | P1 — chưa bắt đầu |
-| task_current | P1-01 — preflight/reconcile khi được giao |
-| actual_head | NOT_INITIALIZED |
-| branch_worktree | NOT_INITIALIZED |
-| tested_input_fingerprint | NONE |
-| integrator | UNASSIGNED |
-| writer_claim_token | NONE |
-| durability_status | LOCAL_ONLY — chưa có implementation checkpoint |
-| durable_locator_verified | NONE |
+| pack_version | 1.0 |
+| execution_initialized | true |
+| checkpoint_id | CP-20261205T021029Z-01 |
+| checkpoint_path | state/checkpoints/CP-20261205T021029Z-01.md |
+| checkpoint_sha256 | 88f1c22a24240efc91ba41d60c1a5432117eeabcc8a9f70053148c3cc7e2c763 |
+| integrator | Codex root |
+| writer_claim_token | 2fde2614835f449b917ab65c5827a62b |
+| actual_head | ac3d5664035a33aa5575cdb15244173931e33a96 |
+| phase_current | P1 IN_PROGRESS |
+| task_current | P1-01 / P1-02 |
+| branch_worktree | integration/travel-dss, Wolfari-backend |
+| durability_status | LOCAL_ONLY |
 | release_state | NOT_PREPARED |
-| production_target | NOT_ASSIGNED |
-| production_authorization | NOT_GRANTED_BY_THIS_PACK |
+| production_authorization | NONE |
 
-| Phase | State | Technical gate | Review/approval |
-|---|---|---|---|
-| P1 | NOT_STARTED | G1 NOT_RUN | Chưa có package implementation |
-| P2 | NOT_STARTED | G2 NOT_RUN | Chưa có package implementation |
-| P3 | NOT_STARTED | G3 NOT_RUN | Chưa có package implementation |
+| Phase | Gate | Approval | revalidation_required | dependency_ready |
+|---|---|---|---|---|
+| P1 | G1 NOT_RUN | NONE | false (no accepted package) | false |
+| P2 | G2 NOT_RUN | NONE | false | false |
+| P3 | G3 NOT_RUN | NONE | false | false |
 
-## Readiness của input hiện tại
-
-| Phase | gate_input_fingerprint | gate_report_ref | revalidation_required | invalidated_by | dependency_ready |
-|---|---|---|---|---|---|
-| P1 | NONE | NONE | false — chưa có gate | NONE | false |
-| P2 | NONE | NONE | false — chưa có gate | NONE | false |
-| P3 | NONE | NONE | false — chưa có gate | NONE | false |
-
-ACCEPTED lưu quyết định cho package đã duyệt. Khi input đổi có ảnh hưởng, đặt revalidation_required=true và dependency_ready=false dù lịch sử approval còn nguyên; ghi invalidated_by và chạy lại subgates liên quan trước dùng làm prerequisite.
-
-## Bước an toàn tiếp theo
-
-Đọc RESUME_PROTOCOL và kiểm instruction chain/Git/artifacts thật. Khởi tạo P1-01 nếu chưa có việc thực hiện trước đó; nếu đã có code/job/state ngoài template thì reconcile trước, không reset hoặc ghi đè. Baseline tác giả pack kiểm là `a1fa74dcc45dca1e3cdc241cdfaf29bc9256bc5f`, không phải actual HEAD được giả định cho phiên tương lai.
-
-## Quy tắc cập nhật
-
-STATUS do integrator ghi cuối cùng sau checkpoint và projections. Thay bảng ban đầu bằng dữ kiện thật khi execution bắt đầu; giữ pointer/hash và report history. Không dùng file template này để ghi lại lên STATUS đang có tiến độ.
+P1-01 inventory and exclusive-writer test; freeze types, then implement each work package in its owned branch. No need to rerun installer.

@@ -1,6 +1,6 @@
 # Ủy quyền và duyệt package
 
-checkpoint_id: NONE.
+checkpoint_id: CP-20261205T021029Z-01
 
 | ID | Chủ thể / căn cứ | Được chấp thuận | Chưa được cấp bởi entry này |
 |---|---|---|---|
@@ -17,3 +17,5 @@ Ghi package/review ID, candidate SHA/diff/config/data/graph hashes, target nếu
 Giao prompt phase tiếp theo sau một package gate PASS không đổi có thể đồng thời là chấp thuận chuyển pha; ghi rõ liên kết, không xin lại. Approval deployment cần khớp target+candidate+actions; code/data đổi có ảnh hưởng thì phải đánh giá lại phạm vi approval, không tự chuyển approval cũ sang candidate khác.
 
 Hiện chưa có package G1/G2/G3 được duyệt, chưa có remote publish/merge/deploy/production activation được ghi trong pack.
+
+P1 session 2026-12-05, user attachments 9e5d9e53 and d381fe87: local P1 code, isolated data, validation, worktrees and local task commits authorized. Review G1 pending.

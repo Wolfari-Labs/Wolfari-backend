@@ -1,6 +1,6 @@
 # Nhật ký quyết định
 
-checkpoint_id: NONE — chỉ có các quyết định đầu vào đã được giao, chưa có implementation decisions.
+checkpoint_id: CP-20261205T021029Z-01
 
 | ID | Quyết định | Căn cứ / owner | Phạm vi |
 |---|---|---|---|
@@ -15,3 +15,5 @@ checkpoint_id: NONE — chỉ có các quyết định đầu vào đã được
 ID; timestamp; question/counterexample; options thực sự cân nhắc; quyết định; rationale; source/test evidence; owner; approval reference nếu cần; affected files/contracts/tests; invalidated evidence; supersedes nếu có.
 
 Không sửa lịch sử để giả một quyết định đã được chấp thuận từ trước. Correction ghi entry mới. Quyết định routine giữ nguyên master do integrator chốt; thay behavior/contract đã duyệt phải có scope và chấp thuận thực tương ứng.
+
+DEC-P1-01 | Use separate local worker branches off ac3d566; shared contracts, schema, activation and state owned by integrator. Existing demo/trial DB containers are outside the mutation target.
