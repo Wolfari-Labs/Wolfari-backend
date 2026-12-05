@@ -222,6 +222,12 @@ export function appEnvironment(app, values, inherited = process.env) {
     'OSRM_URL',
     'OSRM_WALKING_URL',
     'OSRM_CYCLING_URL',
+    'OSRM_DRIVING_GRAPH_REVISION',
+    'OSRM_DRIVING_PROFILE_REVISION',
+    'OSRM_WALKING_GRAPH_REVISION',
+    'OSRM_WALKING_PROFILE_REVISION',
+    'OSRM_CYCLING_GRAPH_REVISION',
+    'OSRM_CYCLING_PROFILE_REVISION',
     'OSRM_PUBLIC_DEMO',
     'OSRM_USER_AGENT',
     // POI-IMAGES: licensed POI photos are stored in MinIO (bucket wolfari-poi-images).
