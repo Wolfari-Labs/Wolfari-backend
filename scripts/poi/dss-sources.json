@@ -1,0 +1,40 @@
+{
+  "version": "dss-official-v1",
+  "portals": {
+    "22": [
+      "https://dulichso.quangninh.gov.vn/",
+      "https://www.quangninh.gov.vn/"
+    ],
+    "31": [
+      "https://dulich.haiphong.gov.vn/"
+    ],
+    "46": [
+      "https://visithue.vn/"
+    ],
+    "48": [
+      "https://danangfantasticity.com/"
+    ],
+    "79": [
+      "https://visithcmc.vn/"
+    ],
+    "01": [
+      "https://hanoigo.hanoi.gov.vn/"
+    ]
+  },
+  "operators": [
+    {
+      "region": "48",
+      "wolfari_key": "dn-bao-tang-cham",
+      "url": "https://chammuseum.vn/",
+      "entity_names": [
+        "Bảo tàng Điêu khắc Chăm Đà Nẵng",
+        "Bảo tàng Điêu khắc Chăm",
+        "Museum of Cham Sculpture",
+        "Da Nang Museum of Cham Sculpture"
+      ],
+      "attribution": "Bảo tàng Điêu khắc Chăm Đà Nẵng",
+      "field": "access_hours",
+      "access": "single public operator page; factual field extraction only"
+    }
+  ]
+}
