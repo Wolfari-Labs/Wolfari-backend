@@ -32,7 +32,7 @@ Không chạy lệnh sửa DB/data vào default target khi chưa biết target �
 | `corepack pnpm poi:overture` | CLI bulk hiện có; đọc parser, pinned inputs và flags trước chạy |
 | `corepack pnpm poi:snapshots --env <TRAVEL_ENV_PATH>` | List snapshot đúng target |
 | `corepack pnpm poi:gates <SNAPSHOT_REF> --env <TRAVEL_ENV_PATH>` | Baseline report-only; không đủ điều kiện activate |
-| `corepack pnpm poi:activate <SNAPSHOT_REF> --env <TRAVEL_ENV_PATH>` | Mutation pointer; chỉ dùng sau strict gate/CAS đã được thực thi |
+| `corepack pnpm poi:activate <SNAPSHOT_REF> --intake <INTAKE_DIRECTORY> --env <TRAVEL_ENV_PATH>` | Mutation pointer; chỉ dùng sau strict gate/CAS đã được thực thi |
 | `corepack pnpm poi:prune --dry-run --env <TRAVEL_ENV_PATH>` | Inspect đề xuất prune; không xóa; retention/reference vẫn phải kiểm |
 | `corepack pnpm trial:check` | Config/checksum của target trial; không chứng minh provider/API đã chạy |
 | `corepack pnpm trial:health` | HTTP health; bổ sung actual Travel RPC/DSS checks |
@@ -66,7 +66,7 @@ Mỗi command mới có input validation, exit codes, artifact paths và hỗ tr
 |---|---|
 | `node scripts/poi/dss-intake.mjs` và `node scripts/poi/dss-enrichment.mjs` | Tạo hoặc tiếp tục intake theo hash đầu vào và biên nhận nguồn. Tham số bắt buộc và cách reconcile có trong [runbook](evidence/P1-DATA-RUNBOOK.md). |
 | `corepack pnpm dss:composite --intake <run-dir> --version <version> --env <travel-env>` | Đọc Parquet đã pin, tạo hoặc tiếp tục candidate inactive theo phiên bản và base đã ghi. |
-| `corepack pnpm poi:gates <id> --strict --env <travel-env>` | Kiểm tra candidate trong transaction chỉ đọc. Lỗi làm tiến trình thoát khác 0. |
+| `corepack pnpm poi:gates <id> --strict --intake <INTAKE_DIRECTORY> --env <travel-env>` | Kiểm tra candidate trong transaction chỉ đọc. Lỗi làm tiến trình thoát khác 0. |
 | `corepack pnpm dss:test` | Build core và chạy fixture nền, intake, giờ mở cửa, catalog, provider và scoped search. |
 | `node --env-file=<isolated-env> scripts/dss/verify-selection.mjs <candidate-id>` | Kiểm tra Places → Trip snapshot trên PostgreSQL cách ly tại cổng 35432. Hai transaction được rollback sau kiểm tra. |
 

@@ -10,6 +10,7 @@ import { DSS_SCOPE } from '@wolfari/dss-core';
 import { connectTravel, travelUrl } from './poi-db.mjs';
 import { snapshotSemantics, strictCompositeGate } from './composite-gate.mjs';
 import { safeError } from '../migrations.mjs';
+import { retainPreviousFact, retainedFact } from './scoped-catalog-gate.mjs';
 
 const kind = 'dss-composite-v1';
 const columns = [
@@ -206,7 +207,7 @@ export async function buildComposite(c, dir, version) {
         return {
           id: snapshot.id,
           status: 'already_complete',
-          gate: await strictCompositeGate(c, snapshot.id),
+          gate: await strictCompositeGate(c, snapshot.id, dir),
         };
     } else {
       const keep = await snapshotSemantics(c, active);
@@ -306,13 +307,10 @@ export async function buildComposite(c, dir, version) {
       for (const field of ['hours', 'duration_minutes']) {
         await c.query(
           `UPDATE pois n SET planning_facts=jsonb_set(n.planning_facts,ARRAY[$3]::text[],
-            (b.planning_facts->$3::text) || jsonb_build_object('stale',true,'refresh_status',n.planning_facts->$3::text->>'status'))
+            ${retainedFact('n.planning_facts->$3::text','b.planning_facts->$3::text')})
           FROM pois b WHERE n.snapshot_id=$1 AND b.snapshot_id=$2 AND n.wolfari_key=b.wolfari_key
             AND n.province_code=ANY($4)
-            AND n.planning_facts->$3::text->>'status' IN ('NOT_FETCHED','NOT_AVAILABLE','PARSE_FAILED','UNKNOWN')
-            AND n.planning_facts->$3::text->'value'='null'::jsonb
-            AND b.planning_facts->$3::text->>'status'='SOURCE_SUPPORTED'
-            AND b.planning_facts->$3::text->'value' <> 'null'::jsonb`,
+            AND ${retainPreviousFact('n.planning_facts->$3::text','b.planning_facts->$3::text')}`,
           [id, active, field, DSS_SCOPE],
         );
       }
@@ -320,7 +318,7 @@ export async function buildComposite(c, dir, version) {
         "UPDATE poi_snapshots SET manifest=jsonb_set(manifest,'{status}','\"complete\"') WHERE id=$1 AND NOT is_active",
         [id],
       );
-      await strictCompositeGate(c, id);
+      await strictCompositeGate(c, id, dir);
     });
     return { id, base_active_snapshot_id: active, status: 'complete', is_active: false };
   } finally {

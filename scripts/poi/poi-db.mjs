@@ -49,7 +49,7 @@ export async function findSnapshot(client, ref) {
  * Make `ref` the only active snapshot in one transaction. Services read the active flag per
  * request, so no restart is needed. Returns { previous, current } versions.
  */
-export async function activateSnapshot(client, ref, { rollbackFrom } = {}) {
+export async function activateSnapshot(client, ref, { rollbackFrom, intakeDir } = {}) {
   let target;
   let previous;
   await client.query('BEGIN');
@@ -72,7 +72,7 @@ export async function activateSnapshot(client, ref, { rollbackFrom } = {}) {
       if (current?.id === target.id) { await client.query('COMMIT'); return {previous,current:target.version}; }
       if (target.manifest.base_active_snapshot_id !== (current?.id ?? null)) throw new Error('Snapshot stale base');
       await client.query('LOCK TABLE pois, poi_sources, dss_source_dispositions IN SHARE MODE');
-      await strictCompositeGate(client,target.id);
+      await strictCompositeGate(client,target.id,intakeDir);
     } else if (current?.manifest.kind === 'dss-composite-v1') {
       throw new Error('Snapshot requires explicit rollback to the pinned base');
     }

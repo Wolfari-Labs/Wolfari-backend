@@ -170,8 +170,77 @@ test('atomic resume, preserved null and outside sources, gate tamper, CAS compet
       "UPDATE pois SET fetched_at=fetched_at-interval '1 hour' WHERE snapshot_id=$1 AND province_code IS NULL",
       [sibling.id],
     );
-    assert.equal((await strictCompositeGate(c, sibling.id)).regions.length, 6);
-    await activateSnapshot(c, 'B');
+    const clean = await strictCompositeGate(c, sibling.id, dir);
+    assert.equal(clean.regions.length, 6);
+    assert.equal(clean.scoped_catalog.rows, 6);
+    assert.match(clean.scoped_catalog.sha256, /^[a-f0-9]{64}$/);
+    await assert.rejects(strictCompositeGate(c, sibling.id, ''), /INTAKE_REQUIRED/);
+    const manifestPath = join(dir, 'manifest.json');
+    const manifestBytes = await readFile(manifestPath);
+    await writeFile(manifestPath, Buffer.concat([manifestBytes, Buffer.from('\n')]));
+    await assert.rejects(strictCompositeGate(c, sibling.id, dir), /INTAKE_MANIFEST_MISMATCH/);
+    await writeFile(manifestPath, manifestBytes);
+    const catalogPath = join(dir, 'catalog.parquet');
+    const catalogBytes = await readFile(catalogPath);
+    await writeFile(catalogPath, Buffer.concat([catalogBytes, Buffer.from('x')]));
+    await assert.rejects(strictCompositeGate(c, sibling.id, dir), /INTAKE_ARTIFACT_MISMATCH/);
+    await writeFile(catalogPath, catalogBytes);
+    assert.equal(clean.scoped_catalog.sources.mapped, 6);
+    await c.query(
+      "UPDATE dss_source_dispositions SET source_id='node/unknown' WHERE snapshot_id=$1 AND source_id='node/01'",
+      [sibling.id],
+    );
+    await assert.rejects(strictCompositeGate(c, sibling.id, dir), /SOURCE_MAPPING_MISMATCH/);
+    await c.query(
+      "UPDATE dss_source_dispositions SET source_id='node/01' WHERE snapshot_id=$1 AND source_id='node/unknown'",
+      [sibling.id],
+    );
+    await c.query(
+      "UPDATE poi_sources SET fetched_at='2025-01-01' WHERE source_id='node/01' AND poi_id IN (SELECT id FROM pois WHERE snapshot_id=$1)",
+      [sibling.id],
+    );
+    await assert.rejects(activateSnapshot(c, 'C', { intakeDir: dir }), /SOURCE_MAPPING_MISMATCH/);
+    await c.query(
+      "UPDATE poi_sources SET fetched_at=NULL WHERE source_id='node/01' AND poi_id IN (SELECT id FROM pois WHERE snapshot_id=$1)",
+      [sibling.id],
+    );
+    const original = (
+      await c.query("SELECT * FROM pois WHERE snapshot_id=$1 AND wolfari_key='test-01'", [
+        sibling.id,
+      ])
+    ).rows[0];
+    for (const mutation of [
+      "planning_facts=jsonb_set(planning_facts,'{hours,value,raw}',to_jsonb('10:00-11:00'::text))",
+      "planning_facts=jsonb_set(planning_facts,'{hours,evidence,fetched_at}',to_jsonb('2024-02-01'::text))",
+      "operating_status='closed'",
+      'latitude=latitude+0.01',
+      "attribution='Another licensed provider'",
+      'hours_verified=true',
+    ]) {
+      await c.query('UPDATE pois SET ' + mutation + ' WHERE id=$1', [original.id]);
+      await assert.rejects(strictCompositeGate(c, sibling.id, dir), /SCOPED_CATALOG_MISMATCH/);
+      await assert.rejects(activateSnapshot(c, 'C', { intakeDir: dir }), /SCOPED_CATALOG_MISMATCH/);
+      assert.equal(
+        (await c.query('SELECT id FROM poi_snapshots WHERE is_active')).rows[0].id,
+        base,
+      );
+      await c.query(
+        'UPDATE pois SET planning_facts=$2,operating_status=$3,latitude=$4,attribution=$5,hours_verified=$6 WHERE id=$1',
+        [
+          original.id,
+          original.planning_facts,
+          original.operating_status,
+          original.latitude,
+          original.attribution,
+          original.hours_verified,
+        ],
+      );
+    }
+    assert.deepEqual(
+      (await strictCompositeGate(c, sibling.id, dir)).scoped_catalog,
+      clean.scoped_catalog,
+    );
+    await activateSnapshot(c, 'B', { intakeDir: dir });
     await assert.rejects(activateSnapshot(c, 'C'), /stale base/);
     await assert.rejects(activateSnapshot(c, 'C', { rollbackFrom: b.id }), /rollback target/);
     await activateSnapshot(c, 'base-A', { rollbackFrom: b.id });

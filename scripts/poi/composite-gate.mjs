@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { DSS_SCOPE } from '@wolfari/dss-core';
+import { verifyScopedCatalog } from './scoped-catalog-gate.mjs';
 
 const isDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const requireGate = (condition, code) => { if (!condition) throw new Error('Snapshot gate: ' + code); };
@@ -36,7 +37,7 @@ export async function snapshotSemantics(client, snapshotId, scopeCodes = DSS_SCO
 }
 
 /** Call in a stable transaction. Activation also locks the data relations against writers. */
-export async function strictCompositeGate(client, id) {
+export async function strictCompositeGate(client, id, intakeDir = process.env.DSS_INTAKE_DIR) {
   // Parallel hash joins can exhaust Docker's 64 MiB shared-memory mount on the nationwide snapshot.
   // All verification queries below share the caller's transaction and retain the same result set.
   await client.query('SET LOCAL max_parallel_workers_per_gather = 0');
@@ -75,5 +76,6 @@ export async function strictCompositeGate(client, id) {
     province_code=ANY($2) AND NOT EXISTS (SELECT 1 FROM dss_source_dispositions d
     WHERE d.snapshot_id=p.snapshot_id AND d.wolfari_key=p.wolfari_key AND disposition IN ('merged','accepted'))) AS found`,[id,DSS_SCOPE]);
   requireGate(!orphans.found,'UNMAPPED_CATALOG');
-  return {base_active_snapshot_id:m.base_active_snapshot_id,preservation:candidate,regions,sources};
+  const scoped_catalog = await verifyScopedCatalog(client,id,m,intakeDir);
+  return {base_active_snapshot_id:m.base_active_snapshot_id,preservation:candidate,scoped_catalog,regions,sources};
 }

@@ -22,6 +22,7 @@ const { values, positionals } = parseArgs({
     'dry-run': { type: 'boolean', default: false },
     keep: { type: 'string', default: '1' },
     'rollback-from': { type: 'string' },
+    intake: { type: 'string' },
   },
 });
 const [command, ref] = positionals;
@@ -63,7 +64,7 @@ async function main() {
       return;
     }
     const started = performance.now();
-    const { previous, current, rollbackGuard } = await activateSnapshot(client, ref, { rollbackFrom: values['rollback-from'] });
+    const { previous, current, rollbackGuard } = await activateSnapshot(client, ref, { rollbackFrom: values['rollback-from'], intakeDir: values.intake });
     const ms = Math.round(performance.now() - started);
     console.log(`Snapshot active: ${current} (trước đó: ${previous ?? 'không có'}) · ${ms} ms`);
     if (previous && previous !== current)
