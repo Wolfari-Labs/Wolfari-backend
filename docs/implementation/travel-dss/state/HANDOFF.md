@@ -1,7 +1,7 @@
 # Bàn giao Travel DSS
 
-checkpoint_id: CP-20261205T101104Z-05
+checkpoint_id: CP-20261205T101729Z-06
 
-Integration clean at c134401. Complete inactive candidate bd86c923-b63b-4d2f-89f8-7d350a05b483, isolated active base fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14. 1,259,064 candidate POIs, 752,011 refreshed, 507,053 preserved POIs and 507,869 preserved mappings. Existing strict CLI passed (123.67s) with zero invalid rows in every region. A verifier found that an in-scope fact could change without altering denominators. Data worker owns source-exact strict comparison and corruption test. Verification worker owns distinct-node cap and graph smoke. Regression worker finished its two isolated suites; will run on final tree. Do not rebuild data/graphs or activate real candidate.
+Implementation locked at df7b3e4b74fc2f33795719923f823ccff8a882be tree 250c21d671141c5d8dd16d5da0021c8c82225dde. Strict guard now compares exact in-scope fields, legacy hours, disposition keys and provenance to pinned catalog/dispositions and baseline. Worker regression has no remaining repairs. Matrix cap fixed at 713221c, retested on self-host DRIVING in all six areas; P2 DTO consumer compiled at 142b74f. Full candidate remains inactive. Buffered review draft evidence/P1-G1-review.md prepared.
 
-Integrate worker strict facts and matrix changes. Pin final implementation SHA, then run actual strict with run-04, isolated fixture CAS, final regressions and P1-10 review. Preserve inactive pointer. P2 awaits user review.
+Collect full read-only strict JSON and exact-candidate db/trip receipts. Verify active pointer, snapshot status and report hashes. Integrate evidence-only report, finish review and publish final checkpoint. P2 requires approval.

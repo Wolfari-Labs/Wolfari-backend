@@ -1,6 +1,6 @@
 # Ủy quyền và duyệt package
 
-checkpoint_id: CP-20261205T101104Z-05
+checkpoint_id: CP-20261205T101729Z-06
 
 | ID | Chủ thể / căn cứ | Được chấp thuận | Chưa được cấp bởi entry này |
 |---|---|---|---|

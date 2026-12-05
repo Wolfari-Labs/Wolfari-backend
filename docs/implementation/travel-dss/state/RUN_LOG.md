@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T101104Z-05
+checkpoint_id: CP-20261205T101729Z-06
 
 ## Entry format
 
@@ -19,3 +19,5 @@ MIG-P1-001 verified, full raw stage complete. BUILD-P1-001 resumed from committe
 Resumed after interrupted build. Strict runner and DB runner each have an assigned owner. No new dataset or graph build.
 
 REG-P1-002 and PROP-P1-001 passed for their pinned inputs. Remaining acceptance runs will reuse run-04 Parquet, isolated candidate and national graph in place.
+
+Exact integration candidate df7b3e4 pinned. Two workers delivered strict facts and distinct-node changes. Full data gate read-only, archive and graph inputs reused.
