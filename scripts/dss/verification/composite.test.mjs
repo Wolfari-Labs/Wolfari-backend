@@ -123,6 +123,24 @@ test('atomic resume, preserved null and outside sources, gate tamper, CAS compet
     const semantics = await snapshotSemantics(c, base);
     assert.equal(semantics.pois, 2);
     assert.equal(semantics.sources, 2);
+    // Original SHA from this pinned fixture and V008 under UTC.
+    assert.equal(
+      semantics.sha256,
+      '21203dd0352df3f030420219392a030fb8f30f4b0aaff39a1bcd305d001eb386',
+    );
+    const originalTimezone = (await c.query('SHOW TimeZone')).rows[0].TimeZone;
+    try {
+      for (const timezone of ['UTC', 'Asia/Ho_Chi_Minh']) {
+        await c.query("SELECT set_config('TimeZone',$1,false)", [timezone]);
+        assert.deepEqual(
+          await snapshotSemantics(c, base),
+          semantics,
+          'preservation must be independent of session timezone',
+        );
+      }
+    } finally {
+      await c.query("SELECT set_config('TimeZone',$1,false)", [originalTimezone]);
+    }
     assert.deepEqual(await snapshotSemantics(c, b.id), semantics);
     const count = await c.query('SELECT count(*)::int AS n FROM pois WHERE snapshot_id=$1', [b.id]);
     assert.equal(count.rows[0].n, 8);
@@ -146,6 +164,8 @@ test('atomic resume, preserved null and outside sources, gate tamper, CAS compet
       [sibling.id],
     );
     await assert.rejects(strictCompositeGate(c, sibling.id), /PRESERVATION/);
+    await assert.rejects(activateSnapshot(c, 'C'), /PRESERVATION/);
+    assert.equal((await c.query('SELECT id FROM poi_snapshots WHERE is_active')).rows[0].id, base);
     await c.query(
       "UPDATE pois SET fetched_at=fetched_at-interval '1 hour' WHERE snapshot_id=$1 AND province_code IS NULL",
       [sibling.id],
