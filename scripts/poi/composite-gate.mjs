@@ -37,6 +37,9 @@ export async function snapshotSemantics(client, snapshotId, scopeCodes = DSS_SCO
 
 /** Call in a stable transaction. Activation also locks the data relations against writers. */
 export async function strictCompositeGate(client, id) {
+  // Parallel hash joins can exhaust Docker's 64 MiB shared-memory mount on the nationwide snapshot.
+  // All verification queries below share the caller's transaction and retain the same result set.
+  await client.query('SET LOCAL max_parallel_workers_per_gather = 0');
   const {rows:[target]}=await client.query('SELECT manifest FROM poi_snapshots WHERE id=$1',[id]);
   const m=target?.manifest;
   requireGate(m?.kind==='dss-composite-v1' && m.status==='complete','INCOMPLETE');
