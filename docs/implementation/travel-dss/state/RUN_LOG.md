@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T100107Z-04
+checkpoint_id: CP-20261205T101104Z-05
 
 ## Entry format
 
@@ -17,3 +17,5 @@ MIG-P1-001 | PG-P1-001 | intent verified | read before retry. Full source intake
 MIG-P1-001 verified, full raw stage complete. BUILD-P1-001 resumed from committed checkpoint. REG-P1-001 and PROP-P1-001 planned on isolated fixtures only.
 
 Resumed after interrupted build. Strict runner and DB runner each have an assigned owner. No new dataset or graph build.
+
+REG-P1-002 and PROP-P1-001 passed for their pinned inputs. Remaining acceptance runs will reuse run-04 Parquet, isolated candidate and national graph in place.

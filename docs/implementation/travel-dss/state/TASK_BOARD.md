@@ -1,21 +1,21 @@
 # Task board
 
-checkpoint_id: CP-20261205T100107Z-04
+checkpoint_id: CP-20261205T101104Z-05
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
 | Task | Nội dung | State | Owner / worktree | Output / evidence | Blocker / next action |
 |---|---|---|---|---|---|
 | P1-01 | Baseline, môi trường, input inventory và state bootstrap | DONE | integrator + workers | 15fbbab / verification-p1-01 | verify hashes when resuming |
-| P1-02 | Contract/domain/policy freeze | DONE | integrator | 5969645 / 25e65d5 | freeze + provider design |
+| P1-02 | Contract/domain/policy freeze | DONE | integrator | f1d8ec9 / 142b74f | typed receipt consumer passed |
 | P1-03 | Additive schema và compatibility mapping | DONE | integrator | e2b7852 / MIG-P1-001 | old values and idempotent migrations verified |
 | P1-04 | Full-scope source intake và canonical reconciliation | DONE | data | 0cc8233 / a5f6784 | 752011 unique scoped keys |
-| P1-05 | Planning-fact enrichment và region resolver | IN_PROGRESS | data + route | 203ce2f | integrate boundary resolver |
-| P1-06 | Composite snapshot, strict gate và activation guard | IN_PROGRESS | verifier | inactive candidate complete, audit.json | strict query and isolated CAS checks |
-| P1-07 | Route matrix/leg adapter và cache | DONE | route | 25e65d5 / P1-07-provider.md | DRIVING confirmed |
-| P1-08 | Propagate facts qua Places/selection/snapshot resolver | IN_PROGRESS | integrator | data worker 6f20e26 pending integration | check unknown fetched_at through Trip snapshot |
-| P1-09 | Fixtures/checker nền và regression | IN_PROGRESS | integrator + regression | 5ac2f0a | fixture clock and final source-pinned suite |
-| P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | IN_PROGRESS | integrator | local PG + manifest | await candidate strict report |
+| P1-05 | Planning-fact enrichment và region resolver | DONE | data + integrator | 7fe680a / ea1f2a4 / 318fa2f | 8 source receipts, zero eligible official updates |
+| P1-06 | Composite snapshot, strict gate và activation guard | IN_PROGRESS | data + integrator | a6efe95 / 2319ed6 / f34dc8c | guard exact sourced in-scope values |
+| P1-07 | Route matrix/leg adapter và cache | IN_PROGRESS | verifier | 25e65d5 / P1-07-provider.md | fix distinct-node limit; revalidate self-host |
+| P1-08 | Propagate facts qua Places/selection/snapshot resolver | DONE | integrator | fb3495e / 0937053 / ea1f2a4 | SQL and trusted snapshot accepted |
+| P1-09 | Fixtures/checker nền và regression | IN_PROGRESS | integration + regression | d7ba809 / c134401 | final candidate retest after guard/matrix changes |
+| P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | IN_PROGRESS | integrator | 75a0e35 / composite-candidate.md | final technical package pending |
 | P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | TODO | UNASSIGNED | NONE | NONE |
 | P2-02 | Temporal model, duration policy, normalized windows, domain validation | TODO | UNASSIGNED | NONE | NONE |
 | P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | TODO | UNASSIGNED | NONE | NONE |

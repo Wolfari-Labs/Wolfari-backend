@@ -1,7 +1,7 @@
 # Bàn giao Travel DSS
 
-checkpoint_id: CP-20261205T100107Z-04
+checkpoint_id: CP-20261205T101104Z-05
 
-Resumed from verified CP-03. Run-04 composite bd86c923-b63b-4d2f-89f8-7d350a05b483 complete and inactive on isolated PG 35432. Pinned base fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14. Reuse 752011 scoped keys, all dispositions and existing graph. Overlay code integrated at 7fe680a. Data worker 6f20e26 reports 18/18 scoped reads and 8/8 hours tests. Regression 5ac2f0a documents 41 DB and 53 Trip groups at earlier tree. Current strict run hit container shared-memory limit; verifier owns retry. Route worker owns clock fixture and isolated db:test session 19102.
+Integration clean at c134401. Complete inactive candidate bd86c923-b63b-4d2f-89f8-7d350a05b483, isolated active base fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14. 1,259,064 candidate POIs, 752,011 refreshed, 507,053 preserved POIs and 507,869 preserved mappings. Existing strict CLI passed (123.67s) with zero invalid rows in every region. A verifier found that an in-scope fact could change without altering denominators. Data worker owns source-exact strict comparison and corruption test. Verification worker owns distinct-node cap and graph smoke. Regression worker finished its two isolated suites; will run on final tree. Do not rebuild data/graphs or activate real candidate.
 
-Integrate 6f20e26, finish dirty P1 contract/freshness/golden-loader changes, run pinned propagation and regressions, reconcile strict gate and publication evidence, then prepare G1 review.
+Integrate worker strict facts and matrix changes. Pin final implementation SHA, then run actual strict with run-04, isolated fixture CAS, final regressions and P1-10 review. Preserve inactive pointer. P2 awaits user review.
