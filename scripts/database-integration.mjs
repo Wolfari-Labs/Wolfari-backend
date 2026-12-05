@@ -484,7 +484,7 @@ async function main() {
   }
   pass('cài mới và chạy lại cả 5 migration');
   stage = 'schema-and-constraints';
-  const counts = [8, 19, 11, 20, 16];
+  const counts = [8, 20, 14, 20, 16];
   let fks = 0;
   for (const [index, service] of services.entries())
     await db(service, async (client) => {
@@ -513,8 +513,8 @@ async function main() {
                   : ['V001'],
       );
     });
-  assert.equal(fks, 61);
-  pass('69 bảng mô hình + 5 lịch sử, 61 FK');
+  assert.equal(fks, 63);
+  pass('73 bảng mô hình + 5 lịch sử, 63 FK');
   await db('finance', async (client) => {
     await client.query(
       await readFile(
@@ -711,6 +711,8 @@ async function main() {
       'V004',
       'V005',
       'V006',
+      'V007',
+      'V008',
     ]);
     await client.query("INSERT INTO schema_migrations(version) VALUES('V999')");
     try {
