@@ -8,6 +8,7 @@ export interface EngineLeg {
   durationMs: number | null;
   reason?: string;
   stale?: boolean;
+  isMock?: boolean;
   evidenceId?: string;
 }
 export interface EngineVisit {

@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T151806Z-13
+checkpoint_id: CP-20261205T151831Z-14
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -24,7 +24,7 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P2-06 | Trip trusted snapshot, preview receipts và hash/version race | IN_PROGRESS | p2-trip | NONE | NONE |
 | P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | TODO | UNASSIGNED | NONE | NONE |
 | P2-08 | Transaction Apply, replay, permissions, NO_CHANGE, retention | TODO | UNASSIGNED | NONE | NONE |
-| P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | IN_PROGRESS | p2-core / p2-trip | NONE | NONE |
+| P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core / p2-trip | NONE | NONE |
 | P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | IN_PROGRESS | p2-runtime | NONE | NONE |
 | P2-11 | Independent verification, meaningful property tests, defect repair | IN_PROGRESS | p2-check | NONE | NONE |
 | P2-12 | G2 review, handoff giai đoạn 3 | TODO | UNASSIGNED | NONE | NONE |
@@ -57,3 +57,8 @@ M1 integrated working tree: P2-01 confirms hashes of 42 source inputs, 4 Parquet
 CP-20261205T151806Z-13 · P2-04
 
 M1 integrated fca242e. M2 adds current replay, nearest feasible, regret-2 and bounded relocate/swap on frozen evidence, with reproducible deterministic cutoff. Core build and vitest package suite passed on assembled M2. PG/HTTP verification runs separately; G2 NOT_RUN. Next integrate DS04 temporal checker.
+
+
+CP-20261205T151831Z-14 · P2-09 core only
+
+M2 integrated. DS04 core scans every intersecting half-open interval, preserves ambiguous adjacency, computes all counts, renders one page and reports directed travel deficits. Core tests on branch include nested overlaps, 35 minute deficit and 500 intervals. Trip snapshot/paging remains in M5. Next Travel worker pool and RPCs.

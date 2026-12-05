@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T151806Z-13
+checkpoint_id: CP-20261205T151831Z-14
 
 ## Entry format
 
@@ -44,3 +44,8 @@ M1 integrated working tree: P2-01 confirms hashes of 42 source inputs, 4 Parquet
 CP-20261205T151806Z-13 · P2-04
 
 M1 integrated fca242e. M2 adds current replay, nearest feasible, regret-2 and bounded relocate/swap on frozen evidence, with reproducible deterministic cutoff. Core build and vitest package suite passed on assembled M2. PG/HTTP verification runs separately; G2 NOT_RUN. Next integrate DS04 temporal checker.
+
+
+CP-20261205T151831Z-14 · P2-09 core only
+
+M2 integrated. DS04 core scans every intersecting half-open interval, preserves ambiguous adjacency, computes all counts, renders one page and reports directed travel deficits. Core tests on branch include nested overlaps, 35 minute deficit and 500 intervals. Trip snapshot/paging remains in M5. Next Travel worker pool and RPCs.

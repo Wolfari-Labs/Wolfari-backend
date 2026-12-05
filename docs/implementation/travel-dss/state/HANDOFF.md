@@ -1,9 +1,9 @@
 # Bàn giao Phase 2
 
-checkpoint_id: CP-20261205T151806Z-13
+checkpoint_id: CP-20261205T151831Z-14
 
-CP-20261205T151806Z-13 · P2-04
+CP-20261205T151831Z-14 · P2-09 core only
 
-M1 integrated fca242e. M2 adds current replay, nearest feasible, regret-2 and bounded relocate/swap on frozen evidence, with reproducible deterministic cutoff. Core build and vitest package suite passed on assembled M2. PG/HTTP verification runs separately; G2 NOT_RUN. Next integrate DS04 temporal checker.
+M2 integrated. DS04 core scans every intersecting half-open interval, preserves ambiguous adjacency, computes all counts, renders one page and reports directed travel deficits. Core tests on branch include nested overlaps, 35 minute deficit and 500 intervals. Trip snapshot/paging remains in M5. Next Travel worker pool and RPCs.
 
 Baseline G1 và locator dữ liệu trong [CP-10](checkpoints/CP-20261205T145817Z-10.md).

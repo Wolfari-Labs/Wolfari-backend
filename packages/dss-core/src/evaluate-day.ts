@@ -105,6 +105,8 @@ export function evaluate(input: Prepared, seq: Sequence): Evaluation {
     travel += value;
     if (leg?.stale)
       unknown.push({ reason: 'STALE_ROUTE_EVIDENCE', indices, evidence: leg.evidenceId });
+    if (leg?.isMock)
+      unknown.push({ reason: 'MOCK_ROUTE_EVIDENCE', indices, evidence: leg.evidenceId });
     return value;
   }
   let startEntered = false,

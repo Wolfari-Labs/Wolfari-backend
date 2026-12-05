@@ -3,6 +3,7 @@ export * from './engine-types';
 export * from './opening-hours';
 export * from './request';
 export * from './solve-day';
+export * from './temporal';
 export type * from './contracts';
 export const DSS_SCOPE = Object.freeze(['01', '22', '31', '46', '48', '79'] as const);
 export const DSS_ROUTE_POLICY = Object.freeze({

@@ -64,6 +64,16 @@ it('distinguishes checked feasibility, unknown opening hours and hard closing vi
     'LAST_ADMISSION_PASSED',
   );
 });
+it('reports a simulated directed leg independently of freshness', () => {
+  const input = prepareDay({
+    ...day,
+    startAnchor: 0,
+    matrix: [[{ durationMs: 0, isMock: true, stale: false, evidenceId: 'sim' }]],
+  });
+  const e = evaluate(input, { order: [0], active: new Set([0]) });
+  expect(e.verdict).toBe('UNKNOWN');
+  expect(e.unknown).toEqual([{ reason: 'MOCK_ROUTE_EVIDENCE', indices: [0], evidence: 'sim' }]);
+});
 it('keeps nested immutable conflicts visible across unknown route and untimed context', () => {
   const input = prepareDay({
     ...day,

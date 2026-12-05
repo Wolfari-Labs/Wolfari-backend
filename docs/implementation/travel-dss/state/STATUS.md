@@ -4,14 +4,14 @@
 |---|---|
 | pack_version | 1.0 |
 | execution_initialized | true |
-| checkpoint_id | CP-20261205T151806Z-13 |
-| checkpoint_path | state/checkpoints/CP-20261205T151806Z-13.md |
-| checkpoint_sha256 | 4814b37c85e911ff93552678e99ba0a859f0ec0b79e4aeffebcad244843ffd52 |
+| checkpoint_id | CP-20261205T151831Z-14 |
+| checkpoint_path | state/checkpoints/CP-20261205T151831Z-14.md |
+| checkpoint_sha256 | 9a504f2663bc1ce1f5b2869c086674e91b6bf39a2d4b632f0d46852b0860eedc |
 | integrator | Codex root |
-| writer_claim_token | 448a5155a26b42c4b905ed96f678d5e1 |
-| actual_head | fca242e8c81d9f2d4997f582e1130369e618a15c |
+| writer_claim_token | 1db2ae2d86f1448bbfb476ddc5ff8d46 |
+| actual_head | b7569075b193579a4e7c09b11fbd00f27144aa5d |
 | phase_current | P2 IN_PROGRESS |
-| task_current | P2-04 |
+| task_current | P2-09 core only |
 | branch_worktree | integration/travel-dss-p2-p3, Wolfari-backend-dss-p2-p3 |
 | durability_status | REMOTE_VERIFIED (baseline a6928a6); LOCAL_ONLY (P2 work, runtime artifacts) |
 | release_state | NOT_PREPARED |
