@@ -1010,9 +1010,33 @@ export interface DeleteTripCoverResponse {
   trip?: Trip | undefined;
 }
 
+export interface PreviewRouteOrderRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  request_json?: string | undefined;
+}
+
+export interface PreviewRouteOrderResponse {
+  result_json?: string | undefined;
+}
+
+export interface ValidateScheduleRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  request_json?: string | undefined;
+}
+
+export interface ValidateScheduleResponse {
+  result_json?: string | undefined;
+}
+
 export const WOLFARI_TRIP_V1_PACKAGE_NAME = "wolfari.trip.v1";
 
 export interface TripServiceClient {
+  previewRouteOrder(request: PreviewRouteOrderRequest, metadata?: Metadata): Observable<PreviewRouteOrderResponse>;
+
+  validateSchedule(request: ValidateScheduleRequest, metadata?: Metadata): Observable<ValidateScheduleResponse>;
+
   saveSelectedLocation(
     request: SaveSelectedLocationRequest,
     metadata?: Metadata,
@@ -1145,6 +1169,16 @@ export interface TripServiceClient {
 }
 
 export interface TripServiceController {
+  previewRouteOrder(
+    request: PreviewRouteOrderRequest,
+    metadata?: Metadata,
+  ): Promise<PreviewRouteOrderResponse> | Observable<PreviewRouteOrderResponse> | PreviewRouteOrderResponse;
+
+  validateSchedule(
+    request: ValidateScheduleRequest,
+    metadata?: Metadata,
+  ): Promise<ValidateScheduleResponse> | Observable<ValidateScheduleResponse> | ValidateScheduleResponse;
+
   saveSelectedLocation(
     request: SaveSelectedLocationRequest,
     metadata?: Metadata,
@@ -1393,6 +1427,8 @@ export interface TripServiceController {
 export function TripServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
+      "previewRouteOrder",
+      "validateSchedule",
       "saveSelectedLocation",
       "deleteSelectedLocation",
       "exportPlanPdf",

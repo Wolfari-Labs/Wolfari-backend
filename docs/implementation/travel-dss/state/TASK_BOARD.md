@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T152238Z-15
+checkpoint_id: CP-20261205T152405Z-16
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -21,11 +21,11 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
 | P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
 | P2-05 | Travel orchestration, worker pool, matrix/evidence/deadline | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-runtime | NONE | NONE |
-| P2-06 | Trip trusted snapshot, preview receipts và hash/version race | IN_PROGRESS | p2-trip | NONE | NONE |
-| P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | TODO | UNASSIGNED | NONE | NONE |
-| P2-08 | Transaction Apply, replay, permissions, NO_CHANGE, retention | TODO | UNASSIGNED | NONE | NONE |
+| P2-06 | Trip trusted snapshot, preview receipts và hash/version race | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-trip | NONE | NONE |
+| P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | VERIFIED_UNCOMMITTEDTODO UNASSIGNED | NONE | NONE |
+| P2-08 | Transaction Apply, replay, permissions, NO_CHANGE, retention | VERIFIED_UNCOMMITTEDTODO UNASSIGNED | NONE | NONE |
 | P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core / p2-trip | NONE | NONE |
-| P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | IN_PROGRESS | p2-runtime | NONE | NONE |
+| P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-runtime | NONE | NONE |
 | P2-11 | Independent verification, meaningful property tests, defect repair | IN_PROGRESS | p2-check | NONE | NONE |
 | P2-12 | G2 review, handoff giai đoạn 3 | TODO | UNASSIGNED | NONE | NONE |
 | P3-01 | Reconcile HEAD, trạng thái P1/P2 và environment | TODO | UNASSIGNED | NONE | NONE |
@@ -67,3 +67,8 @@ M2 integrated. DS04 core scans every intersecting half-open interval, preserves 
 CP-20261205T152238Z-15 · P2-05
 
 M3 ea7592d: 19/19 core checks including streaming every warning into a digest, distinct mock/stale route evidence. M4 pins catalog, batches bounded OSRM IO and runs the search off the event loop with one worker/16 waiters; DS04 requests only comparable directed legs. Travel build, contracts:lint/check passed (155-RPC intermediate catalog); 18 adapter/pool tests and four orchestration tests passed. Next integrate Trip and Gateway on branch; isolated worker HTTP/PostgreSQL run passed at a different prior source state.
+
+
+CP-20261205T152405Z-16 · P2-06 P2-07 P2-08 P2-09 P2-10
+
+M4 integrated 6148d02. M5 delivers Gateway/Trip entry points, stored semantic groups, hash-bound selected projections, atomic version/receipt/outbox and pinned DS04 pages. Integrated full build exit 0, contracts:check reproduced 157 RPCs/167 REST inventory entries, Trip plus recommendation Gateway tests 56/56. PostgreSQL fixture package previously exercised version race, rollback, subset, provider refresh and stopped Travel; final candidate run pending. Next pin candidate for P2-11/E2 and full G2 regression.

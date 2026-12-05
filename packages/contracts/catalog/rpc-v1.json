@@ -1542,6 +1542,26 @@
     "source": "Trip private cover image upload/read/remove"
   },
   {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "PreviewRouteOrder",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 9000,
+    "source": "FR-DS02/FR-DS04 Travel DSS contract freeze v1"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "ValidateSchedule",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 9000,
+    "source": "FR-DS02/FR-DS04 Travel DSS contract freeze v1"
+  },
+  {
     "package": "wolfari.travel.v1",
     "service": "TravelService",
     "method": "RecommendRouteOrder",
