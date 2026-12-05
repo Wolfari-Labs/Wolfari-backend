@@ -63,11 +63,11 @@ async function main() {
       return;
     }
     const started = performance.now();
-    const { previous, current } = await activateSnapshot(client, ref, { rollbackFrom: values['rollback-from'] });
+    const { previous, current, rollbackGuard } = await activateSnapshot(client, ref, { rollbackFrom: values['rollback-from'] });
     const ms = Math.round(performance.now() - started);
     console.log(`Snapshot active: ${current} (trước đó: ${previous ?? 'không có'}) · ${ms} ms`);
     if (previous && previous !== current)
-      console.log(`Base trước đó: ${previous}. Với DSS composite, dùng --rollback-from <active UUID>.`);
+      console.log(`Quay lại: corepack pnpm poi:activate ${previous}${rollbackGuard ? ' --rollback-from ' + rollbackGuard : ''}`);
   } finally {
     await client.end();
   }

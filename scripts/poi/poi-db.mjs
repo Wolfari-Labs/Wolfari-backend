@@ -89,7 +89,9 @@ export async function activateSnapshot(client, ref, { rollbackFrom } = {}) {
   // Fresh statistics so the planner sees the new active snapshot (sample-based, ~1 s per table).
   await client.query('ANALYZE poi_snapshots');
   await client.query('ANALYZE pois');
-  return { previous, current: target.version };
+  const rollbackGuard = rollbackFrom === undefined && target.manifest.kind === 'dss-composite-v1'
+    ? target.id : null;
+  return { previous, current: target.version, rollbackGuard };
 }
 
 /**
