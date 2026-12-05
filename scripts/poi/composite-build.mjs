@@ -239,21 +239,28 @@ export async function buildComposite(c, dir, version) {
       });
       console.log(id, 'outside/null preserved');
     }
-    db = await DuckDBInstance.create(':memory:', { threads: '2', memory_limit: '1GB' });
+    db = await DuckDBInstance.create(':memory:', {
+      threads: '1',
+      memory_limit: '512MB',
+      preserve_insertion_order: 'true',
+    });
     duck = await db.connect();
-    for (const [key, order, write] of [
-      ['catalog', 'wolfari_key', writeCatalog],
-      ['dispositions', 'source,source_id', writeDispositions],
+    for (const [key, write] of [
+      ['catalog', writeCatalog],
+      ['dispositions', writeDispositions],
     ]) {
       let done = m.progress[key],
         limit = m.inputs[key].rows;
       if (done === limit) continue;
-      // Primary-key order and a pinned file SHA make each acknowledged row offset stable across restarts.
+      // One pinned Parquet file provides immutable ordinals. Verify every ordinal before commit;
+      // sorting the full catalog by a key would also materialize all planning JSON in memory.
       const result =
         await duck.stream(`SELECT * ${key === 'catalog' ? 'REPLACE (planning_facts::VARCHAR AS planning_facts)' : ''}
-    FROM read_parquet(${sqlLiteral(release.paths[key])}) ORDER BY ${order} OFFSET ${Number(done)}`);
+    FROM read_parquet(${sqlLiteral(release.paths[key])},file_row_number=true) WHERE file_row_number >= ${Number(done)}`);
       try {
         for await (const rows of result.yieldRowObjectJson()) {
+          if (rows.some((r, i) => Number(r.file_row_number) !== done + i))
+            throw Error('PARQUET_ORDER_CHANGED');
           if (key === 'catalog')
             for (const row of rows) row.planning_facts = JSON.parse(row.planning_facts);
           await transaction(c, async () => {
