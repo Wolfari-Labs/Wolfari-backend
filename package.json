@@ -63,7 +63,7 @@
     "poi:activate": "node scripts/poi/snapshots.mjs activate",
     "poi:prune": "node scripts/poi/snapshots.mjs prune",
     "dss:composite": "node scripts/poi/composite-build.mjs",
-    "dss:test": "corepack pnpm --filter @wolfari/dss-core build && node --test scripts/dss/verification/foundation.test.mjs scripts/poi/dss-data.test.mjs scripts/poi/dss-hours-overlay.test.mjs && vitest run packages/dss-core apps/travel-intelligence-service/src/dss-catalog.test.ts apps/travel-intelligence-service/src/dss-route.test.ts apps/travel-intelligence-service/src/dss-search.test.ts",
+    "dss:test": "corepack pnpm --filter @wolfari/dss-core build && tsc --noEmit --strict --target ES2022 --module Node16 --moduleResolution Node16 --skipLibCheck scripts/dss/verification/receipt-contract.ts && node --test scripts/dss/verification/foundation.test.mjs scripts/poi/dss-data.test.mjs scripts/poi/dss-hours-overlay.test.mjs && vitest run packages/dss-core apps/travel-intelligence-service/src/dss-catalog.test.ts apps/travel-intelligence-service/src/dss-route.test.ts apps/travel-intelligence-service/src/dss-search.test.ts",
     "poi:gates": "node scripts/poi/gates.mjs",
     "poi:images": "node scripts/poi/images/run.mjs",
     "contracts:lint": "node scripts/contracts.mjs lint",

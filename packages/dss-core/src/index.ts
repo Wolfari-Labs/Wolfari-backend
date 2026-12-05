@@ -114,6 +114,7 @@ export interface DayScope {
 }
 export interface RouteOrderRequest {
   expected_plan_version: number;
+  region_codes?: readonly (typeof DSS_SCOPE)[number][];
   travel_mode: TravelMode;
   apply_mode: 'ORDER_ONLY' | 'ORDER_AND_TIME';
   days: readonly DayScope[];
