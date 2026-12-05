@@ -1,4 +1,5 @@
 export * from './facts';
+export type * from './contracts';
 export const DSS_SCOPE = Object.freeze(['01', '22', '31', '46', '48', '79'] as const);
 export const DSS_ROUTE_POLICY = Object.freeze({
   routeBudgetMs: 4000,
@@ -107,6 +108,7 @@ export interface DayScope {
   available_windows: readonly { starts_at: string; ends_at: string }[];
   requested: readonly OccurrenceRef[];
   movable_activity_ids: readonly string[];
+  duration_overrides?: readonly { occurrence: OccurrenceRef; minutes: number }[];
   start_anchor?: { selected_location_id: string };
   end_anchor?: { selected_location_id: string };
 }
