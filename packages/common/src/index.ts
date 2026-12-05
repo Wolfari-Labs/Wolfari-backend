@@ -1,3 +1,4 @@
+export { DSS_SCOPE } from '@wolfari/dss-core';
 export { bootstrapApp } from './bootstrap';
 export { CorrelationMiddleware, currentCorrelationId, normalizeCorrelationId } from './correlation';
 export { validateAppEnvironment } from './environment';

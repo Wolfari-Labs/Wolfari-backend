@@ -73,3 +73,5 @@ Giữ nguyên kết quả, ngày, SHA và giới hạn trong các báo cáo. PAS
 - [Hồ sơ đồng bộ 01–02/10/2026](history/documentation-update-2026-10-02.md), [nguồn cũ và cách khôi phục](history/README.md).
 
 Không xóa migration, manifest, contract sinh tự động, DOCX hoặc bằng chứng kiểm chứng chỉ vì ít được mở. Không commit `.env`, credentials, raw log nhạy cảm hoặc dữ liệu demo.
+
+[Triển khai Travel DSS](implementation/travel-dss/README.md).

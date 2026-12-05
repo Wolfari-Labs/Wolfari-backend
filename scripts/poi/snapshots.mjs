@@ -21,6 +21,8 @@ const { values, positionals } = parseArgs({
     env: { type: 'string', default: DEFAULT_ENV },
     'dry-run': { type: 'boolean', default: false },
     keep: { type: 'string', default: '1' },
+    'rollback-from': { type: 'string' },
+    intake: { type: 'string' },
   },
 });
 const [command, ref] = positionals;
@@ -30,7 +32,7 @@ async function main() {
     throw new Error('Lệnh: list | activate <snapshot> | prune [--keep 1] [--dry-run]');
   if (command === 'activate' && !ref) throw new Error('Lệnh: corepack pnpm poi:activate <version|id>');
   const client = await connectTravel(await travelUrl(values.env), {
-    statementTimeout: command === 'prune' ? '30min' : '30s',
+    statementTimeout: command === 'list' ? '30s' : '30min',
   });
   try {
     if (command === 'prune') {
@@ -62,11 +64,11 @@ async function main() {
       return;
     }
     const started = performance.now();
-    const { previous, current } = await activateSnapshot(client, ref);
+    const { previous, current, rollbackGuard } = await activateSnapshot(client, ref, { rollbackFrom: values['rollback-from'], intakeDir: values.intake });
     const ms = Math.round(performance.now() - started);
     console.log(`Snapshot active: ${current} (trước đó: ${previous ?? 'không có'}) · ${ms} ms`);
     if (previous && previous !== current)
-      console.log(`Quay lại: corepack pnpm poi:activate ${previous}`);
+      console.log(`Quay lại: corepack pnpm poi:activate ${previous}${rollbackGuard ? ' --rollback-from ' + rollbackGuard : ''}`);
   } finally {
     await client.end();
   }

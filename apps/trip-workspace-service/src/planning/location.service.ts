@@ -125,8 +125,7 @@ export class LocationService {
             if (
               !providerId ||
               providerId.length > 2048 ||
-              !fetchedAt ||
-              !Number.isFinite(Date.parse(fetchedAt))
+              (fetchedAt === null ? !selection.place.planning_facts : !Number.isFinite(Date.parse(fetchedAt)))
             )
               return fail('VALIDATION_FAILED', 400);
             metadata = {
@@ -148,8 +147,8 @@ export class LocationService {
           changed = false;
         } else {
           const created = await client.query<{ id: string }>(
-            `INSERT INTO selected_locations(trip_id,provider,provider_place_id,name,address,latitude,longitude,source,fetched_at,metadata,created_by_user_id)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11) RETURNING id`,
+            `INSERT INTO selected_locations(trip_id,provider,provider_place_id,name,address,latitude,longitude,source,fetched_at,metadata,created_by_user_id,planning_facts)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11,$12::jsonb) RETURNING id`,
             [
               input.tripId,
               provider,
@@ -162,6 +161,7 @@ export class LocationService {
               fetchedAt,
               JSON.stringify(metadata),
               input.actorUserId,
+              'planning_facts' in place && place.planning_facts ? JSON.stringify(place.planning_facts) : null,
             ],
           );
           locationId = created.rows[0]!.id;

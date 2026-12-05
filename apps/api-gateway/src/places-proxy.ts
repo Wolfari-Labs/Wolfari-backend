@@ -1,7 +1,7 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type ServiceDefinition, type MethodDefinition } from '@grpc/proto-loader';
 import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
-import { productionTransportBlocked } from '@wolfari/common';
+import { DSS_SCOPE, productionTransportBlocked } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TripClient } from './trip-client';
 import { publicPlaceImage } from './poi-image-http';
@@ -23,7 +23,7 @@ const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)[
 ] as ServiceDefinition;
 const PLACE_PROVIDERS = ['WOLFARI', 'GEOAPIFY'];
 const SEARCH_PROVIDERS = ['WOLFARI', 'GEOAPIFY', 'WOLFARI+GEOAPIFY'];
-const SOURCE_DATASETS = ['golden', 'overture', 'geoapify'];
+const SOURCE_DATASETS = ['golden', 'overture', 'geoapify', 'osm'];
 /** POI-OVERTURE §4.1 `category` values; absent = the 4 default groups. */
 export const PLACE_SEARCH_GROUPS = [
   'tourism',
@@ -81,6 +81,9 @@ export function publicPlace(value: unknown): Record<string, unknown> {
   delete fields.typical_duration_min;
   delete fields.fetched_at;
   delete fields.confidence;
+  delete fields.planning_facts_json;
+  if (typeof row.planning_facts_json === 'string' && row.planning_facts_json)
+    fields.planning_facts = responseRecord(JSON.parse(row.planning_facts_json));
   const confidence = row.confidence;
   const dataset = text('source_dataset');
   return {
@@ -183,9 +186,14 @@ export class PlacesProxy {
           'radius_m',
           'category',
           'geocode',
+          'dss_region_codes',
           'bbox',
           'limit',
         ]);
+        const regions = url.searchParams.get('dss_region_codes')?.split(',');
+        if (regions && (regions.length > DSS_SCOPE.length || new Set(regions).size !== regions.length ||
+            regions.some(code => !(DSS_SCOPE as readonly string[]).includes(code))))
+          return fail(response, 422, 'UNSUPPORTED_DSS_SCOPE');
         const bbox = parseBbox(url.searchParams.get('bbox'));
         const limitText = url.searchParams.get('limit');
         if (limitText !== null && (!/^\d{1,3}$/.test(limitText) || +limitText < 1 || +limitText > 300))
@@ -218,6 +226,7 @@ export class PlacesProxy {
               longitude: number('longitude', 108.2022),
             },
             radius_m: radius,
+            ...(regions ? { dss_region_codes: regions } : {}),
             category,
             geocode: url.searchParams.get('geocode') === 'true',
             ...(bbox ? { bbox } : {}),

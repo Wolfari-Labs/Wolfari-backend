@@ -25,6 +25,8 @@ import {
   type CatalogResult,
 } from './poi-catalog';
 import { heroImages } from './poi-media';
+import { dssSearchRegions, scopeExternalPlaces } from './dss-search';
+import { loadConfiguredDssBoundary } from './dss-catalog-boundary';
 
 /** Public search group → Geoapify categories ('' = the group is never sent to Geoapify). */
 export const PLACE_CATEGORIES: Record<PlaceSearchCategory, string> = {
@@ -119,6 +121,7 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     limit,
     bbox,
     geocode: request.geocode === true,
+    dssRegions: dssSearchRegions(request.dss_region_codes),
   };
 }
 export function geoapifyPlaces(payload: unknown, fetchedAt: string): PlaceSnapshot[] {
@@ -242,13 +245,14 @@ export class PlacesService {
     });
     const curated: TravelV1.Place[] = catalog.slice(0, limit).map((poi) => {
       const place = catalogSnapshot(poi);
-      const golden = poi.source_dataset !== 'overture';
+      const golden = !poi.source_dataset || poi.source_dataset === 'golden';
       return {
         id: poi.wolfari_key,
         name: place.name,
         address: place.address,
         coordinates: { latitude: place.latitude, longitude: place.longitude },
         opening_hours: [],
+        planning_facts_json: JSON.stringify(place.planning_facts),
         categories: place.categories,
         attribution: place.attribution,
         selection_token: sign(place),
@@ -260,17 +264,26 @@ export class PlacesService {
         ...(poi.typical_duration_min ? { typical_duration_min: poi.typical_duration_min } : {}),
         activity_type: poi.activity_type ?? '',
         dress_code_hint: poi.dress_code_hint ?? '',
-        source_dataset: golden ? 'golden' : 'overture',
+        source_dataset: golden ? 'golden' : poi.source_dataset!,
         category_group: poiCategoryGroup(poi.category) ?? '',
         province_code: poi.province_code ?? '',
         province_name: vnProvinceName(poi.province_code),
-        ...(!golden && poi.confidence !== null ? { confidence: poi.confidence } : {}),
+        ...(poi.source_dataset === 'overture' && poi.confidence !== null ? { confidence: poi.confidence } : {}),
         data_release: poi.source_release ?? '',
-        fetched_at: timestamp(new Date(place.fetched_at)),
+        fetched_at: place.fetched_at ? timestamp(new Date(place.fetched_at)) : undefined,
         ...(heroes.has(poi.poi_id) ? { hero_image: heroes.get(poi.poi_id) } : {}),
       };
     });
-    const extra: TravelV1.Place[] = (external?.rows ?? [])
+    const needsBoundary = !!external?.rows.length && !!query.dssRegions;
+    const boundary = needsBoundary
+      ? await loadConfiguredDssBoundary(this.config.get<string>('DSS_BOUNDARY_DIR')).catch(() => null)
+      : null;
+    const externalRows = scopeExternalPlaces(
+      external?.rows ?? [],
+      query.dssRegions,
+      boundary?.byPoint.bind(boundary),
+    );
+    const extra: TravelV1.Place[] = externalRows
       .filter((place) => !duplicatesCatalog(place, catalog))
       .slice(0, Math.max(limit - curated.length, 0))
       .map((place) => ({
@@ -290,14 +303,15 @@ export class PlacesService {
         activity_type: '',
         dress_code_hint: '',
         source_dataset: 'geoapify',
+        ...(place.planning_facts ? { planning_facts_json: JSON.stringify(place.planning_facts) } : {}),
         category_group: query.groups.length === 1 ? query.groups[0]! : '',
-        province_code: '',
-        province_name: '',
+        province_code: place.planning_facts?.region.value?.code ?? '',
+        province_name: vnProvinceName(place.planning_facts?.region.value?.code ?? null),
         data_release: '',
-        fetched_at: timestamp(new Date(place.fetched_at)),
+        fetched_at: place.fetched_at ? timestamp(new Date(place.fetched_at)) : undefined,
       }));
     const data = [...curated, ...extra];
-    const warning = external?.warning;
+    const warning = external?.warning ?? (needsBoundary && !boundary ? 'DSS_BOUNDARY_UNAVAILABLE' : undefined);
     const fetched =
       extra.length || !curated.length
         ? (external?.fetched ?? new Date())

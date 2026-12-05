@@ -1847,6 +1847,10 @@
             "type": "object",
             "additionalProperties": false
           },
+          "planning_facts": {
+            "type": "object",
+            "description": "Versioned planning facts from the selected location, including per-field origin, status and source evidence."
+          },
           "opening_hours": {
             "oneOf": [
               {

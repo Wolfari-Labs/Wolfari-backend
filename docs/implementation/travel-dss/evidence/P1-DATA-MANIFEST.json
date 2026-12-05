@@ -1,0 +1,178 @@
+{
+  "schema": "dss-intake-v1",
+  "revision": "6a04287359b8203b162b708c176df7ee30e4935c2b5c2ebc9db2ca5684071296",
+  "source_releases": {
+    "overture": "2026-10-21.0",
+    "osm": "2026-11-21",
+    "boundary": "8b78ba5118715e1fa81769286724db79346abf52"
+  },
+  "scope": [
+    "01",
+    "22",
+    "31",
+    "46",
+    "48",
+    "79"
+  ],
+  "hashes": {
+    "raw-vn-bbox-2026-10-21.0.parquet": "5bab084d1c3419536d87e408fca20694178280322724448b9e2cdf7c9ef716ba",
+    "raw-vn-bbox-2026-10-21.0.manifest.json": "46a5fbfe5e48e41250c542a418f5f0811af4ca47248d7f0819b32a3ca5eba278",
+    "vietnam-261121.osm.pbf": "7c1eb2a9d37ba3bce4220c69da59f2c0affff12350168da8a86a02b80edb1ee2",
+    "manifest.json": "bf9d987c9bc0c446b0d16463043e4d5e3b3bbb5eebff9a5467c47919f42260f7",
+    "golden-golden-danang-20261118-2050.json": "d709f9949919dbc6d5a87b27eb492364c8f63122ac3fccb802a184406dc1644c",
+    "golden-sources.parquet": "a71fb26e1d94fad8ab61cc077b5012d7410ed9b87a23ba4e4ca33f10f518a597",
+    "pois.parquet": "62b55d6922b5e72d6b899b16be15dcb071dd060382164981ee27fe0a7f910a1c",
+    "COMMIT": "cca4c7572e7d99609d19dd60bf02998d84f5fb88dbbbb76163a76c74114c1994",
+    "01_ha_noi.geojson": "0f057e5166bdf614ddcd6dc5d0f2f35b39097ad0fdea1554ceef217a6a0d61e8",
+    "04_cao_bang.geojson": "21f3a71d69d059432136bea1b8d6b930ed06675367512ea3a547bd6fd9d51c73",
+    "08_tuyen_quang.geojson": "7260f131540cfe1349d7f0cf4c558ca9f491db82ec62b66a1715066049c43d86",
+    "11_dien_bien.geojson": "020abaa26642c00a5aa2277bf0490b898aaaea7532cb34b02595898d42c7f8ff",
+    "12_lai_chau.geojson": "ce0dbc64485b5b4f971fb6f0d0f1ab6d0d40469f9b431997bf909aa50f349fee",
+    "14_son_la.geojson": "7faeaa13242391decf621711c6399c88edb9ba8e6753445f4aea862c3d14d0fa",
+    "15_lao_cai.geojson": "fdbe1fbd9cba83005fdb365f861c3009be2d06aa667ed738199c64e9039f879d",
+    "19_thai_nguyen.geojson": "83a419ecf4a3d5593411293640a063c34805dcdc427b616433a2759b6e9a8cda",
+    "20_lang_son.geojson": "4344095b4e86febae803a79b33b10459ffcbf1defc5a8c7dba15afdd7dbffdfd",
+    "22_quang_ninh.geojson": "ce891474d34c03832478838f39043a4fcf61e9167c946bb2678cf89b85977435",
+    "24_bac_ninh.geojson": "d37f3590731ee4e2300dcac1bc3d19356a340188eeebab341db82944e0ce74ec",
+    "25_phu_tho.geojson": "49d5fd19ecfbe02b486c8885e601982b51dc602b048eedf5a6b8dbe9f5e11f77",
+    "31_hai_phong.geojson": "0e9dacddb6a1753e00698bf164b6e70d21950c6e960c3c544209e46e1763b1c3",
+    "33_hung_yen.geojson": "246a7e175953ea385b005abb5bca933593feca2fef1219e7a53005733bbc1c10",
+    "37_ninh_binh.geojson": "906b7f5f21d9a0c5aba25e709cadbd43155d56a2fdc9f1a05655326229db0604",
+    "38_thanh_hoa.geojson": "88eea91152a88f6dfb398b8647c537744ba3aa1d0799f89e23f1de2ac8c2ce70",
+    "40_nghe_an.geojson": "0614867fe78fd63b44061f94ef22f0f4f270c6bcfbd995e4d7eb175b834dea50",
+    "42_ha_tinh.geojson": "9703fb67ee694732b3981044e7dfc28127270a9be30ef7be4fc9590897c86062",
+    "44_quang_tri.geojson": "aa69875ce368a89c8ce33c9f2be8707242e7f8a4fd24010df53c67ea15138753",
+    "46_hue.geojson": "2b4d12cc9aa16ad72dfde0ec3794d882f9a87c8e1bf8a87eed257e85180bb687",
+    "48_da_nang.geojson": "6d085f01b9a419920df29c36eb11a5624d93d2f34ab7005e67e5588e820b25d1",
+    "51_quang_ngai.geojson": "c6361ce272d42359f3106accd4982b4db61858f14052cb9776609cc760e3a197",
+    "52_gia_lai.geojson": "f3dcadbba934137131603098315b0922da9e6e42b3bb96a75fffec31be3ac618",
+    "56_khanh_hoa.geojson": "3cbfab0ed82725c91a45edd24cfdea107f2a733d1f7074c331738db395cada4e",
+    "66_dak_lak.geojson": "cfbb0058e03a5938fedb2e68bd2f9777d6c830e4636e65618528895d91b5a222",
+    "68_lam_dong.geojson": "3069706af72299d49712d690e71c7f6941dd323aaf129b1904e1b8c491bf9830",
+    "75_dong_nai.geojson": "58c7b21060f5e049868bfff9746008e1a3dd722c3d6dc0387b37af59d9e9405f",
+    "79_ho_chi_minh.geojson": "719909e60b16667796cc2afe3754db909b16cbe212dfecabe7c74f25dfcb6022",
+    "80_tay_ninh.geojson": "fa6353ed1190bb980e8b7aefda1f776b9f3c3a74629ffcbb488ae5ebfa5cbde4",
+    "82_dong_thap.geojson": "0f526bb13d9e170aa7fe340291997372d23b7a8f4db53ea33ce1cb0ae72e16da",
+    "86_vinh_long.geojson": "cf79c084d2183778359192da9263128fa160a31e590fb729bfb761b6aae766da",
+    "91_an_giang.geojson": "f926c0b04468a4c7ed05ae0d8ccf17792b87e1b4a5dae60cb5c45b061a22d03d",
+    "92_can_tho.geojson": "dc059d789fbfacf866d5e1ab6423778f956f2249aed0b4bc7c5653b56751ebd9",
+    "96_ca_mau.geojson": "577dbf7ed1be729369d1b1f7327fcc392ea0dc8dff8bf5186a6a424a8cfc410d",
+    "csv.mjs": "8d13f66647cf8280a7e2a49b95425ff092f744baaf6a03b996fa0b7a7ec658de",
+    "overrides.mjs": "a16b6fd87908195cb4f505d477c2bc2e3406325ec96338ae3d037f2da86d7828",
+    "overture-taxonomy.mjs": "7786217d37fb110c3d82795185878ebf25a23a0e80824885afd035b0bbffa4a4",
+    "dss-intake.mjs": "49fd8320753456ff51bb882e5bacbe788d1d8475804b2eacfb99f3d438b27a81",
+    "dss-hours.mjs": "8690b96fb8509c08448f11af4b5a9f4e28ceb59c80d0529ea3f7cbbf7c31556a",
+    "dss-overture.sql": "f0f356fcbbfa7b30eedd03877c29108aa539c6d9d7c1d2f46280755e40995f9b",
+    "dss-osm.sql": "56558e2e56a812c37d454f3658d872c945a1cff5e03ebfba71511ac26a53859e",
+    "dss-catalog.sql": "f7127b1f79abc73300099f3f42be53e2caead52f5163c0d9703c38d705be51b6",
+    "danang_golden.csv": "7a849bbd8f6b3cc0a1f82e07b860e28492e481b91e13702ab9dd7b1dc8ed549f",
+    "danang_golden.overrides.csv": "cc998d4e845fa998a24d4636d494a1222e246a925c5951d72bbf0cf21a1fb44f",
+    "index.js": "3d1a0c6c8773f8748e7184f46b392305b6e60b4a5e7eb28feebb6145f95408c9"
+  },
+  "outputs": {
+    "catalog": {
+      "file": "catalog.parquet",
+      "sha256": "17a2758c4cfa802f7b478fe434ee03a1fe15bf6b9173b98f5ef9440762461400",
+      "bytes": 80823929,
+      "rows": 752011
+    },
+    "dispositions": {
+      "file": "dispositions.parquet",
+      "sha256": "826c6d07f1de985d567862e996453f611bf2123dda9537a91d62266fcc51cc0e",
+      "bytes": 63818893,
+      "rows": 2383635
+    },
+    "field_evidence": {
+      "file": "field_evidence.parquet",
+      "sha256": "f9032a81aea7a1dbdc4fed46a5d996cd5e69c155f3368978540c58fc75fb0bc8",
+      "bytes": 388518,
+      "rows": 40477
+    },
+    "possible_duplicates": {
+      "file": "possible_duplicates.parquet",
+      "sha256": "23517559510be089b9b0fff448bebf2d328df7259bb66d935055deef3f57377d",
+      "bytes": 180678,
+      "rows": 5274
+    }
+  },
+  "catalog_rows": [
+    {
+      "province_code": "01",
+      "n": 247807
+    },
+    {
+      "province_code": "22",
+      "n": 19753
+    },
+    {
+      "province_code": "31",
+      "n": 43325
+    },
+    {
+      "province_code": "46",
+      "n": 20166
+    },
+    {
+      "province_code": "48",
+      "n": 75109
+    },
+    {
+      "province_code": "79",
+      "n": 345851
+    }
+  ],
+  "source_dispositions": [
+    {
+      "source": "golden",
+      "disposition": "accepted",
+      "n": 49
+    },
+    {
+      "source": "osm",
+      "disposition": "accepted",
+      "n": 40427
+    },
+    {
+      "source": "osm",
+      "disposition": "excluded-by-rule",
+      "n": 10044
+    },
+    {
+      "source": "osm",
+      "disposition": "merged",
+      "n": 36
+    },
+    {
+      "source": "osm",
+      "disposition": "out-of-scope",
+      "n": 44371
+    },
+    {
+      "source": "osm",
+      "disposition": "quarantined",
+      "n": 329
+    },
+    {
+      "source": "overture",
+      "disposition": "accepted",
+      "n": 711535
+    },
+    {
+      "source": "overture",
+      "disposition": "excluded-by-rule",
+      "n": 297934
+    },
+    {
+      "source": "overture",
+      "disposition": "merged",
+      "n": 1327
+    },
+    {
+      "source": "overture",
+      "disposition": "out-of-scope",
+      "n": 1277583
+    }
+  ],
+  "coverage_sha256": "04a2b1d38fe431c2fb9a47e795c93ef4f23a764ea8c0984127a1ef65f2eace29",
+  "status": "COMPLETE_FILE_STAGE"
+}

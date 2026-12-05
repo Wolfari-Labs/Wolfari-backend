@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// POI-OVERTURE O5: quality report for a snapshot. Reports only — never blocks, exit code 0.
+// Quality report by default. Strict DSS verification requires a pinned intake and exits nonzero on failure.
 // Usage: corepack pnpm poi:gates <version|id> [--against <golden version>] [--env <travel .env>]
 // Writes .local/poi/reports/gates-<version>.md and .json.
 import { createRequire } from 'node:module';
+import { strictCompositeGate } from './composite-gate.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -11,17 +12,11 @@ import { safeError } from '../migrations.mjs';
 import { DEFAULT_ENV, connectTravel, findSnapshot, travelUrl } from './poi-db.mjs';
 
 const require = createRequire(import.meta.url);
-const { POI_SEARCH_CATEGORIES, PLACE_SEARCH_CATEGORIES, VN_PROVINCES } = require('../../packages/common/dist/index.js');
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
-  options: { env: { type: 'string', default: DEFAULT_ENV }, against: { type: 'string' } },
+  options: { env: { type: 'string', default: DEFAULT_ENV }, against: { type: 'string' }, strict: { type: 'boolean' }, intake: { type: 'string' } },
 });
-
-/** code → group as SQL VALUES, so the database groups exactly like the API. */
-const groupValues = PLACE_SEARCH_CATEGORIES.flatMap((group) =>
-  POI_SEARCH_CATEGORIES[group].map((code) => `('${code}', '${group}')`),
-).join(', ');
 
 async function main() {
   const ref = positionals[0];
@@ -31,6 +26,17 @@ async function main() {
     await client.query("SET work_mem = '32MB'");
     const snapshot = await findSnapshot(client, ref);
     const manifest = (await client.query('SELECT manifest FROM poi_snapshots WHERE id = $1', [snapshot.id])).rows[0].manifest;
+    if (args.strict) {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      try { console.log(JSON.stringify(await strictCompositeGate(client,snapshot.id,args.intake))); }
+      finally { await client.query('ROLLBACK'); }
+      return;
+    }
+    const { POI_SEARCH_CATEGORIES, PLACE_SEARCH_CATEGORIES, VN_PROVINCES } = require('../../packages/common/dist/index.js');
+    /** code → group as SQL VALUES, so the database groups exactly like the API. */
+    const groupValues = PLACE_SEARCH_CATEGORIES.flatMap((group) =>
+      POI_SEARCH_CATEGORIES[group].map((code) => `('${code}', '${group}')`),
+    ).join(', ');
     const againstRef = args.against ?? manifest.golden_snapshot;
     const against = againstRef ? await findSnapshot(client, againstRef) : null;
     const id = snapshot.id;
@@ -205,6 +211,6 @@ async function main() {
 
 main().catch((error) => {
   const message = String(error?.message ?? '');
-  console.error(/^(Không có|Lệnh|Thiếu cấu hình)/.test(message) ? message : safeError(error));
-  // Gates never block: report the failure, keep exit code 0.
+  console.error(/^(Không có|Lệnh|Thiếu cấu hình|Snapshot gate:)/.test(message) ? message : safeError(error));
+  if (args.strict) process.exitCode = 1;
 });

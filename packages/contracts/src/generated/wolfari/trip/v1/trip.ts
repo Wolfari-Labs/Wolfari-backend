@@ -562,6 +562,7 @@ export interface SelectedLocation {
   source?: EntitySource | undefined;
   opening_hours?: OpeningPeriod[] | undefined;
   fetched_at?: Timestamp | undefined;
+  planning_facts_json?: string | undefined;
 }
 
 export interface DressCode {
@@ -655,6 +656,7 @@ export interface PlanLocation {
   fetched_at?: Timestamp | undefined;
   metadata_json?: string | undefined;
   plan_version?: number | undefined;
+  planning_facts_json?: string | undefined;
 }
 
 export interface PlanDressCode {

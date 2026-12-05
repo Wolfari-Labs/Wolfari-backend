@@ -87,7 +87,8 @@ function plan(value: PlanView): TripV1.Plan {
     packing_write: true,
     locations_write: true,
     dress_code_images_write: true,
-    selected_locations: value.selected_locations.map(({ metadata, opening_hours, ...row }) => ({
+    selected_locations: value.selected_locations.map(({ metadata, opening_hours, planning_facts, ...row }) => ({
+      planning_facts_json: JSON.stringify(planning_facts),
       ...row,
       address: row.address ?? undefined,
       latitude: row.latitude ?? undefined,

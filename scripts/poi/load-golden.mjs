@@ -229,6 +229,12 @@ async function main() {
     };
     await client.query('BEGIN');
     try {
+      await client.query('LOCK TABLE poi_snapshots IN SHARE ROW EXCLUSIVE MODE');
+      const protectedBase = await client.query(
+        "SELECT 1 FROM poi_snapshots WHERE is_active AND manifest->>'kind'='dss-composite-v1'",
+      );
+      if (protectedBase.rowCount)
+        throw new Error('DSS_ACTIVE_COMPOSITE');
       const snapshot = (
         await client.query(
           'INSERT INTO poi_snapshots(version,manifest,is_active) VALUES($1,$2::jsonb,false) RETURNING id',

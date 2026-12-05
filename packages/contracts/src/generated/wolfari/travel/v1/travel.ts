@@ -118,7 +118,11 @@ export interface Place {
     | Timestamp
     | undefined;
   /** POI-IMAGES (additive): best licensed photo of the place; absent when none was found. */
-  hero_image?: PlaceImage | undefined;
+  hero_image?:
+    | PlaceImage
+    | undefined;
+  /** Versioned nullable field evidence. */
+  planning_facts_json?: string | undefined;
 }
 
 /** A licensed photo stored by Wolfari; `sha256` names it, variants are 320/640/1280 px wide WebP. */
@@ -187,6 +191,7 @@ export interface SearchPlacesRequest {
   /** POI-OVERTURE: when set, radius_m and query are ignored. */
   bbox?: BoundingBox | undefined;
   limit?: number | undefined;
+  dss_region_codes?: string[] | undefined;
 }
 
 export interface SearchPlacesResponse {

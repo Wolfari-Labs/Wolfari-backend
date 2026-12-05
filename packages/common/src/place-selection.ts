@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
+import type { PlanningFacts } from '@wolfari/dss-core';
+
 /** Sources whose search results may be saved through a signed selection token. */
 export const PLACE_SELECTION_PROVIDERS = Object.freeze(['GEOAPIFY', 'WOLFARI'] as const);
 export type PlaceSelectionProvider = (typeof PLACE_SELECTION_PROVIDERS)[number];
@@ -12,8 +14,9 @@ export interface PlaceSnapshot {
   latitude: number;
   longitude: number;
   categories: string[];
-  fetched_at: string;
+  fetched_at: string | null;
   attribution: string;
+  planning_facts?: PlanningFacts;
 }
 export interface PlaceSelection {
   actor: string;

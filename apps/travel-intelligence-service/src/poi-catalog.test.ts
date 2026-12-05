@@ -87,6 +87,9 @@ describe('POI catalogue helpers', () => {
   });
   it('signs golden with snapshot time and Overture with its fetch time', () => {
     expect(catalogSnapshot(choHan)).toEqual({
+      planning_facts: expect.objectContaining({ canonical_key: 'dn-cho-han',
+        duration_minutes: expect.objectContaining({value:60,status:'SOURCE_SUPPORTED'}),
+        hours: expect.objectContaining({value:null,status:'UNKNOWN'}) }),
       provider: 'WOLFARI',
       provider_place_id: 'dn-cho-han',
       name: 'Chợ Hàn',
