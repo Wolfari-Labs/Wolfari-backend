@@ -14,9 +14,11 @@ export async function snapshotSemantics(client, snapshotId, scopeCodes = DSS_SCO
         SELECT p.* FROM pois p WHERE snapshot_id=$1 AND
           (province_code IS NULL OR province_code <> ALL($2::text[]))
       ), payload AS (
-        SELECT 'pois' AS kind, wolfari_key AS key, to_jsonb(k)-'id'-'snapshot_id' AS value FROM kept k
+        SELECT 'pois' AS kind, wolfari_key AS key, (to_jsonb(k)-'id'-'snapshot_id') || jsonb_build_object('fetched_at',
+          (to_jsonb(k.fetched_at AT TIME ZONE 'UTC') #>> '{}') || '+00:00') AS value FROM kept k
         UNION ALL
-        SELECT 'sources', p.wolfari_key, jsonb_build_array(p.wolfari_key,to_jsonb(s)-'poi_id')
+        SELECT 'sources', p.wolfari_key, jsonb_build_array(p.wolfari_key,(to_jsonb(s)-'poi_id') || jsonb_build_object('fetched_at',
+          (to_jsonb(s.fetched_at AT TIME ZONE 'UTC') #>> '{}') || '+00:00'))
         FROM kept p JOIN poi_sources s ON s.poi_id=p.id
       ), digests AS (
         SELECT kind, left(md5(key),3) AS bucket, encode(sha256(convert_to(value::text,'UTF8')),'hex') AS h
