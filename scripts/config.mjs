@@ -222,6 +222,7 @@ export function appEnvironment(app, values, inherited = process.env) {
     'OSRM_URL',
     'OSRM_WALKING_URL',
     'OSRM_CYCLING_URL',
+    'DSS_BOUNDARY_DIR',
     'OSRM_DRIVING_GRAPH_REVISION',
     'OSRM_DRIVING_PROFILE_REVISION',
     'OSRM_WALKING_GRAPH_REVISION',

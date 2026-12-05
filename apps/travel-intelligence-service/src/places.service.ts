@@ -268,7 +268,7 @@ export class PlacesService {
         category_group: poiCategoryGroup(poi.category) ?? '',
         province_code: poi.province_code ?? '',
         province_name: vnProvinceName(poi.province_code),
-        ...(!golden && poi.confidence !== null ? { confidence: poi.confidence } : {}),
+        ...(poi.source_dataset === 'overture' && poi.confidence !== null ? { confidence: poi.confidence } : {}),
         data_release: poi.source_release ?? '',
         fetched_at: timestamp(new Date(place.fetched_at)),
         ...(heroes.has(poi.poi_id) ? { hero_image: heroes.get(poi.poi_id) } : {}),
