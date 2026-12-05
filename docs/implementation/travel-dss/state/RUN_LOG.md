@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T151831Z-14
+checkpoint_id: CP-20261205T152238Z-15
 
 ## Entry format
 
@@ -49,3 +49,8 @@ M1 integrated fca242e. M2 adds current replay, nearest feasible, regret-2 and bo
 CP-20261205T151831Z-14 · P2-09 core only
 
 M2 integrated. DS04 core scans every intersecting half-open interval, preserves ambiguous adjacency, computes all counts, renders one page and reports directed travel deficits. Core tests on branch include nested overlaps, 35 minute deficit and 500 intervals. Trip snapshot/paging remains in M5. Next Travel worker pool and RPCs.
+
+
+CP-20261205T152238Z-15 · P2-05
+
+M3 ea7592d: 19/19 core checks including streaming every warning into a digest, distinct mock/stale route evidence. M4 pins catalog, batches bounded OSRM IO and runs the search off the event loop with one worker/16 waiters; DS04 requests only comparable directed legs. Travel build, contracts:lint/check passed (155-RPC intermediate catalog); 18 adapter/pool tests and four orchestration tests passed. Next integrate Trip and Gateway on branch; isolated worker HTTP/PostgreSQL run passed at a different prior source state.

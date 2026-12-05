@@ -5,6 +5,8 @@ import "wolfari/common/v1/types.proto";
 import "wolfari/trip/v1/trip.proto";
 
 service TravelService {
+  rpc RecommendRouteOrder(RecommendRouteOrderRequest) returns (RecommendRouteOrderResponse);
+  rpc ValidateSchedule(ValidateScheduleRequest) returns (ValidateScheduleResponse);
   rpc SearchPlaces(SearchPlacesRequest) returns (SearchPlacesResponse);
   rpc GetRoute(GetRouteRequest) returns (GetRouteResponse);
   rpc GetWeather(GetWeatherRequest) returns (GetWeatherResponse);
@@ -168,4 +170,20 @@ message GetRecommendationResponse {
   string input_hash = 3;
   repeated string warnings = 4;
   repeated ProviderMetadata provider_sources = 5;
+}
+
+message RecommendRouteOrderRequest {
+  string snapshot_json = 1;
+  string request_json = 2;
+}
+message RecommendRouteOrderResponse {
+  string result_json = 1;
+}
+
+message ValidateScheduleRequest {
+  string snapshot_json = 1;
+  string request_json = 2;
+}
+message ValidateScheduleResponse {
+  string result_json = 1;
 }
