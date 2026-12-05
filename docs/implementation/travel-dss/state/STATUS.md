@@ -4,14 +4,14 @@
 |---|---|
 | pack_version | 1.0 |
 | execution_initialized | true |
-| checkpoint_id | CP-20261205T101729Z-06 |
-| checkpoint_path | state/checkpoints/CP-20261205T101729Z-06.md |
-| checkpoint_sha256 | 33b4afe4052aedd18cd4e49c2b28f55cf9c9a1915a79f328d5011d930b6f4271 |
+| checkpoint_id | CP-20261205T102523Z-07 |
+| checkpoint_path | state/checkpoints/CP-20261205T102523Z-07.md |
+| checkpoint_sha256 | be9a70a70fda45e022ed87b02a6d22b19a81e10cf7948c4a14688d21067ea61b |
 | integrator | Codex root |
-| writer_claim_token | e2d83892c460488e97dbc674a597abd6 |
-| actual_head | df7b3e4b74fc2f33795719923f823ccff8a882be |
+| writer_claim_token | 6ce6e50c596049e7805ab7427dc683ba |
+| actual_head | 7b674a9fa529835e399310fc580e75973e7c9ca4 |
 | phase_current | P1 IN_PROGRESS |
-| task_current | P1-10 final strict comparison and regression |
+| task_current | P1-10 isolated strict receipt |
 | branch_worktree | integration/travel-dss, Wolfari-backend |
 | durability_status | LOCAL_ONLY |
 | release_state | NOT_PREPARED |
@@ -19,8 +19,8 @@
 
 | Phase | Gate | Approval | revalidation_required | dependency_ready |
 |---|---|---|---|---|
-| P1 | G1 NOT_RUN (final verdict pending) | NONE | false (no accepted package) | false |
+| P1 | G1 NOT_RUN (awaiting final isolated strict receipt) | NONE | false (no accepted package) | false |
 | P2 | G2 NOT_RUN | NONE | false | false |
 | P3 | G3 NOT_RUN | NONE | false | false |
 
-Collect full read-only strict JSON and exact-candidate db/trip receipts. Verify active pointer, snapshot status and report hashes. Integrate evidence-only report, finish review and publish final checkpoint. P2 requires approval.
+Collect strict-isolated-102120 receipt, verify source/dist hashes unchanged and JSON matches first scan, query isolated active pointer, then commit G1 review + final READY_FOR_REVIEW checkpoint. No other runner requires restart.

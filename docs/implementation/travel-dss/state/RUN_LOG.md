@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T101729Z-06
+checkpoint_id: CP-20261205T102523Z-07
 
 ## Entry format
 
@@ -21,3 +21,5 @@ Resumed after interrupted build. Strict runner and DB runner each have an assign
 REG-P1-002 and PROP-P1-001 passed for their pinned inputs. Remaining acceptance runs will reuse run-04 Parquet, isolated candidate and national graph in place.
 
 Exact integration candidate df7b3e4 pinned. Two workers delivered strict facts and distinct-node changes. Full data gate read-only, archive and graph inputs reused.
+
+Detached db/trip validation finished. Acceptance strict now runs on the same tested source/build with no concurrent build.

@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261205T101729Z-06
+checkpoint_id: CP-20261205T102523Z-07
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -21,3 +21,5 @@ CP-04 records run-04 audit, scoped queries on worker 6f20e26 and earlier integra
 CP-05 | Strict baseline a6efe95; full-scan audit d4b92c9; overlay/scope ea1f2a4; selection fb3495e; local regression c134401. In-scope integrity and updated distinct-node limit require independent final gates.
 
 CP-06 records final unit/build/contract, CAS, propagation and scope receipts, exact SHA and pending gate identity.
+
+P1-09-final-regression.md | exact candidate db:test/trip:test, verified log hashes, cleanup. P1-G1-local-runs.json in preparation includes integration checks and a separate strict acceptance receipt.
