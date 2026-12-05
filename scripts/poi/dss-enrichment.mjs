@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DSS_POLICY, DSS_SCOPE } from '@wolfari/dss-core';
 import { parseAccessHours } from './dss-hours.mjs';
+import { datedExceptions, officialParserVersion } from './dss-official-hours.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const days = {Monday:'Mo',Tuesday:'Tu',Wednesday:'We',Thursday:'Th',Friday:'Fr',Saturday:'Sa',Sunday:'Su'};
@@ -24,7 +25,8 @@ export function extractOfficialHours(html, operator) {
     if (entity['@graph']) examine(entity['@graph']);
     if (!wanted.has(normalized(entity.name))) return;
     if (!entity.openingHoursSpecification) return;
-    if (entity.specialOpeningHoursSpecification) { invalid=true; return; }
+    const exceptions = datedExceptions(entity.specialOpeningHoursSpecification);
+    if (!exceptions) { invalid=true; return; }
     const byDay = new Map();
     for(const s of asList(entity.openingHoursSpecification)){
       if (!s || s.validFrom || s.validThrough || !s.dayOfWeek || !s.opens || !s.closes) {invalid=true;continue;}
@@ -38,14 +40,17 @@ export function extractOfficialHours(html, operator) {
     }
     const raw=[...byDay].map(([d,intervals])=>d+' '+intervals.sort().join(',')).join('; ');
     const result=parseAccessHours(raw);
-    if(result.status==='SOURCE_SUPPORTED') hits.push(result);else invalid=true;
+    if(result.status==='SOURCE_SUPPORTED') {
+      hits.push({...result,parser_version:officialParserVersion,exceptions,
+        raw:JSON.stringify({regular:entity.openingHoursSpecification,special:entity.specialOpeningHoursSpecification??[]})});
+    } else invalid=true;
   }
   for (const [,script] of html.matchAll(/<script\b[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi)) {
     try {examine(JSON.parse(script));} catch {invalid=true;}
   }
   if(invalid)return {status:'PARSE_FAILED',value:null};
   if(!hits.length)return {status:'NOT_AVAILABLE',value:null};
-  if(new Set(hits.map(x=>JSON.stringify(x.weekly))).size>1)return {status:'CONFLICT',value:null};
+  if(new Set(hits.map(x=>JSON.stringify([x.weekly,x.exceptions]))).size>1)return {status:'CONFLICT',value:null};
   return {status:'SOURCE_SUPPORTED',value:hits[0]};
 }
 
@@ -81,7 +86,7 @@ async function main(command,out,requestedRevision) {
   if(!out||!['inspect','resume','retry'].includes(command))throw Error('Usage: node scripts/poi/dss-enrichment.mjs inspect|resume|retry <output-dir> [refresh-revision]');
   const input=await readFile(join(import.meta.dirname,'dss-sources.json'),'utf8');
   const registry=JSON.parse(input);
-  const rev=requestedRevision??registry.version;
+  const rev=requestedRevision??(registry.version+'-'+officialParserVersion);
   const jobs=registry.operators.map(o=>({...o,field:'access_hours'}));
   for(const region of DSS_SCOPE)for(const url of registry.portals[region])jobs.push({region,url,wolfari_key:null,field:'portal_access'});
   const allowed=new Set(jobs.map(j=>j.url));

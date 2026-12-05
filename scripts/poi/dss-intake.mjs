@@ -10,10 +10,14 @@ import { DSS_POLICY, DSS_SCOPE } from '@wolfari/dss-core';
 import { parseCsv } from './csv.mjs';
 import { applyOverride, parseOverrides } from './overrides.mjs';
 import { parseAccessHours } from './dss-hours.mjs';
+import { applyOfficialHours, registeredClaims } from './dss-hours-overlay.mjs';
 import { classifyCategory } from './overture-taxonomy.mjs';
 
 const options = Object.fromEntries(['raw','inputs','pbf','pbf-revision','out'].map(key => [key,{type:'string'}]));
-const { values: args } = parseArgs({ options });
+const officialOptions = Object.fromEntries(['official-receipts','official-sha256','as-of'].map(key=>[key,{type:'string'}]));
+const { values: args } = parseArgs({ options: {...options,...officialOptions} });
+const overlayRequested = Object.keys(officialOptions).some(k=>args[k] !== undefined);
+if (overlayRequested && Object.keys(officialOptions).some(k=>!args[k])) throw Error('Pin official receipts, SHA256 and as-of together');
 for (const key of Object.keys(options)) if (!args[key]) throw Error('Missing --'+key);
 const root = resolve(import.meta.dirname, '../..');
 const input = name => join(resolve(args.inputs), name);
@@ -42,16 +46,24 @@ if (legacy.release!==release || !rawManifest.createdAt || !Number.isFinite(Date.
 const inputs = [raw, raw.replace(/\.parquet$/,'.manifest.json'),pbf,buildPath,goldenFile,input('golden-sources.parquet'),input('pois.parquet'),input('COMMIT'),
   ...legacy.provinces.files.map(r=>input(r.file)), ...['csv.mjs','overrides.mjs','overture-taxonomy.mjs','dss-intake.mjs','dss-hours.mjs','dss-overture.sql','dss-osm.sql','dss-catalog.sql'].map(f=>join(import.meta.dirname,f)),
   join(root,'data/poi/danang_golden.csv'),join(root,'data/poi/danang_golden.overrides.csv'),fileURLToPath(import.meta.resolve('@wolfari/dss-core'))];
+const registryFile = join(import.meta.dirname,'dss-sources.json');
+if (overlayRequested) inputs.push(registryFile,join(import.meta.dirname,'dss-hours-overlay.mjs'),join(import.meta.dirname,'dss-official-hours.mjs'));
 async function fingerprint() {
   const result = {};
   for (const file of inputs) result[basename(file)] = await hash(file);
+  if (overlayRequested) result.official_receipts = await hash(resolve(args['official-receipts']));
   return result;
 }
 const hashes = await fingerprint();
 if (hashes[basename(raw)] !== rawManifest.sha256 || hashes[basename(raw)] !== legacy.raw.sha256 ||
     hashes['pois.parquet']!==legacy.outputs.pois.sha256 || hashes[basename(goldenFile)]!==legacy.golden.sha256) throw Error('Source checksum mismatch');
 if (legacy.provinces.files.length!==34 || legacy.provinces.files.some(p=>hashes[p.file]!==p.sha256)) throw Error('Boundary checksum mismatch');
-const revision = hex(cleanJson({hashes,scope:DSS_SCOPE,policy:DSS_POLICY,osmRevision:args['pbf-revision']}));
+let officialClaims=[];
+if (overlayRequested) {
+  if (hashes.official_receipts!==args['official-sha256']) throw Error('Official receipt SHA256 mismatch');
+  officialClaims=registeredClaims(await json(args['official-receipts']),await readFile(registryFile,'utf8'),args['as-of']);
+}
+const revision = hex(cleanJson({hashes,scope:DSS_SCOPE,policy:DSS_POLICY,osmRevision:args['pbf-revision'],officialAsOf:args['as-of']}));
 const dbInstance = await DuckDBInstance.create(out('stage.duckdb'));
 const db = await dbInstance.connect();
 const run = sql => db.run(sql);
@@ -95,8 +107,8 @@ try {
     await run("CREATE TABLE prov AS SELECT code, ST_GeomFromGeoJSON(geometry_text) geom FROM boundaries");
     await run("CREATE TABLE zones AS SELECT code,geom,ST_Buffer(geom,300.0/111000) buffered FROM prov");
     await run("CREATE MACRO valid_coord(x,y) AS (isfinite(x) AND isfinite(y) AND x BETWEEN -180 AND 180 AND y BETWEEN -90 AND 90 AND (x<>0 OR y<>0))");
-    const golden = parseCsv(await readFile(inputs.at(-3),'utf8')).records;
-    const overrides=parseOverrides(await readFile(inputs.at(-2),'utf8'),new Set(golden.map(r=>r.wolfari_key)));
+    const golden = parseCsv(await readFile(join(root,'data/poi/danang_golden.csv'),'utf8')).records;
+    const overrides=parseOverrides(await readFile(join(root,'data/poi/danang_golden.overrides.csv'),'utf8'),new Set(golden.map(r=>r.wolfari_key)));
     if (overrides.errors.length) throw Error(overrides.errors.join('\n'));
     const archivedGolden=await json(goldenFile);
     const goldenRows=golden.map(r=>applyOverride(r,overrides.overrides.get(r.wolfari_key)));
@@ -127,6 +139,7 @@ try {
     }));
     for(const [key,value] of Object.entries({catalog_rev:revision, boundary_rev:boundary,ov_release:release,osm_release:args['pbf-revision'],ov_fetched:rawManifest.createdAt}))await run('CREATE MACRO '+key+'() AS '+quote(value));
     await run(await loadSql('dss-catalog.sql'));
+    if (overlayRequested) await applyOfficialHours(db, officialClaims);
   });
   const outputs={};
   for(const name of ['catalog','dispositions','field_evidence','possible_duplicates']){
@@ -143,6 +156,6 @@ try {
   if(errors.length || scoped.length!==DSS_SCOPE.length)throw Error('Intake reconciliation failed '+cleanJson(errors));
   await emit('coverage.json',cleanJson({scoped,totals,coverage,fields}));
   if(cleanJson(hashes)!==cleanJson(await fingerprint())) throw Error('Inputs changed during run');
-  await emit('manifest.json',cleanJson({schema:'dss-intake-v1',revision,source_releases:{overture:release,osm:args['pbf-revision'],boundary},scope:DSS_SCOPE,hashes,outputs,catalog_rows:scoped,source_dispositions:totals,coverage_sha256:await hash(out('coverage.json')), status:'COMPLETE_FILE_STAGE'}));
+  await emit('manifest.json',cleanJson({schema:'dss-intake-v1',revision,official_overlay:overlayRequested?{sha256:args['official-sha256'],as_of:args['as-of'],claims:officialClaims.length}:null,source_releases:{overture:release,osm:args['pbf-revision'],boundary},scope:DSS_SCOPE,hashes,outputs,catalog_rows:scoped,source_dispositions:totals,coverage_sha256:await hash(out('coverage.json')), status:'COMPLETE_FILE_STAGE'}));
   console.log(cleanJson({revision,scoped,totals}));
 } finally { db.closeSync();dbInstance.closeSync(); }

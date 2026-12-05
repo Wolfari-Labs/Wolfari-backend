@@ -32,3 +32,10 @@ node --test scripts/poi/dss-data.test.mjs
 ```
 
 Each registry revision creates a finite set of work keyed by entity, field, source and revision. The SQLite write transaction owns the lease for one request. A crash releases the writer and rolls back incomplete work. Retries preserve attempts and earliest-next-attempt time. A new refresh cycle can supply a revision argument. The registry checks regional discovery portals separately from an exact operator page. A reachable portal contributes access evidence. Extracted operator hours require an exact entity name and structured data. Registry results have their own evidence report and source fetch time; a failed fetch writes only an attempt timestamp. A source with disallowed redirects, unsupported content, excess size or unresolved identity yields no promoted field.
+
+
+## Apply a pinned official-source receipt to a new intake
+
+Add all three optional arguments to the intake command for a new output directory: `--official-receipts <official-job-report.json> --official-sha256 <report-sha256> --as-of <UTC-instant>`. Obtain the digest with `Get-FileHash -Algorithm SHA256`. The receipt, source registry, adapter and as-of instant contribute to the new data revision. A completed older output can be inspected at its recorded revision. Supplying these options to an existing, differently pinned run is rejected.
+
+The importer admits successful, exact-key/URL/province operator claims. It projects regular openings and bounded explicit civil-date exceptions, including closed dates, into planning facts. It retains conflicting values in the source ledger, with field status CONFLICT. Unrecognized holiday calendars or cross-midnight special opening specifications remain unresolved. Staleness uses the pinned as-of instant and the source's original fetch timestamp. The default new official job revision includes the parser version. To inspect an earlier collection, pass its recorded explicit revision to the inspect command.
