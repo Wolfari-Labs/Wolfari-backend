@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T201729Z-24
+checkpoint_id: CP-20261205T203354Z-25
 
 ## Entry format
 
@@ -93,3 +93,5 @@ Composite candidate ce3dd07 + reviewed index tree 1440196487710deee0741bfeed5a49
 CP-20261205T201637Z-23 · G2 PASS trên Git tree `1440196487710deee0741bfeed5a4935a3fce84e` (base `ce3dd07ba106345692058467c6daf4e0b8a0eecc` + bản sửa Gateway và Trip). Cả 11 lệnh trên cùng source/dist đã có biên nhận; riêng build tạo dist được ghim. P2 READY_FOR_REVIEW, chờ chủ dự án duyệt. [Gói G2](../evidence/P2-G2-review.md) · [Biên nhận](../evidence/P2-G2-runs.json)
 
 CP-20261205T201729Z-24 · Final review Markdown passes the staged whitespace check after removing a trailing blank line. Candidate tree 1440196487710deee0741bfeed5a4935a3fce84e, 11 gate receipts and G2 decision unchanged. Final report SHA-256 0afb6b58db53193b01489c42375d8f677ecd30c3a75be2244f41237725321617.
+
+2026-12-05T20:33:54.081804+00:00 | APR-G2-20261206 | P2/G2 | `c85c8410fb45165c96785d7031bf40c866b3e60d` | Verified seven local milestones and pushed fast-forward to origin; `git ls-remote` returned the candidate SHA. `python -B .local/dss/verify-handoff.py` checked local data, graph, dist and G2 raw logs. Owner accepted G2-20261206; one approval/handoff commit pending publication. Next: commit this checkpoint, push the same branch and verify remote SHA.

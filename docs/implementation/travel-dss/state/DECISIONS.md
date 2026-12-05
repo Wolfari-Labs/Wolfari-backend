@@ -1,6 +1,6 @@
 # Nhật ký quyết định
 
-checkpoint_id: CP-20261205T201729Z-24
+checkpoint_id: CP-20261205T203354Z-25
 
 | ID | Quyết định | Căn cứ / owner | Phạm vi |
 |---|---|---|---|
@@ -27,3 +27,5 @@ Milestones M1=P2-01..03, M2=P2-04, M3=P2-09 core, M4=P2-05 and DS04 Travel, M5=P
 P2-VERIFY: M6 chứa verifier, regression và các sửa lỗi có test. M7 lưu báo cáo G2 và bàn giao sau khi kiểm candidate M6. Tổng 7 milestone trong ngân sách.
 
 M7 gồm sửa tương thích Gateway và lỗi TTL phát hiện ở E2-19, assertions, review và handoff. 7 milestone P2. Bằng chứng được ghim bằng Git tree và SHA-256 của diff.
+
+DEC-G2-HANDOFF-001 | 2026-12-06 | Project Owner chấp thuận G2 trên `c85c8410fb45165c96785d7031bf40c866b3e60d` và chỉ đạo giữ nhánh P2/P3, dùng milestone policy 3–5 commits cho P3 sau prompt. Bảy milestone P2 đã được push và kiểm remote trước khi ghi checkpoint. Commit approval/handoff do chủ dự án yêu cầu đứng sau 7 milestone, nên tổng từ baseline P2 sẽ là 8 commit. Không thay đổi Master Strategy hoặc G3 gate.

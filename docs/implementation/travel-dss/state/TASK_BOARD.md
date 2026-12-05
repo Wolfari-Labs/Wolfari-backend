@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T201729Z-24
+checkpoint_id: CP-20261205T203354Z-25
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -102,3 +102,5 @@ Candidate d70210f: 10 canonical commands passed, including 2818 unit tests and 5
 CP-20261205T201227Z-22 · Pinned G2 rerun
 
 Composite candidate ce3dd07 + reviewed index tree 1440196487710deee0741bfeed5a4935a3fce84e, binary diff SHA256 56322a58df691b47b79abd0d724d7c8d1c5553c2a74e1590bd54cfff032d9ca6. Three added changes directly address the E2-19 failure: read TTL from PostgreSQL, require an unexpired receipt on the final transactional UPDATE, compare DS04 cursor expiry using DB clock. The integration harness asserts both specific HTTP 409 reasons. Run 11 canonical commands; new raw logs under .local/dss/artifacts/p2-gates after CP-22. No provider or dataset changes.
+
+CP-20261205T203354Z-25 | APR-G2-20261206: P2-01..12 DONE and G2 ACCEPTED on `c85c8410fb45165c96785d7031bf40c866b3e60d`. P3-01..12 remain TODO until the official Phase 3 prompt.
