@@ -1,0 +1,358 @@
+{
+  "candidate": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+  "durability": "LOCAL_ONLY",
+  "log_directory": ".local/dss/validation",
+  "strict": {
+    "base_active_snapshot_id": "fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14",
+    "preservation": {
+      "sha256": "0cc0cbb2ac21c255900114225155eccf4e76b802d929ead0011777ecb3303999",
+      "pois": 507053,
+      "sources": 507869
+    },
+    "scoped_catalog": {
+      "rows": 752011,
+      "sha256": "c9c8642499b2e38d74e46db045d7d31d9dc7de967c7caffb603a98d7468fcc9f",
+      "catalog_sha256": "17a2758c4cfa802f7b478fe434ee03a1fe15bf6b9173b98f5ef9440762461400",
+      "sources": {
+        "rows": 2383635,
+        "mapped": 753374,
+        "dispositions_sha256": "826c6d07f1de985d567862e996453f611bf2123dda9537a91d62266fcc51cc0e",
+        "retained": 13
+      }
+    },
+    "regions": [
+      {
+        "province_code": "01",
+        "n": 247807,
+        "invalid": 0
+      },
+      {
+        "province_code": "22",
+        "n": 19753,
+        "invalid": 0
+      },
+      {
+        "province_code": "31",
+        "n": 43325,
+        "invalid": 0
+      },
+      {
+        "province_code": "46",
+        "n": 20166,
+        "invalid": 0
+      },
+      {
+        "province_code": "48",
+        "n": 75109,
+        "invalid": 0
+      },
+      {
+        "province_code": "79",
+        "n": 345851,
+        "invalid": 0
+      }
+    ],
+    "sources": [
+      {
+        "source": "golden",
+        "n": 49,
+        "invalid": 0
+      },
+      {
+        "source": "osm",
+        "n": 95207,
+        "invalid": 0
+      },
+      {
+        "source": "overture",
+        "n": 2288379,
+        "invalid": 0
+      }
+    ]
+  },
+  "runs": [
+    {
+      "command": "corepack pnpm build",
+      "start": "2026-12-05T10:15:08.405956+00:00",
+      "finish": "2026-12-05T10:15:44.010531+00:00",
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "exit": 0,
+      "src": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "source_after": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "dist_after": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "log": "build-df7b3e4b.log",
+      "sha256": "bcfce99d56a1c70bd1734d03370dad7d951d05185597c5d14c9c33ca25b06068"
+    },
+    {
+      "command": "corepack pnpm dss:test",
+      "start": "2026-12-05T10:15:44.170341+00:00",
+      "finish": "2026-12-05T10:15:50.170673+00:00",
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "exit": 0,
+      "src": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "source_after": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "dist_after": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "log": "dss-test-df7b3e4b.log",
+      "sha256": "a466ac4eac96fa6734c7049861a307bf25f44f93b74f8ad2db85d6f4c34dfeb7"
+    },
+    {
+      "command": "corepack pnpm contracts:lint",
+      "start": "2026-12-05T10:15:50.367852+00:00",
+      "finish": "2026-12-05T10:15:52.419807+00:00",
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "exit": 0,
+      "src": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "source_after": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "dist_after": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "log": "contracts-lint-df7b3e4b.log",
+      "sha256": "99eae5312ae72095ad4a13db80068b979f99ef15ae0a8fa00d119214b61697e1"
+    },
+    {
+      "command": "corepack pnpm contracts:check",
+      "start": "2026-12-05T10:15:52.532962+00:00",
+      "finish": "2026-12-05T10:15:56.343146+00:00",
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "exit": 0,
+      "src": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "source_after": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "dist_after": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "log": "contracts-check-df7b3e4b.log",
+      "sha256": "7f6c8cc806df522fab240e98daebc581b5de4d07a72779273b57a627b6ec565d"
+    },
+    {
+      "command": "corepack pnpm contracts:rest",
+      "start": "2026-12-05T10:15:56.409266+00:00",
+      "finish": "2026-12-05T10:16:02.579114+00:00",
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "exit": 0,
+      "src": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "source_after": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "dist_after": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "log": "contracts-rest-df7b3e4b.log",
+      "sha256": "5cbed2727b8e406118ceb4f8b71f2f9935710dc84b583b811357dde75ed02fd9"
+    },
+    {
+      "command": "corepack pnpm contracts:test",
+      "start": "2026-12-05T10:16:02.628618+00:00",
+      "finish": "2026-12-05T10:16:08.982861+00:00",
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "exit": 0,
+      "src": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "source_after": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "dist_after": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "log": "contracts-test-df7b3e4b.log",
+      "sha256": "212084a6a258c8a126ddc130d1029e2b5b70f6b5ceb34e5457b51d5399c8bbb3"
+    },
+    {
+      "command": "corepack pnpm test",
+      "start": "2026-12-05T10:16:09.183952+00:00",
+      "finish": "2026-12-05T10:16:48.502195+00:00",
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "exit": 0,
+      "src": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "source_after": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "dist_after": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "log": "test-df7b3e4b.log",
+      "sha256": "2575dfc8c4bacd4a6e9f514cd1beb32dc871f1b2f12214c6063793fde99f72c1"
+    },
+    {
+      "command": "corepack pnpm lint",
+      "start": "2026-12-05T10:14:53.187770+00:00",
+      "finish": "2026-12-05T10:15:04.395546+00:00",
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "exit": 0,
+      "src": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "source_after": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "dist_after": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "log": "lint-df7b3e4b.log",
+      "sha256": "e92a677911be85811d010071ffd31fbc2f48e08dd0c37d9dbde92dd03a0b10ca"
+    },
+    {
+      "command": [
+        "node",
+        "--env-file=.local/dss/pg17/connections.env",
+        "--test",
+        "scripts/dss/verification/composite.test.mjs"
+      ],
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "start": "2026-12-05T10:14:54.304587+00:00",
+      "finish": "2026-12-05T10:14:57.449420+00:00",
+      "source": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "sourceAfter": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "distAfter": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "exit": 0,
+      "log": "cas-final-101454.log",
+      "sha256": "e13dafad384e10747d73e30032addc5e2324440db0f146b7145e6f24a8ef3378"
+    },
+    {
+      "command": [
+        "node",
+        "--env-file=.local/dss/pg17/connections.env",
+        "scripts/dss/verify-selection.mjs",
+        "bd86c923-b63b-4d2f-89f8-7d350a05b483"
+      ],
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "start": "2026-12-05T10:16:22.991471+00:00",
+      "finish": "2026-12-05T10:16:31.446724+00:00",
+      "source": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "sourceAfter": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "distAfter": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "exit": 0,
+      "log": "selection-final-101622.log",
+      "sha256": "609fa6466e55e8f085a4c10592e60f45c442cd54627d6f7274b79e3bcacf646f"
+    },
+    {
+      "command": [
+        "node",
+        "--env-file=.local/dss/pg17/connections.env",
+        "docs/implementation/travel-dss/evidence/P1-08-scope-smoke.mjs",
+        "bd86c923-b63b-4d2f-89f8-7d350a05b483"
+      ],
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "start": "2026-12-05T10:16:20.997069+00:00",
+      "finish": "2026-12-05T10:16:43.517660+00:00",
+      "source": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "sourceAfter": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "distAfter": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "exit": 0,
+      "log": "scope-final-101620.log",
+      "sha256": "b1e19b7717c853206d4269ccc2e3da3cc74437c8092e3fb8363b80c293d39499"
+    },
+    {
+      "command": [
+        "node",
+        "scripts/poi/gates.mjs",
+        "dss-6a04287359b8-v1",
+        "--strict",
+        "--intake",
+        ".local/dss/artifacts/data/run-04",
+        "--env",
+        ".local/dss/pg17/travel.env"
+      ],
+      "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+      "start": "2026-12-05T10:14:55.471304+00:00",
+      "finish": "2026-12-05T10:21:00.800245+00:00",
+      "source": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "sourceAfter": "3f400218ea25f2d52f42334a5f71fb8560142134dd1b182b33762644ad5014b8",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "distAfter": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "exit": 0,
+      "log": "strict-final-101455.log",
+      "sha256": "d3eeaba06ca057078abed34f05c7991ec87f0276202d8d62af223a11e78c3eb0"
+    },
+    {
+      "command": [
+        "node",
+        "--env-file=.local/dss/pg17/connections.env",
+        "scripts/dss/verify-upgrade.mjs"
+      ],
+      "head": "04715dac2cafdb7aa9cc5cf96c436f8f01afd1d9",
+      "start": "2026-12-05T10:11:31.419760+00:00",
+      "finish": "2026-12-05T10:11:32.681466+00:00",
+      "source": "4e77ddf3ea9baa0346a5831cf94e5a61ddd23eb7f33738ef1f1cdda0108e0438",
+      "sourceAfter": "4e77ddf3ea9baa0346a5831cf94e5a61ddd23eb7f33738ef1f1cdda0108e0438",
+      "dist": "521c39f4715c2a5cd349f88ec5d292f37ab2e476e0d46eee7ff0adbebe4616ac",
+      "distAfter": "521c39f4715c2a5cd349f88ec5d292f37ab2e476e0d46eee7ff0adbebe4616ac",
+      "exit": 0,
+      "log": "migration-101131.log",
+      "sha256": "77e2a3f1ff87ffe9c87cb83e5cd7027d46fbedec46b7255b2ea9653ad0152f7f"
+    },
+    {
+      "command": [
+        "node",
+        "scripts/ci-contract-breaking.mjs",
+        "06c3248104b46c04bc411cb039a0d062f19051b0"
+      ],
+      "head": "04715dac2cafdb7aa9cc5cf96c436f8f01afd1d9",
+      "start": "2026-12-05T10:11:40.844740+00:00",
+      "finish": "2026-12-05T10:11:42.457451+00:00",
+      "source": "4e77ddf3ea9baa0346a5831cf94e5a61ddd23eb7f33738ef1f1cdda0108e0438",
+      "sourceAfter": "4e77ddf3ea9baa0346a5831cf94e5a61ddd23eb7f33738ef1f1cdda0108e0438",
+      "dist": "521c39f4715c2a5cd349f88ec5d292f37ab2e476e0d46eee7ff0adbebe4616ac",
+      "distAfter": "521c39f4715c2a5cd349f88ec5d292f37ab2e476e0d46eee7ff0adbebe4616ac",
+      "exit": 0,
+      "log": "breaking-101140.log",
+      "sha256": "a554ea952cace403b4f3aad9de8837943c244784e07e57465da1bbc8f224797c"
+    },
+    {
+      "command": [
+        "python",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "scripts/dss/verification",
+        "-p",
+        "test_checkpoint.py"
+      ],
+      "head": "713221c4fa2d36b146d7088bb9ab3e26ef9148ae",
+      "start": "2026-12-05T10:14:08.553099+00:00",
+      "finish": "2026-12-05T10:14:09.441059+00:00",
+      "source": "b5b1abd71e488288aad1533a8a1d6ed74b777eb5f97b8458f6d4938605b0d667",
+      "sourceAfter": "b5b1abd71e488288aad1533a8a1d6ed74b777eb5f97b8458f6d4938605b0d667",
+      "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "distAfter": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+      "exit": 0,
+      "log": "checkpoint-tests-101408.log",
+      "sha256": "8a13c4453d0ac532aaaf8cd8c5cb3574c6836148205a22273706f92198e3124b"
+    }
+  ],
+  "strict_acceptance": {
+    "command": [
+      "node",
+      "scripts/poi/gates.mjs",
+      "dss-6a04287359b8-v1",
+      "--strict",
+      "--intake",
+      "../artifacts/data/run-04",
+      "--env",
+      "../pg17/travel.env"
+    ],
+    "head": "df7b3e4b74fc2f33795719923f823ccff8a882be",
+    "start": "2026-12-05T10:21:20.389576+00:00",
+    "finish": "2026-12-05T10:26:28.157634+00:00",
+    "source": "9a5bb6fffe8d413025968425d8b7178e7bb362c5669c522eaa9ef3c0619ccd0e",
+    "sourceAfter": "9a5bb6fffe8d413025968425d8b7178e7bb362c5669c522eaa9ef3c0619ccd0e",
+    "dist": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+    "distAfter": "23a50fff00d41bc663853f6030d25079ff90ad5a72965f9ec8c31ea042cc0c23",
+    "exit": 0,
+    "log": "strict-isolated-102120.log",
+    "sha256": "d3eeaba06ca057078abed34f05c7991ec87f0276202d8d62af223a11e78c3eb0",
+    "working_directory": ".local/dss/reg-final",
+    "log_directory": ".local/dss/reg-final/.local/dss/validation",
+    "inputs_held_fixed": true
+  },
+  "strict_initial_run": "Integration strict run matched the isolated result. The isolated worktree receipt above is the acceptance run. An integration workspace build overlapped the initial run.",
+  "post_gate_pointer": {
+    "verified_utc": "2026-12-05T10:26:36.822Z",
+    "target": "loopback PostgreSQL 17 travel_db",
+    "snapshots": [
+      {
+        "id": "fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14",
+        "version": "golden-overture-vn-2026-10-21.0-20261205",
+        "is_active": true,
+        "status": "complete",
+        "base_id": null
+      },
+      {
+        "id": "bd86c923-b63b-4d2f-89f8-7d350a05b483",
+        "version": "dss-6a04287359b8-v1",
+        "is_active": false,
+        "status": "complete",
+        "base_id": "fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14"
+      }
+    ]
+  }
+}
