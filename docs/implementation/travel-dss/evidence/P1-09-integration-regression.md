@@ -39,3 +39,28 @@ pnpm install --offline --frozen-lockfile reused the existing content-addressed s
 A controlled two-second clock offset reproduced an input race. The fixture generated provider_found_at on the PostgreSQL host. Its value could be in the future for the worker, which calls referencePriceFresh using Node Date.now(). The delivery check reads PostgreSQL time. With the database clock two seconds ahead, the original input returned false at the worker and true at delivery. A timestamp one minute before the earlier of the two clocks returned true at both. This demonstrates a cause consistent with the intermediate failure; that historical assertion did not capture either clock. Only the fixture timestamp changed. Production freshness rules remain independently enforced.
 
 After correction, corepack pnpm db:test completed all 41 groups, including the actual SearchApi alert repository case. Run parent 243f682, only the fixture was dirty. Start/end source-build SHA-256 0e0e1fd736a32be3175e48a328ff13c40f183326d8634f4ffd24aee761c83b90. Emitted dist matched the previous final suites (68f91eb784da14259143006c62fd3d2defc607b611ac578c0949af3970b35f95). Raw log .local/dss/regression/.local/p1-regression/db-clock.log SHA-256 a010959b72aecb3ad4dcf361de6b01b1047d11930a9680aec45e18379cb984ae. Compose removed the temporary volume and network for wolfari-test-fd0872ed1513. The change is limited to db:test input, so the existing 53-group trip:test result applies.
+
+## Freshness and Golden publication regression on 2026-12-05
+
+Both suites ran in the regression worktree at 98ad2d0bc6d34d0d0ef6b9cd054feedf4c3adece. Its committed tree matched integration b2f7083. Inputs overlaid on that tree were the eight files below and the new database fixture at 830d3ba. The build ran with one workspace job and the Node heap configuration above. The preload explicitly included the newly added contracts.ts. The eight source files matched the integration checkout before and after each command. Changes to other files in subsequent integration revisions require a separate assessment.
+
+| Actual command | Result | Log SHA-256 |
+|---|---|---|
+| `corepack pnpm db:test` | PASS 41/41, exit 0 | `1ab945b62207cafd774032f1c47fa7d44be12e7b207c76f933171700e04462fb` |
+| `corepack pnpm trip:test` | PASS 53/53, exit 0 | `fd0fd50d492ed3c50876f9735a95d3dc727e37153603f17c9171ea8b74343b58` |
+
+The Overture database group executed the real Golden CLI against disposable PostgreSQL. With an active DSS composite it returned `DSS_ACTIVE_COMPOSITE` and preserved every snapshot ID, version, active flag, manifest and POI count. Setting the fixture's kind back to Golden and repeating the same CLI with the same CSV published exactly one new active Golden snapshot. Its row count matched its manifest. Trip covered its existing integration scenarios on the updated services. The targeted fact-propagation and full-candidate strict gates have separate evidence.
+
+All four runtime start/end receipts matched, including source plus compiled build SHA-256 `7248854824de00f5f9bb0da9ff3025d52147f9fd1c7587b3706de645874eb4aa` and dist SHA-256 `eb71e5e3759709ad7528bd6293b707fcd040ec7ae2e697d1a05688b97e054d8b`. Node and compiler matched the earlier fingerprints above. The four pre/post file lists also matched, SHA-256 `5c4c9928a0922df532e72cff85ad9b698a90e222f6209298ead80f0c869343fc`. The local receipts and logs use names beginning `db-freshness` and `trip-freshness` under the existing regression artifact directory. The runners removed their PostgreSQL and MinIO resources in Compose projects `wolfari-test-fd5324f3e379` and `wolfari-trip-test-7dc215f62d`. Durability is LOCAL_ONLY.
+
+| Relative input path | File SHA-256 at both boundaries |
+|---|---|
+| `apps/travel-intelligence-service/src/places.service.ts` | `fe030f1d4181f859406aa4ff7bf4652789188d32ac6e13f3cb872887592c49d9` |
+| `apps/travel-intelligence-service/src/poi-catalog.ts` | `72a432dc0c67406e14e3731670fe95709dd37145238d371f2879684afe01a9ce` |
+| `apps/trip-workspace-service/src/planning/location.service.ts` | `9f58b018db81112b02fb35a64b9c3f002fb620244b5b1222374b73a59cedd5bb` |
+| `apps/trip-workspace-service/src/planning/dss-selection.ts` | `6d4a209410488e19ecaec54f09da9625d53d57f7b8a179932d4bc8b11f2cccf1` |
+| `packages/common/src/place-selection.ts` | `38a1b8bccb0c76bed63efc7a9a9bd6bbffe7074b777e795014a8dd27574f814c` |
+| `scripts/poi/load-golden.mjs` | `7005c08f884ce189b63a662c108a3af6d7e275465c4cdef4975a213624133b05` |
+| `packages/dss-core/src/index.ts` | `63f034e7a18d4cf48f1352cdf51452bcbdb6dc15cbea63d12430438e59a1f224` |
+| `packages/dss-core/src/contracts.ts` | `25216d71c9d3d5bf36f59bcee3c2e1220a6ea899c5f2b991bd5c7dd7261cf839` |
+| `scripts/poi-overture-integration.mjs` (fixture) | `5b1743a75b407d12ec282da843c868406c0c637dc0b6e5adc366f0528011cffd` |
