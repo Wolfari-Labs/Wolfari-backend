@@ -1,0 +1,13 @@
+# P1 contract freeze v1
+
+Source tree abde96ea444c35399c15045b54f0f3fd95337251. The normative rules are MASTER_STRATEGY §§11–16; the policy constants and pure input types live in packages/dss-core. DS02 and DS04 are disabled designs until the P2 handlers are integrated.
+
+| Transport | Request and validation | Result |
+|---|---|---|
+| POST /api/v1/trips/{trip_id}/recommendations/route-order | Trip.PreviewRouteOrder → Travel.RecommendRouteOrder. Expected version, mode, day windows, anchors, typed references and apply mode. Reject empty scopes, duplicate activity IDs, bare selection and implicit creates. | 200. Stable requested ID partition into scheduled, retained_fixed or unplaced. Return proposal and resulting Plan assessments separately, assumptions, input/evidence/config hashes, immutable evidence, server groups and TTL. |
+| POST /api/v1/trips/{trip_id}/schedule-validation | Trip.ValidateSchedule → Travel.ValidateSchedule. Expected version, day/time scope and optional proposed_changes. Overlay in memory. Cursor binds normalized draft, version, evidence and result. | 200. Overlaps, directed adjacency, totals and unchecked legs. Expired validation returns 409 STATE_CONFLICT/VALIDATION_EXPIRED. |
+| Existing Apply | Idempotency-Key provides logical apply_request_id. Body contains expected_plan_version and item_ids, each 24 hex. Trip verifies membership, current version, TTL, dependency closure and server receipt. | Per repository transport. Replay same key/fingerprint returns previous outcome. A changed subset on the same key conflicts. |
+
+An existing visit references activity_id. A new visit references selected_location_id plus a unique occurrence_key and CREATE_ACTIVITY intent. Two visits may reference the same POI. Timed context is immutable unless the request explicitly permits that activity to move. An unplaced existing timed activity still reserves its interval. Durations follow the versioned closed table in the package. All times are integer milliseconds, intervals are half-open, and each day's availability is explicit.
+
+An Apply example body is `{"expected_plan_version":7,"item_ids":["0123456789abcdef01234567"]}`. The idempotency key is a separate header. Group operations are resolved from Trip's stored receipt. ORDER_ONLY preserves existing dates/times. ALL continues to select packing and dress code. Structural errors return 400, denied writes 403, inaccessible resources 404, stale version or state and idempotency conflicts 409, unsupported scope and over-cap input 422, queue rejection 429. Master §16 specifies the full reason mapping. Existing GetRoute defaults and preview statuses continue to apply to their own endpoints.

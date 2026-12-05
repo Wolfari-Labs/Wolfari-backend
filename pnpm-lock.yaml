@@ -23,6 +23,9 @@ importers:
 
   .:
     devDependencies:
+      '@wolfari/dss-core':
+        specifier: workspace:*
+        version: link:packages/dss-core
       '@duckdb/node-api':
         specifier: 1.5.6-r.2
         version: 1.5.6-r.2
@@ -293,6 +296,9 @@ importers:
 
   apps/travel-intelligence-service:
     dependencies:
+      '@wolfari/dss-core':
+        specifier: workspace:*
+        version: link:../../packages/dss-core
       '@grpc/grpc-js':
         specifier: 1.14.5
         version: 1.14.5
@@ -332,6 +338,9 @@ importers:
 
   apps/trip-workspace-service:
     dependencies:
+      '@wolfari/dss-core':
+        specifier: workspace:*
+        version: link:../../packages/dss-core
       '@grpc/grpc-js':
         specifier: 1.14.5
         version: 1.14.5
@@ -390,6 +399,9 @@ importers:
 
   packages/common:
     dependencies:
+      '@wolfari/dss-core':
+        specifier: workspace:*
+        version: link:../dss-core
       '@nestjs/common':
         specifier: 11.2.5
         version: 11.2.5(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -439,6 +451,8 @@ importers:
       ts-proto:
         specifier: 2.12.4
         version: 2.12.4
+
+  packages/dss-core: {}
 
   packages/database:
     dependencies:
