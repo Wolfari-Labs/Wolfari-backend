@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T045342Z-03
+checkpoint_id: CP-20261205T100107Z-04
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -11,10 +11,10 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P1-03 | Additive schema và compatibility mapping | DONE | integrator | e2b7852 / MIG-P1-001 | old values and idempotent migrations verified |
 | P1-04 | Full-scope source intake và canonical reconciliation | DONE | data | 0cc8233 / a5f6784 | 752011 unique scoped keys |
 | P1-05 | Planning-fact enrichment và region resolver | IN_PROGRESS | data + route | 203ce2f | integrate boundary resolver |
-| P1-06 | Composite snapshot, strict gate và activation guard | IN_PROGRESS | verification + integrator | 18abdb4 / 5ec301a | resume candidate in isolated PG |
+| P1-06 | Composite snapshot, strict gate và activation guard | IN_PROGRESS | verifier | inactive candidate complete, audit.json | strict query and isolated CAS checks |
 | P1-07 | Route matrix/leg adapter và cache | DONE | route | 25e65d5 / P1-07-provider.md | DRIVING confirmed |
-| P1-08 | Propagate facts qua Places/selection/snapshot resolver | IN_PROGRESS | integrator + data | 31347f4 | scoped search and DB hop verification |
-| P1-09 | Fixtures/checker nền và regression | IN_PROGRESS | verification + integrator | be7dc70 | final regression |
+| P1-08 | Propagate facts qua Places/selection/snapshot resolver | IN_PROGRESS | integrator | data worker 6f20e26 pending integration | check unknown fetched_at through Trip snapshot |
+| P1-09 | Fixtures/checker nền và regression | IN_PROGRESS | integrator + regression | 5ac2f0a | fixture clock and final source-pinned suite |
 | P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | IN_PROGRESS | integrator | local PG + manifest | await candidate strict report |
 | P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | TODO | UNASSIGNED | NONE | NONE |
 | P2-02 | Temporal model, duration policy, normalized windows, domain validation | TODO | UNASSIGNED | NONE | NONE |

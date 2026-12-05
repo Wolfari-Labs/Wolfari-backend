@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T045342Z-03
+checkpoint_id: CP-20261205T100107Z-04
 
 ## Entry format
 
@@ -15,3 +15,5 @@ P1-BOOT | main 06c3248 → integration ac3d566 | local pack + policy | complete.
 MIG-P1-001 | PG-P1-001 | intent verified | read before retry. Full source intake DATA-P1-001 uses ignored local artifacts. No release activation.
 
 MIG-P1-001 verified, full raw stage complete. BUILD-P1-001 resumed from committed checkpoint. REG-P1-001 and PROP-P1-001 planned on isolated fixtures only.
+
+Resumed after interrupted build. Strict runner and DB runner each have an assigned owner. No new dataset or graph build.

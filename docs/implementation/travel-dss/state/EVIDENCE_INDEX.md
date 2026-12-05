@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261205T045342Z-03
+checkpoint_id: CP-20261205T100107Z-04
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -15,3 +15,5 @@ P1-BOOT / ac3d566 / bootstrap only / pack 1.0, 31 payloads installed and recheck
 verification-p1-01.md | 3 writer checks and real isolated DB ownership pinned in 15fbbab.
 
 18 policy/foundation and 46 Places/catalog/Gateway checks passed in targeted runs. Full gate remains pending. P1-04 full intake report in a5f6784, real DRIVING in 25e65d5.
+
+CP-04 records run-04 audit, scoped queries on worker 6f20e26 and earlier integration regressions at 5ac2f0a.

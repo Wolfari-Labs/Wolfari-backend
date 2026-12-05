@@ -4,14 +4,14 @@
 |---|---|
 | pack_version | 1.0 |
 | execution_initialized | true |
-| checkpoint_id | CP-20261205T045342Z-03 |
-| checkpoint_path | state/checkpoints/CP-20261205T045342Z-03.md |
-| checkpoint_sha256 | 5da534668a550fdc6b4f2db6f573f6e312d121b343abc89ae0492613538bf1fc |
+| checkpoint_id | CP-20261205T100107Z-04 |
+| checkpoint_path | state/checkpoints/CP-20261205T100107Z-04.md |
+| checkpoint_sha256 | fb0f8c6ece142c76d36c97767ca3faed039d234e100c10cec56f8b3bd83651bf |
 | integrator | Codex root |
-| writer_claim_token | c8aa50705ed24931a831199207513597 |
-| actual_head | 5ec301a5285a8ef9b13476e837d5a22f3287a1a1 |
+| writer_claim_token | d5822a3aad5e4a48946d66217de058ad |
+| actual_head | 7fe680a711d6de2f8e6a331007d6b31a69060d72 |
 | phase_current | P1 IN_PROGRESS |
-| task_current | P1-06 candidate assembly / P1-08 live propagation / P1-09 regression |
+| task_current | P1-06 strict / P1-08 propagation / P1-09 regression |
 | branch_worktree | integration/travel-dss, Wolfari-backend |
 | durability_status | LOCAL_ONLY |
 | release_state | NOT_PREPARED |
@@ -19,8 +19,8 @@
 
 | Phase | Gate | Approval | revalidation_required | dependency_ready |
 |---|---|---|---|---|
-| P1 | G1 NOT_RUN | NONE | false (no accepted package) | false |
+| P1 | G1 IN_PROGRESS | NONE | false (no accepted package) | false |
 | P2 | G2 NOT_RUN | NONE | false | false |
 | P3 | G3 NOT_RUN | NONE | false | false |
 
-Inspect candidate writer receipts; finish local scoped search/resolver, propagation and regression. Reuse completed run-04 inputs and OSRM evidence unless input fingerprint changes. No P2 approval.
+Integrate 6f20e26, finish dirty P1 contract/freshness/golden-loader changes, run pinned propagation and regressions, reconcile strict gate and publication evidence, then prepare G1 review.
