@@ -270,7 +270,7 @@ export class PlacesService {
         province_name: vnProvinceName(poi.province_code),
         ...(poi.source_dataset === 'overture' && poi.confidence !== null ? { confidence: poi.confidence } : {}),
         data_release: poi.source_release ?? '',
-        fetched_at: timestamp(new Date(place.fetched_at)),
+        fetched_at: place.fetched_at ? timestamp(new Date(place.fetched_at)) : undefined,
         ...(heroes.has(poi.poi_id) ? { hero_image: heroes.get(poi.poi_id) } : {}),
       };
     });
@@ -308,7 +308,7 @@ export class PlacesService {
         province_code: place.planning_facts?.region.value?.code ?? '',
         province_name: vnProvinceName(place.planning_facts?.region.value?.code ?? null),
         data_release: '',
-        fetched_at: timestamp(new Date(place.fetched_at)),
+        fetched_at: place.fetched_at ? timestamp(new Date(place.fetched_at)) : undefined,
       }));
     const data = [...curated, ...extra];
     const warning = external?.warning ?? (needsBoundary && !boundary ? 'DSS_BOUNDARY_UNAVAILABLE' : undefined);

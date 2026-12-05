@@ -14,7 +14,7 @@ export interface PlaceSnapshot {
   latitude: number;
   longitude: number;
   categories: string[];
-  fetched_at: string;
+  fetched_at: string | null;
   attribution: string;
   planning_facts?: PlanningFacts;
 }

@@ -286,7 +286,7 @@ export function catalogSnapshot(poi: CatalogPoi): PlaceSnapshot {
     latitude: poi.latitude,
     longitude: poi.longitude,
     categories: [poi.category],
-    fetched_at: new Date(poi.fetched_at ?? poi.snapshot_at).toISOString(),
+    fetched_at: poi.planning_facts ? poi.fetched_at?.toISOString() ?? null : new Date(poi.fetched_at ?? poi.snapshot_at).toISOString(),
     attribution: poi.attribution ?? CATALOG_ATTRIBUTION,
   };
 }

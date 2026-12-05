@@ -125,8 +125,7 @@ export class LocationService {
             if (
               !providerId ||
               providerId.length > 2048 ||
-              !fetchedAt ||
-              !Number.isFinite(Date.parse(fetchedAt))
+              (fetchedAt === null ? !selection.place.planning_facts : !Number.isFinite(Date.parse(fetchedAt)))
             )
               return fail('VALIDATION_FAILED', 400);
             metadata = {
