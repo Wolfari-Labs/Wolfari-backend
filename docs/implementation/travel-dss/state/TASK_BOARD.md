@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T151705Z-12
+checkpoint_id: CP-20261205T151806Z-13
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -19,7 +19,7 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | VERIFIED_UNCOMMITTEDIN_PROGRESS integrator | NONE | NONE |
 | P2-02 | Temporal model, duration policy, normalized windows, domain validation | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
 | P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
-| P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | IN_PROGRESS | p2-core | NONE | NONE |
+| P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
 | P2-05 | Travel orchestration, worker pool, matrix/evidence/deadline | IN_PROGRESS | p2-runtime | NONE | NONE |
 | P2-06 | Trip trusted snapshot, preview receipts và hash/version race | IN_PROGRESS | p2-trip | NONE | NONE |
 | P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | TODO | UNASSIGNED | NONE | NONE |
@@ -52,3 +52,8 @@ Fetched origin/main 2231034 and archive 7827be9 (identical tree fd975d7); candid
 CP-20261205T151705Z-12 · P2-01 P2-02 P2-03
 
 M1 integrated working tree: P2-01 confirms hashes of 42 source inputs, 4 Parquet outputs, coverage.json, run-04 manifest and 26 graph files. Read-only trip_db/travel_db both V008, active fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14 and complete inactive bd86c923-b63b-4d2f-89f8-7d350a05b483. PG17 restored exited(0). On shared branch core build exit 0 and vitest run packages/dss-core 6/6 PASS. Engine includes domain validation, duration, normalized local access/admission windows, evaluation and reservations. G2 integration not yet verified. Next milestone P2-04.
+
+
+CP-20261205T151806Z-13 · P2-04
+
+M1 integrated fca242e. M2 adds current replay, nearest feasible, regret-2 and bounded relocate/swap on frozen evidence, with reproducible deterministic cutoff. Core build and vitest package suite passed on assembled M2. PG/HTTP verification runs separately; G2 NOT_RUN. Next integrate DS04 temporal checker.
