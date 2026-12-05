@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T102754Z-09
+checkpoint_id: CP-20261205T145817Z-10
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 

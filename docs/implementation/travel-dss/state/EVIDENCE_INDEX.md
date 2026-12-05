@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261205T102754Z-09
+checkpoint_id: CP-20261205T145817Z-10
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -25,3 +25,5 @@ CP-06 records final unit/build/contract, CAS, propagation and scope receipts, ex
 P1-09-final-regression.md | exact candidate db:test/trip:test, verified log hashes, cleanup. P1-G1-local-runs.json in preparation includes integration checks and a separate strict acceptance receipt.
 
 G1-20261205 | df7b3e4 | d12d5de | evidence/P1-G1-review.md and evidence/P1-G1-local-runs.json | PASS, isolated full-scope and regression. Source of run facts, start/end fingerprints, post-gate pointer. Evidence/P1-09-final-regression.md holds DB and Trip receipts.
+
+BASELINE-P2-P3 | Kiểm tra khả năng truy cập artifact và DB, xem [checkpoint](checkpoints/CP-20261205T145817Z-10.md).

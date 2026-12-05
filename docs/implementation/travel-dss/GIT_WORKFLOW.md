@@ -15,15 +15,31 @@ Quy định này bắt buộc áp dụng xuyên suốt Phase 1, Phase 2 và Phas
 - Root Agent chịu trách nhiệm quản lý shared contracts, migrations, tích hợp và shared state.
 - Không ghi đè, xóa hoặc commit thay đổi không thuộc phạm vi task.
 
-## 3. Commit theo task
+## 3. Commit theo giai đoạn
+
+### Phase 1 đã đóng
 - Bắt buộc tạo commit khi hoàn thành mỗi task có thay đổi cần lưu vào Git.
 - Không đợi đến cuối phase mới commit toàn bộ.
 - Task lớn được chia thành nhiều atomic commits có mục đích rõ ràng.
 - Mỗi commit chỉ chứa một thay đổi logic hoặc một nhóm thay đổi phụ thuộc trực tiếp.
+
+### Kiểm tra trước commit ở mọi phase
+
 - Trước khi commit: review diff, chạy kiểm thử phù hợp, kiểm tra acceptance criteria và kiểm tra file staged.
 - Không sử dụng git add . một cách thiếu kiểm soát.
 - Không tạo empty commit chỉ để báo cáo task không có thay đổi.
 - Không bypass hooks hoặc vô hiệu hóa kiểm thử để commit.
+
+### Phase 2 và Phase 3 dùng Milestone-based Commit
+
+Cả hai phase dùng chung `integration/travel-dss-p2-p3`, tạo từ squash commit `2231034b63989ec34df50f8b46a3bc6d16ea9e36` trên `origin/main` sau PR #40. Giữ nhánh P1 `integration/travel-dss` ở `7827be9` và tag `archive/travel-dss/p1-pre-squash`. Workers bắt đầu từ baseline của milestone trên nhánh mới. Khi được phép hợp nhất vào main, dùng **Create a merge commit** để các SHA milestone vẫn có thể truy ngược từ main. Không dùng **Squash and merge** cho P2 hoặc P3. Tiếp tục P3 trên cùng nhánh sau gate và chỉ đạo tương ứng.
+
+| Phase | Mục tiêu trên nhánh tích hợp | Ví dụ nhóm task theo đầu ra kiểm chứng được |
+|---|---|---|
+| P2 | 5–7 commit milestone | P2-01–03 nền và evaluator; P2-04–05 search và Travel; P2-06–08 preview và Apply; P2-09 DS04; P2-10 API; P2-11–12 kiểm chứng và G2 |
+| P3 | 3–5 commit milestone | P3-01–03 baseline, catalog và engine; P3-04–05 giao dịch và acceptance; P3-06–09 tải, lỗi và recovery; P3-10–12 release và bàn giao |
+
+Một milestone gom các task phụ thuộc nhau và có một kết quả có thể review, kiểm thử và hoàn tác. Ghi task ID chính trong subject, các ID còn lại, lệnh test và evidence trong body hoặc checkpoint. Integrator ghi checkpoint theo tiến độ từng task như trước, gắn các task đã đạt với SHA milestone khi tích hợp. Có thể điều chỉnh ranh giới theo dependency và kết quả kiểm thử; mục tiêu số commit không thay đổi gate hay tiêu chí DONE. Commit chuẩn bị baseline này đứng trước P2. Chỉ bắt đầu implementation khi chủ dự án gửi prompt giao phase.
 
 ## 4. Commit convention
 Sử dụng Conventional Commits và Task ID chính xác từ phase context.

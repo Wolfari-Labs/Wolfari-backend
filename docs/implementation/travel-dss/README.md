@@ -1,5 +1,7 @@
 # Wolfari Travel DSS — điểm vào của execution pack
 
+P2 và P3 dùng chung `integration/travel-dss-p2-p3` từ baseline `2231034`. Xem [Git Workflow](GIT_WORKFLOW.md) và [bàn giao hiện tại](state/HANDOFF.md) trước khi nhận việc.
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Pack | WOLFARI-DSS-EXECUTION-PACK |

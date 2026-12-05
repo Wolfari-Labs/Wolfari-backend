@@ -1,6 +1,6 @@
 # Nhật ký quyết định
 
-checkpoint_id: CP-20261205T102754Z-09
+checkpoint_id: CP-20261205T145817Z-10
 
 | ID | Quyết định | Căn cứ / owner | Phạm vi |
 |---|---|---|---|
@@ -19,3 +19,5 @@ Không sửa lịch sử để giả một quyết định đã được chấp 
 DEC-P1-01 | Use separate local worker branches off ac3d566; shared contracts, schema, activation and state owned by integrator. Existing demo/trial DB containers are outside the mutation target.
 
 DEC-P1-02 | Use isolated PostgreSQL loopback 35432. Verification worker owns composite loading only; integrator owns migrations/strict activation.
+
+DEC-GIT-P2-P3 | Chủ dự án chọn nhánh mới cho cả P2/P3, giữ nhánh và tag P1, milestone 5–7 và 3–5 commit, merge bảo toàn lịch sử. Xem [Git Workflow](../GIT_WORKFLOW.md).

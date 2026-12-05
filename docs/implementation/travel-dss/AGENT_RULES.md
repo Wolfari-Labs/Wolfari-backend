@@ -26,6 +26,8 @@ Không cần chạy mọi vai trò cùng lúc. Nếu môi trường chỉ có m�
 
 Làm feature branch/worktree riêng từ HEAD đã xác minh; không checkout/reset đè lên dirty work của người dùng. Trước khi tạo worktree, kiểm các worktree đang có và task owner để tránh nhân đôi branch đang làm. Nếu không dùng được worktree, integrator chia owned paths và merge tuần tự.
 
+P2 và P3 sử dụng cùng nhánh `integration/travel-dss-p2-p3`. Integrator nhóm task và evidence vào commit milestone theo [Git Workflow](GIT_WORKFLOW.md).
+
 Local commit chỉ chứa thay đổi đã review thuộc task; không `git add -A` mù khi có untracked/data/secret. Không amend/rebase/reset commit của người khác để làm trạng thái đẹp hơn. Khi HEAD tiến lên, đối chiếu diff, rebase/merge có kiểm soát trong branch được giao và invalidation evidence theo ảnh hưởng; không quay về SHA baseline cũ chỉ vì tài liệu ghi SHA đó.
 
 P1/P2/P3 task IDs không đổi chỉ vì chuyển phiên. Khi tách task, tạo hậu tố hoặc ID mới và ghi supersedes/depends_on; không tái dùng ID đã có cho nội dung khác.

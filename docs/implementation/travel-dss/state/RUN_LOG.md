@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T102754Z-09
+checkpoint_id: CP-20261205T145817Z-10
 
 ## Entry format
 
@@ -27,3 +27,5 @@ Detached db/trip validation finished. Acceptance strict now runs on the same tes
 Final strict on detached df7b3e4 exited 0 at 10:26:28Z. Base active and candidate complete/inactive observed afterwards. G1 package prepared, no P2 start or production authorization.
 
 Documentation correction: handoff and checkpoint now use links relative to their own directories. Runtime, dataset and gate receipts match CP-08.
+
+BASELINE-P2-P3 | Fetch origin, so tree và tag, tạo worktree và push branch mới từ squash SHA. Tài nguyên đã kiểm chỉ đọc. PG cách ly đã trở về trạng thái dừng.
