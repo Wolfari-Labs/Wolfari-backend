@@ -1,3 +1,4 @@
+import { dssCatalogScopeSql } from './dss-search';
 import type { PlanningFacts, Field, Hours } from '@wolfari/dss-core';
 import type { PlaceSnapshot } from '@wolfari/common';
 import type { DatabaseProvider } from '@wolfari/database';
@@ -79,7 +80,7 @@ export const FUZZY_WORD_SIMILARITY = 0.7;
  * contains: accent-folded substring (LIKE), served by GIN (snapshot_id, search_text).
  * fuzzy: word similarity `<%` (pg_trgm.word_similarity_threshold), also GIN; only as a fallback.
  */
-function textSql(boxed: boolean, fuzzy = false) {
+function textSql(boxed: boolean, regions: readonly string[] | undefined, fuzzy = false) {
   return `WITH q AS (
   SELECT t, replace(replace(replace(t, '\\', '\\\\'), '%', '\\%'), '_', '\\_') AS pattern
   FROM (SELECT lower(unaccent($1::text)) AS t) raw
@@ -93,6 +94,7 @@ SELECT *, (tier IN (1, 2, 3) AND (exact OR contains)) AS golden_hit FROM (
             WHERE lower(unaccent(n)) = q.t) AS exact
   FROM pois p CROSS JOIN q
   WHERE p.discoverable AND p.snapshot_id = $5 AND p.category = ANY($2::text[])
+    ${dssCatalogScopeSql(regions, boxed ? 11 : 7)}
     ${boxed ? 'AND p.latitude BETWEEN $7 AND $8 AND p.longitude BETWEEN $9 AND $10' : ''}
     AND ${fuzzy ? 'q.t <% p.search_text' : "p.search_text LIKE '%' || q.pattern || '%'"}
 ) hit
@@ -101,11 +103,12 @@ LIMIT $6`;
 }
 
 /** No text: catalogue points within radius_m of the centre, by tier then distance. */
-const NEARBY_SQL = `SELECT * FROM (
+const nearbySql = (regions: readonly string[] | undefined) => `SELECT * FROM (
   SELECT ${COLUMNS}, NULL::float8 AS sim, false AS exact, false AS golden_hit,
     ${DISTANCE_SQL.replaceAll('$LAT', '$2').replaceAll('$LON', '$3')} AS distance_m
   FROM pois p
   WHERE p.discoverable AND p.snapshot_id = $9 AND p.category = ANY($1::text[])
+    ${dssCatalogScopeSql(regions, 11)}
     AND p.latitude BETWEEN $5 AND $6 AND p.longitude BETWEEN $7 AND $8
 ) near
 WHERE distance_m <= $4
@@ -113,10 +116,11 @@ ORDER BY tier, distance_m, wolfari_key
 LIMIT $10`;
 
 /** Map frame: lowest tier first, then confidence; coordinate pile-ups stay off the map. */
-const BBOX_SQL = `SELECT ${COLUMNS}, NULL::float8 AS sim, false AS exact, false AS golden_hit,
+const bboxSql = (regions: readonly string[] | undefined) => `SELECT ${COLUMNS}, NULL::float8 AS sim, false AS exact, false AS golden_hit,
     ${DISTANCE_SQL.replaceAll('$LAT', '$2').replaceAll('$LON', '$3')} AS distance_m
   FROM pois p
   WHERE p.discoverable AND p.snapshot_id = $1 AND p.category = ANY($4::text[])
+    ${dssCatalogScopeSql(regions, 10)}
     AND p.latitude BETWEEN $5 AND $6 AND p.longitude BETWEEN $7 AND $8
     AND (NOT p.coord_pileup OR p.tier IN (1, 2, 3))
   ORDER BY p.tier, p.confidence DESC, p.wolfari_key
@@ -129,6 +133,7 @@ export interface CatalogQuery {
   radius: number;
   /** Taxonomy codes to search (already resolved from the public category groups). */
   codes: readonly string[];
+  dssRegions?: readonly string[];
   limit?: number;
   /** Map frame [minLon, minLat, maxLon, maxLat]; when set, radius and query are ignored. */
   bbox?: readonly [number, number, number, number];
@@ -166,6 +171,8 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
   const snapshot = await activeSnapshot(db);
   if (!snapshot) return empty;
   const codes = [...input.codes];
+  const regions = input.dssRegions;
+  const scopeParam = regions ? [[...regions]] : [];
   const at = (rows: Omit<CatalogPoi, 'snapshot_at'>[]) =>
     rows.map((row) => ({ ...row, snapshot_version: snapshot.version, snapshot_at: snapshot.created_at }) as CatalogPoi);
 
@@ -174,7 +181,7 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
     const [minLon, minLat, maxLon, maxLat] = input.bbox;
     const rows = at(
       (
-        await db.query<CatalogPoi>(BBOX_SQL, [
+        await db.query<CatalogPoi>(bboxSql(regions), [
           snapshot.id,
           (minLat + maxLat) / 2,
           (minLon + maxLon) / 2,
@@ -184,6 +191,7 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
           minLon,
           maxLon,
           limit + 1,
+          ...scopeParam,
         ])
       ).rows,
     );
@@ -198,12 +206,13 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
     const base = [text, codes, input.latitude, input.longitude, snapshot.id, limit];
     const local = at(
       (
-        await db.query<CatalogPoi>(textSql(true), [
+        await db.query<CatalogPoi>(textSql(true, regions), [
           ...base,
           input.latitude - dLat,
           input.latitude + dLat,
           input.longitude - dLon,
           input.longitude + dLon,
+          ...scopeParam,
         ])
       ).rows,
     );
@@ -218,22 +227,23 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
       truncated: false,
     });
     if (add(local)) return done();
-    if (add(at((await db.query<CatalogPoi>(textSql(false), base)).rows))) return done();
+    const nationalParams = [...base, ...scopeParam];
+    if (add(at((await db.query<CatalogPoi>(textSql(false, regions), nationalParams)).rows))) return done();
     // Last resort before Geoapify: fuzzy word match nationwide, stricter threshold for this statement.
-    const fuzzySql = textSql(false, true);
+    const fuzzySql = textSql(false, regions, true);
     const fuzzy = db.withTransaction
       ? await db.withTransaction(async (client) => {
           await client.query(`SET LOCAL pg_trgm.word_similarity_threshold = ${FUZZY_WORD_SIMILARITY}`);
-          return (await client.query<CatalogPoi>(fuzzySql, base)).rows;
+          return (await client.query<CatalogPoi>(fuzzySql, nationalParams)).rows;
         })
-      : (await db.query<CatalogPoi>(fuzzySql, base)).rows;
+      : (await db.query<CatalogPoi>(fuzzySql, nationalParams)).rows;
     add(at(fuzzy));
     return done();
   }
   const { dLat, dLon } = box(input.latitude, input.radius);
   const rows = at(
     (
-      await db.query<CatalogPoi>(NEARBY_SQL, [
+      await db.query<CatalogPoi>(nearbySql(regions), [
         codes,
         input.latitude,
         input.longitude,
@@ -244,6 +254,7 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
         input.longitude + dLon,
         snapshot.id,
         limit,
+        ...scopeParam,
       ])
     ).rows,
   );

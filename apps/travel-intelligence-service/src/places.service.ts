@@ -25,6 +25,8 @@ import {
   type CatalogResult,
 } from './poi-catalog';
 import { heroImages } from './poi-media';
+import { dssSearchRegions, scopeExternalPlaces } from './dss-search';
+import { loadConfiguredDssBoundary } from './dss-catalog-boundary';
 
 /** Public search group → Geoapify categories ('' = the group is never sent to Geoapify). */
 export const PLACE_CATEGORIES: Record<PlaceSearchCategory, string> = {
@@ -119,6 +121,7 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     limit,
     bbox,
     geocode: request.geocode === true,
+    dssRegions: dssSearchRegions(request.dss_region_codes),
   };
 }
 export function geoapifyPlaces(payload: unknown, fetchedAt: string): PlaceSnapshot[] {
@@ -271,7 +274,16 @@ export class PlacesService {
         ...(heroes.has(poi.poi_id) ? { hero_image: heroes.get(poi.poi_id) } : {}),
       };
     });
-    const extra: TravelV1.Place[] = (external?.rows ?? [])
+    const needsBoundary = !!external?.rows.length && !!query.dssRegions;
+    const boundary = needsBoundary
+      ? await loadConfiguredDssBoundary(this.config.get<string>('DSS_BOUNDARY_DIR')).catch(() => null)
+      : null;
+    const externalRows = scopeExternalPlaces(
+      external?.rows ?? [],
+      query.dssRegions,
+      boundary?.byPoint.bind(boundary),
+    );
+    const extra: TravelV1.Place[] = externalRows
       .filter((place) => !duplicatesCatalog(place, catalog))
       .slice(0, Math.max(limit - curated.length, 0))
       .map((place) => ({
@@ -291,14 +303,15 @@ export class PlacesService {
         activity_type: '',
         dress_code_hint: '',
         source_dataset: 'geoapify',
+        ...(place.planning_facts ? { planning_facts_json: JSON.stringify(place.planning_facts) } : {}),
         category_group: query.groups.length === 1 ? query.groups[0]! : '',
-        province_code: '',
-        province_name: '',
+        province_code: place.planning_facts?.region.value?.code ?? '',
+        province_name: vnProvinceName(place.planning_facts?.region.value?.code ?? null),
         data_release: '',
         fetched_at: timestamp(new Date(place.fetched_at)),
       }));
     const data = [...curated, ...extra];
-    const warning = external?.warning;
+    const warning = external?.warning ?? (needsBoundary && !boundary ? 'DSS_BOUNDARY_UNAVAILABLE' : undefined);
     const fetched =
       extra.length || !curated.length
         ? (external?.fetched ?? new Date())
