@@ -1,0 +1,17 @@
+# Nhật ký quyết định
+
+checkpoint_id: NONE — chỉ có các quyết định đầu vào đã được giao, chưa có implementation decisions.
+
+| ID | Quyết định | Căn cứ / owner | Phạm vi |
+|---|---|---|---|
+| DEC-PACK-001 | Giữ nguyên MASTER_STRATEGY 1.0 và triển khai ba phase trong pack | Người dùng chấp thuận chiến lược và yêu cầu kế hoạch thực thi | Module FR-DS02/FR-DS04 |
+| DEC-PACK-002 | Sáu mã 01/22/31/46/48/79; full eligible catalog; không pilot; giữ ngoài scope | Master và chỉ đạo người dùng | Data/runtime scope |
+| DEC-PACK-003 | High mặc định; Extra High chỉ cho task cụ thể khi cần | Lựa chọn người dùng | Cách thực hiện, không đổi semantics |
+| DEC-PACK-004 | Canonical docs tại docs/implementation/travel-dss; root hook nhỏ | `.gitignore` baseline ignore docs/agents | Placement/context |
+| DEC-PACK-005 | State/checkpoint/evidence trong repo, không dựa vào chat memory | Yêu cầu tiếp tục sau interruption | Execution |
+
+## Mẫu entry mới
+
+ID; timestamp; question/counterexample; options thực sự cân nhắc; quyết định; rationale; source/test evidence; owner; approval reference nếu cần; affected files/contracts/tests; invalidated evidence; supersedes nếu có.
+
+Không sửa lịch sử để giả một quyết định đã được chấp thuận từ trước. Correction ghi entry mới. Quyết định routine giữ nguyên master do integrator chốt; thay behavior/contract đã duyệt phải có scope và chấp thuận thực tương ứng.
