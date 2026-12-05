@@ -14,6 +14,7 @@ export type RoutePolicy = {
   freshMs: number;
   maxStaleMs: number;
   maxMatrixNodes: number;
+  maxInspectedOccurrences: number;
 };
 export type Profile = { url: string; profileRevision: string; graphRevision: string };
 export type RouteRequest = { mode: RouteMode; deadlineMs: number; signal?: AbortSignal };
@@ -377,17 +378,35 @@ export class DssRouteAdapter {
   }
 
   async matrix(nodes: RouteNode[], request: RouteRequest) {
-    if (nodes.length > this.policy.maxMatrixNodes) throw Error('DSS_SCOPE_TOO_LARGE');
+    if (nodes.length > this.policy.maxInspectedOccurrences) throw Error('DSS_SCOPE_TOO_LARGE');
+    const unique: RouteNode[] = [];
+    const indexes = new Map<string, number>();
+    let routingNodeCount = 0;
+    const occurrenceIndexes = nodes.map((node) => {
+      // Unroutable occurrences share their failure reason and consume no provider node.
+      const issue = nodeIssue(node);
+      const key = issue ?? nodeKey(node);
+      const known = indexes.get(key);
+      if (known !== undefined) return known;
+      if (!issue && ++routingNodeCount > this.policy.maxMatrixNodes)
+        throw Error('DSS_SCOPE_TOO_LARGE');
+      const index = unique.length;
+      indexes.set(key, index);
+      unique.push(node);
+      return index;
+    });
     const signal = this.signal(request);
     const evidence: TableEvidence[] = [];
     const flat = await this.table(
-      nodes.flatMap((from) => nodes.map((to) => ({ from, to }))),
+      unique.flatMap((from) => unique.map((to) => ({ from, to }))),
       request,
       signal,
       evidence,
     );
     return {
-      cells: nodes.map((_, i) => flat.slice(i * nodes.length, (i + 1) * nodes.length)),
+      cells: occurrenceIndexes.map((from) =>
+        occurrenceIndexes.map((to) => flat[from * unique.length + to]),
+      ),
       evidence,
     };
   }

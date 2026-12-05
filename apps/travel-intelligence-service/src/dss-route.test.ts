@@ -10,6 +10,7 @@ const policy = {
   routeBudgetMs: 4000,
   snapLimitMeters: 250,
   maxMatrixNodes: 100,
+  maxInspectedOccurrences: 500,
 };
 const driving = { url: 'http://localhost:5111/', graphRevision: 'graph1', profileRevision: 'car1' };
 const a: RouteNode = { latitude: 21, longitude: 105, quality: 'PROVIDER_REPORTED' };
@@ -128,10 +129,29 @@ describe('DSS OSRM adapter (TEST_FIXTURE)', () => {
     const { adapter, send } = harness();
     const { cells } = await adapter.legs([{ from: a, to: b }], { ...request(), mode: 'WALKING' });
     expect(cells[0].reason).toBe('PROVIDER_NOT_CONFIGURED');
-    await expect(adapter.matrix(Array(101).fill(a), request())).rejects.toThrow(
+    const distinct = Array.from({ length: 101 }, (_, i) => ({ ...a, entranceId: String(i) }));
+    await expect(adapter.matrix(distinct, request())).rejects.toThrow('DSS_SCOPE_TOO_LARGE');
+    await expect(adapter.matrix(Array(501).fill(a), request())).rejects.toThrow(
       'DSS_SCOPE_TOO_LARGE',
     );
     expect(send).not.toHaveBeenCalled();
+  });
+  it('checks distinct routing nodes independently of inspected occurrences', async () => {
+    const { adapter, send } = harness();
+    const occurrences = Array.from({ length: 500 }, (_, i): RouteNode =>
+      i < 200 ? a : i < 400 ? b : { ...a, longitude: i / 10, quality: 'SUSPECT' },
+    );
+    const { cells, evidence } = await adapter.matrix(occurrences, request());
+    expect(cells.length).toBe(500);
+    expect(cells.every((row) => row.length === 500)).toBe(true);
+    expect(cells[199][200].durationSeconds).toBe(69);
+    expect(cells[399][0].reason).toBe('ROUTE_UNAVAILABLE');
+    expect(cells[499][200].reason).toBe('SUSPECT_COORDINATE');
+    expect(evidence[0].sourceSnaps).toHaveLength(2);
+    expect(send).toHaveBeenCalledTimes(1);
+    const url = new URL(String(send.mock.calls[0][0]));
+    expect(url.searchParams.get('sources')).toBe('0;1');
+    expect(url.searchParams.get('destinations')).toBe('0;1');
   });
   it('requires distinct configured graph namespaces per mode', () => {
     const entries: Record<string, string> = {

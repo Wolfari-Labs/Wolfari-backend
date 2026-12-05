@@ -8,7 +8,7 @@ Source base ac3d566. Policy master §12 and DSS_ROUTE_POLICY v1. Travel owns pro
 | deadlineMs, signal | Absolute Unix epoch milliseconds and optional parent AbortSignal. Earlier of remaining parent budget and four seconds wins across all batches, cache IO and a NoSegment retry |
 | nodes | Numeric longitude/latitude, quality, optional entranceId, approach curb/unrestricted. Null/invalid/suspect inputs keep their positions with reason codes |
 | profile config | Per-mode self-host URL (OSRM_URL, OSRM_WALKING_URL, OSRM_CYCLING_URL) plus OSRM_<MODE>_GRAPH_REVISION and OSRM_<MODE>_PROFILE_REVISION. Record actual binary graph build identity and extracted profile for each mode |
-| matrix(nodes, request) | Ordered square array of cells. Limit 100 routing nodes. Repeated nodes map back to their original indexes |
+| matrix(nodes, request) | Ordered square array of cells. Up to 100 distinct routable nodes and 500 input occurrences. Repeated nodes reuse a directed provider cell. Each input index retains its result, including missing and suspect coordinates. |
 | legs(legs, request) | Ordered directed cells for requested {from,to} legs. At most eight legs per table chunk. Larger schedules avoid a full all-pairs matrix |
 | cell | durationSeconds, distanceM or null, reason on failure, evidenceIndex and sourceIndex/destinationIndex for successful provider responses including unreachable cells |
 | evidence | Profile estimate, mode, graph/profile revisions, fetchedAt (epoch ms), cacheAgeMs, stale, mock indicator, OSM attribution, key and per-node snap coordinates [lon,lat] / distanceM |

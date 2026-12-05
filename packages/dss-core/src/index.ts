@@ -7,6 +7,7 @@ export const DSS_ROUTE_POLICY = Object.freeze({
   freshMs: 7 * 86400000,
   maxStaleMs: 30 * 86400000,
   maxMatrixNodes: 100,
+  maxInspectedOccurrences: 500,
 });
 export const DSS_POLICY = Object.freeze({
   version: 'dss-policy-v1',
@@ -16,7 +17,7 @@ export const DSS_POLICY = Object.freeze({
   requestedPerRequest: 100,
   nodesPerDay: DSS_ROUTE_POLICY.maxMatrixNodes,
   nodesPerRequest: 200,
-  inspectedOccurrences: 500,
+  inspectedOccurrences: DSS_ROUTE_POLICY.maxInspectedOccurrences,
   validationActivities: 500,
   defaultPage: 200,
   maxPage: 500,
