@@ -332,9 +332,11 @@ export async function checkPriceAlertRepository(client) {
       [group.id, 'SEARCHAPI_GOOGLE_FLIGHTS'],
     );
     const clock = (await client.query('SELECT clock_timestamp() AS value')).rows[0].value;
+    // The worker checks freshness on the app clock, then notification delivery checks the DB clock.
+    const foundAt = new Date(Math.min(Date.now(), clock.getTime()) - 60_000);
     const searchObservation = await observation('1575181', 'SEARCHAPI_GOOGLE_FLIGHTS', {
       data_kind: 'FLIGHT_SEARCH',
-      provider_found_at: clock.toISOString(),
+      provider_found_at: foundAt.toISOString(),
     });
     const candidate = await alerts.claimNext('alert-searchapi', 30_000);
     assert.equal(candidate.observation_id, searchObservation);
