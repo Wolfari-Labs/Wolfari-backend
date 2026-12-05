@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261205T145817Z-10
+checkpoint_id: CP-20261205T151705Z-12
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -27,3 +27,13 @@ P1-09-final-regression.md | exact candidate db:test/trip:test, verified log hash
 G1-20261205 | df7b3e4 | d12d5de | evidence/P1-G1-review.md and evidence/P1-G1-local-runs.json | PASS, isolated full-scope and regression. Source of run facts, start/end fingerprints, post-gate pointer. Evidence/P1-09-final-regression.md holds DB and Trip receipts.
 
 BASELINE-P2-P3 | Kiểm tra khả năng truy cập artifact và DB, xem [checkpoint](checkpoints/CP-20261205T145817Z-10.md).
+
+
+CP-20261205T150528Z-11 · P2-01
+
+Fetched origin/main 2231034 and archive 7827be9 (identical tree fd975d7); candidate df7b3e4 differs only in documentation/evidence. P2 baseline a6928a6 is remote verified. CP-10 SHA and run-04 manifest match. Isolated G1 PostgreSQL stopped, no ingest or activation needed. Four detached workers based at a6928a6 under original checkout .local/dss/p2-{core,trip,check,runtime}; new work local. Dependency installation running for runtime. Root owns contracts/Gateway/Travel and state; core owns evaluator/DS04; Trip owns preview/Apply/snapshots; independent verifier owns witness/PG scenario. Next: implement, verify isolated milestones; G2 NOT_RUN.
+
+
+CP-20261205T151705Z-12 · P2-01 P2-02 P2-03
+
+M1 integrated working tree: P2-01 confirms hashes of 42 source inputs, 4 Parquet outputs, coverage.json, run-04 manifest and 26 graph files. Read-only trip_db/travel_db both V008, active fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14 and complete inactive bd86c923-b63b-4d2f-89f8-7d350a05b483. PG17 restored exited(0). On shared branch core build exit 0 and vitest run packages/dss-core 6/6 PASS. Engine includes domain validation, duration, normalized local access/admission windows, evaluation and reservations. G2 integration not yet verified. Next milestone P2-04.

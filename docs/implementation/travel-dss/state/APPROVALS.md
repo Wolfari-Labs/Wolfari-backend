@@ -1,6 +1,6 @@
 # Ủy quyền và duyệt package
 
-checkpoint_id: CP-20261205T145817Z-10
+checkpoint_id: CP-20261205T151705Z-12
 
 | ID | Chủ thể / căn cứ | Được chấp thuận | Chưa được cấp bởi entry này |
 |---|---|---|---|
@@ -25,3 +25,5 @@ Renewed P1 local scope in attachments b64884ca and 0cd0546f, exact match to prio
 G1-20261205 prepared for review on df7b3e4. Local P1 scope renewed by 41359257 and 9d9661db then user continuation. Package approval PENDING. No tag, publication or P2 authorization recorded.
 
 BASELINE-P2-P3 | Chủ dự án xác nhận đã squash và merge P1 vào main qua PR #40, giao tạo/push nhánh P2/P3 cùng tài liệu quy trình. Implementation P2 chờ prompt chính thức. Quyền deploy chưa được cấp.
+
+P2-START | Project Owner assigned local Phase 2 under attachments 744d657a and 7be3318b. G3 requires subsequent approval.

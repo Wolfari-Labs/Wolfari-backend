@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T145817Z-10
+checkpoint_id: CP-20261205T151705Z-12
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -16,17 +16,17 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P1-08 | Propagate facts qua Places/selection/snapshot resolver | DONE | integrator | fb3495e / 0937053 / ea1f2a4 | SQL and trusted snapshot accepted |
 | P1-09 | Fixtures/checker nền và regression | DONE | integrator + regression | df7b3e4 / 1e2654b | 41 DB, 53 Trip, 2783 unit and contract/build/lint passed |
 | P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | DONE | integrator | df7b3e4 / d12d5de | G1 ready for owner review |
-| P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | TODO | UNASSIGNED | NONE | NONE |
-| P2-02 | Temporal model, duration policy, normalized windows, domain validation | TODO | UNASSIGNED | NONE | NONE |
-| P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | TODO | UNASSIGNED | NONE | NONE |
-| P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | TODO | UNASSIGNED | NONE | NONE |
-| P2-05 | Travel orchestration, worker pool, matrix/evidence/deadline | TODO | UNASSIGNED | NONE | NONE |
-| P2-06 | Trip trusted snapshot, preview receipts và hash/version race | TODO | UNASSIGNED | NONE | NONE |
+| P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | VERIFIED_UNCOMMITTEDIN_PROGRESS integrator | NONE | NONE |
+| P2-02 | Temporal model, duration policy, normalized windows, domain validation | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
+| P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
+| P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | IN_PROGRESS | p2-core | NONE | NONE |
+| P2-05 | Travel orchestration, worker pool, matrix/evidence/deadline | IN_PROGRESS | p2-runtime | NONE | NONE |
+| P2-06 | Trip trusted snapshot, preview receipts và hash/version race | IN_PROGRESS | p2-trip | NONE | NONE |
 | P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | TODO | UNASSIGNED | NONE | NONE |
 | P2-08 | Transaction Apply, replay, permissions, NO_CHANGE, retention | TODO | UNASSIGNED | NONE | NONE |
-| P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | TODO | UNASSIGNED | NONE | NONE |
-| P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | TODO | UNASSIGNED | NONE | NONE |
-| P2-11 | Independent verification, meaningful property tests, defect repair | TODO | UNASSIGNED | NONE | NONE |
+| P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | IN_PROGRESS | p2-core / p2-trip | NONE | NONE |
+| P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | IN_PROGRESS | p2-runtime | NONE | NONE |
+| P2-11 | Independent verification, meaningful property tests, defect repair | IN_PROGRESS | p2-check | NONE | NONE |
 | P2-12 | G2 review, handoff giai đoạn 3 | TODO | UNASSIGNED | NONE | NONE |
 | P3-01 | Reconcile HEAD, trạng thái P1/P2 và environment | TODO | UNASSIGNED | NONE | NONE |
 | P3-02 | Đối soát full catalog và khả năng phát hành candidate | TODO | UNASSIGNED | NONE | NONE |
@@ -42,3 +42,13 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P3-12 | Bàn giao vận hành và checkpoint cuối | TODO | UNASSIGNED | NONE | NONE |
 
 Task DONE cần evidence; phase gate và approval được quản lý riêng ở STATUS, reports và APPROVALS. Task mới/nhỏ hơn giữ parent ID và dependencies. Không tái dùng ID cho nội dung khác.
+
+
+CP-20261205T150528Z-11 · P2-01
+
+Fetched origin/main 2231034 and archive 7827be9 (identical tree fd975d7); candidate df7b3e4 differs only in documentation/evidence. P2 baseline a6928a6 is remote verified. CP-10 SHA and run-04 manifest match. Isolated G1 PostgreSQL stopped, no ingest or activation needed. Four detached workers based at a6928a6 under original checkout .local/dss/p2-{core,trip,check,runtime}; new work local. Dependency installation running for runtime. Root owns contracts/Gateway/Travel and state; core owns evaluator/DS04; Trip owns preview/Apply/snapshots; independent verifier owns witness/PG scenario. Next: implement, verify isolated milestones; G2 NOT_RUN.
+
+
+CP-20261205T151705Z-12 · P2-01 P2-02 P2-03
+
+M1 integrated working tree: P2-01 confirms hashes of 42 source inputs, 4 Parquet outputs, coverage.json, run-04 manifest and 26 graph files. Read-only trip_db/travel_db both V008, active fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14 and complete inactive bd86c923-b63b-4d2f-89f8-7d350a05b483. PG17 restored exited(0). On shared branch core build exit 0 and vitest run packages/dss-core 6/6 PASS. Engine includes domain validation, duration, normalized local access/admission windows, evaluation and reservations. G2 integration not yet verified. Next milestone P2-04.

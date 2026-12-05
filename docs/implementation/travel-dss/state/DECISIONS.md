@@ -1,6 +1,6 @@
 # Nhật ký quyết định
 
-checkpoint_id: CP-20261205T145817Z-10
+checkpoint_id: CP-20261205T151705Z-12
 
 | ID | Quyết định | Căn cứ / owner | Phạm vi |
 |---|---|---|---|
@@ -21,3 +21,5 @@ DEC-P1-01 | Use separate local worker branches off ac3d566; shared contracts, sc
 DEC-P1-02 | Use isolated PostgreSQL loopback 35432. Verification worker owns composite loading only; integrator owns migrations/strict activation.
 
 DEC-GIT-P2-P3 | Chủ dự án chọn nhánh mới cho cả P2/P3, giữ nhánh và tag P1, milestone 5–7 và 3–5 commit, merge bảo toàn lịch sử. Xem [Git Workflow](../GIT_WORKFLOW.md).
+
+Milestones M1=P2-01..03, M2=P2-04, M3=P2-09 core, M4=P2-05 and DS04 Travel, M5=P2-06..08/09 Trip/P2-10, M6=P2-11..12. P3 uses the existing four groups in GIT_WORKFLOW.md.
