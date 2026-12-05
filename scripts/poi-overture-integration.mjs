@@ -175,6 +175,32 @@ export async function checkOvertureSnapshots(client, url) {
     result = await run('scripts/poi/snapshots.mjs', ['activate', 'does-not-exist', '--env', envFile]);
     assert.notEqual(result.code, 0);
     assert.equal((await client.query('SELECT version FROM poi_snapshots WHERE is_active')).rows[0].version, 'it-golden');
+
+    // The legacy Golden publisher must respect the composite snapshot guard too.
+    const loadGolden = () => run('scripts/poi/load-golden.mjs', ['--env', envFile, '--no-overrides']);
+    const snapshotRows = async () => (await client.query(`
+      SELECT s.id, s.version, s.is_active, s.manifest,
+             (SELECT count(*)::int FROM pois p WHERE p.snapshot_id = s.id) AS poi_count
+      FROM poi_snapshots s ORDER BY s.id`)).rows;
+    await client.query(`UPDATE poi_snapshots SET manifest = '{"kind":"dss-composite-v1"}' WHERE id = $1`, [golden]);
+    const protectedRows = await snapshotRows();
+    result = await loadGolden();
+    assert.notEqual(result.code, 0, 'a legacy Golden load cannot replace an active DSS composite');
+    assert.match(result.out, /^DSS_ACTIVE_COMPOSITE\s*$/m);
+    assert.deepEqual(await snapshotRows(), protectedRows, 'guard refuses before publishing or changing the POI count');
+
+    // Same database, CSV and command. Restoring the legacy kind makes this a valid publication.
+    await client.query(`UPDATE poi_snapshots SET manifest = '{"kind":"golden"}' WHERE id = $1`, [golden]);
+    result = await loadGolden();
+    assert.equal(result.code, 0, result.out);
+    const afterLoad = await snapshotRows();
+    const added = afterLoad.filter((s) => !protectedRows.some((before) => before.id === s.id));
+    created.push(...added.map((s) => s.id));
+    assert.equal(added.length, 1);
+    assert.deepEqual(afterLoad.filter((s) => s.is_active).map((s) => s.id), [added[0].id]);
+    assert.equal(added[0].manifest.kind, 'golden');
+    assert.ok(added[0].poi_count > 0);
+    assert.equal(added[0].poi_count, added[0].manifest.rows_loaded);
   } finally {
     await client.query('UPDATE poi_snapshots SET is_active = false WHERE is_active');
     await client.query('DELETE FROM poi_snapshots WHERE id = ANY($1::uuid[]) OR version = $2', [created, VERSION]);
