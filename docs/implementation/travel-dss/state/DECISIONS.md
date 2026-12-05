@@ -1,6 +1,6 @@
 # Nhật ký quyết định
 
-checkpoint_id: CP-20261205T200015Z-18
+checkpoint_id: CP-20261205T201729Z-24
 
 | ID | Quyết định | Căn cứ / owner | Phạm vi |
 |---|---|---|---|
@@ -25,3 +25,5 @@ DEC-GIT-P2-P3 | Chủ dự án chọn nhánh mới cho cả P2/P3, giữ nhánh 
 Milestones M1=P2-01..03, M2=P2-04, M3=P2-09 core, M4=P2-05 and DS04 Travel, M5=P2-06..08/09 Trip/P2-10, M6=P2-11..12. P3 uses the existing four groups in GIT_WORKFLOW.md.
 
 P2-VERIFY: M6 chứa verifier, regression và các sửa lỗi có test. M7 lưu báo cáo G2 và bàn giao sau khi kiểm candidate M6. Tổng 7 milestone trong ngân sách.
+
+M7 gồm sửa tương thích Gateway và lỗi TTL phát hiện ở E2-19, assertions, review và handoff. 7 milestone P2. Bằng chứng được ghim bằng Git tree và SHA-256 của diff.

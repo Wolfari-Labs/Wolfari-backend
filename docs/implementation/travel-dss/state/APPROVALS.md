@@ -1,6 +1,6 @@
 # Ủy quyền và duyệt package
 
-checkpoint_id: CP-20261205T200015Z-18
+checkpoint_id: CP-20261205T201729Z-24
 
 | ID | Chủ thể / căn cứ | Được chấp thuận | Chưa được cấp bởi entry này |
 |---|---|---|---|
@@ -27,3 +27,5 @@ G1-20261205 prepared for review on df7b3e4. Local P1 scope renewed by 41359257 a
 BASELINE-P2-P3 | Chủ dự án xác nhận đã squash và merge P1 vào main qua PR #40, giao tạo/push nhánh P2/P3 cùng tài liệu quy trình. Implementation P2 chờ prompt chính thức. Quyền deploy chưa được cấp.
 
 P2-START | Project Owner assigned local Phase 2 under attachments 744d657a and 7be3318b. G3 requires subsequent approval.
+
+G2-20261206 | READY_FOR_REVIEW, chờ Project Owner duyệt. G3 chưa được giao.

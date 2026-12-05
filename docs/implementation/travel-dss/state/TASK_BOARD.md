@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T200015Z-18
+checkpoint_id: CP-20261205T201729Z-24
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -16,18 +16,18 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P1-08 | Propagate facts qua Places/selection/snapshot resolver | DONE | integrator | fb3495e / 0937053 / ea1f2a4 | SQL and trusted snapshot accepted |
 | P1-09 | Fixtures/checker nền và regression | DONE | integrator + regression | df7b3e4 / 1e2654b | 41 DB, 53 Trip, 2783 unit and contract/build/lint passed |
 | P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | DONE | integrator | df7b3e4 / d12d5de | G1 ready for owner review |
-| P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | DONE | integrator | fca242e | Kiểm lại trên candidate G2 |
-| P2-02 | Temporal model, duration policy, normalized windows, domain validation | DONE | core | fca242e | Kiểm lại trên candidate G2 |
-| P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | DONE | core | fca242e | Kiểm lại trên candidate G2 |
-| P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | DONE | core | b756907 | Kiểm lại trên candidate G2 |
-| P2-05 | Travel orchestration, worker pool, matrix/evidence/deadline | DONE | Travel | 6148d02 | Kiểm lại trên candidate G2 |
-| P2-06 | Trip trusted snapshot, preview receipts và hash/version race | DONE | Trip | d9a6132 | Kiểm lại trên candidate G2 |
-| P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | DONE | Trip | d9a6132 | Kiểm lại trên candidate G2 |
-| P2-08 | Transaction Apply, replay, permissions, NO_CHANGE, retention | DONE | Trip | d9a6132 | Kiểm lại trên candidate G2 |
-| P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | DONE | core / Trip | ea7592d + d9a6132 | Kiểm lại trên candidate G2 |
-| P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | DONE | Gateway / Trip | d9a6132 | Kiểm lại trên candidate G2 |
-| P2-11 | Independent verification, meaningful property tests, defect repair | IN_PROGRESS | verifier | M6 staged | Kiểm lại trên candidate G2 |
-| P2-12 | G2 review, handoff giai đoạn 3 | IN_PROGRESS | integrator | G2 pending | Chờ kết quả gate |
+| P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | DONE | integrator | fca242e | [G2](../evidence/P2-G2-review.md) |
+| P2-02 | Temporal model, duration policy, normalized windows, domain validation | DONE | core | fca242e | [G2](../evidence/P2-G2-review.md) |
+| P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | DONE | core | fca242e | [G2](../evidence/P2-G2-review.md) |
+| P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | DONE | core | b756907 | [G2](../evidence/P2-G2-review.md) |
+| P2-05 | Travel orchestration, worker pool, matrix/evidence/deadline | DONE | Travel | 6148d02 | [G2](../evidence/P2-G2-review.md) |
+| P2-06 | Trip trusted snapshot, preview receipts và hash/version race | DONE | Trip | d9a6132 | [G2](../evidence/P2-G2-review.md) |
+| P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | DONE | Trip | d9a6132 | [G2](../evidence/P2-G2-review.md) |
+| P2-08 | Transaction Apply, replay, permissions, NO_CHANGE, retention | DONE | Trip | d9a6132 | [G2](../evidence/P2-G2-review.md) |
+| P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | DONE | core / Trip | ea7592d + d9a6132 | [G2](../evidence/P2-G2-review.md) |
+| P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | DONE | Gateway / Trip | d9a6132 + M7 tree 1440196 | [G2](../evidence/P2-G2-review.md) |
+| P2-11 | Independent verification, meaningful property tests, defect repair | DONE | verifier | ce3dd07 + M7 tree 1440196 | [G2](../evidence/P2-G2-review.md) |
+| P2-12 | G2 review, handoff giai đoạn 3 | DONE | integrator | CP-20261205T201637Z-23 | [G2](../evidence/P2-G2-review.md) |
 | P3-01 | Reconcile HEAD, trạng thái P1/P2 và environment | TODO | UNASSIGNED | NONE | NONE |
 | P3-02 | Đối soát full catalog và khả năng phát hành candidate | TODO | UNASSIGNED | NONE | NONE |
 | P3-03 | Kiểm chứng engine độc lập và hợp đồng | TODO | UNASSIGNED | NONE | NONE |
@@ -82,3 +82,23 @@ Owner renewed P2 with attachment 2d1c8be0 (identical SHA to original). CP16 hash
 CP-20261205T200015Z-18 · P2-11 candidate
 
 M5 integrated d9a6132. M6 staged and reviewed, with a cap across actual per-day matrices and separate mock provenance. Verified six Travel scenarios, independent reference cases, DSS suite, reproducible contracts and lint. Next: clean-candidate build, contracts:lint/check/test/rest/breaking, test, lint, dss:test, trip:test and independent dss:integration:test with stable fingerprints. Additional HTTP assertions exercise repeated ignore and missing routing profile. G2 pending.
+
+
+CP-20261205T200520Z-19 · G2 regression
+
+M6 ce3dd07: 9 of 10 canonical commands passed, including trip:test. PostgreSQL DSS integration passed 16 groups. Full test run failed 1/2818: generic VALIDATION_FAILED forwarded FUND_NOT_OPEN details from an unrelated domain. Preserve legacy mapping, verify the DSS details contract, regenerate the runtime inventory and pin the corrective diff for the final gates. All workers completed.
+
+
+CP-20261205T200713Z-20 · Final candidate verification
+
+G2 pinned base ce3dd07 + staged tree d70210f3144a67ee7a8a3ca4dea5aebd19d8a433, binary diff SHA256 ceab635dc63706b5f3ded8df1ae98f13b54ac7d367ac3546a354dcd64b75238b (two Gateway files, REST inventory, HTTP scenarios). Legacy mapping regression now passes 8/8. Added HTTP assertions for duplicate visits and partial groups. Running canonical gates sequentially with isolated PostgreSQL fixture scenarios. Receipts under .local/dss/artifacts/p2-gates. Reconcile before any retry.
+
+
+CP-20261205T201159Z-21 · Expiry gate reconciliation
+
+Candidate d70210f: 10 canonical commands passed, including 2818 unit tests and 53 Trip groups. DSS PostgreSQL run failed E2-19, expected 409 EXPIRED but received 200. The fixture sets expires_at to DB now; production compared to the Node clock. Both new Gateway reason assertions already passed. All jobs finished and isolated Compose resources were removed. Use DB clock for Apply and validation cursors, rerun without weakening the boundary test.
+
+
+CP-20261205T201227Z-22 · Pinned G2 rerun
+
+Composite candidate ce3dd07 + reviewed index tree 1440196487710deee0741bfeed5a4935a3fce84e, binary diff SHA256 56322a58df691b47b79abd0d724d7c8d1c5553c2a74e1590bd54cfff032d9ca6. Three added changes directly address the E2-19 failure: read TTL from PostgreSQL, require an unexpired receipt on the final transactional UPDATE, compare DS04 cursor expiry using DB clock. The integration harness asserts both specific HTTP 409 reasons. Run 11 canonical commands; new raw logs under .local/dss/artifacts/p2-gates after CP-22. No provider or dataset changes.

@@ -80,6 +80,7 @@ export class RecommendationProxy {
   async handle(request: IncomingMessage & { originalUrl?: string }, response: ServerResponse) {
     response.setHeader('Cache-Control', 'no-store');
     const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
+    let validationContext: 'dss' | 'apply' | undefined;
     try {
       const route = recommendationRoute(request.method ?? '', url.pathname);
       if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
@@ -89,6 +90,7 @@ export class RecommendationProxy {
       const body = record(await requestBody(request));
       let result: Record<string, unknown>;
       if (route.action === 'ROUTE_ORDER' || route.action === 'VALIDATE_SCHEDULE') {
+        validationContext = 'dss';
         const preview = route.action === 'ROUTE_ORDER';
         onlyKeys(
           body,
@@ -139,6 +141,7 @@ export class RecommendationProxy {
           auth.correlationId,
         );
       } else if (route.action === 'APPLY') {
+        validationContext = 'apply';
         onlyKeys(body, ['item_ids', 'expected_plan_version']);
         const revision = body.expected_plan_version;
         if (
@@ -183,7 +186,7 @@ export class RecommendationProxy {
       });
     } catch (error) {
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
-      return grpcFailure(response, error, true);
+      return grpcFailure(response, error, true, validationContext);
     }
   }
   close() {

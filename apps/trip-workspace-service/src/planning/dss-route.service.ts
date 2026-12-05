@@ -40,6 +40,7 @@ interface RouteRow {
   status: string;
   created_at: Date | string;
   expires_at: Date | string;
+  expired: boolean;
   base_plan_version: number;
   applied_plan_version: number | null;
   apply_outcome: Applied | null;
@@ -59,7 +60,7 @@ type ApplyInput = {
 type Request = { actor_user_id?: unknown; trip_id?: unknown; request_json?: unknown };
 function publicRoute(row: RouteRow, editor: boolean) {
   const { decision, scope } = row.proposal;
-  const expired = row.status === 'PREVIEWED' && +new Date(row.expires_at) <= Date.now();
+  const expired = row.status === 'PREVIEWED' && row.expired;
   return {
     ...decision,
     recommendation_id: row.id,
@@ -83,10 +84,10 @@ function publicRoute(row: RouteRow, editor: boolean) {
 export const routeReceiptView = (row: unknown, editor: boolean) =>
   publicRoute(row as RouteRow, editor);
 const routeColumns =
-  'id,trip_id,recommendation_type,proposal,input_hash,evidence_hash,proposal_schema_version,status,created_at,expires_at,base_plan_version,applied_plan_version,apply_outcome';
+  'id,trip_id,recommendation_type,proposal,input_hash,evidence_hash,proposal_schema_version,status,created_at,expires_at,base_plan_version,applied_plan_version,apply_outcome,(expires_at <= clock_timestamp()) AS expired';
 function precondition(row: RouteRow, scopeVersion: number) {
   if (row.status !== 'PREVIEWED') fail('STATE_CONFLICT', 409, { reason: row.status });
-  if (+new Date(row.expires_at) <= Date.now()) fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
+  if (row.expired) fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
   if (row.base_plan_version !== scopeVersion) fail('VERSION_CONFLICT', 409);
 }
 function selected(row: RouteRow, ids: readonly string[]) {
@@ -392,10 +393,11 @@ export class DssRouteService {
       const saved = (
         await client.query<RouteRow>(
           `UPDATE recommendation_receipts SET status='APPLIED',apply_request_id=$2,apply_fingerprint=$3,
-        applied_plan_version=$4,applied_at=clock_timestamp(),apply_outcome=$5::jsonb WHERE id=$1 RETURNING ${routeColumns}`,
+        applied_plan_version=$4,applied_at=clock_timestamp(),apply_outcome=$5::jsonb
+        WHERE id=$1 AND expires_at > clock_timestamp() RETURNING ${routeColumns}`,
           [recommendation, operation, hash, version, JSON.stringify(applied)],
         )
-      ).rows[0]!;
+      ).rows[0] ?? fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
       const result = publicRoute(saved, false);
       await insertReceipt(client, {
         operationId: operation,

@@ -134,14 +134,14 @@ export async function validateTripSchedule(
     return db.withTransaction(async (client) => {
       await dssAccess(client, trip, actor, request.expected_plan_version, true);
       const row = (
-        await client.query<SnapshotRow>(
-          'SELECT * FROM dss_validation_snapshots WHERE id=$1 AND trip_id=$2',
+        await client.query<SnapshotRow & { expired: boolean }>(
+          `SELECT *, expires_at <= clock_timestamp() AS expired
+           FROM dss_validation_snapshots WHERE id=$1 AND trip_id=$2`,
           [request.validation_id, trip],
         )
       ).rows[0];
       if (!row) return fail('RESOURCE_NOT_FOUND', 404);
-      if (new Date(row.expires_at).getTime() <= Date.now())
-        return fail('STATE_CONFLICT', 409, { reason: 'VALIDATION_EXPIRED' });
+      if (row.expired) return fail('STATE_CONFLICT', 409, { reason: 'VALIDATION_EXPIRED' });
       if (row.base_plan_version !== request.expected_plan_version)
         return fail('VERSION_CONFLICT', 409);
       const match = /^(\d{1,7})\.([\w-]{43})$/.exec(request.cursor);

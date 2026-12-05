@@ -169,13 +169,25 @@ export function domainFailure(
   }
 }
 
-export function grpcFailure(response: ServerResponse, cause: unknown, write: boolean) {
+export function grpcFailure(
+  response: ServerResponse,
+  cause: unknown,
+  write: boolean,
+  validationContext?: 'dss' | 'apply',
+) {
   const error = cause as Partial<ServiceError>;
   const domain = domainFailure(cause);
   if (domain?.code === 'PAYMENT_PROVIDER_NOT_CONFIGURED')
     return fail(response, 503, 'PAYMENT_PROVIDER_NOT_CONFIGURED', { retryable: false });
-  if (domain?.code === 'VALIDATION_FAILED')
-    return fail(response, 400, 'VALIDATION_FAILED', { details: domain.details });
+  if (domain?.code === 'VALIDATION_FAILED') {
+    const reason = domain.details?.reason;
+    const exposeReason =
+      validationContext === 'dss' ||
+      (validationContext === 'apply' && reason === 'PARTIAL_DEPENDENCY_GROUP');
+    return fail(response, 400, 'VALIDATION_FAILED', {
+      details: exposeReason && typeof reason === 'string' ? { reason } : null,
+    });
+  }
   if (domain?.code === 'DSS_SCOPE_TOO_LARGE' || domain?.code === 'UNSUPPORTED_DSS_SCOPE')
     return fail(response, 422, domain.code, { details: domain.details });
   if (domain?.code === 'RESOURCE_EXHAUSTED' && domain.details?.reason === 'DSS_QUEUE_FULL')

@@ -326,7 +326,9 @@ export async function runDssScenarios({
     assert.equal(group.operations.filter((op) => op.type === 'CREATE_ACTIVITY').length, 2);
     const unknown = group.item_id === '0'.repeat(24) ? '1'.repeat(24) : '0'.repeat(24);
     const before = await effects(t);
-    status(await apply(p, [unknown], randomUUID()), 400);
+    const partial = await apply(p, [unknown], randomUUID());
+    status(partial, 400);
+    assert.deepEqual(partial.body.error.details, { reason: 'PARTIAL_DEPENDENCY_GROUP' });
     assert.deepEqual(await effects(t), before);
     status(await apply(p, [group.item_id], randomUUID()), 200);
     const after = await effects(t);
@@ -354,7 +356,9 @@ export async function runDssScenarios({
         bearer(owner),
       );
     const before = await effects(t);
-    status(await send([scope(firstDate, [{ activity_id: a }, { activity_id: a }])]), 400);
+    const duplicate = await send([scope(firstDate, [{ activity_id: a }, { activity_id: a }])]);
+    status(duplicate, 400);
+    assert.deepEqual(duplicate.body.error.details, { reason: 'DUPLICATE_REFERENCE' });
     const capped = await send([
       scope(
         firstDate,
@@ -440,7 +444,9 @@ export async function runDssScenarios({
       "UPDATE recommendation_receipts SET created_at=now()-interval '30 minutes',expires_at=now() WHERE id=$1",
       [expired.recommendation_id],
     );
-    status(await apply(expired, [expired.apply_groups[0].item_id], randomUUID()), 409);
+    const expiredApply = await apply(expired, [expired.apply_groups[0].item_id], randomUUID());
+    status(expiredApply, 409);
+    assert.equal(expiredApply.body.error.details.reason, 'EXPIRED');
     assert.deepEqual(await effects(t), before);
     const stale = await preview(t, [scope(firstDate, [createIntent(loc)])]);
     await db('UPDATE trips SET plan_version=plan_version+1 WHERE id=$1', [t.id]);
@@ -691,13 +697,12 @@ export async function runDssScenarios({
       "UPDATE dss_validation_snapshots SET created_at=now()-interval '11 minutes',expires_at=now() WHERE id=$1",
       [expiring.validation_id],
     );
-    status(
-      await validate(worst, {
-        validation_id: expiring.validation_id,
-        cursor: expiring.next_cursor,
-      }),
-      409,
-    );
+    const expiredPage = await validate(worst, {
+      validation_id: expiring.validation_id,
+      cursor: expiring.next_cursor,
+    });
+    status(expiredPage, 409);
+    assert.equal(expiredPage.body.error.details.reason, 'VALIDATION_EXPIRED');
     const saved = await request(
       '/api/v1/trips/' + t.id + '/activities',
       'POST',
