@@ -88,7 +88,6 @@ export function prepareDay(
   request: RouteOrderRequest,
   scope: DayScope,
   locations: ReadonlyMap<string, LocationFact>,
-  allNodes: Set<string>,
 ) {
   const requested = new Set(scope.requested.map(identityKey));
   const movable = new Set(scope.movable_activity_ids);
@@ -107,7 +106,6 @@ export function prepareDay(
     const key = JSON.stringify(node);
     const existing = indexes.get(key);
     if (existing !== undefined) return existing;
-    allNodes.add(key);
     indexes.set(key, nodes.length);
     nodes.push(node);
     return nodes.length - 1;
@@ -203,6 +201,5 @@ export function prepareDay(
     applyMode: request.apply_mode,
   };
   checkLimit(nodes.length, DSS_POLICY.nodesPerDay);
-  checkLimit(allNodes.size, DSS_POLICY.nodesPerRequest);
   return { nodes, day };
 }

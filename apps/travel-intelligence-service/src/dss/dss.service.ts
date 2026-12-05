@@ -105,9 +105,10 @@ export class DssService implements OnApplicationShutdown {
       );
       for (const d of request.days) checkLimit(d.requested.length, DSS_POLICY.requestedPerDay);
       const { byId, catalog } = await this.locations(snapshot);
-      const nodeKeys = new Set<string>();
-      const prepared = request.days.map((scope) =>
-        prepareDay(snapshot, request, scope, byId, nodeKeys),
+      const prepared = request.days.map((scope) => prepareDay(snapshot, request, scope, byId));
+      checkLimit(
+        prepared.reduce((n, day) => n + day.nodes.length, 0),
+        DSS_POLICY.nodesPerRequest,
       );
       const route = createDssRouteAdapter(this.config, this.db, DSS_ROUTE_POLICY);
       const routeRequest = {

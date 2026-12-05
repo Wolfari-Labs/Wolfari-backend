@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T152405Z-16
+checkpoint_id: CP-20261205T200015Z-18
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -16,18 +16,18 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P1-08 | Propagate facts qua Places/selection/snapshot resolver | DONE | integrator | fb3495e / 0937053 / ea1f2a4 | SQL and trusted snapshot accepted |
 | P1-09 | Fixtures/checker nền và regression | DONE | integrator + regression | df7b3e4 / 1e2654b | 41 DB, 53 Trip, 2783 unit and contract/build/lint passed |
 | P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | DONE | integrator | df7b3e4 / d12d5de | G1 ready for owner review |
-| P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | VERIFIED_UNCOMMITTEDIN_PROGRESS integrator | NONE | NONE |
-| P2-02 | Temporal model, duration policy, normalized windows, domain validation | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
-| P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
-| P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core | NONE | NONE |
-| P2-05 | Travel orchestration, worker pool, matrix/evidence/deadline | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-runtime | NONE | NONE |
-| P2-06 | Trip trusted snapshot, preview receipts và hash/version race | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-trip | NONE | NONE |
-| P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | VERIFIED_UNCOMMITTEDTODO UNASSIGNED | NONE | NONE |
-| P2-08 | Transaction Apply, replay, permissions, NO_CHANGE, retention | VERIFIED_UNCOMMITTEDTODO UNASSIGNED | NONE | NONE |
-| P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-core / p2-trip | NONE | NONE |
-| P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | VERIFIED_UNCOMMITTEDIN_PROGRESS p2-runtime | NONE | NONE |
-| P2-11 | Independent verification, meaningful property tests, defect repair | IN_PROGRESS | p2-check | NONE | NONE |
-| P2-12 | G2 review, handoff giai đoạn 3 | TODO | UNASSIGNED | NONE | NONE |
+| P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | DONE | integrator | fca242e | Kiểm lại trên candidate G2 |
+| P2-02 | Temporal model, duration policy, normalized windows, domain validation | DONE | core | fca242e | Kiểm lại trên candidate G2 |
+| P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | DONE | core | fca242e | Kiểm lại trên candidate G2 |
+| P2-04 | Replay, nearest-feasible, regret-2, relocate/swap, objective/cutoff | DONE | core | b756907 | Kiểm lại trên candidate G2 |
+| P2-05 | Travel orchestration, worker pool, matrix/evidence/deadline | DONE | Travel | 6148d02 | Kiểm lại trên candidate G2 |
+| P2-06 | Trip trusted snapshot, preview receipts và hash/version race | DONE | Trip | d9a6132 | Kiểm lại trên candidate G2 |
+| P2-07 | Logical Apply groups, dependency closure, resulting Plan projection | DONE | Trip | d9a6132 | Kiểm lại trên candidate G2 |
+| P2-08 | Transaction Apply, replay, permissions, NO_CHANGE, retention | DONE | Trip | d9a6132 | Kiểm lại trên candidate G2 |
+| P2-09 | DS04 Plan/draft, pinned pagination, mode/adjacency, temporal fallback | DONE | core / Trip | ea7592d + d9a6132 | Kiểm lại trên candidate G2 |
+| P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | DONE | Gateway / Trip | d9a6132 | Kiểm lại trên candidate G2 |
+| P2-11 | Independent verification, meaningful property tests, defect repair | IN_PROGRESS | verifier | M6 staged | Kiểm lại trên candidate G2 |
+| P2-12 | G2 review, handoff giai đoạn 3 | IN_PROGRESS | integrator | G2 pending | Chờ kết quả gate |
 | P3-01 | Reconcile HEAD, trạng thái P1/P2 và environment | TODO | UNASSIGNED | NONE | NONE |
 | P3-02 | Đối soát full catalog và khả năng phát hành candidate | TODO | UNASSIGNED | NONE | NONE |
 | P3-03 | Kiểm chứng engine độc lập và hợp đồng | TODO | UNASSIGNED | NONE | NONE |
@@ -72,3 +72,13 @@ M3 ea7592d: 19/19 core checks including streaming every warning into a digest, d
 CP-20261205T152405Z-16 · P2-06 P2-07 P2-08 P2-09 P2-10
 
 M4 integrated 6148d02. M5 delivers Gateway/Trip entry points, stored semantic groups, hash-bound selected projections, atomic version/receipt/outbox and pinned DS04 pages. Integrated full build exit 0, contracts:check reproduced 157 RPCs/167 REST inventory entries, Trip plus recommendation Gateway tests 56/56. PostgreSQL fixture package previously exercised version race, rollback, subset, provider refresh and stopped Travel; final candidate run pending. Next pin candidate for P2-11/E2 and full G2 regression.
+
+
+CP-20261205T195713Z-17 · Resume M6 verification
+
+Owner renewed P2 with attachment 2d1c8be0 (identical SHA to original). CP16 hash verified. Five local milestones through d9a6132. Core and Trip handed off; verifier completed PG05 on earlier sources and awaits final candidate. No live gate detected. Recover latest routing-node cap fix, fixture provenance, OpenAPI and verification paths from named worker worktrees. Preserve G1 inputs/checkpoints; G2 not yet proven.
+
+
+CP-20261205T200015Z-18 · P2-11 candidate
+
+M5 integrated d9a6132. M6 staged and reviewed, with a cap across actual per-day matrices and separate mock provenance. Verified six Travel scenarios, independent reference cases, DSS suite, reproducible contracts and lint. Next: clean-candidate build, contracts:lint/check/test/rest/breaking, test, lint, dss:test, trip:test and independent dss:integration:test with stable fingerprints. Additional HTTP assertions exercise repeated ignore and missing routing profile. G2 pending.

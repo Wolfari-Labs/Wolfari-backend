@@ -258,6 +258,78 @@ describe('Travel orchestration with pinned synthetic evidence', () => {
     expect(result.counts).toMatchObject({ requested: 4, unplaced: 4 });
     expect(result.apply_groups).toEqual([]);
   });
+  it('E2-10 accounts for every visit in a mixed day without changing unavailable activities', async () => {
+    const s = snapshot();
+    const date = dates[0];
+    s.activities = [1, 2, 3, 4].map((i) => activity(i, date));
+    const facts = s.selected_locations.map((s) => s.planning_facts);
+    facts[1].region = field({ code: '56', boundary_revision: DSS_BOUNDARY_V1.revision });
+    facts[2].region = field<NonNullable<PlanningFacts['region']['value']>>(null);
+    facts[3].coordinates = field<NonNullable<PlanningFacts['coordinates']['value']>>(null);
+    const req = request(s);
+    req.days = [req.days[0]];
+    const response = await svc.preview(s, req, Date.now() + 2000, signal());
+    const [day] = response.day_results;
+    const ids = s.activities.map((a) => a.id);
+    expect(day.scope_of_check.requested_ids).toEqual(ids);
+    expect(day.outcomes.map((v) => v.activity_id)).toEqual(ids);
+    expect(day.counts).toEqual({
+      requested: 4,
+      scheduled_checked: 1,
+      scheduled_conditional: 0,
+      retained_fixed: 0,
+      unplaced: 3,
+    });
+    expect(day.proposal_assessment.completeness).toBe('PARTIAL');
+    expect(day.outcomes[0].status).toBe('SCHEDULED_CHECKED');
+    expect(day.outcomes.slice(1)).toEqual([
+      { activity_id: id(2), status: 'UNPLACED', reason: 'OUTSIDE_SUPPORTED_REGION' },
+      { activity_id: id(3), status: 'UNPLACED', reason: 'ADMIN_SCOPE_UNVERIFIED' },
+      { activity_id: id(4), status: 'UNPLACED', reason: 'MISSING_COORDINATE' },
+    ]);
+    expect(response.apply_groups).toHaveLength(1);
+    const [group] = response.apply_groups;
+    expect(group.before_order).toEqual(ids);
+    expect(group.resulting_order).toEqual(ids);
+    expect(group.operations.filter((op) => op.type !== 'REORDER')).toEqual([
+      {
+        type: 'SET_TIME',
+        activity_id: id(1),
+        starts_at: day.outcomes[0].timing!.starts_at,
+        ends_at: day.outcomes[0].timing!.ends_at,
+      },
+    ]);
+  });
+  it('charges each daily matrix against the 200-node request budget even when places repeat across days', async () => {
+    const s = snapshot(),
+      req = request(s);
+    s.selected_locations = Array.from({ length: 67 }, (_, i) => selection(i + 1));
+    const datesToCheck = [...dates, '2026-12-09'];
+    s.activities = datesToCheck.flatMap((date, day) =>
+      s.selected_locations.map((loc, i) => ({
+        ...activity(1000 + 100 * day + i, date),
+        selected_location_id: loc.id,
+      })),
+    );
+    req.days = datesToCheck.map((date, day) => ({
+      scheduled_date: date,
+      available_windows: [
+        { starts_at: date + 'T08:00:00+07:00', ends_at: date + 'T10:00:00+07:00' },
+      ],
+      requested: [{ activity_id: id(1000 + 100 * day) }],
+      movable_activity_ids: [],
+    }));
+    await expect(svc.preview(s, req, Date.now() + 2000, signal())).rejects.toMatchObject({
+      actual: 201,
+      limit: 200,
+    });
+    expect(adapter.matrix).not.toHaveBeenCalled();
+    // The third day still contains 67 occurrences, but two share a routing node.
+    s.activities[200].selected_location_id = s.activities[199].selected_location_id;
+    const within = await svc.preview(s, req, Date.now() + 2000, signal());
+    expect(within.counts.requested).toBe(3);
+    expect(adapter.matrix.mock.calls.map(([nodes]) => nodes.length)).toEqual([67, 67, 66]);
+  });
   it('fetches only directed checkable DS04 adjacencies; no mode performs zero route IO', async () => {
     const s = snapshot();
     s.activities[0].starts_at = dates[0] + 'T14:00:00Z';

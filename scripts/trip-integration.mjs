@@ -28,6 +28,7 @@ import { runPriceWatchTests } from './price-watch-integration.mjs';
 import { runNotificationManagementTests } from './notification-management-integration.mjs';
 import { runFinanceNotificationTests } from './finance-notification-integration.mjs';
 
+const dssMode = process.argv.includes('--dss');
 const mobileCompletion = process.argv.includes('--mobile-completion');
 const historyOnly = process.argv.includes('--finance-history');
 const demo1Mode = process.argv.includes('--demo1');
@@ -68,6 +69,7 @@ const priceWatchMode = process.argv.includes('--price-watch');
 const notificationMode = mobileCompletion || process.argv.includes('--notifications');
 const financeNotificationMode = process.argv.includes('--finance-notifications');
 let financeFixture;
+let dssRouting;
 function brokerUrl() {
   const value = new URL(`amqp://127.0.0.1:${infra.RABBITMQ_PORT}`);
   value.username = infra.RABBITMQ_DEFAULT_USER;
@@ -324,6 +326,7 @@ async function main() {
   for (const service of [
     'identity',
     'trip',
+    ...(dssMode ? ['travel'] : []),
     ...(invitationMode || demo1Mode ? ['automation'] : []),
     ...(priceWatchMode ? ['automation'] : []),
     ...(notificationMode ? ['automation'] : []),
@@ -367,7 +370,13 @@ async function main() {
     TRAVEL_IDENTITY_SECRET: secrets.TRAVEL_IDENTITY_SECRET,
     EXPORT_IDENTITY_SECRET: secrets.EXPORT_IDENTITY_SECRET,
   });
+  const dssPort = dssMode ? await port() : undefined;
+  const dssSecret = dssMode ? randomBytes(32).toString('hex') : undefined;
   const tripValues = {
+    ...(dssMode ? {
+      TRAVEL_GRPC_TARGET: `127.0.0.1:${dssPort}`,
+      TRIP_TRAVEL_SECRET: dssSecret,
+    } : {}),
     PLACE_SELECTION_SECRET: randomBytes(32).toString('hex'),
     MINIO_ENDPOINT: `127.0.0.1:${infra.MINIO_API_PORT}`,
     MINIO_ACCESS_KEY: infra.MINIO_ROOT_USER,
@@ -475,6 +484,33 @@ async function main() {
   });
   assert.equal((await fetch(`http://127.0.0.1:${ports.gateway}/health/ready`)).status, 200);
   pass('Gateway, Identity and Trip are ready');
+  if (dssMode) {
+    const { startRoutingFixture } = await import('./dss/integration/routing-fixture.mjs');
+    const { runDssScenarios } = await import('./dss/integration/scenarios.mjs');
+    const { startIncompleteDecisionFixture } = await import('./dss/integration/decision-fixture.mjs');
+    dssRouting = await startRoutingFixture();
+    const travel = await start('travel-intelligence-service', {
+      TRAVEL_PORT: String(await port()),
+      TRAVEL_GRPC_PORT: String(dssPort),
+      DATABASE_URL: databaseUrl(infra, 'travel'),
+      TRIP_GRPC_TARGET: `127.0.0.1:${ports.tripGrpc}`,
+      TRIP_TRAVEL_SECRET: dssSecret,
+      TRAVEL_TRIP_SECRET: secrets.TRAVEL_TRIP_SECRET,
+      GATEWAY_TRAVEL_SECRET: randomBytes(32).toString('hex'),
+      PLACE_SELECTION_SECRET: tripValues.PLACE_SELECTION_SECRET,
+      DSS_ROUTE_FIXTURE: 'true',
+      OSRM_URL: dssRouting.url,
+      OSRM_DRIVING_GRAPH_REVISION: 'TEST_FIXTURE-dss-directed-v1',
+      OSRM_DRIVING_PROFILE_REVISION: 'TEST_FIXTURE-driving-v1',
+    });
+    await runDssScenarios({
+      request, query, bearer, account, tripBody, pass,
+      routing: dssRouting, stopTravel: () => stop(travel),
+      incompleteDecision: decision => startIncompleteDecisionFixture(dssPort, dssSecret, decision),
+    });
+    console.log(`PASS dss:integration:test completed ${checks} groups (isolated PostgreSQL and synthetic route provider).`);
+    return;
+  }
   if (mobileCompletion) {
     await runMobileCompletion({
       request,
@@ -1917,6 +1953,7 @@ try {
   process.exitCode = 1;
 } finally {
   await financeFixture?.close();
+  await dssRouting?.close();
   for (const child of children) {
     try {
       await stop(child);

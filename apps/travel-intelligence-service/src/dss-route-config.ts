@@ -61,5 +61,8 @@ export class PostgresRouteCache implements RouteCache {
 }
 
 export function createDssRouteAdapter(config: Config, database: Database, policy: RoutePolicy) {
-  return new DssRouteAdapter(dssRouteProfiles(config), policy, new PostgresRouteCache(database));
+  return new DssRouteAdapter(dssRouteProfiles(config), policy, new PostgresRouteCache(database), {
+    fetch,
+    isMock: config.get<string>('DSS_ROUTE_FIXTURE') === 'true',
+  });
 }

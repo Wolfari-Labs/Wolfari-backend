@@ -72,7 +72,14 @@
             }
           },
           "400": {
-            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+            "description": "VALIDATION_FAILED, including ambiguous occurrence or partial dependency group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "./recommendations.openapi.json#/components/responses/Error"
@@ -84,13 +91,43 @@
             "$ref": "./recommendations.openapi.json#/components/responses/Error"
           },
           "409": {
-            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+            "description": "VERSION_CONFLICT or STATE_CONFLICT. Expired validation cursors carry VALIDATION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+            "description": "UNSUPPORTED_DSS_SCOPE or DSS_SCOPE_TOO_LARGE. Size errors include actual, limit and split_by.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+            "description": "RESOURCE_EXHAUSTED. DSS_QUEUE_FULL indicates preview queue saturation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Retry delay in seconds when the preview queue is full.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
           },
           "503": {
             "$ref": "./recommendations.openapi.json#/components/responses/Error"
@@ -152,7 +189,14 @@
             }
           },
           "400": {
-            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+            "description": "VALIDATION_FAILED, including ambiguous occurrence or partial dependency group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "./recommendations.openapi.json#/components/responses/Error"
@@ -164,13 +208,43 @@
             "$ref": "./recommendations.openapi.json#/components/responses/Error"
           },
           "409": {
-            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+            "description": "VERSION_CONFLICT or STATE_CONFLICT. Expired validation cursors carry VALIDATION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+            "description": "UNSUPPORTED_DSS_SCOPE or DSS_SCOPE_TOO_LARGE. Size errors include actual, limit and split_by.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+            "description": "RESOURCE_EXHAUSTED. DSS_QUEUE_FULL indicates preview queue saturation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Retry delay in seconds when the preview queue is full.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
           },
           "503": {
             "$ref": "./recommendations.openapi.json#/components/responses/Error"

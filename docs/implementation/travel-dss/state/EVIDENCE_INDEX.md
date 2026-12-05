@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261205T152405Z-16
+checkpoint_id: CP-20261205T200015Z-18
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -57,3 +57,13 @@ M3 ea7592d: 19/19 core checks including streaming every warning into a digest, d
 CP-20261205T152405Z-16 · P2-06 P2-07 P2-08 P2-09 P2-10
 
 M4 integrated 6148d02. M5 delivers Gateway/Trip entry points, stored semantic groups, hash-bound selected projections, atomic version/receipt/outbox and pinned DS04 pages. Integrated full build exit 0, contracts:check reproduced 157 RPCs/167 REST inventory entries, Trip plus recommendation Gateway tests 56/56. PostgreSQL fixture package previously exercised version race, rollback, subset, provider refresh and stopped Travel; final candidate run pending. Next pin candidate for P2-11/E2 and full G2 regression.
+
+
+CP-20261205T195713Z-17 · Resume M6 verification
+
+Owner renewed P2 with attachment 2d1c8be0 (identical SHA to original). CP16 hash verified. Five local milestones through d9a6132. Core and Trip handed off; verifier completed PG05 on earlier sources and awaits final candidate. No live gate detected. Recover latest routing-node cap fix, fixture provenance, OpenAPI and verification paths from named worker worktrees. Preserve G1 inputs/checkpoints; G2 not yet proven.
+
+
+CP-20261205T200015Z-18 · P2-11 candidate
+
+M5 integrated d9a6132. M6 staged and reviewed, with a cap across actual per-day matrices and separate mock provenance. Verified six Travel scenarios, independent reference cases, DSS suite, reproducible contracts and lint. Next: clean-candidate build, contracts:lint/check/test/rest/breaking, test, lint, dss:test, trip:test and independent dss:integration:test with stable fingerprints. Additional HTTP assertions exercise repeated ignore and missing routing profile. G2 pending.

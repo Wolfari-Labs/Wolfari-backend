@@ -47,8 +47,8 @@ Các lệnh `demo:reset`, infra down/xóa volume, drop DB, prune thật hoặc r
 |---|---|---|---|
 | Strict data gate: mở rộng `poi:gates` với mode strict hoặc command tương đương | P1 | Candidate+base+manifests → report và exit khác 0 khi fail; nối activation path | PLANNED |
 | Full-scope/resume/enrichment entrypoints | P1 | Source/scope/config revision + checkpoint → candidate/job receipts; freeze actual CLI trong design | PLANNED |
-| `dss:test` | P2 | Core/policy/contract fixtures + independent checks; exits đúng, seed replay | PLANNED |
-| `dss:integration:test` | P2 | Disposable PostgreSQL + service handlers; access/version/TTL/race/rollback | PLANNED |
+| `dss:test` | P2 | Core/policy/contract fixtures + independent checks; exits đúng, seed replay | `corepack pnpm dss:test` |
+| `dss:integration:test` | P2 | Disposable PostgreSQL + service handlers; access/version/TTL/race/rollback | `corepack pnpm dss:integration:test` |
 | `dss:acceptance` | P3 | Candidate thật+graph thật+test trips → bảng sáu vùng, nonempty Preview/Apply/read-back | PLANNED |
 | `dss:load` | P3 | Workload/config/hardware pinned → latency/budget/payload/capacity | PLANNED |
 | `dss:resilience:test` | P3 | Isolated fault targets → outage/restart/resume/rollback evidence | PLANNED |
