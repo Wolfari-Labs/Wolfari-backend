@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T102523Z-07
+checkpoint_id: CP-20261205T102730Z-08
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -11,11 +11,11 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P1-03 | Additive schema và compatibility mapping | DONE | integrator | e2b7852 / MIG-P1-001 | old values and idempotent migrations verified |
 | P1-04 | Full-scope source intake và canonical reconciliation | DONE | data | 0cc8233 / a5f6784 | 752011 unique scoped keys |
 | P1-05 | Planning-fact enrichment và region resolver | DONE | data + integrator | 7fe680a / ea1f2a4 / 318fa2f | 8 source receipts, zero eligible official updates |
-| P1-06 | Composite snapshot, strict gate và activation guard | IN_PROGRESS | integrator | df7b3e4 / primary strict valid=0 errors | await detached strict acceptance |
+| P1-06 | Composite snapshot, strict gate và activation guard | DONE | integrator + data | df7b3e4 / d12d5de | strict scoped facts, preservation, CAS and rollback passed |
 | P1-07 | Route matrix/leg adapter và cache | DONE | verifier + integrator | 713221c / P1-07-occurrence-cap.md | DRIVING verified on final algorithm |
 | P1-08 | Propagate facts qua Places/selection/snapshot resolver | DONE | integrator | fb3495e / 0937053 / ea1f2a4 | SQL and trusted snapshot accepted |
 | P1-09 | Fixtures/checker nền và regression | DONE | integrator + regression | df7b3e4 / 1e2654b | 41 DB, 53 Trip, 2783 unit and contract/build/lint passed |
-| P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | IN_PROGRESS | integrator | P1-G1-review draft | final isolated strict and pointer receipt |
+| P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | DONE | integrator | df7b3e4 / d12d5de | G1 ready for owner review |
 | P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | TODO | UNASSIGNED | NONE | NONE |
 | P2-02 | Temporal model, duration policy, normalized windows, domain validation | TODO | UNASSIGNED | NONE | NONE |
 | P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | TODO | UNASSIGNED | NONE | NONE |

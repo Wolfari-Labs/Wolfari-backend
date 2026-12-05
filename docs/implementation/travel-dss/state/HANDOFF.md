@@ -1,7 +1,7 @@
 # Bàn giao Travel DSS
 
-checkpoint_id: CP-20261205T102523Z-07
+checkpoint_id: CP-20261205T102730Z-08
 
-All final code is pinned to df7b3e4b74fc2f33795719923f823ccff8a882be. Detached tree .local/dss/reg-final passed db:test 41/41 and trip:test 53/53; report integrated at 1e2654b. Full read-only comparison on integration returned 0, all six regions had invalid=0; 752011 POIs, 2383635 dispositions, scoped digest c9c8642499b2e38d74e46db045d7d31d9dc7de967c7caffb603a98d7468fcc9f. That run overlapped a reproducible byte-identical build in the same worktree. To meet the no-concurrent-build rule, a separate strict acceptance run is underway on the clean detached tree after both suites ended. Data sources, base and snapshot were reused.
+G1 kỹ thuật PASS trên candidate df7b3e4b74fc2f33795719923f823ccff8a882be, tree 250c21d671141c5d8dd16d5da0021c8c82225dde. Báo cáo đã commit ở d12d5de455a8d2f82189b11e18a49049331abd29: [gói duyệt G1](../evidence/P1-G1-review.md), [biên nhận](../evidence/P1-G1-local-runs.json), [DB và Trip](../evidence/P1-09-final-regression.md). Checkpoint ở state/checkpoints dùng cùng basename như checkpoint_id phía trên. Dữ liệu, source và graph LOCAL_ONLY. PostgreSQL 17 cách ly giữ candidate bd86c923-b63b-4d2f-89f8-7d350a05b483 complete/inactive, active base fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14. Chờ chủ dự án duyệt package. Các task P1-01 đến P1-10 đã hoàn tất.
 
-Collect strict-isolated-102120 receipt, verify source/dist hashes unchanged and JSON matches first scan, query isolated active pointer, then commit G1 review + final READY_FOR_REVIEW checkpoint. No other runner requires restart.
+Sau khi chủ dự án duyệt G1 và giao P2, bắt đầu P2-01 bằng đối chiếu candidate SHA, hai snapshot ID, manifest và graph theo gói duyệt. Nếu input đổi, đánh dấu revalidation_required và chạy lại phần bị ảnh hưởng. Trong lúc chờ duyệt, giữ candidate inactive.

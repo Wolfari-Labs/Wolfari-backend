@@ -1,6 +1,6 @@
 # Ủy quyền và duyệt package
 
-checkpoint_id: CP-20261205T102523Z-07
+checkpoint_id: CP-20261205T102730Z-08
 
 | ID | Chủ thể / căn cứ | Được chấp thuận | Chưa được cấp bởi entry này |
 |---|---|---|---|
@@ -21,3 +21,5 @@ Hiện chưa có package G1/G2/G3 được duyệt, chưa có remote publish/mer
 P1 session 2026-12-05, user attachments 9e5d9e53 and d381fe87: local P1 code, isolated data, validation, worktrees and local task commits authorized. Review G1 pending.
 
 Renewed P1 local scope in attachments b64884ca and 0cd0546f, exact match to prior prompts.
+
+G1-20261205 prepared for review on df7b3e4. Local P1 scope renewed by 41359257 and 9d9661db then user continuation. Package approval PENDING. No tag, publication or P2 authorization recorded.

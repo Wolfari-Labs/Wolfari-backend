@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T102523Z-07
+checkpoint_id: CP-20261205T102730Z-08
 
 ## Entry format
 
@@ -23,3 +23,5 @@ REG-P1-002 and PROP-P1-001 passed for their pinned inputs. Remaining acceptance 
 Exact integration candidate df7b3e4 pinned. Two workers delivered strict facts and distinct-node changes. Full data gate read-only, archive and graph inputs reused.
 
 Detached db/trip validation finished. Acceptance strict now runs on the same tested source/build with no concurrent build.
+
+Final strict on detached df7b3e4 exited 0 at 10:26:28Z. Base active and candidate complete/inactive observed afterwards. G1 package prepared, no P2 start or production authorization.
