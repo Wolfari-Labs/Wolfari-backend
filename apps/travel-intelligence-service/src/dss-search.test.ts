@@ -43,7 +43,7 @@ describe('DSS Places discovery scope', () => {
     { name: 'nearby', query: '', indices: [11] },
     { name: 'bbox', query: '', bbox: [107.99, 15.99, 108.01, 16.01] as const, indices: [10] },
   ])('binds province in $name before ranking and limiting', async (scenario) => {
-    const query = vi.fn(async (sql: string, _params?: unknown[]) => ({
+    const query = vi.fn(async (...[sql]: [string, unknown[]?]) => ({
       rows: sql.includes('FROM poi_snapshots') ? [{ id: 'snapshot', created_at: new Date() }] : [],
     }));
     await searchCatalog({ query } as unknown as DatabaseProvider, {
