@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T203354Z-25
+checkpoint_id: CP-20261205T205019Z-27
 
 ## Entry format
 
@@ -95,3 +95,7 @@ CP-20261205T201637Z-23 · G2 PASS trên Git tree `1440196487710deee0741bfeed5a49
 CP-20261205T201729Z-24 · Final review Markdown passes the staged whitespace check after removing a trailing blank line. Candidate tree 1440196487710deee0741bfeed5a4935a3fce84e, 11 gate receipts and G2 decision unchanged. Final report SHA-256 0afb6b58db53193b01489c42375d8f677ecd30c3a75be2244f41237725321617.
 
 2026-12-05T20:33:54.081804+00:00 | APR-G2-20261206 | P2/G2 | `c85c8410fb45165c96785d7031bf40c866b3e60d` | Verified seven local milestones and pushed fast-forward to origin; `git ls-remote` returned the candidate SHA. `python -B .local/dss/verify-handoff.py` checked local data, graph, dist and G2 raw logs. Owner accepted G2-20261206; one approval/handoff commit pending publication. Next: commit this checkpoint, push the same branch and verify remote SHA.
+
+CP-20261205T204146Z-26 | Phase 3 authorized by attachments 5d1a515e and 66bf3d4d. Local and remote branch 38fdf4f; main 2231034; eight P2 commits after baseline a6928a6. Previous checkpoint and G2 report/receipt hashes verified. G3 NOT_RUN.
+
+CP-20261205T205019Z-27 | P3-01 complete. Source reconciliation found zero discrepancies across 2,383,635 dispositions and 752,011 canonical POIs. Isolated 38fdf4f baseline build, PostgreSQL DSS (16 groups) and db:test passed. dev:test timed out waiting for liveness. [Baseline results](../evidence/P3-baseline.md).

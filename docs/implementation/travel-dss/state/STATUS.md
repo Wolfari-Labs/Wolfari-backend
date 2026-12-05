@@ -4,16 +4,16 @@
 |---|---|
 | pack_version | 1.0 |
 | execution_initialized | true |
-| checkpoint_id | CP-20261205T203354Z-25 |
-| checkpoint_path | state/checkpoints/CP-20261205T203354Z-25.md |
-| checkpoint_sha256 | 10a0a5f00b60c5a315cc6bb9e1cc4e101b79da7e87ff6d978783fa9995c14faf |
+| checkpoint_id | CP-20261205T205019Z-27 |
+| checkpoint_path | state/checkpoints/CP-20261205T205019Z-27.md |
+| checkpoint_sha256 | cbd40f5109078620f24e91151cbdf1b63a01c2ed34bfce489e9ce8171ffc256c |
 | integrator | Codex root |
-| writer_claim_token | 654eca4c248542dca81709c95beb6e52 |
-| actual_head | c85c8410fb45165c96785d7031bf40c866b3e60d |
-| phase_current | P2 ACCEPTED; P3 NOT_STARTED |
-| task_current | G2 approval/handoff; P3 prompt pending |
+| writer_claim_token | 1bdcf260844d4b13a6a801a43e6d0e27 |
+| actual_head | 38fdf4ff844a9d6985eb3e9d846f8075b3939367 |
+| phase_current | P3 IN_PROGRESS |
+| task_current | P3-02/05 strict clone + six regions; P3-03/06 cap; P3-07/08/09 ops; P3-10 release |
 | branch_worktree | integration/travel-dss-p2-p3, Wolfari-backend-dss-p2-p3 |
-| durability_status | REMOTE_VERIFIED (P2 Git through c85c841); LOCAL_ONLY (raw data, graph, DB volume, dist, raw logs) |
+| durability_status | REMOTE_VERIFIED (Git 38fdf4f); LOCAL_ONLY (P3 work, datasets, graph, DB and raw logs) |
 | release_state | NOT_PREPARED |
 | production_authorization | NONE |
 
@@ -21,8 +21,9 @@
 |---|---|---|---|---|
 | P1 | G1 PASS | P1 merge confirmed (PR #40) | false | true (technical inputs) |
 | P2 | G2 PASS | ACCEPTED APR-G2-20261206 on c85c841 | false | true |
-| P3 | G3 NOT_RUN | prompt pending | false | true (local technical inputs) |
+| P3 | G3 NOT_RUN | execution authorized; release pending | true | file and graph hashes verified; SQL clone activation and new runtime validation pending |
 
-Git tree G2 `1440196487710deee0741bfeed5a4935a3fce84e`. Source SHA-256 `03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c`. [Báo cáo G2](../evidence/P2-G2-review.md). G3 chờ chủ dự án giao việc.
 
-Approval `APR-G2-20261206` on `c85c8410fb45165c96785d7031bf40c866b3e60d`. Seven P2 milestones remote verified. Approval/handoff commit follows the seven milestones; compare remote HEAD on resume. P3 remains NOT_STARTED pending the owner's prompt.
+Phase 3 authorized by attachments 5d1a515e and 66bf3d4d. Local and remote branch 38fdf4f; main 2231034; eight P2 commits after baseline a6928a6. Previous checkpoint and G2 report/receipt hashes verified. G3 NOT_RUN.
+
+P3-01 complete. Source reconciliation found zero discrepancies across 2,383,635 dispositions and 752,011 canonical POIs. Isolated 38fdf4f baseline build, PostgreSQL DSS (16 groups) and db:test passed. dev:test timed out waiting for liveness. [Baseline results](../evidence/P3-baseline.md).

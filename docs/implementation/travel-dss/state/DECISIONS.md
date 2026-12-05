@@ -1,6 +1,6 @@
 # Nhật ký quyết định
 
-checkpoint_id: CP-20261205T203354Z-25
+checkpoint_id: CP-20261205T205019Z-27
 
 | ID | Quyết định | Căn cứ / owner | Phạm vi |
 |---|---|---|---|

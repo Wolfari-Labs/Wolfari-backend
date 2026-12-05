@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261205T203354Z-25
+checkpoint_id: CP-20261205T205019Z-27
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -93,3 +93,7 @@ CP-20261205T201637Z-23 · G2 PASS trên Git tree `1440196487710deee0741bfeed5a49
 CP-20261205T201729Z-24 · Final review Markdown passes the staged whitespace check after removing a trailing blank line. Candidate tree 1440196487710deee0741bfeed5a4935a3fce84e, 11 gate receipts and G2 decision unchanged. Final report SHA-256 0afb6b58db53193b01489c42375d8f677ecd30c3a75be2244f41237725321617.
 
 CP-20261205T203354Z-25 | APR-G2-20261206 | owner approval `c85c8410fb45165c96785d7031bf40c866b3e60d`, remote HEAD verified; 11 G2 receipts/logs và `G2-20261206` giữ nguyên hash. Đọc/hash lại 42 input, 4 Parquet, coverage và manifest; 26 file graph (4.137.607.800 byte), 1.183 file dist và 11 raw gate logs đều khớp. PostgreSQL G1 container exited, volume `wolfari-dss-p1-postgres-data` còn; OSRM image `sha256:855614a38f464b0558a2ad6eaa7cb8c139f39887da9b38b485ce453c6e6e6124` còn. Chưa mở DB để truy vấn lại trong handoff này. Raw data, graph, DB volume, dist và logs vẫn LOCAL_ONLY. Graph exact-build recipe và backup off-host chưa được xác minh. [G2 review](../evidence/P2-G2-review.md) · [G2 receipts](../evidence/P2-G2-runs.json) · [G1 manifest](../evidence/P1-DATA-MANIFEST.json) · [P1 data recovery recipe](../evidence/P1-DATA-RUNBOOK.md).
+
+CP-20261205T204146Z-26 | Phase 3 authorized by attachments 5d1a515e and 66bf3d4d. Local and remote branch 38fdf4f; main 2231034; eight P2 commits after baseline a6928a6. Previous checkpoint and G2 report/receipt hashes verified. G3 NOT_RUN.
+
+CP-20261205T205019Z-27 | P3-01 complete. Source reconciliation found zero discrepancies across 2,383,635 dispositions and 752,011 canonical POIs. Isolated 38fdf4f baseline build, PostgreSQL DSS (16 groups) and db:test passed. dev:test timed out waiting for liveness. [Baseline results](../evidence/P3-baseline.md).
