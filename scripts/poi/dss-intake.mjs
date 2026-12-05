@@ -72,7 +72,13 @@ async function stage(name, fn) {
 async function tableRows(name,columns,items) {
   await run('CREATE TABLE '+name+'('+columns+')');
   const app=await db.createAppender(name);
-  for(const l of items) {for(const v of l) v==null?app.appendNull():app.appendVarchar(String(v)); app.endRow();}
+  for (const values of items) {
+    for (const value of values) {
+      if (value == null) app.appendNull();
+      else app.appendVarchar(String(value));
+    }
+    app.endRow();
+  }
   app.closeSync();
 }
 try {
