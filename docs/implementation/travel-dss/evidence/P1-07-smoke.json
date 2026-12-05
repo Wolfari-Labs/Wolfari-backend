@@ -1,0 +1,438 @@
+{
+  "sourceRelease": "2026-10-21.0",
+  "rawSha256": "5bab084d1c3419536d87e408fca20694178280322724448b9e2cdf7c9ef716ba",
+  "graphRevision": "376b39165c6e937364f238444dcc3b07a7ebe270ff88318aacc719f2d49150a1",
+  "profileRevision": "osrm-5.27.1-mld-driving-376b3916",
+  "cache": "isolated PostgreSQL provider_cache",
+  "tableCalls": 12,
+  "source": "OSRM_SELF_HOST",
+  "sampleUse": "Six-city live provider smoke only",
+  "results": [
+    {
+      "code": "01",
+      "visits": [
+        {
+          "id": "8a4f3de7-41cb-4949-a7bb-3a7ab75d3b65",
+          "longitude": 105.85099697113,
+          "latitude": 21.02871083806
+        },
+        {
+          "id": "713b28d8-137f-4fad-bfad-bf51d76d6424",
+          "longitude": 105.85900202394,
+          "latitude": 21.029039040846
+        }
+      ],
+      "modes": [
+        "driving"
+      ],
+      "seconds": [
+        [
+          0,
+          194.6
+        ],
+        [
+          174.5,
+          0
+        ]
+      ],
+      "metres": [
+        [
+          0,
+          2066.5
+        ],
+        [
+          1756.7,
+          0
+        ]
+      ],
+      "sourceSnaps": [
+        {
+          "coordinate": [
+            105.850852,
+            21.02865
+          ],
+          "distanceM": 16.517097336
+        },
+        {
+          "coordinate": [
+            105.858976,
+            21.029027
+          ],
+          "distanceM": 3.011680564
+        }
+      ],
+      "destinationSnaps": [
+        {
+          "coordinate": [
+            105.850852,
+            21.02865
+          ],
+          "distanceM": 16.517097336
+        },
+        {
+          "coordinate": [
+            105.858976,
+            21.029027
+          ],
+          "distanceM": 3.011680564
+        }
+      ],
+      "fetchedAt": 1796437293081
+    },
+    {
+      "code": "22",
+      "visits": [
+        {
+          "id": "2a0fe0fb-0968-4423-b330-7648df32f6c0",
+          "longitude": 107.07592631,
+          "latitude": 20.95109438
+        },
+        {
+          "id": "27c2256e-8f82-4a0d-9726-28a2f0339b46",
+          "longitude": 107.08409,
+          "latitude": 20.95093
+        }
+      ],
+      "modes": [
+        "driving"
+      ],
+      "seconds": [
+        [
+          0,
+          114.7
+        ],
+        [
+          114.9,
+          0
+        ]
+      ],
+      "metres": [
+        [
+          0,
+          1061.6
+        ],
+        [
+          1061.6,
+          0
+        ]
+      ],
+      "sourceSnaps": [
+        {
+          "coordinate": [
+            107.07594,
+            20.951146
+          ],
+          "distanceM": 5.938482617
+        },
+        {
+          "coordinate": [
+            107.084058,
+            20.95106
+          ],
+          "distanceM": 14.772824602
+        }
+      ],
+      "destinationSnaps": [
+        {
+          "coordinate": [
+            107.07594,
+            20.951146
+          ],
+          "distanceM": 5.938482617
+        },
+        {
+          "coordinate": [
+            107.084058,
+            20.95106
+          ],
+          "distanceM": 14.772824602
+        }
+      ],
+      "fetchedAt": 1796437293789
+    },
+    {
+      "code": "31",
+      "visits": [
+        {
+          "id": "3cf41ff9-cfad-4f2c-96af-9118ece4c0a2",
+          "longitude": 106.6829807852137,
+          "latitude": 20.857105631216683
+        },
+        {
+          "id": "516cf3a1-975e-414f-930f-fbf5b0788286",
+          "longitude": 106.69099552655632,
+          "latitude": 20.857063895789608
+        }
+      ],
+      "modes": [
+        "driving"
+      ],
+      "seconds": [
+        [
+          0,
+          215.6
+        ],
+        [
+          203.5,
+          0
+        ]
+      ],
+      "metres": [
+        [
+          0,
+          1999.9
+        ],
+        [
+          1663.3,
+          0
+        ]
+      ],
+      "sourceSnaps": [
+        {
+          "coordinate": [
+            106.682923,
+            20.857236
+          ],
+          "distanceM": 15.607153915
+        },
+        {
+          "coordinate": [
+            106.691027,
+            20.857038
+          ],
+          "distanceM": 4.323408089
+        }
+      ],
+      "destinationSnaps": [
+        {
+          "coordinate": [
+            106.682923,
+            20.857236
+          ],
+          "distanceM": 15.607153915
+        },
+        {
+          "coordinate": [
+            106.691027,
+            20.857038
+          ],
+          "distanceM": 4.323408089
+        }
+      ],
+      "fetchedAt": 1796437294524
+    },
+    {
+      "code": "46",
+      "visits": [
+        {
+          "id": "70bdd30c-7afa-4497-8c0a-7d9f50f9e713",
+          "longitude": 107.58897458,
+          "latitude": 16.46399434
+        },
+        {
+          "id": "80de8e4c-0179-4260-85f3-3d4560df5f82",
+          "longitude": 107.59700775146,
+          "latitude": 16.464052501457
+        }
+      ],
+      "modes": [
+        "driving"
+      ],
+      "seconds": [
+        [
+          0,
+          109.5
+        ],
+        [
+          83.6,
+          0
+        ]
+      ],
+      "metres": [
+        [
+          0,
+          1300
+        ],
+        [
+          1015.2,
+          0
+        ]
+      ],
+      "sourceSnaps": [
+        {
+          "coordinate": [
+            107.588876,
+            16.463996
+          ],
+          "distanceM": 10.573324753
+        },
+        {
+          "coordinate": [
+            107.597314,
+            16.464362
+          ],
+          "distanceM": 47.295816904
+        }
+      ],
+      "destinationSnaps": [
+        {
+          "coordinate": [
+            107.588876,
+            16.463996
+          ],
+          "distanceM": 10.573324753
+        },
+        {
+          "coordinate": [
+            107.597314,
+            16.464362
+          ],
+          "distanceM": 47.295816904
+        }
+      ],
+      "fetchedAt": 1796437295207
+    },
+    {
+      "code": "48",
+      "visits": [
+        {
+          "id": "ec6b36de-41e7-49bb-9200-ea9a16ad4161",
+          "longitude": 108.21795015,
+          "latitude": 16.06803387
+        },
+        {
+          "id": "eae864ba-7228-41c4-85a5-6db0512b3b02",
+          "longitude": 108.22509,
+          "latitude": 16.068076
+        }
+      ],
+      "modes": [
+        "driving"
+      ],
+      "seconds": [
+        [
+          0,
+          101
+        ],
+        [
+          85.6,
+          0
+        ]
+      ],
+      "metres": [
+        [
+          0,
+          862.4
+        ],
+        [
+          818.9,
+          0
+        ]
+      ],
+      "sourceSnaps": [
+        {
+          "coordinate": [
+            108.217945,
+            16.068056
+          ],
+          "distanceM": 2.49259399
+        },
+        {
+          "coordinate": [
+            108.224944,
+            16.068084
+          ],
+          "distanceM": 15.646242515
+        }
+      ],
+      "destinationSnaps": [
+        {
+          "coordinate": [
+            108.217945,
+            16.068056
+          ],
+          "distanceM": 2.49259399
+        },
+        {
+          "coordinate": [
+            108.224944,
+            16.068084
+          ],
+          "distanceM": 15.646242515
+        }
+      ],
+      "fetchedAt": 1796437295868
+    },
+    {
+      "code": "79",
+      "visits": [
+        {
+          "id": "97b0a626-baf3-469a-b0f2-ad2178c280aa",
+          "longitude": 106.7,
+          "latitude": 10.77502
+        },
+        {
+          "id": "db023239-c0d9-4e35-b5f7-01115a1be975",
+          "longitude": 106.70827388763,
+          "latitude": 10.77529484597
+        }
+      ],
+      "modes": [
+        "driving"
+      ],
+      "seconds": [
+        [
+          0,
+          129.2
+        ],
+        [
+          117.5,
+          0
+        ]
+      ],
+      "metres": [
+        [
+          0,
+          1251.4
+        ],
+        [
+          1114.7,
+          0
+        ]
+      ],
+      "sourceSnaps": [
+        {
+          "coordinate": [
+            106.69992,
+            10.775082
+          ],
+          "distanceM": 11.116981248
+        },
+        {
+          "coordinate": [
+            106.706945,
+            10.775249
+          ],
+          "distanceM": 145.441234575
+        }
+      ],
+      "destinationSnaps": [
+        {
+          "coordinate": [
+            106.69992,
+            10.775082
+          ],
+          "distanceM": 11.116981248
+        },
+        {
+          "coordinate": [
+            106.706945,
+            10.775249
+          ],
+          "distanceM": 145.441234575
+        }
+      ],
+      "fetchedAt": 1796437296572
+    }
+  ]
+}
