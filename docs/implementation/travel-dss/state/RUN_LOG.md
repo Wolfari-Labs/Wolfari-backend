@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261205T021029Z-01
+checkpoint_id: CP-20261205T045342Z-03
 
 ## Entry format
 
@@ -11,3 +11,7 @@ Kèm command thực đã chạy trong report liên kết, không ghi secret inli
 Authoring pack và kiểm cấu trúc tài liệu là công việc chuẩn bị; chúng không phải kết quả chạy pipeline, migration hoặc test sản phẩm.
 
 P1-BOOT | main 06c3248 → integration ac3d566 | local pack + policy | complete. Next: inspect existing assets and run only isolated workloads.
+
+MIG-P1-001 | PG-P1-001 | intent verified | read before retry. Full source intake DATA-P1-001 uses ignored local artifacts. No release activation.
+
+MIG-P1-001 verified, full raw stage complete. BUILD-P1-001 resumed from committed checkpoint. REG-P1-001 and PROP-P1-001 planned on isolated fixtures only.

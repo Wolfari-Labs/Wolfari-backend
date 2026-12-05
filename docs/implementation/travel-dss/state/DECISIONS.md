@@ -1,6 +1,6 @@
 # Nhật ký quyết định
 
-checkpoint_id: CP-20261205T021029Z-01
+checkpoint_id: CP-20261205T045342Z-03
 
 | ID | Quyết định | Căn cứ / owner | Phạm vi |
 |---|---|---|---|
@@ -17,3 +17,5 @@ ID; timestamp; question/counterexample; options thực sự cân nhắc; quyết
 Không sửa lịch sử để giả một quyết định đã được chấp thuận từ trước. Correction ghi entry mới. Quyết định routine giữ nguyên master do integrator chốt; thay behavior/contract đã duyệt phải có scope và chấp thuận thực tương ứng.
 
 DEC-P1-01 | Use separate local worker branches off ac3d566; shared contracts, schema, activation and state owned by integrator. Existing demo/trial DB containers are outside the mutation target.
+
+DEC-P1-02 | Use isolated PostgreSQL loopback 35432. Verification worker owns composite loading only; integrator owns migrations/strict activation.

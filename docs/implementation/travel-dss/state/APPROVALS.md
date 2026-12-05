@@ -1,6 +1,6 @@
 # Ủy quyền và duyệt package
 
-checkpoint_id: CP-20261205T021029Z-01
+checkpoint_id: CP-20261205T045342Z-03
 
 | ID | Chủ thể / căn cứ | Được chấp thuận | Chưa được cấp bởi entry này |
 |---|---|---|---|
@@ -19,3 +19,5 @@ Giao prompt phase tiếp theo sau một package gate PASS không đổi có th�
 Hiện chưa có package G1/G2/G3 được duyệt, chưa có remote publish/merge/deploy/production activation được ghi trong pack.
 
 P1 session 2026-12-05, user attachments 9e5d9e53 and d381fe87: local P1 code, isolated data, validation, worktrees and local task commits authorized. Review G1 pending.
+
+Renewed P1 local scope in attachments b64884ca and 0cd0546f, exact match to prior prompts.

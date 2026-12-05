@@ -1,3 +1,5 @@
 *.sh text eol=lf
 # SQL baseline checksums use the exact committed bytes.
 *.sql -text
+# Checkpoint markers hash the exact bytes on every checkout.
+docs/implementation/travel-dss/state/checkpoints/CP-*.md text eol=lf

@@ -1,21 +1,21 @@
 # Task board
 
-checkpoint_id: CP-20261205T021029Z-01
+checkpoint_id: CP-20261205T045342Z-03
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
 | Task | Nội dung | State | Owner / worktree | Output / evidence | Blocker / next action |
 |---|---|---|---|---|---|
-| P1-01 | Baseline, môi trường, input inventory và state bootstrap | IN_PROGRESS | integrator + inventory workers | ac3d566 | inspect real inputs |
-| P1-02 | Contract/domain/policy freeze | IN_PROGRESS | integrator | master 1.0 | freeze policy |
-| P1-03 | Additive schema và compatibility mapping | TODO | UNASSIGNED | NONE | NONE |
-| P1-04 | Full-scope source intake và canonical reconciliation | TODO | data / task/dss-data | inventory first | release freeze |
-| P1-05 | Planning-fact enrichment và region resolver | TODO | UNASSIGNED | NONE | NONE |
-| P1-06 | Composite snapshot, strict gate và activation guard | TODO | UNASSIGNED | NONE | NONE |
-| P1-07 | Route matrix/leg adapter và cache | TODO | route / task/dss-route | inventory first | route freeze |
-| P1-08 | Propagate facts qua Places/selection/snapshot resolver | TODO | UNASSIGNED | NONE | NONE |
-| P1-09 | Fixtures/checker nền và regression | TODO | verification / task/dss-verification | inventory first | fixture freeze |
-| P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | TODO | UNASSIGNED | NONE | NONE |
+| P1-01 | Baseline, môi trường, input inventory và state bootstrap | DONE | integrator + workers | 15fbbab / verification-p1-01 | verify hashes when resuming |
+| P1-02 | Contract/domain/policy freeze | DONE | integrator | 5969645 / 25e65d5 | freeze + provider design |
+| P1-03 | Additive schema và compatibility mapping | DONE | integrator | e2b7852 / MIG-P1-001 | old values and idempotent migrations verified |
+| P1-04 | Full-scope source intake và canonical reconciliation | DONE | data | 0cc8233 / a5f6784 | 752011 unique scoped keys |
+| P1-05 | Planning-fact enrichment và region resolver | IN_PROGRESS | data + route | 203ce2f | integrate boundary resolver |
+| P1-06 | Composite snapshot, strict gate và activation guard | IN_PROGRESS | verification + integrator | 18abdb4 / 5ec301a | resume candidate in isolated PG |
+| P1-07 | Route matrix/leg adapter và cache | DONE | route | 25e65d5 / P1-07-provider.md | DRIVING confirmed |
+| P1-08 | Propagate facts qua Places/selection/snapshot resolver | IN_PROGRESS | integrator + data | 31347f4 | scoped search and DB hop verification |
+| P1-09 | Fixtures/checker nền và regression | IN_PROGRESS | verification + integrator | be7dc70 | final regression |
+| P1-10 | Chạy pipeline toàn phạm vi, kiểm G1 và bàn giao | IN_PROGRESS | integrator | local PG + manifest | await candidate strict report |
 | P2-01 | Reconcile G1, HEAD, working tree và frozen contracts | TODO | UNASSIGNED | NONE | NONE |
 | P2-02 | Temporal model, duration policy, normalized windows, domain validation | TODO | UNASSIGNED | NONE | NONE |
 | P2-03 | Evaluator PASS/FAIL/UNKNOWN, reservations, feasibility/completeness | TODO | UNASSIGNED | NONE | NONE |

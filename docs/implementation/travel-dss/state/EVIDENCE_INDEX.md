@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261205T021029Z-01
+checkpoint_id: CP-20261205T045342Z-03
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -11,3 +11,7 @@ Entry thật dùng `templates/EVIDENCE.md`. Giữ report cũ và thêm entry sup
 Nếu artifact là `.local/` cần ghi khả năng truy cập qua máy/runner và nơi sao lưu bền vững hoặc rebuild recipe; local path đơn lẻ không đủ để người khác resume. Không lưu secrets/sensitive raw payload trong report/index.
 
 P1-BOOT / ac3d566 / bootstrap only / pack 1.0, 31 payloads installed and rechecked.
+
+verification-p1-01.md | 3 writer checks and real isolated DB ownership pinned in 15fbbab.
+
+18 policy/foundation and 46 Places/catalog/Gateway checks passed in targeted runs. Full gate remains pending. P1-04 full intake report in a5f6784, real DRIVING in 25e65d5.
