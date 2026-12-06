@@ -49,12 +49,19 @@ const command = {
   action: 'CREATE',
   fields_json: JSON.stringify({ scope_type: 'TRIP', label: 'White' }),
 };
-function harness(overrides: Partial<typeof access> = {}, saved?: unknown, activeMember = true) {
+function harness(
+  overrides: Partial<typeof access> = {},
+  saved?: unknown,
+  activeMember = true,
+  managed = false,
+) {
   const query = vi.fn(async (sql: string) => {
     if (sql.includes('FROM trips t JOIN'))
       return { rows: [{ ...access, ...overrides }], rowCount: 1 };
     if (sql.includes('FROM trip_operations'))
       return { rows: saved ? [saved] : [], rowCount: saved ? 1 : 0 };
+    if (sql.includes('FROM dresscode_decisions'))
+      return { rows: managed ? [{ id: item }] : [], rowCount: managed ? 1 : 0 };
     if (sql.includes('FROM trip_members WHERE'))
       return { rows: [], rowCount: activeMember ? 1 : 0 };
     if (sql.includes('AS valid')) return { rows: [{ valid: true }], rowCount: 1 };
@@ -73,6 +80,26 @@ function harness(overrides: Partial<typeof access> = {}, saved?: unknown, active
   return { service: new PlanItemsService(db as unknown as DatabaseProvider), query };
 }
 describe('shared Plan collections', () => {
+  it('protects active workflow mirrors from generic dresscode writes', async () => {
+    for (const action of ['UPDATE', 'DELETE']) {
+      const { service, query } = harness({}, undefined, true, true);
+      await expect(
+        service.mutate(
+          {
+            ...command,
+            action,
+            item_id: item,
+            fields_json: JSON.stringify(action === 'UPDATE' ? { label: 'Changed' } : {}),
+          },
+          operation,
+        ),
+      ).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        details: { reason: 'DRESSCODE_DECISION_MANAGED' },
+      });
+      expect(query.mock.calls.some(([sql]) => /^(INSERT|UPDATE|DELETE)/.test(sql))).toBe(false);
+    }
+  });
   it('rejects field injection, invalid decimals and malformed scopes before writes', () => {
     expect(() =>
       normalizeItemFields('PACKING_ITEM', 'CREATE', { name: 'Water', quantity: '1.234' }),

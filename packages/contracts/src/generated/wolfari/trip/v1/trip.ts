@@ -76,6 +76,8 @@ export interface GetDresscodeNotificationContextRequest {
   trip_id?: string | undefined;
   source_version?: number | undefined;
   changed_ids?: string[] | undefined;
+  notification_source_id?: string | undefined;
+  recipient_user_id?: string | undefined;
 }
 
 export interface GetDresscodeNotificationContextResponse {

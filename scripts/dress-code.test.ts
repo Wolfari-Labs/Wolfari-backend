@@ -51,6 +51,7 @@ type Options = {
   existing?: unknown;
   dayValid?: boolean;
   activityFound?: boolean;
+  managed?: boolean;
 };
 function mock(options: Options = {}) {
   const row = options.row === undefined ? access : options.row;
@@ -58,6 +59,8 @@ function mock(options: Options = {}) {
     if (sql.includes('FROM trips t JOIN trip_members')) return { rows: row ? [row] : [] };
     if (sql.includes('FROM trip_operations'))
       return { rows: options.receipt ? [options.receipt] : [] };
+    if (sql.includes('FROM dresscode_decisions'))
+      return { rows: options.managed ? [{ id: dress }] : [] };
     if (sql.includes('FROM dress_codes') && sql.includes('FOR UPDATE'))
       return { rows: options.existing ? [options.existing] : [] };
     if (sql.includes('day_start')) return { rows: [{ valid: options.dayValid ?? true }] };
@@ -176,6 +179,24 @@ describe('Dress code validation', () => {
 });
 
 describe('Dress code writes', () => {
+  it('protects active workflow mirrors from both legacy update and delete', async () => {
+    for (const action of ['UPDATE', 'DELETE']) {
+      const managed = mock({ existing: stored, managed: true });
+      await expect(
+        action === 'UPDATE'
+          ? managed.service.updateDressCode({
+              ...base,
+              dressCodeId: dress,
+              fields: { label: 'Other' },
+            })
+          : managed.service.deleteDressCode({ ...base, dressCodeId: dress }),
+      ).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        details: { reason: 'DRESSCODE_DECISION_MANAGED' },
+      });
+      expect(wrote(managed.query)).toBe(false);
+    }
+  });
   it('creates a MANUAL DAY dress code with one revision, audit, event and receipt', async () => {
     const { service, query } = mock();
     const result = await service.createDressCode({ ...base, fields: day });
@@ -291,6 +312,9 @@ describe('Dress code writes', () => {
     });
     expect(await replay.service.deleteDressCode({ ...base, dressCodeId: dress })).toEqual(result);
     expect(wrote(replay.query)).toBe(false);
+    expect(replay.query.mock.calls.some(([sql]) => sql.includes('FROM dresscode_decisions'))).toBe(
+      false,
+    );
   });
 });
 

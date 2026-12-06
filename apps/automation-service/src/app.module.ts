@@ -31,6 +31,10 @@ import { FinanceNotificationRepository } from './finance-notification/finance-no
 import { FinanceNotificationService } from './finance-notification/finance-notification.service';
 import { FinanceNotificationConsumer } from './finance-notification/finance-notification.consumer';
 import { FinanceReminderService } from './finance-notification/finance-reminder.service';
+import { DresscodeNotificationClient } from './dresscode-notification/dresscode-notification.client';
+import { DresscodeNotificationConsumer } from './dresscode-notification/dresscode-notification.consumer';
+import { DresscodeNotificationRepository } from './dresscode-notification/dresscode-notification.repository';
+import { DresscodeNotificationService } from './dresscode-notification/dresscode-notification.service';
 
 @Module({
   imports: [
@@ -43,6 +47,10 @@ import { FinanceReminderService } from './finance-notification/finance-reminder.
     PriceWatchGrpcController,
   ],
   providers: [
+    DresscodeNotificationClient,
+    DresscodeNotificationConsumer,
+    DresscodeNotificationRepository,
+    DresscodeNotificationService,
     DeliveryContextClient,
     ReminderService,
     PushDeliveryService,

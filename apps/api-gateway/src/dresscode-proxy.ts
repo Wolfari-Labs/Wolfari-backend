@@ -1,0 +1,153 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { TripClient } from './trip-client';
+import { DressCodeImageHttp, dressImageRoute } from './dress-code-image-http';
+import {
+  authenticate,
+  ensureQuery,
+  fail,
+  grpcFailure,
+  idempotencyKey,
+  isLoopbackGrpcTarget,
+  json,
+  onlyKeys,
+  record,
+  responseRecord,
+  requestBody,
+  RequestError,
+  uuid,
+  type SessionValidator,
+} from './trip-http';
+
+const ROOT = /^\/api\/v1\/trips\/([^/]+)\/dresscode(?:\/(.*))?\/?$/;
+type Route = { tripId?: string; action: string; resourceId?: string; status: number };
+const rules: [string, RegExp, string, number][] = [
+  ['GET', /^$/, 'LIST', 200],
+  ['POST', /^recommendations\/?$/, 'RECOMMEND', 201],
+  ['POST', /^proposals\/?$/, 'CREATE_PROPOSAL', 201],
+  ['PATCH', /^proposals\/([^/]+)\/?$/, 'UPDATE_PROPOSAL', 200],
+  ['POST', /^polls\/?$/, 'OPEN_POLL', 201],
+  ['PUT', /^polls\/([^/]+)\/vote\/?$/, 'VOTE', 200],
+  ['POST', /^polls\/([^/]+)\/close\/?$/, 'CLOSE_POLL', 200],
+  ['POST', /^decisions\/?$/, 'DECIDE', 201],
+  ['POST', /^feedback\/challenges\/?$/, 'PAIRWISE_CHALLENGE', 201],
+];
+export function dresscodeRoute(method: string, path: string): Route | null {
+  if (path === '/api/v1/dresscode/feedback/pairwise')
+    return method === 'POST' ? { action: 'PAIRWISE_FEEDBACK', status: 201 } : null;
+  const root = ROOT.exec(path);
+  if (!root) return null;
+  if (!uuid.test(root[1]!)) throw new RequestError('Invalid Trip ID');
+  for (const [verb, pattern, action, status] of rules) {
+    const match = pattern.exec(root[2] ?? '');
+    if (method !== verb || !match) continue;
+    if (match[1] && !uuid.test(match[1])) throw new RequestError('Invalid resource ID');
+    return { tripId: root[1]!.toLowerCase(), action, resourceId: match[1]?.toLowerCase(), status };
+  }
+  return null;
+}
+
+const fields: Record<string, readonly string[]> = {
+  LIST: [],
+  RECOMMEND: ['scope_type', 'target_id', 'plan_date', 'session', 'constraints', 'model_version'],
+  CREATE_PROPOSAL: [
+    'scope_type',
+    'target_id',
+    'plan_date',
+    'session',
+    'title',
+    'instruction',
+    'options',
+    'recommendation_id',
+    'reference_image_id',
+    'expected_plan_version',
+  ],
+  UPDATE_PROPOSAL: [
+    'scope_type',
+    'target_id',
+    'plan_date',
+    'session',
+    'title',
+    'instruction',
+    'options',
+    'recommendation_id',
+    'reference_image_id',
+    'expected_plan_version',
+    'expected_version',
+  ],
+  OPEN_POLL: ['proposal_id', 'closes_at', 'expected_plan_version'],
+  VOTE: ['option_id'],
+  CLOSE_POLL: ['expected_plan_version'],
+  DECIDE: ['proposal_id', 'option_id', 'expected_plan_version', 'expected_scope_version'],
+  PAIRWISE_CHALLENGE: ['recommendation_id'],
+  PAIRWISE_FEEDBACK: ['trip_id', 'challenge_id', 'chosen_color_id'],
+};
+
+export class DresscodeProxy {
+  private readonly client: TripClient;
+  private readonly images: DressCodeImageHttp;
+  constructor(
+    private readonly validateSession: SessionValidator,
+    client?: TripClient,
+  ) {
+    if (client) {
+      this.client = client;
+      this.images = new DressCodeImageHttp(validateSession, client);
+      return;
+    }
+    const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202';
+    const secret = process.env.GATEWAY_TRIP_SECRET ?? '';
+    if (!isLoopbackGrpcTarget(target) || secret.length < 32)
+      throw new Error('Gateway Trip configuration invalid');
+    this.client = new TripClient(target, secret);
+    this.images = new DressCodeImageHttp(validateSession, this.client);
+  }
+  matches(request: IncomingMessage & { originalUrl?: string }) {
+    const path = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost').pathname;
+    return (
+      /^\/api\/v1\/trips\/[^/]+\/dresscode(?:\/|$)/.test(path) ||
+      /^\/api\/v1\/dresscode(?:\/|$)/.test(path)
+    );
+  }
+  async handle(request: IncomingMessage & { originalUrl?: string }, response: ServerResponse) {
+    response.setHeader('Cache-Control', 'no-store');
+    try {
+      const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
+      const image = dressImageRoute(url.pathname);
+      if (image?.proposalId) return this.images.handle(request, response, url, image);
+      const route = dresscodeRoute(request.method ?? '', url.pathname);
+      if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
+      const write = route.action !== 'LIST';
+      const auth = await authenticate(request, response, this.validateSession, write);
+      if (!auth) return;
+      ensureQuery(url, []);
+      const body = write ? record(await requestBody(request)) : {};
+      onlyKeys(body, fields[route.action]!);
+      const tripId = route.tripId ?? body.trip_id;
+      if (typeof tripId !== 'string' || !uuid.test(tripId))
+        throw new RequestError('Invalid Trip ID');
+      const payload = { ...body };
+      delete payload.trip_id;
+      if (route.resourceId)
+        payload[route.action === 'UPDATE_PROPOSAL' ? 'proposal_id' : 'poll_id'] = route.resourceId;
+      const result = await this.client.call<Record<string, unknown>, Record<string, unknown>>(
+        'ExecuteDresscode',
+        {
+          actor_user_id: auth.actorUserId,
+          trip_id: tripId.toLowerCase(),
+          action: route.action,
+          ...(write ? { operation_id: idempotencyKey(request, true) } : {}),
+          payload_json: JSON.stringify(payload),
+        },
+        auth.correlationId,
+      );
+      const data = responseRecord(JSON.parse(String(result.result_json ?? 'null')));
+      json(response, route.status, { data, meta: { correlation_id: auth.correlationId } });
+    } catch (error) {
+      if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
+      return grpcFailure(response, error, request.method !== 'GET');
+    }
+  }
+  close() {
+    this.client.close();
+  }
+}

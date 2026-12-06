@@ -19,7 +19,13 @@
       "name": "wolfari.automation.v1",
       "consumer": "Automation",
       "durable": true,
-      "bindings": ["AccountStatusChanged", "PlanUpdated", "AccountEmailRequested"]
+      "bindings": ["AccountStatusChanged", "AccountEmailRequested"]
+    },
+    {
+      "name": "wolfari.automation.dresscode-notifications.v1",
+      "consumer": "Automation",
+      "durable": true,
+      "bindings": ["PlanUpdated"]
     },
     {
       "name": "wolfari.automation.finance-notifications.v1",
