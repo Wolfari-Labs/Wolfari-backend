@@ -1,4 +1,5 @@
 import { Controller } from '@nestjs/common';
+import { normalizeCorrelationId, StructuredLogger } from '@wolfari/common';
 import { ConfigService } from '@nestjs/config';
 import { GrpcMethod, RpcException } from '@nestjs/microservices';
 import { status, type Metadata, type ServerUnaryCall } from '@grpc/grpc-js';
@@ -13,6 +14,7 @@ type Input = TravelV1.RecommendRouteOrderRequest | TravelV1.ValidateScheduleRequ
 
 @Controller()
 export class DssController {
+  private readonly logger = new StructuredLogger('travel-intelligence-service');
   constructor(
     private readonly service: DssService,
     private readonly config: ConfigService,
@@ -27,6 +29,11 @@ export class DssController {
   }
   private async handle(preview: boolean, input: Input, metadata: Metadata, call: Call) {
     assertCaller(this.config, metadata, ['Trip']);
+    const started = performance.now();
+    const event = {
+      operation: preview ? 'DSS_PREVIEW' : 'DSS_VALIDATE',
+      correlation_id: normalizeCorrelationId(metadata.get('x-correlation-id')[0]),
+    };
     const abort = new AbortController();
     const cancel = () => abort.abort();
     call.once('cancelled', cancel);
@@ -37,6 +44,9 @@ export class DssController {
       AbortSignal.timeout(Math.max(0, deadline - Date.now())),
     ]);
     try {
+      if (this.config.get<string>('DSS_CAPABILITIES_ENABLED') === 'false') {
+        throw Error('DSS_DISABLED');
+      }
       const snapshot: Snapshot = JSON.parse(input.snapshot_json ?? '');
       const request = JSON.parse(input.request_json ?? '');
       if (
@@ -49,19 +59,19 @@ export class DssController {
         throw new SyntaxError('Snapshot');
       if (preview) {
         validateRouteOrderRequest(request);
-        return {
-          result_json: JSON.stringify(
-            await this.service.preview(snapshot, request, deadline, signal),
-          ),
-        };
+        const result = await this.service.preview(snapshot, request, deadline, signal);
+        this.logger.log({ ...event, mode: request.travel_mode, status: result.proposal_assessment,
+          counts: result.counts, versions: result.versions, stop_reason: result.search_stop_reason,
+          evaluations: result.evaluations, latency_ms: Math.round(performance.now() - started) });
+        return { result_json: JSON.stringify(result) };
       }
       if (request.travel_mode && !['DRIVING', 'WALKING', 'CYCLING'].includes(request.travel_mode))
         throw new SyntaxError('Mode');
-      return {
-        result_json: JSON.stringify(
-          await this.service.validate(snapshot, request, deadline, signal),
-        ),
-      };
+      const result = await this.service.validate(snapshot, request, deadline, signal);
+      this.logger.log({ ...event, mode: request.travel_mode ?? null, status: 'OK',
+        legs: result.legs.length, missing_legs: result.legs.filter(l => l.durationMs === null).length,
+        latency_ms: Math.round(performance.now() - started) });
+      return { result_json: JSON.stringify(result) };
     } catch (e) {
       const queued = e instanceof Error && e.message === 'DSS_QUEUE_FULL';
       const inputError = e instanceof DssInputError;
@@ -81,6 +91,9 @@ export class DssController {
           : inputError
             ? { reason: e.reason }
             : null;
+      this.logger.warn({ ...event, status: code,
+        reason: e instanceof Error && e.message === 'DSS_DISABLED' ? 'DSS_DISABLED' : details,
+        latency_ms: Math.round(performance.now() - started) });
       throw new RpcException({
         code: queued
           ? status.RESOURCE_EXHAUSTED

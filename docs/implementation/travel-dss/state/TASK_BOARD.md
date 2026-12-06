@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261205T205019Z-27
+checkpoint_id: CP-20261206T010139Z-29
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -29,14 +29,14 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P2-11 | Independent verification, meaningful property tests, defect repair | DONE | verifier | ce3dd07 + M7 tree 1440196 | [G2](../evidence/P2-G2-review.md) |
 | P2-12 | G2 review, handoff giai đoạn 3 | DONE | integrator | CP-20261205T201637Z-23 | [G2](../evidence/P2-G2-review.md) |
 | P3-01 | Reconcile HEAD, trạng thái P1/P2 và environment | DONE | root | [baseline](../evidence/P3-baseline.md) | CP27 |
-| P3-02 | Đối soát full catalog và khả năng phát hành candidate | IN_PROGRESS | root + acceptance | [file audit](../evidence/P3-baseline-runs.json) | Strict SQL + outside/null preservation |
+| P3-02 | Đối soát full catalog và khả năng phát hành candidate | DONE | root + acceptance | P3-baseline.md + clone SQL receipts | Reuse only for pinned input and base |
 | P3-03 | Kiểm chứng engine độc lập và hợp đồng | IN_PROGRESS | engine_load | P3 entry reconciliation | See checkpoint |
 | P3-04 | Kiểm giao dịch và lifecycle recommendation | IN_PROGRESS | root | [baseline PG](../evidence/P3-baseline-runs.json) | Rerun final candidate |
-| P3-05 | Acceptance dữ liệu và route thật cho sáu địa bàn | IN_PROGRESS | acceptance | P3 entry reconciliation | See checkpoint |
+| P3-05 | Acceptance dữ liệu và route thật cho sáu địa bàn | IN_PROGRESS | acceptance | strict clone CAS exit 0 | Six live test trips on current candidate |
 | P3-06 | Đo tải, budget, payload và cancellation | IN_PROGRESS | engine_load | P3 entry reconciliation | See checkpoint |
 | P3-07 | Failure/degradation và khả năng tiếp tục | IN_PROGRESS | ops | P3 entry reconciliation | See checkpoint |
 | P3-08 | Kiểm jobs cập nhật và telemetry | IN_PROGRESS | ops | P3 entry reconciliation | See checkpoint |
-| P3-09 | Diễn tập migrate/activate/rollback/recovery | IN_PROGRESS | ops | P3 entry reconciliation | See checkpoint |
+| P3-09 | Diễn tập migrate/activate/rollback/recovery | IN_PROGRESS | root + ops | graph-restore-02, clone and old-executable receipts | Verify restored OSRM instance and final ops pin |
 | P3-10 | Hoàn thiện CI và release manifest | IN_PROGRESS | root | P3 entry reconciliation | See checkpoint |
 | P3-11 | Chuẩn bị gói duyệt, phát hành khi đã có quyền | TODO | UNASSIGNED | NONE | NONE |
 | P3-12 | Bàn giao vận hành và checkpoint cuối | TODO | UNASSIGNED | NONE | NONE |

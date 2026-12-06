@@ -62,3 +62,61 @@ test('reference overlap enumerates nested pairs and excludes touching', () => {
   ].map(([startMs, endMs], i) => ({ id: String(i), startMs, endMs }));
   assert.deepEqual(overlapPairs(rows), ['0/1', '0/2', '0/3']);
 });
+
+test('enumerator compares travel before disruption on equally complete directed orders', () => {
+  const fixture = {
+    visits: ['A', 'B'].map((id, node) => ({ id, node, duration: 1, windows: [[0, 100]] })),
+    routes: [
+      [0, 50],
+      [1, 0],
+    ],
+    window: [0, 100],
+  };
+  assert.deepEqual(
+    enumerate(fixture).map((v) => v.id),
+    ['B', 'A'],
+  );
+  fixture.routes[0][1] = 1;
+  assert.deepEqual(
+    enumerate(fixture).map((v) => v.id),
+    ['A', 'B'],
+  );
+});
+
+test('reference rejects lost untimed context, extraneous IDs and overlap with a retained reservation', () => {
+  const fixture = {
+    window: [0, 1000],
+    routes: [[0]],
+    visits: [
+      { id: 'saved', node: 0, duration: 10, windows: [], reservation: [10, 20] },
+      { id: 'new', node: 0, duration: 10, windows: [[0, 1000]] },
+    ],
+    context: [{ id: 'untimed' }],
+  };
+  const timing = (start) => ({
+    starts_at: new Date(start).toISOString(),
+    ends_at: new Date(start + 10).toISOString(),
+    duration_minutes: 10 / 60000,
+  });
+  const actual = {
+    counts: {
+      requested: 2,
+      scheduled_checked: 1,
+      scheduled_conditional: 0,
+      retained_fixed: 0,
+      unplaced: 1,
+    },
+    ordered_occurrence_ids: ['saved', 'untimed', 'new'],
+    outcomes: [
+      { activity_id: 'saved', status: 'UNPLACED', reason: 'OUTSIDE_SCOPE' },
+      { candidate_visit_id: 'new', status: 'SCHEDULED_CHECKED', timing: timing(20) },
+    ],
+  };
+  assert.deepEqual(verifyDay(fixture, actual), []);
+  actual.outcomes[1].timing = timing(19);
+  assert.deepEqual(verifyDay(fixture, actual), ['reserved:new/saved']);
+  actual.ordered_occurrence_ids[1] = 'unrelated';
+  assert.ok(verifyDay(fixture, actual).includes('order'));
+  actual.ordered_occurrence_ids[1] = 'saved';
+  assert.ok(verifyDay(fixture, actual).includes('order'));
+});

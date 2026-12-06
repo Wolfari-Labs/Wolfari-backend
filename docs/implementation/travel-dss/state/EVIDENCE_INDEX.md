@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261205T205019Z-27
+checkpoint_id: CP-20261206T010139Z-29
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -97,3 +97,7 @@ CP-20261205T203354Z-25 | APR-G2-20261206 | owner approval `c85c8410fb45165c96785
 CP-20261205T204146Z-26 | Phase 3 authorized by attachments 5d1a515e and 66bf3d4d. Local and remote branch 38fdf4f; main 2231034; eight P2 commits after baseline a6928a6. Previous checkpoint and G2 report/receipt hashes verified. G3 NOT_RUN.
 
 CP-20261205T205019Z-27 | P3-01 complete. Source reconciliation found zero discrepancies across 2,383,635 dispositions and 752,011 canonical POIs. Isolated 38fdf4f baseline build, PostgreSQL DSS (16 groups) and db:test passed. dev:test timed out waiting for liveness. [Baseline results](../evidence/P3-baseline.md).
+
+CP-20261205T205608Z-28 | Milestone 620375033cd5e02ebc504fe5385e650b883a6e72 confirmed on remote. Baseline 38fdf4f CI run 47566265421 succeeded. Local dev:test reproduced DEV_START_TIMEOUT during compilation. Split build/fork and seven liveness checks; rerun isolated. Release/acceptance/load/ops source being assembled.
+
+CP-20261206T010139Z-29 | Resume authorization 17cd471a matches initial task SHA256 byte for byte. CP28 hash verified. Milestone 6203750 confirmed on remote. Database strict/CAS exit 0; private clone active bd86c923. Baseline Plan DB unchanged. Actual outside-scope 507053 POIs and 507869 links both match semantic digest 0cc0cbb2ac21c255900114225155eccf4e76b802d929ead0011777ecb3303999. Null-region counts 0/0. Launcher repair replay exit 0 on the isolated baseline.

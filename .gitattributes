@@ -5,3 +5,4 @@
 docs/implementation/travel-dss/state/checkpoints/CP-*.md text eol=lf
 # Keep the archived intake manifest byte-identical to the dataset receipt.
 docs/implementation/travel-dss/evidence/P1-DATA-MANIFEST.json text eol=lf
+docs/implementation/travel-dss/evidence/P1-07-graph.sha256 text eol=lf

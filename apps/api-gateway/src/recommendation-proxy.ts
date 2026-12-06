@@ -106,19 +106,29 @@ export class RecommendationProxy {
                 'cursor',
               ],
         );
-        const wire = await this.client.call(
-          preview ? 'PreviewRouteOrder' : 'ValidateSchedule',
-          {
-            actor_user_id: auth.actorUserId,
-            trip_id: route.id,
-            request_json: JSON.stringify(body),
-          },
-          auth.correlationId,
-        );
-        const data = JSON.parse(String(wire.result_json));
-        if (!data || typeof data[preview ? 'recommendation_id' : 'validation_id'] !== 'string')
-          throw new Error('Invalid DSS response');
-        return json(response, 200, { data, meta: { correlation_id: auth.correlationId } });
+        if (response.destroyed || request.aborted) return;
+        const cancellation = new AbortController();
+        const abort = () => cancellation.abort();
+        response.once('close', abort);
+        try {
+          const wire = await this.client.call(
+            preview ? 'PreviewRouteOrder' : 'ValidateSchedule',
+            {
+              actor_user_id: auth.actorUserId,
+              trip_id: route.id,
+              request_json: JSON.stringify(body),
+            },
+            auth.correlationId,
+            cancellation.signal,
+          );
+          if (cancellation.signal.aborted) return;
+          const data = JSON.parse(String(wire.result_json));
+          if (!data || typeof data[preview ? 'recommendation_id' : 'validation_id'] !== 'string')
+            throw new Error('Invalid DSS response');
+          return json(response, 200, { data, meta: { correlation_id: auth.correlationId } });
+        } finally {
+          response.off('close', abort);
+        }
       }
       if (route.action === 'PREVIEW') {
         onlyKeys(body, ['type', 'date', 'activity_ids']);
@@ -185,6 +195,7 @@ export class RecommendationProxy {
         meta: { correlation_id: auth.correlationId },
       });
     } catch (error) {
+      if (response.destroyed) return;
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
       return grpcFailure(response, error, true, validationContext);
     }

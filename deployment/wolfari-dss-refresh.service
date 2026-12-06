@@ -1,0 +1,17 @@
+[Unit]
+Description=Observe DSS source releases and refresh due official sources
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=wolfari
+Group=wolfari
+StateDirectory=wolfari-dss-refresh
+WorkingDirectory=/srv/wolfari/current/Wolfari-backend
+ExecStart=/usr/local/bin/node scripts/poi/dss-refresh.mjs tick /var/lib/wolfari-dss-refresh
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
