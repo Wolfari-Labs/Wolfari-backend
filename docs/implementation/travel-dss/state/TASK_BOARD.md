@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261206T010753Z-30
+checkpoint_id: CP-20261206T011806Z-31
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -30,14 +30,14 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P2-12 | G2 review, handoff giai đoạn 3 | DONE | integrator | CP-20261205T201637Z-23 | [G2](../evidence/P2-G2-review.md) |
 | P3-01 | Reconcile HEAD, trạng thái P1/P2 và environment | DONE | root | [baseline](../evidence/P3-baseline.md) | CP27 |
 | P3-02 | Đối soát full catalog và khả năng phát hành candidate | DONE | root + acceptance | P3-baseline.md + clone SQL receipts | Reuse only for pinned input and base |
-| P3-03 | Kiểm chứng engine độc lập và hợp đồng | IN_PROGRESS | engine_load | Independent enumerator and 64 seeds | final pin |
+| P3-03 | Kiểm chứng engine độc lập và hợp đồng | DONE | engine_load | P3-load/independent-check.json | Recheck if code changes |
 | P3-04 | Kiểm giao dịch và lifecycle recommendation | IN_PROGRESS | root | tx-01 positive PostgreSQL and Apply | final pin |
-| P3-05 | Acceptance dữ liệu và route thật cho sáu địa bàn | IN_PROGRESS | acceptance | 6/6 actual on CP29 pin | final release receipt |
-| P3-06 | Đo tải, budget, payload và cancellation | IN_PROGRESS | engine_load | P3 entry reconciliation | See checkpoint |
+| P3-05 | Acceptance dữ liệu và route thật cho sáu địa bàn | DONE | acceptance | P3-05-live-receipt.json | Recheck if code/provider changes |
+| P3-06 | Đo tải, budget, payload và cancellation | IN_PROGRESS | root | P3-CAPACITY.md + P3-load/ | Collect build-stage resource peak |
 | P3-07 | Failure/degradation và khả năng tiếp tục | IN_PROGRESS | ops | P3 entry reconciliation | See checkpoint |
 | P3-08 | Kiểm jobs cập nhật và telemetry | IN_PROGRESS | ops | P3 entry reconciliation | See checkpoint |
 | P3-09 | Diễn tập migrate/activate/rollback/recovery | IN_PROGRESS | root + ops | graph-restore-02, clone and old-executable receipts | Verify restored OSRM instance and final ops pin |
-| P3-10 | Hoàn thiện CI và release manifest | IN_PROGRESS | root | build and gate receipts | candidate CI and release check |
+| P3-10 | Hoàn thiện CI và release manifest | IN_PROGRESS | root | release-01 + CI 47591498255 | Repair REST fingerprint and verify CI |
 | P3-11 | Chuẩn bị gói duyệt, phát hành khi đã có quyền | IN_PROGRESS | root | No production target authorized | aggregate G3 review |
 | P3-12 | Bàn giao vận hành và checkpoint cuối | TODO | UNASSIGNED | NONE | NONE |
 
