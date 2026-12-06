@@ -76,6 +76,30 @@ export class DresscodeRankingService {
   async rank(raw: Record<string, unknown>, now = new Date()) {
     if (!Array.isArray(raw.activities) || raw.activities.length > 500)
       throw new Error('VALIDATION_FAILED');
+    const timezone = raw.timezone ?? 'Asia/Ho_Chi_Minh';
+    let localClock: Intl.DateTimeFormat;
+    if (typeof timezone !== 'string' || timezone.length > 100) throw new Error('VALIDATION_FAILED');
+    try {
+      localClock = new Intl.DateTimeFormat('en-US', {
+        timeZone: timezone,
+        hour: '2-digit',
+        hourCycle: 'h23',
+      });
+    } catch {
+      throw new Error('VALIDATION_FAILED');
+    }
+    const providerTimezone = 'Asia/Ho_Chi_Minh';
+    const providerCalendar = new Intl.DateTimeFormat('en-CA', {
+      timeZone: providerTimezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const providerClock = new Intl.DateTimeFormat('en-US', {
+      timeZone: providerTimezone,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    });
     const activities: Record<string, unknown>[] = raw.activities.map(
       (a): Record<string, unknown> => {
         if (!a || typeof a !== 'object' || Array.isArray(a)) throw new Error('VALIDATION_FAILED');
@@ -136,41 +160,66 @@ export class DresscodeRankingService {
     }
     const providerWarnings: string[] = [];
     if (points.size > 8) providerWarnings.push('WEATHER_POINT_LIMIT_8');
-    // Match the existing DSS bounded provider budget. Nearby activities share one cached series.
-    await Promise.all(
-      [...points.values()].slice(0, 8).map(async ({ point, ids }) => {
-        let found;
-        try {
-          found = await this.weather.lookup(point, now);
-        } catch {
-          providerWarnings.push('WEATHER_PROVIDER_UNAVAILABLE');
-          return;
-        }
-        for (const id of ids) {
-          const a = context.activities.find((entry) => entry.id === id)!;
-          const day = found.days.get(a.plan_date);
-          if (!day || !found.fetched_at) continue;
-          let tag: string | undefined;
-          // The daily API has no sky/fog/snow measurement: those tags are never inferred.
-          if (day.temperature_max_c >= 30 && (day.uv_index ?? 0) >= 6) tag = 'HOT_SUNNY';
-          else if (day.temperature_min_c <= 18) tag = 'COLD';
-          else if (day.rain_probability >= 0.6 && URBAN_CATEGORIES.has(a.category))
-            tag = 'URBAN_RAIN';
-          if (!tag) {
-            providerWarnings.push('WEATHER_NO_DISCRIMINATING_EVIDENCE');
-            continue;
+    // Four concurrent points and at most two batches bound provider work under the RPC budget.
+    // Nearby activities share one cached series; a single provider failure keeps other points.
+    const wantedPoints = [...points.values()].slice(0, 8);
+    for (let offset = 0; offset < wantedPoints.length; offset += 4) {
+      await Promise.all(
+        wantedPoints.slice(offset, offset + 4).map(async ({ point, ids }) => {
+          let found;
+          try {
+            found = await this.weather.lookup(point, now);
+          } catch {
+            providerWarnings.push('WEATHER_PROVIDER_UNAVAILABLE');
+            return;
           }
-          a.weather = {
-            tag,
-            source: found.provider,
-            fetched_at: found.fetched_at.toISOString(),
-            forecast_date: day.date,
-            stale: found.stale,
-            is_mock: found.is_mock,
-          };
-        }
-      }),
-    );
+          for (const id of ids) {
+            const a = context.activities.find((entry) => entry.id === id)!;
+            if (a.starts_at && providerCalendar.format(new Date(a.starts_at)) !== a.plan_date) {
+              providerWarnings.push('FORECAST_DAY_TIMEZONE_MISMATCH');
+              continue;
+            }
+            const day = found.days.get(a.plan_date);
+            if (!day || !found.fetched_at) continue;
+            let tag: string | undefined;
+            const localHour = a.starts_at
+              ? Number(localClock.format(new Date(a.starts_at)))
+              : undefined;
+            const providerHour = a.starts_at
+              ? Number(providerClock.format(new Date(a.starts_at)))
+              : undefined;
+            const daytime =
+              localHour !== undefined &&
+              localHour >= 6 &&
+              localHour < 18 &&
+              providerHour !== undefined &&
+              providerHour >= 6 &&
+              providerHour < 18;
+            // The daily API has no sky/fog/snow measurement: those tags are never inferred.
+            if (day.temperature_max_c >= 30 && (day.uv_index ?? 0) >= 6 && daytime)
+              tag = 'HOT_SUNNY';
+            else if (day.temperature_min_c <= 18) tag = 'COLD';
+            else if (day.rain_probability >= 0.6 && URBAN_CATEGORIES.has(a.category))
+              tag = 'URBAN_RAIN';
+            if (day.temperature_max_c >= 30 && (day.uv_index ?? 0) >= 6 && !daytime)
+              providerWarnings.push('SUNSHINE_TIME_UNGROUNDED');
+            if (!tag) {
+              providerWarnings.push('WEATHER_NO_DISCRIMINATING_EVIDENCE');
+              continue;
+            }
+            a.weather = {
+              tag,
+              source: found.provider,
+              fetched_at: found.fetched_at.toISOString(),
+              forecast_date: day.date,
+              stale: found.stale,
+              is_mock: found.is_mock,
+            };
+            providerWarnings.push('DAILY_FORECAST_PROXY');
+          }
+        }),
+      );
+    }
     const result = rankDresscode(context, catalogue, now);
     return {
       ...result,
@@ -178,6 +227,13 @@ export class DresscodeRankingService {
         provider: 'OPEN_METEO',
         freshness_max_hours: 3,
         max_points: 8,
+        concurrent_points: 4,
+        resolution: 'DAILY_FORECAST_PROXY',
+        timezone,
+        provider_timezone: providerTimezone,
+        sunshine_daytime_policy: 'KNOWN_LOCAL_START_06:00_INCLUSIVE_TO_18:00_EXCLUSIVE',
+        sunshine_provider_daytime_policy:
+          'KNOWN_PROVIDER_LOCAL_START_06:00_INCLUSIVE_TO_18:00_EXCLUSIVE',
         hot_sunny_min_c: 30,
         hot_sunny_min_uv: 6,
         cold_min_c_lte: 18,

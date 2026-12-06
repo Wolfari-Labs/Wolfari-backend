@@ -1,5 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { status as grpcStatus } from '@grpc/grpc-js';
 import { DatabaseProvider } from '@wolfari/database';
 import { createHmac, randomInt } from 'node:crypto';
 import {
@@ -849,7 +850,9 @@ export class DresscodeService {
           ),
         ),
       );
-    } catch {
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code === grpcStatus.INVALID_ARGUMENT)
+        return fail('VALIDATION_FAILED', 400);
       return fail('SERVICE_UNAVAILABLE', 503);
     }
     return this.database.withTransaction(async (client) => {

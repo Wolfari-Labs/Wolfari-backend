@@ -88,9 +88,10 @@ function harness(overrides: Record<string, unknown> = {}, eligible = true, pollS
     withTransaction: (work: (client: { query: typeof query }) => Promise<unknown>) =>
       work({ query }),
   } as unknown as DatabaseProvider;
+  const travel = { rankDresscode: vi.fn() };
   const service = new DresscodeService(
     database,
-    { rankDresscode: vi.fn() } as unknown as TravelClient,
+    travel as unknown as TravelClient,
     { get: () => 's'.repeat(32) } as unknown as ConfigService,
   );
   const input = (action: string, payload: Record<string, unknown>): DresscodeInput => ({
@@ -101,7 +102,7 @@ function harness(overrides: Record<string, unknown> = {}, eligible = true, pollS
     correlationId: id(10),
     payload,
   });
-  return { service, query, input, receipts };
+  return { service, query, input, receipts, travel };
 }
 
 describe('dresscode service permission, voting and receipt boundaries', () => {
@@ -182,5 +183,25 @@ describe('dresscode service permission, voting and receipt boundaries', () => {
       h.service.execute(h.input('RECOMMEND', { scope_type: 'TRIP', weather: {} })),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
     expect(h.query).not.toHaveBeenCalled();
+  });
+  it('distinguishes a rejected ranking input from an unavailable Travel service', async () => {
+    for (const [code, expected] of [
+      [3, 'VALIDATION_FAILED'],
+      [14, 'SERVICE_UNAVAILABLE'],
+    ] as const) {
+      const h = harness();
+      h.travel.rankDresscode.mockRejectedValue({ code });
+      await expect(
+        h.service.execute(
+          h.input('RECOMMEND', {
+            scope_type: 'TRIP',
+            model_version: 'unknown-model',
+          }),
+        ),
+      ).rejects.toMatchObject({ code: expected });
+      expect(
+        h.query.mock.calls.some(([sql]) => sql.startsWith('INSERT INTO dresscode_recommendations')),
+      ).toBe(false);
+    }
   });
 });

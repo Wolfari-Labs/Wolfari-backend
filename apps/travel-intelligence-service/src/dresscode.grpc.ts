@@ -8,7 +8,10 @@ import { DresscodeRankingService } from './dresscode/dresscode-ranking.service';
 
 @Controller()
 export class DresscodeRankingController {
-  constructor(private readonly rankings: DresscodeRankingService, private readonly config: ConfigService) {}
+  constructor(
+    private readonly rankings: DresscodeRankingService,
+    private readonly config: ConfigService,
+  ) {}
   @GrpcMethod('TravelService', 'RankDresscode')
   async rank(request: TravelV1.RankDresscodeRequest, metadata: Metadata) {
     assertCaller(this.config, metadata, ['Trip']);
@@ -18,11 +21,16 @@ export class DresscodeRankingController {
       const context: unknown = JSON.parse(request.context_json);
       if (!context || typeof context !== 'object' || Array.isArray(context))
         throw new Error('VALIDATION_FAILED');
-      return { result_json: JSON.stringify(await this.rankings.rank(context as Record<string, unknown>)) };
+      return {
+        result_json: JSON.stringify(await this.rankings.rank(context as Record<string, unknown>)),
+      };
     } catch (error) {
       throw new RpcException({
-        code: error instanceof SyntaxError || (error instanceof Error && error.message === 'VALIDATION_FAILED')
-          ? status.INVALID_ARGUMENT : status.UNAVAILABLE,
+        code:
+          error instanceof SyntaxError ||
+          (error instanceof Error && error.message === 'VALIDATION_FAILED')
+            ? status.INVALID_ARGUMENT
+            : status.UNAVAILABLE,
         message: 'Dresscode ranking request failed',
       });
     }

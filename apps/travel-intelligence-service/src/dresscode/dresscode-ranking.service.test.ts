@@ -118,4 +118,128 @@ describe('DresscodeRankingService', () => {
     expect(result.warnings).toContain('WEATHER_PROVIDER_UNAVAILABLE');
     expect(result.per_activity_breakdown[0]!.weather_used).toBe(false);
   });
+  it('never infers sunshine from daily UV for evening activities or unknown start times', async () => {
+    for (const starts_at of ['2026-12-08T13:00:00Z', null]) {
+      const f = setup(false);
+      const result = await f.service.rank(
+        {
+          scope_type: 'ACTIVITY',
+          target_id: 'activity',
+          timezone: 'Asia/Ho_Chi_Minh',
+          activities: [{ ...act, starts_at }],
+        },
+        now,
+      );
+      expect(result.per_activity_breakdown[0]!.weather_used).toBe(false);
+      expect(result.warnings).toContain('SUNSHINE_TIME_UNGROUNDED');
+      expect(result.missing_data).toContain('WEATHER:activity');
+    }
+  });
+  it('uses the supplied valid timezone for the explicit 06–18 local daytime policy', async () => {
+    const f = setup(false);
+    const result = await f.service.rank(
+      {
+        scope_type: 'ACTIVITY',
+        target_id: 'activity',
+        timezone: 'Asia/Ho_Chi_Minh',
+        activities: [{ ...act, starts_at: '2026-12-08T01:00:00Z' }],
+      },
+      now,
+    );
+    expect(result.per_activity_breakdown[0]!.weather_used).toBe(true);
+    expect(result.warnings).toContain('DAILY_FORECAST_PROXY');
+    expect(result.weather_policy).toMatchObject({
+      timezone: 'Asia/Ho_Chi_Minh',
+      sunshine_daytime_policy: 'KNOWN_LOCAL_START_06:00_INCLUSIVE_TO_18:00_EXCLUSIVE',
+      concurrent_points: 4,
+    });
+    await expect(
+      f.service.rank(
+        {
+          scope_type: 'ACTIVITY',
+          target_id: 'activity',
+          timezone: 'invalid/timezone',
+          activities: [act],
+        },
+        now,
+      ),
+    ).rejects.toThrow('VALIDATION_FAILED');
+  });
+  it('bounds weather lookup concurrency at four points while retaining all eight forecasts', async () => {
+    const f = setup(false);
+    let active = 0,
+      peak = 0;
+    f.lookup.mockImplementation(async () => {
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active--;
+      return {
+        days: new Map([
+          [
+            '2026-12-08',
+            {
+              date: '2026-12-08',
+              temperature_max_c: 33,
+              temperature_min_c: 24,
+              uv_index: 8,
+              rain_probability: 0,
+            },
+          ],
+        ]),
+        fetched_at: now,
+        stale: false,
+        is_mock: false,
+        provider: 'OPEN_METEO',
+      };
+    });
+    const result = await f.service.rank(
+      {
+        scope_type: 'TRIP',
+        activities: Array.from({ length: 8 }, (_, i) => ({
+          ...act,
+          id: `a${i}`,
+          latitude: 16.06 + i * 0.1,
+        })),
+      },
+      now,
+    );
+    expect(f.lookup).toHaveBeenCalledTimes(8);
+    expect(peak).toBe(4);
+    expect(result.per_activity_breakdown).toHaveLength(8);
+    expect(result.per_activity_breakdown.every((entry) => entry.weather_used)).toBe(true);
+  });
+  it('keeps Trip day grouping and omits weather when the provider daily calendar differs', async () => {
+    const f = setup(false);
+    const result = await f.service.rank(
+      {
+        scope_type: 'DAY',
+        plan_date: '2026-12-08',
+        timezone: 'UTC',
+        activities: [
+          { ...act, starts_at: '2026-12-08T23:00:00Z', ends_at: '2026-12-09T00:00:00Z' },
+        ],
+      },
+      now,
+    );
+    expect(result.per_activity_breakdown[0]!.plan_date).toBe('2026-12-08');
+    expect(result.per_activity_breakdown[0]!.weather_used).toBe(false);
+    expect(result.warnings).toContain('FORECAST_DAY_TIMEZONE_MISMATCH');
+  });
+  it('does not treat a daytime Trip clock as sunshine during the Vietnam provider night', async () => {
+    const f = setup(false);
+    const result = await f.service.rank(
+      {
+        scope_type: 'ACTIVITY',
+        target_id: 'activity',
+        timezone: 'America/New_York',
+        activities: [
+          { ...act, starts_at: '2026-12-08T14:00:00Z', ends_at: '2026-12-08T15:00:00Z' },
+        ],
+      },
+      now,
+    );
+    expect(result.per_activity_breakdown[0]!.weather_used).toBe(false);
+    expect(result.warnings).toContain('SUNSHINE_TIME_UNGROUNDED');
+  });
 });
