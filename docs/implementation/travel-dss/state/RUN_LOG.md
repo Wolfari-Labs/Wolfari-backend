@@ -1,6 +1,6 @@
 # Nhật ký thực thi
 
-checkpoint_id: CP-20261206T143802Z-32
+checkpoint_id: CP-20261206T155042Z-33
 
 ## Entry format
 
@@ -109,3 +109,5 @@ CP-20261206T010753Z-30 | Six-region actual acceptance passed on isolated activat
 CP-20261206T011806Z-31 | Release snapshot eba6873. Fresh build (1186 files) dist 243e4c6c and source 7ec78776 reproduced byte-for-byte in independent checkout. Actual 6/6 region Apply, verifier, load, Trip and PG tests passed. Both REST checks found one old digest of recommendation-proxy.ts with all 167 endpoint definitions identical. CI 47591498255 failed both contract legs and an invitation test at Docker restart. Launcher rerun and restored OSRM collided with limited host memory; rerun affected steps sequentially after fixture stop.
 
 CP-20261206T143802Z-32 | G3-20261206 · PASS 7/7 for 3bba56e627902b9897bb0e6cc7b9a649d90bf8d4. [Gói nghiệm thu](../evidence/P3-G3-review.md) · [Manifest](../evidence/P3-release/manifest.json) · [CI 14/14](https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47592631351). Project Owner review pending; production deployment NOT_RUN.
+
+CP-20261206T155042Z-33 | G3 implementation ACCEPTED APR-G3-20261206, 7/7. GitHub merge review 0/1, mergeable=true/blocked. PR dự kiến 15 commit sau đúng một commit approval. [Bàn giao cuối](../evidence/P3-FINAL-HANDOFF.md). Production approval NONE.
