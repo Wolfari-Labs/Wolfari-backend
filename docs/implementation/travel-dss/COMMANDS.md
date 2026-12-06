@@ -49,10 +49,10 @@ Các lệnh `demo:reset`, infra down/xóa volume, drop DB, prune thật hoặc r
 | Full-scope/resume/enrichment entrypoints | P1 | Source/scope/config revision + checkpoint → candidate/job receipts; freeze actual CLI trong design | PLANNED |
 | `dss:test` | P2 | Core/policy/contract fixtures + independent checks; exits đúng, seed replay | `corepack pnpm dss:test` |
 | `dss:integration:test` | P2 | Disposable PostgreSQL + service handlers; access/version/TTL/race/rollback | `corepack pnpm dss:integration:test` |
-| `dss:acceptance` | P3 | Candidate thật+graph thật+test trips → bảng sáu vùng, nonempty Preview/Apply/read-back | PLANNED |
-| `dss:load` | P3 | Workload/config/hardware pinned → latency/budget/payload/capacity | PLANNED |
-| `dss:resilience:test` | P3 | Isolated fault targets → outage/restart/resume/rollback evidence | PLANNED |
-| `dss:release:check` | P3 | Release manifest+evidence index → fail closed nếu gate/input/hash không hợp lệ | PLANNED |
+| `dss:acceptance` | P3 | Candidate thật+graph thật+test trips → bảng sáu vùng, nonempty Preview/Apply/read-back | Implemented · `scripts/dss/acceptance/run.mjs` |
+| `dss:load` | P3 | Workload/config/hardware pinned → latency/budget/payload/capacity | Implemented · `scripts/dss/load/run.mjs` |
+| `dss:resilience:test` | P3 | Isolated fault targets → outage/restart/resume/rollback evidence | Implemented · `scripts/dss/resilience/run.mjs` |
+| `dss:release:check` | P3 | Release manifest+evidence index → fail closed nếu gate/input/hash không hợp lệ | Implemented · `scripts/dss/release/check.mjs` |
 
 P1 không bắt buộc thêm một wrapper chỉ vì có tên ví dụ; có thể mở rộng CLI hiện tại nếu contract rõ và idempotency/resume/gates đúng. Khi chọn actual command name, cập nhật registry + phase references + help/tests cùng thay đổi. Các tên `dss:*` còn lại là convention để thống nhất; nếu đã có runner tương đương ở HEAD mới, map rõ thay vì tạo hai harness cạnh tranh.
 
@@ -73,3 +73,14 @@ Mỗi command mới có input validation, exit codes, artifact paths và hỗ tr
 Theo `templates/EVIDENCE.md`: exact command với secrets đã redacted; cwd; target fingerprint; start/end; exit code; source SHA/dirty input hash; config+data+graph versions; artifact/checksum; assertion được chứng minh và hạn chế. Log quá dài dùng artifact có locator; Markdown report giữ kết luận và đoạn bằng chứng cần thiết.
 
 Không gán PASS vì tool không in lỗi. Kiểm command có thực sự chạy cases dự kiến, không zero tests hoặc silently skipped. BLOCKED/NOT_RUN được báo rõ và không đạt required gate; runtime mock không thay live acceptance.
+
+## Lệnh kiểm chứng Phase 3
+
+| Lệnh | Target và biên nhận |
+|---|---|
+| `node scripts/dss/release/accounting.mjs --intake <existing-run> --raw <raw-overture-parquet> --manifest <pinned-manifest>` | Đọc file và DuckDB stage của release đã pin. JSON stdout gồm đối soát từng nguồn, category, vùng, field và hash. Exit khác 0 khi có sai lệch. |
+| `corepack pnpm dss:acceptance --config <private-clone-config>` | Chỉ dùng bản sao PostgreSQL và OSRM self-host có label test, cổng loopback và manifest đã pin. Config ghi đường dẫn report mới trong .local. Kiểm Apply journal trước khi retry. |
+| `corepack pnpm dss:load --suite engine` | Chạy worker và verifier với fixture ở biên cap; ghi latency, resource và hash trong .local/dss/artifacts/load. |
+| `corepack pnpm dss:load --suite catalog --env <clone-env> --snapshot <clone-active-uuid>` | Đo search với bản sao full catalog, kiểm snapshot trước và sau. Xem `--help` để thêm phép đo route trên graph self-host. |
+| `corepack pnpm dss:resilience:test` | Chạy trên namespace sinh riêng và fixture có nhãn. Build trước khi chạy vì harness dùng dist. |
+| `corepack pnpm dss:release:check --manifest <release-json>` | Chỉ đọc. Kiểm toàn bộ gate, nguồn bằng chứng, SHA, dist, dữ liệu và graph. Exit khác 0 khi thiếu hoặc sai bằng chứng. |

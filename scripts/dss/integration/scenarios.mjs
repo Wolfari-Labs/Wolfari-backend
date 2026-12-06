@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { DSS_POLICY } from '@wolfari/dss-core';
+import { apiCapScenario } from '../load/api.mjs';
 
 const minute = 60_000;
 const day = 86_400_000;
@@ -29,6 +31,7 @@ export async function runDssScenarios({
   pass,
   routing,
   stopTravel,
+  rollback,
   incompleteDecision,
 }) {
   let invalidDecision;
@@ -184,7 +187,25 @@ export async function runDssScenarios({
     return { edit, revoke };
   };
 
+  if (rollback) {
+    await rollback({ trip, place, plan, effects, scope, createIntent, preview, apply, status, seenReceipt, firstDate });
+    return;
+  }
   // Each case owns a freshly created trip in a random Compose project.
+  await apiCapScenario({
+    trip,
+    place,
+    scope,
+    createIntent,
+    request,
+    bearer,
+    owner,
+    firstDate,
+    secondDate,
+    effects,
+    routing,
+    pass,
+  });
   // Exercise all three subset compositions with identical independent day inputs.
   for (const selected of [[1], [0], [0, 1]]) {
     const t = await trip('subset ' + selected.join('-'));
@@ -638,7 +659,34 @@ export async function runDssScenarios({
     assert.equal(unsupported.body.data.travel_check, 'UNCHECKED');
     assert.ok(unsupported.body.data.warnings.some((w) => w.reason === 'PROVIDER_NOT_CONFIGURED'));
     assert.deepEqual(await effects(t), before);
+    // Close the fixture listener and clear this disposable database's provider cache.
+    await routing.close();
+    await query('travel', "DELETE FROM provider_cache WHERE provider='OSRM' AND data_type='DSS_TABLE_V1'");
+    const providerOutage = await validate(t, { dates:[firstDate], travel_mode:'DRIVING' });
+    status(providerOutage, 200);
+    assert.equal(providerOutage.body.data.unchecked_legs, 1);
+    assert.ok(providerOutage.body.data.warnings.some(w=>w.reason==='PROVIDER_UNAVAILABLE'));
+    assert.deepEqual(await effects(t), before);
+    const missing = await trip('routing unavailable');
+    const visits = [createIntent(await place(missing,31)),createIntent(await place(missing,32))];
+    const partial = await preview(missing,[scope(firstDate,visits)]);
+    assert.equal(partial.counts.requested,2);
+    assert.ok(partial.counts.unplaced>=1);
+    assert.equal(partial.provider_evidence.some(e=>e.source==='OSRM'),false);
+    const manual = await request('/api/v1/trips/'+missing.id+'/activities','POST',{
+      expected_plan_version:missing.plan_version,title:'Provider outage fixture',activity_type:'OTHER',position:0,
+    },{...bearer(owner),'idempotency-key':randomUUID()});
+    status(manual,201);
+    const readback=await plan(missing);
+    status(readback,200);
+    assert.ok(JSON.stringify(readback.body.data).includes('Provider outage fixture'));
+    pass('P3-07 provider listener stopped with cold cache: DS02 unplaced, DS04 unchecked, manual Plan add/read-back');
     await stopTravel();
+    const failedPreview=await request('/api/v1/trips/'+t.id+'/recommendations/route-order','POST',{
+      expected_plan_version:t.plan_version,travel_mode:'DRIVING',apply_mode:'ORDER_ONLY',
+      days:[scope(firstDate,[createIntent(p1)])],
+    },bearer(owner));
+    status(failedPreview,503);
     const outage = await validate(t, { dates: [firstDate], travel_mode: 'DRIVING' });
     status(outage, 200);
     assert.equal(outage.body.data.travel_check, 'UNCHECKED');
@@ -657,7 +705,6 @@ export async function runDssScenarios({
     const first = await validate(worst, {
       dates: [firstDate],
       travel_mode: 'DRIVING',
-      page_size: 200,
     });
     status(first, 200);
     const f = first.body.data;
@@ -683,6 +730,16 @@ export async function runDssScenarios({
       [...f.warnings, ...second.body.data.warnings].map((w) => JSON.stringify(w)),
     );
     assert.equal(distinct.size, 400);
+    const largest = await validate(worst, {
+      dates: [firstDate],
+      travel_mode: 'DRIVING',
+      page_size: DSS_POLICY.maxPage,
+    });
+    status(largest, 200);
+    assert.equal(largest.body.data.total_warnings, f.total_warnings);
+    assert.equal(largest.body.data.warnings.length, DSS_POLICY.maxPage);
+    assert.deepEqual(largest.body.data.warnings.slice(0, f.warnings.length), f.warnings);
+    status(await validate(worst, { dates: [firstDate], page_size: DSS_POLICY.maxPage + 1 }), 400);
     assert.deepEqual(await effects(worst), beforeWorst);
     status(await validate(worst, next, member), 404);
     status(await validate(worst, { ...next, dates: [firstDate] }), 400);

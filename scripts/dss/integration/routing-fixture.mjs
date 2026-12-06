@@ -11,14 +11,16 @@ export async function startRoutingFixture() {
   function pauseNext() {
     if (pending) throw Error('Provider gate already armed');
     const entered = Promise.withResolvers(),
-      resume = Promise.withResolvers();
-    pending = { entered, resume };
+      resume = Promise.withResolvers(),
+      disconnected = Promise.withResolvers();
+    pending = { entered, resume, disconnected };
     const timer = setTimeout(() => {
       entered.reject(Error('Route request did not reach fixture'));
       resume.resolve();
     }, 5000);
     return {
       entered: entered.promise,
+      disconnected: disconnected.promise,
       release() {
         clearTimeout(timer);
         resume.resolve();
@@ -35,6 +37,9 @@ export async function startRoutingFixture() {
     const gate = pending;
     if (gate) {
       pending = undefined;
+      res.once('close', () => {
+        if (!res.writableEnded) gate.disconnected.resolve();
+      });
       gate.entered.resolve();
       await gate.resume.promise;
     }
@@ -74,9 +79,9 @@ export async function startRoutingFixture() {
     setTravelSeconds: (seconds) => {
       travelSeconds = seconds;
     },
-    close: () =>
-      new Promise((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
-      }),
+    close: () => server.listening ? new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+      server.closeAllConnections();
+    }) : Promise.resolve(),
   };
 }

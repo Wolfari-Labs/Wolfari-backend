@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261206T010139Z-29
+checkpoint_id: CP-20261206T010753Z-30
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -101,3 +101,5 @@ CP-20261205T205019Z-27 | P3-01 complete. Source reconciliation found zero discre
 CP-20261205T205608Z-28 | Milestone 620375033cd5e02ebc504fe5385e650b883a6e72 confirmed on remote. Baseline 38fdf4f CI run 47566265421 succeeded. Local dev:test reproduced DEV_START_TIMEOUT during compilation. Split build/fork and seven liveness checks; rerun isolated. Release/acceptance/load/ops source being assembled.
 
 CP-20261206T010139Z-29 | Resume authorization 17cd471a matches initial task SHA256 byte for byte. CP28 hash verified. Milestone 6203750 confirmed on remote. Database strict/CAS exit 0; private clone active bd86c923. Baseline Plan DB unchanged. Actual outside-scope 507053 POIs and 507869 links both match semantic digest 0cc0cbb2ac21c255900114225155eccf4e76b802d929ead0011777ecb3303999. Null-region counts 0/0. Launcher repair replay exit 0 on the isolated baseline.
+
+CP-20261206T010753Z-30 | Six-region actual acceptance passed on isolated activated clone with 2/2 conditional scheduled per region and APPLIED receipts/readbacks. First Hanoi cold DB query timed out; preserve failure and subsequent identical successful search. Real OSRM legs (seconds) 01 159, 22 116.1, 31 203.1, 46 73.6, 48 101.2, 79 117. E8dc767 milestone remote verified. Full G3 release decision pending.

@@ -28,7 +28,9 @@ import { runPriceWatchTests } from './price-watch-integration.mjs';
 import { runNotificationManagementTests } from './notification-management-integration.mjs';
 import { runFinanceNotificationTests } from './finance-notification-integration.mjs';
 
-const dssMode = process.argv.includes('--dss');
+const acceptanceMode = process.argv.includes('--dss-acceptance');
+const rollbackMode = process.argv.includes('--dss-rollback');
+const dssMode = rollbackMode || acceptanceMode || process.argv.includes('--dss');
 const mobileCompletion = process.argv.includes('--mobile-completion');
 const historyOnly = process.argv.includes('--finance-history');
 const demo1Mode = process.argv.includes('--demo1');
@@ -156,9 +158,9 @@ async function adminQuery(sql, params = []) {
   }
 }
 
-async function start(name, values) {
+async function start(name, values, executableRoot = root) {
   const app = apps.find((item) => item.name === name);
-  const child = fork(resolve(root, 'apps', name, 'dist/main.js'), [], {
+  const child = fork(resolve(executableRoot, 'apps', name, 'dist/main.js'), [], {
     cwd: root,
     env: {
       ...appEnvironment(app, { NODE_ENV: 'test', ...values }),
@@ -195,12 +197,12 @@ async function stop(child) {
   await waitFor(() => child.exitCode !== null, 10_000);
 }
 
-async function request(path, method = 'GET', body, headers = {}) {
+async function request(path, method = 'GET', body, headers = {}, signal) {
   const response = await fetch(`http://127.0.0.1:${ports.gateway}${path}`, {
     method,
     headers: { ...(body === undefined || body instanceof FormData ? {} : { 'content-type': 'application/json' }), ...headers },
     body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
-    signal: AbortSignal.timeout(10_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
   });
   const type = response.headers.get('content-type') ?? '';
   return {
@@ -283,6 +285,10 @@ async function account(label, role = 'USER') {
 }
 
 async function main() {
+  // Resolve the labelled, cloned catalogue and graph before creating test infrastructure.
+  const acceptance = acceptanceMode
+    ? await (await import('./dss/acceptance/target.mjs')).loadTarget(process.env.DSS_ACCEPTANCE_CONFIG)
+    : undefined;
   await mkdir(resolve(root, '.cache'), { recursive: true });
   directory = await mkdtemp(resolve(root, '.cache', 'trip-test-'));
   infra = parseEnv(
@@ -326,7 +332,7 @@ async function main() {
   for (const service of [
     'identity',
     'trip',
-    ...(dssMode ? ['travel'] : []),
+    ...(dssMode && !acceptanceMode ? ['travel'] : []),
     ...(invitationMode || demo1Mode ? ['automation'] : []),
     ...(priceWatchMode ? ['automation'] : []),
     ...(notificationMode ? ['automation'] : []),
@@ -462,7 +468,12 @@ async function main() {
           }
         : {}),
     });
+  const acceptanceGatewaySecret = acceptance ? randomBytes(32).toString('hex') : undefined;
   await start('api-gateway', {
+    ...(acceptance ? {
+      TRAVEL_GRPC_TARGET: `127.0.0.1:${dssPort}`,
+      GATEWAY_TRAVEL_SECRET: acceptanceGatewaySecret,
+    } : {}),
     GATEWAY_PORT: String(ports.gateway),
     IDENTITY_HTTP_URL: `http://127.0.0.1:${ports.identity}`,
     IDENTITY_GRPC_TARGET: `127.0.0.1:${ports.identityGrpc}`,
@@ -484,12 +495,30 @@ async function main() {
   });
   assert.equal((await fetch(`http://127.0.0.1:${ports.gateway}/health/ready`)).status, 200);
   pass('Gateway, Identity and Trip are ready');
+  if (acceptance) {
+    await start('travel-intelligence-service', {
+      TRAVEL_PORT: String(await port()),
+      TRAVEL_GRPC_PORT: String(dssPort),
+      DATABASE_URL: acceptance.databaseUrl,
+      TRIP_GRPC_TARGET: `127.0.0.1:${ports.tripGrpc}`,
+      TRIP_TRAVEL_SECRET: dssSecret,
+      TRAVEL_TRIP_SECRET: secrets.TRAVEL_TRIP_SECRET,
+      GATEWAY_TRAVEL_SECRET: acceptanceGatewaySecret,
+      PLACE_SELECTION_SECRET: tripValues.PLACE_SELECTION_SECRET,
+      OSRM_URL: acceptance.osrm,
+      OSRM_DRIVING_GRAPH_REVISION: acceptance.graphRevision,
+      OSRM_DRIVING_PROFILE_REVISION: acceptance.profileRevision,
+    });
+    const { runLiveAcceptance } = await import('./dss/acceptance/scenarios.mjs');
+    await runLiveAcceptance({ target: acceptance, request, bearer, account, tripBody, query, pass });
+    return;
+  }
   if (dssMode) {
     const { startRoutingFixture } = await import('./dss/integration/routing-fixture.mjs');
     const { runDssScenarios } = await import('./dss/integration/scenarios.mjs');
     const { startIncompleteDecisionFixture } = await import('./dss/integration/decision-fixture.mjs');
     dssRouting = await startRoutingFixture();
-    const travel = await start('travel-intelligence-service', {
+    const travelValues = {
       TRAVEL_PORT: String(await port()),
       TRAVEL_GRPC_PORT: String(dssPort),
       DATABASE_URL: databaseUrl(infra, 'travel'),
@@ -502,8 +531,21 @@ async function main() {
       OSRM_URL: dssRouting.url,
       OSRM_DRIVING_GRAPH_REVISION: 'TEST_FIXTURE-dss-directed-v1',
       OSRM_DRIVING_PROFILE_REVISION: 'TEST_FIXTURE-driving-v1',
-    });
+    };
+    let travel = await start('travel-intelligence-service', travelValues);
+    const rollback = rollbackMode ? async fixtures => {
+      const { exerciseRollback } = await import('./dss/resilience/rollback.mjs');
+      await exerciseRollback({
+        ...fixtures, query, pass,
+        database: databaseUrl(infra, 'travel'),
+        restart: async (overrides, executableRoot) => {
+          await stop(travel);
+          travel = await start('travel-intelligence-service', { ...travelValues, ...overrides }, executableRoot);
+        },
+      });
+    } : undefined;
     await runDssScenarios({
+      rollback,
       request, query, bearer, account, tripBody, pass,
       routing: dssRouting, stopTravel: () => stop(travel),
       incompleteDecision: decision => startIncompleteDecisionFixture(dssPort, dssSecret, decision),
