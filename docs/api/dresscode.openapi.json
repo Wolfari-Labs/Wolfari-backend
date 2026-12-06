@@ -1,0 +1,1491 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Wolfari Dresscode workflow",
+    "version": "1.0.0",
+    "description": "Backend implementation of Bao_cao_Wolfari_Dresscode_hoan_chinh. Manual legacy dress-codes APIs remain available; formal decisions protect their legacy mirrors. SESSION uses Trip-local start hour: MORNING [00,12), AFTERNOON [12,18), EVENING [18,24). Scope precedence ACTIVITY > SESSION > DAY > TRIP. All responses are private/no-store. Sources initially needs_review and AHP weights are experimental."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:3000/api/v1"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/trips/{tripId}/dresscode": {
+      "get": {
+        "operationId": "getDresscode",
+        "summary": "Read proposals, polls, decisions, history and effective activity choices",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/WorkflowState"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/recommendations": {
+      "post": {
+        "operationId": "recommendDresscode",
+        "summary": "Rank one dominant color and up to two independent alternatives",
+        "description": "Activities, categories and weather are assembled by the backend. Only a Plan Editor may supply verified constraints with provenance. Missing evidence uses a neutral score; score_index is not a probability.",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendationInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Recommendation"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/proposals": {
+      "post": {
+        "operationId": "createDresscodeProposal",
+        "summary": "Create a manual or edited DSS draft",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/proposals/{proposalId}": {
+      "patch": {
+        "operationId": "replaceDresscodeProposal",
+        "summary": "Replace a draft or create a replacement of a confirmed proposal",
+        "description": "Send the complete scope, title and options. Confirmed proposals create a new draft ID and retain the old effective decision. Options are immutable after poll opening.",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalReplacement"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/polls": {
+      "post": {
+        "operationId": "openDresscodePoll",
+        "summary": "Freeze choices and current membership electorate",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenPoll"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/polls/{pollId}/vote": {
+      "put": {
+        "operationId": "voteDresscode",
+        "summary": "Cast or change one vote before the deadline",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pollId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Vote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/polls/{pollId}/close": {
+      "post": {
+        "operationId": "closeDresscodePoll",
+        "summary": "Close a poll and tally votes of members still present",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pollId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClosePoll"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/decisions": {
+      "post": {
+        "operationId": "decideDresscode",
+        "summary": "Confirm an explicit option with optimistic scope version",
+        "description": "Direct draft confirmation is allowed. A closed poll with no valid votes cannot create a decision. Ties require an explicit editor choice. expected_scope_version is 0 for the first decision, otherwise the latest historical version.",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/feedback/challenges": {
+      "post": {
+        "operationId": "createDresscodePairwiseChallenge",
+        "summary": "Create a randomized pair of colors from a current recommendation",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChallengeInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/dresscode/feedback/pairwise": {
+      "post": {
+        "operationId": "submitDresscodePairwiseFeedback",
+        "summary": "Store one pseudonymous choice for a server challenge",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/proposals/{proposalId}/reference-image": {
+      "get": {
+        "operationId": "getDresscodeProposalImage",
+        "summary": "Read a private proposal reference image as a current Trip member",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Metadata-stripped JPEG; Cache-Control: no-store",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not available to current member"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Color": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[a-z0-9_/-]+$"
+          },
+          "name_vi": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          }
+        },
+        "required": ["name_vi", "hex"],
+        "additionalProperties": false
+      },
+      "OptionInput": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "colors": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/Color"
+            }
+          },
+          "instruction": {
+            "type": "string",
+            "maxLength": 10000,
+            "nullable": true
+          }
+        },
+        "required": ["label", "colors"],
+        "additionalProperties": false
+      },
+      "Constraint": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": ["REQUIRED_COLOR", "FORBIDDEN_COLOR", "GARMENT"]
+          },
+          "color_id": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "instruction": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "verified": {
+            "type": "boolean",
+            "enum": [true]
+          },
+          "source_url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2048,
+            "pattern": "^https://"
+          }
+        },
+        "required": ["type", "verified", "source_url"],
+        "additionalProperties": false
+      },
+      "RecommendationInput": {
+        "type": "object",
+        "properties": {
+          "scope_type": {
+            "type": "string",
+            "enum": ["ACTIVITY", "SESSION", "DAY", "TRIP"]
+          },
+          "target_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "Activity UUID for ACTIVITY; optional YYYY-MM-DD for DAY; null for TRIP/SESSION."
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "session": {
+            "type": "string",
+            "enum": ["MORNING", "AFTERNOON", "EVENING"],
+            "nullable": true
+          },
+          "constraints": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/Constraint"
+            }
+          },
+          "model_version": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": ["scope_type"],
+        "additionalProperties": false
+      },
+      "ProposalInput": {
+        "type": "object",
+        "properties": {
+          "scope_type": {
+            "type": "string",
+            "enum": ["ACTIVITY", "SESSION", "DAY", "TRIP"]
+          },
+          "target_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "Activity UUID for ACTIVITY; optional YYYY-MM-DD for DAY; null for TRIP/SESSION."
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "session": {
+            "type": "string",
+            "enum": ["MORNING", "AFTERNOON", "EVENING"],
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "instruction": {
+            "type": "string",
+            "maxLength": 10000,
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionInput"
+            },
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "recommendation_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reference_image_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": ["scope_type", "title", "options", "expected_plan_version"],
+        "additionalProperties": false
+      },
+      "ProposalReplacement": {
+        "type": "object",
+        "properties": {
+          "scope_type": {
+            "type": "string",
+            "enum": ["ACTIVITY", "SESSION", "DAY", "TRIP"]
+          },
+          "target_id": {
+            "type": "string",
+            "nullable": true,
+            "description": "Activity UUID for ACTIVITY; optional YYYY-MM-DD for DAY; null for TRIP/SESSION."
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "session": {
+            "type": "string",
+            "enum": ["MORNING", "AFTERNOON", "EVENING"],
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "instruction": {
+            "type": "string",
+            "maxLength": 10000,
+            "nullable": true
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionInput"
+            },
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "recommendation_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "reference_image_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": ["scope_type", "title", "options", "expected_plan_version", "expected_version"],
+        "additionalProperties": false
+      },
+      "OpenPoll": {
+        "type": "object",
+        "properties": {
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": ["proposal_id", "closes_at", "expected_plan_version"],
+        "additionalProperties": false
+      },
+      "Vote": {
+        "type": "object",
+        "properties": {
+          "option_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["option_id"],
+        "additionalProperties": false
+      },
+      "ClosePoll": {
+        "type": "object",
+        "properties": {
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": ["expected_plan_version"],
+        "additionalProperties": false
+      },
+      "DecisionInput": {
+        "type": "object",
+        "properties": {
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "option_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expected_scope_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": ["proposal_id", "option_id", "expected_plan_version", "expected_scope_version"],
+        "additionalProperties": false
+      },
+      "ChallengeInput": {
+        "type": "object",
+        "properties": {
+          "recommendation_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": ["recommendation_id"],
+        "additionalProperties": false
+      },
+      "FeedbackInput": {
+        "type": "object",
+        "properties": {
+          "trip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "challenge_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "chosen_color_id": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": ["trip_id", "challenge_id", "chosen_color_id"],
+        "additionalProperties": false
+      },
+      "RankedColor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "name_vi": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "hex": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "score_index": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "coverage": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "features": {
+            "type": "object"
+          },
+          "per_activity_breakdown": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "per_day_breakdown": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": ["id", "name_vi", "hex", "score_index", "coverage"],
+        "additionalProperties": true
+      },
+      "Recommendation": {
+        "type": "object",
+        "properties": {
+          "recommendation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base_plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["READY", "NEED_ACTIVITIES", "REQUIRE_MANUAL_RESOLUTION"]
+          },
+          "primary_color": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "name_vi": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "hex": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "score_index": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "coverage": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "features": {
+                "type": "object"
+              },
+              "per_activity_breakdown": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "per_day_breakdown": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            },
+            "required": ["id", "name_vi", "hex", "score_index", "coverage"],
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "alternatives": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/components/schemas/RankedColor"
+            }
+          },
+          "ranking": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RankedColor"
+            }
+          },
+          "ranking_version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "object"
+          },
+          "missing_data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence_sources": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "recommendation_id",
+          "status",
+          "primary_color",
+          "alternatives",
+          "ranking_version"
+        ],
+        "additionalProperties": true
+      },
+      "WorkflowState": {
+        "type": "object",
+        "properties": {
+          "trip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "export_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "capabilities": {
+            "type": "object"
+          },
+          "permissions": {
+            "type": "object"
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "polls": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "effective_by_activity": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "trip_id",
+          "plan_version",
+          "proposals",
+          "polls",
+          "decisions",
+          "effective_by_activity",
+          "history"
+        ],
+        "additionalProperties": true
+      },
+      "Result": {
+        "type": "object",
+        "description": "Public result of the validated workflow action. No storage key or member vote list is exposed."
+      }
+    }
+  }
+}

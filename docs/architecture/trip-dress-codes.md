@@ -1,5 +1,10 @@
 # Trip dress codes (FR-PL03, API050–053)
 
+The 7 December 2026 [dresscode workflow extension](dresscode-recommendations.md) adds
+four scopes, polls, versioned decisions, color ranking and research feedback through
+`/dresscode`. The historical manual APIs below remain available. Active workflow
+decision mirrors cannot be edited/deleted through these manual APIs.
+
 Baseline: SRS 2.3 FR-PL03 / AC-PL03 / R03, DDL-API-Event 1.1 `DressCodeWrite`, ERD `dress_codes`.
 The original table and `PlanUpdated` change type already existed. Migration V004 adds one optional private reference-image key and scope/index constraints; old rows remain unchanged.
 

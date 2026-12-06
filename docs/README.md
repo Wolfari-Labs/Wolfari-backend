@@ -33,6 +33,7 @@ Phụ lục sau baseline: [Demo 1 v1.0](architecture/demo-1-addendum-v1.0.md), [
 - [Trip core](architecture/trip-core.md), [Plan access control](architecture/trip-plan-access-control.md) và [hướng dẫn tích hợp Planning](architecture/trip-plan-access-control-handoff.md).
 - [Invitations và vận hành email](architecture/trip-invitations.md).
 - [Dress code writes](architecture/trip-dress-codes.md): API050–053 từ main; không đồng nghĩa Web đã có UI ghi.
+- [Dresscode workflow và gợi ý màu](architecture/dresscode-recommendations.md): kiến trúc, bốn scope, bình chọn/chốt, D–W, feedback và đề xuất tích hợp Web/Mobile; [OpenAPI](api/dresscode.openapi.json).
 - [Membership lifecycle](architecture/trip-member-lifecycle.md) và [runbook recovery/tích hợp](architecture/trip-member-lifecycle-handoff.md).
 - [POI tầng B — Overture toàn quốc](architecture/poi-overture.md): ADR DuckDB, snapshot bật/quay lại, nguồn polygon và bảng mã 34 tỉnh.
 
