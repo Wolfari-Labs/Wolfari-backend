@@ -5,6 +5,9 @@ import "google/protobuf/timestamp.proto";
 import "wolfari/common/v1/types.proto";
 
 service TripService {
+  // Versioned dresscode workflow; payload is validated by action at the Trip boundary.
+  rpc ExecuteDresscode(ExecuteDresscodeRequest) returns (ExecuteDresscodeResponse);
+  rpc GetDresscodeNotificationContext(GetDresscodeNotificationContextRequest) returns (GetDresscodeNotificationContextResponse);
   rpc SaveSelectedLocation(SaveSelectedLocationRequest) returns (SaveSelectedLocationResponse);
   rpc DeleteSelectedLocation(DeleteSelectedLocationRequest) returns (DeleteSelectedLocationResponse);
   rpc ExportPlanPdf(ExportPlanPdfRequest) returns (ExportPlanPdfResponse);
@@ -53,6 +56,21 @@ service TripService {
   rpc GetTripCover(GetTripCoverRequest) returns (GetTripCoverResponse);
   rpc DeleteTripCover(DeleteTripCoverRequest) returns (DeleteTripCoverResponse);
 }
+
+message ExecuteDresscodeRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  string action = 3;
+  optional string operation_id = 4;
+  string payload_json = 5;
+}
+message ExecuteDresscodeResponse { string result_json = 1; }
+message GetDresscodeNotificationContextRequest {
+  string trip_id = 1;
+  int32 source_version = 2;
+  repeated string changed_ids = 3;
+}
+message GetDresscodeNotificationContextResponse { string result_json = 1; }
 
 message SaveSelectedLocationRequest {
   string operation_id = 1;
@@ -706,7 +724,10 @@ message DeleteDressCodeResponse { PlanVersion version = 1; }
 
 message UploadDressCodeImageRequest { string actor_user_id = 1; string trip_id = 2; bytes content = 3; string mime_type = 4; }
 message UploadDressCodeImageResponse { string image_id = 1; string mime_type = 2; int32 size_bytes = 3; }
-message GetDressCodeImageRequest { string actor_user_id = 1; string trip_id = 2; string dress_code_id = 3; }
+message GetDressCodeImageRequest {
+  string actor_user_id = 1; string trip_id = 2; string dress_code_id = 3;
+  optional string proposal_id = 4;
+}
 message GetDressCodeImageResponse { bytes content = 1; string mime_type = 2; int32 size_bytes = 3; }
 message UploadTripCoverRequest { string actor_user_id = 1; string trip_id = 2; bytes content = 3; string mime_type = 4; }
 message UploadTripCoverResponse { Trip trip = 1; }

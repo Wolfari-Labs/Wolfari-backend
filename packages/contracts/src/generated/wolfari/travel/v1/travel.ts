@@ -30,6 +30,14 @@ export enum RouteMode {
   UNRECOGNIZED = -1,
 }
 
+export interface RankDresscodeRequest {
+  context_json?: string | undefined;
+}
+
+export interface RankDresscodeResponse {
+  result_json?: string | undefined;
+}
+
 export interface ProviderMetadata {
   status?: ProviderStatus | undefined;
   provider?: string | undefined;
@@ -268,6 +276,10 @@ export interface GetRecommendationResponse {
 export const WOLFARI_TRAVEL_V1_PACKAGE_NAME = "wolfari.travel.v1";
 
 export interface TravelServiceClient {
+  /** Trip supplies an authorized, server-owned activity snapshot. */
+
+  rankDresscode(request: RankDresscodeRequest, metadata?: Metadata): Observable<RankDresscodeResponse>;
+
   searchPlaces(request: SearchPlacesRequest, metadata?: Metadata): Observable<SearchPlacesResponse>;
 
   getRoute(request: GetRouteRequest, metadata?: Metadata): Observable<GetRouteResponse>;
@@ -282,6 +294,13 @@ export interface TravelServiceClient {
 }
 
 export interface TravelServiceController {
+  /** Trip supplies an authorized, server-owned activity snapshot. */
+
+  rankDresscode(
+    request: RankDresscodeRequest,
+    metadata?: Metadata,
+  ): Promise<RankDresscodeResponse> | Observable<RankDresscodeResponse> | RankDresscodeResponse;
+
   searchPlaces(
     request: SearchPlacesRequest,
     metadata?: Metadata,
@@ -312,7 +331,14 @@ export interface TravelServiceController {
 
 export function TravelServiceControllerMethods() {
   return function (constructor: Function) {
-    const grpcMethods: string[] = ["searchPlaces", "getRoute", "getWeather", "getRecommendation", "getPoiImage"];
+    const grpcMethods: string[] = [
+      "rankDresscode",
+      "searchPlaces",
+      "getRoute",
+      "getWeather",
+      "getRecommendation",
+      "getPoiImage",
+    ];
     for (const method of grpcMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);
       GrpcMethod("TravelService", method)(constructor.prototype[method], method, descriptor);
