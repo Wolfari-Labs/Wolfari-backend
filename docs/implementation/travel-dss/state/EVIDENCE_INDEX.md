@@ -1,6 +1,6 @@
 # Chỉ mục bằng chứng
 
-checkpoint_id: CP-20261206T011806Z-31
+checkpoint_id: CP-20261206T143802Z-32
 
 | Evidence/run ID | Phase/task/gate | Result | Code/input fingerprint | Data/graph/config revision | Report/artifact locator + checksum | Reuse/invalidation |
 |---|---|---|---|---|---|---|
@@ -105,3 +105,5 @@ CP-20261206T010139Z-29 | Resume authorization 17cd471a matches initial task SHA2
 CP-20261206T010753Z-30 | Six-region actual acceptance passed on isolated activated clone with 2/2 conditional scheduled per region and APPLIED receipts/readbacks. First Hanoi cold DB query timed out; preserve failure and subsequent identical successful search. Real OSRM legs (seconds) 01 159, 22 116.1, 31 203.1, 46 73.6, 48 101.2, 79 117. E8dc767 milestone remote verified. Full G3 release decision pending.
 
 CP-20261206T011806Z-31 | Release snapshot eba6873. Fresh build (1186 files) dist 243e4c6c and source 7ec78776 reproduced byte-for-byte in independent checkout. Actual 6/6 region Apply, verifier, load, Trip and PG tests passed. Both REST checks found one old digest of recommendation-proxy.ts with all 167 endpoint definitions identical. CI 47591498255 failed both contract legs and an invitation test at Docker restart. Launcher rerun and restored OSRM collided with limited host memory; rerun affected steps sequentially after fixture stop.
+
+CP-20261206T143802Z-32 | G3-20261206 · PASS 7/7 for 3bba56e627902b9897bb0e6cc7b9a649d90bf8d4. [Gói nghiệm thu](../evidence/P3-G3-review.md) · [Manifest](../evidence/P3-release/manifest.json) · [CI 14/14](https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47592631351). Project Owner review pending; production deployment NOT_RUN.

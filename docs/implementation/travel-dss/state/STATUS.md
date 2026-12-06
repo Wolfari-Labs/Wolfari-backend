@@ -4,23 +4,23 @@
 |---|---|
 | pack_version | 1.0 |
 | execution_initialized | true |
-| checkpoint_id | CP-20261206T011806Z-31 |
-| checkpoint_path | state/checkpoints/CP-20261206T011806Z-31.md |
-| checkpoint_sha256 | fb57025fd16af9fc621e264838c4a6698261fb32843a68d13da493c4f5b618be |
+| checkpoint_id | CP-20261206T143802Z-32 |
+| checkpoint_path | state/checkpoints/CP-20261206T143802Z-32.md |
+| checkpoint_sha256 | d6d9a88b4eb1746fe22f42f2389383fd0f83f7f48c39d020e7a3b8e2f95137f3 |
 | integrator | Codex root |
-| writer_claim_token | ec67d676dd854ee399dfc338b3937c96 |
-| actual_head | eba6873c9a346efd55eb24563562278710b834fb |
-| phase_current | P3 IN_PROGRESS |
-| task_current | P3-10 inventory correction and final CI; P3-06 file-build capacity |
+| writer_claim_token | ec741d66a35e49bc8d72af1c6a43bc89 |
+| actual_head | 3bba56e627902b9897bb0e6cc7b9a649d90bf8d4 |
+| phase_current | P3 READY_FOR_REVIEW |
+| task_current | P3-12 complete; Project Owner review |
 | branch_worktree | integration/travel-dss-p2-p3, Wolfari-backend-dss-p2-p3 |
-| durability_status | REMOTE_VERIFIED Git eba6873; LOCAL_ONLY clone, graph, intake, build and raw logs |
-| release_state | NOT_PREPARED |
+| durability_status | REMOTE_VERIFIED Git candidate 3bba56e; large datasets, DB, graph, raw logs LOCAL_ONLY. Verify final evidence milestone upstream using next action. |
+| release_state | READY_FOR_APPROVAL |
 | production_authorization | NONE |
 
 | Phase | Gate | Approval | revalidation_required | dependency_ready |
 |---|---|---|---|---|
 | P1 | G1 PASS | P1 merge confirmed (PR #40) | false | true (technical inputs) |
 | P2 | G2 PASS | ACCEPTED APR-G2-20261206 on c85c841 | false | true |
-| P3 | G3 FAIL | execution authorized; release pending | true | runtime/graph measured; final CI and constraints pending |
+| P3 | G3 PASS | execution authorized; release pending | false | true for pinned release candidate; Project Owner review pending |
 
-Release snapshot eba6873. Fresh build (1186 files) dist 243e4c6c and source 7ec78776 reproduced byte-for-byte in independent checkout. Actual 6/6 region Apply, verifier, load, Trip and PG tests passed. Both REST checks found one old digest of recommendation-proxy.ts with all 167 endpoint definitions identical. CI 47591498255 failed both contract legs and an invitation test at Docker restart. Launcher rerun and restored OSRM collided with limited host memory; rerun affected steps sequentially after fixture stop.
+G3-20261206 · PASS 7/7 for 3bba56e627902b9897bb0e6cc7b9a649d90bf8d4. [Gói nghiệm thu](../evidence/P3-G3-review.md) · [Manifest](../evidence/P3-release/manifest.json) · [CI 14/14](https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47592631351). Project Owner review pending; production deployment NOT_RUN.

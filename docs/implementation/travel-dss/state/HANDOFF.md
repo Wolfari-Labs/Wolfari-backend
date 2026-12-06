@@ -1,7 +1,7 @@
 # Bàn giao Phase 3
 
-checkpoint_id: CP-20261206T011806Z-31
+checkpoint_id: CP-20261206T143802Z-32
 
-Release snapshot eba6873. Fresh build (1186 files) dist 243e4c6c and source 7ec78776 reproduced byte-for-byte in independent checkout. Actual 6/6 region Apply, verifier, load, Trip and PG tests passed. Both REST checks found one old digest of recommendation-proxy.ts with all 167 endpoint definitions identical. CI 47591498255 failed both contract legs and an invitation test at Docker restart. Launcher rerun and restored OSRM collided with limited host memory; rerun affected steps sequentially after fixture stop.
+G3-20261206 · PASS 7/7 for 3bba56e627902b9897bb0e6cc7b9a649d90bf8d4. [Gói nghiệm thu](../evidence/P3-G3-review.md) · [Manifest](../evidence/P3-release/manifest.json) · [CI 14/14](https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47592631351). Project Owner review pending; production deployment NOT_RUN.
 
-Read acceptance strict receipt, release-01 suite and ci-47591498255-1.json; fix single REST fingerprint, repeat affected gates and rerun CI at corrected SHA. Run python -B ../Wolfari-backend/.local/dss/p3-build-capacity.py once host is available, preserve namespace and inspect job.json on interruption.
+On resume, git status --short --branch; git ls-remote origin refs/heads/integration/travel-dss-p2-p3; check the existing PR for this branch before creating another. Compare evidence-only delta against 3bba56e, run corepack pnpm dss:release:check --manifest docs/implementation/travel-dss/evidence/P3-release/manifest.json. Await owner review; no activation/deploy. Do not replay Apply, rebuild catalog or reopen retired test namespaces.

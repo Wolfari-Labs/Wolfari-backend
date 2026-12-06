@@ -1,6 +1,6 @@
 # Task board
 
-checkpoint_id: CP-20261206T011806Z-31
+checkpoint_id: CP-20261206T143802Z-32
 
 Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Worker/task record dùng templates/TASK.md. Chỉ integrator sửa shared board.
 
@@ -28,18 +28,18 @@ Dependencies và acceptance đầy đủ ở tài liệu phase tương ứng. Wo
 | P2-10 | Gateway/RPC/OpenAPI/runtime inventory và backwards compatibility | DONE | Gateway / Trip | d9a6132 + M7 tree 1440196 | [G2](../evidence/P2-G2-review.md) |
 | P2-11 | Independent verification, meaningful property tests, defect repair | DONE | verifier | ce3dd07 + M7 tree 1440196 | [G2](../evidence/P2-G2-review.md) |
 | P2-12 | G2 review, handoff giai đoạn 3 | DONE | integrator | CP-20261205T201637Z-23 | [G2](../evidence/P2-G2-review.md) |
-| P3-01 | Reconcile HEAD, trạng thái P1/P2 và environment | DONE | root | [baseline](../evidence/P3-baseline.md) | CP27 |
-| P3-02 | Đối soát full catalog và khả năng phát hành candidate | DONE | root + acceptance | P3-baseline.md + clone SQL receipts | Reuse only for pinned input and base |
-| P3-03 | Kiểm chứng engine độc lập và hợp đồng | DONE | engine_load | P3-load/independent-check.json | Recheck if code changes |
-| P3-04 | Kiểm giao dịch và lifecycle recommendation | IN_PROGRESS | root | tx-01 positive PostgreSQL and Apply | final pin |
-| P3-05 | Acceptance dữ liệu và route thật cho sáu địa bàn | DONE | acceptance | P3-05-live-receipt.json | Recheck if code/provider changes |
-| P3-06 | Đo tải, budget, payload và cancellation | IN_PROGRESS | root | P3-CAPACITY.md + P3-load/ | Collect build-stage resource peak |
-| P3-07 | Failure/degradation và khả năng tiếp tục | IN_PROGRESS | ops | P3 entry reconciliation | See checkpoint |
-| P3-08 | Kiểm jobs cập nhật và telemetry | IN_PROGRESS | ops | P3 entry reconciliation | See checkpoint |
-| P3-09 | Diễn tập migrate/activate/rollback/recovery | IN_PROGRESS | root + ops | graph-restore-02, clone and old-executable receipts | Verify restored OSRM instance and final ops pin |
-| P3-10 | Hoàn thiện CI và release manifest | IN_PROGRESS | root | release-01 + CI 47591498255 | Repair REST fingerprint and verify CI |
-| P3-11 | Chuẩn bị gói duyệt, phát hành khi đã có quyền | IN_PROGRESS | root | No production target authorized | aggregate G3 review |
-| P3-12 | Bàn giao vận hành và checkpoint cuối | TODO | UNASSIGNED | NONE | NONE |
+| P3-01 | Reconcile HEAD, trạng thái P1/P2 và environment | DONE | root / integrated | [evidence](../evidence/P3-baseline.md) | Pinned candidate 3bba56e |
+| P3-02 | Đối soát full catalog và khả năng phát hành candidate | DONE | root / integrated | [evidence](../evidence/P3-02-database.md) | Pinned candidate 3bba56e |
+| P3-03 | Kiểm chứng engine độc lập và hợp đồng | DONE | root / integrated | [evidence](../evidence/P3-load/independent-check.json) | Pinned candidate 3bba56e |
+| P3-04 | Kiểm giao dịch và lifecycle recommendation | DONE | root / integrated | [evidence](../evidence/P3-release/postgres-assertions.json) | Pinned candidate 3bba56e |
+| P3-05 | Acceptance dữ liệu và route thật cho sáu địa bàn | DONE | root / integrated | [evidence](../evidence/P3-05-live-note.md) | Pinned candidate 3bba56e |
+| P3-06 | Đo tải, budget, payload và cancellation | DONE | root / integrated | [evidence](../evidence/P3-CAPACITY.md) | Pinned candidate 3bba56e |
+| P3-07 | Failure/degradation và khả năng tiếp tục | DONE | root / integrated | [evidence](../evidence/P3-release/degradation-receipt.json) | Pinned candidate 3bba56e |
+| P3-08 | Kiểm jobs cập nhật và telemetry | DONE | root / integrated | [evidence](../evidence/P3-OPS-REHEARSAL.md) | Pinned candidate 3bba56e |
+| P3-09 | Diễn tập migrate/activate/rollback/recovery | DONE | root / integrated | [evidence](../evidence/P3-release/recovery.json) | Pinned candidate 3bba56e |
+| P3-10 | Hoàn thiện CI và release manifest | DONE | root / integrated | [evidence](../evidence/P3-release/manifest.json) | Pinned candidate 3bba56e |
+| P3-11 | Chuẩn bị gói duyệt, phát hành khi đã có quyền | DONE | root / integrated | [evidence](../evidence/P3-G3-review.md) | Pinned candidate 3bba56e |
+| P3-12 | Bàn giao vận hành và checkpoint cuối | DONE | root / integrated | [evidence](../evidence/P3-G3-review.md) | Owner review |
 
 Task DONE cần evidence; phase gate và approval được quản lý riêng ở STATUS, reports và APPROVALS. Task mới/nhỏ hơn giữ parent ID và dependencies. Không tái dùng ID cho nội dung khác.
 
