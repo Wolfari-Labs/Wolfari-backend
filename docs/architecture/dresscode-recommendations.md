@@ -270,3 +270,57 @@ Các gate repository: `pnpm build`, `pnpm lint`, `pnpm test`,
 Migration, test unit, integration local, provider thật và thiết bị push là các
 gate riêng. Kết quả nghiệm thu và commit cụ thể được ghi khi hoàn tất; không suy ra
 trạng thái production từ sự có mặt của contract hoặc mã nguồn.
+
+## 10. Preview lưu ý trang phục v2.1
+
+`POST /api/v1/trips/{tripId}/dresscode/clothing-notices/preview` nhận scope hiện có
+`ACTIVITY|SESSION|DAY|TRIP`. ACTIVITY dùng `target_id`; các scope còn lại có thể
+truyền `activity_ids` để chọn tập con hoặc bỏ danh sách để lấy toàn bộ scope.
+Tối đa 200 mục, không cắt âm thầm. ID luôn là `activities.id`, không phải ID POI
+hoặc `selected_locations.id`. API xác thực Bearer, không cần `Idempotency-Key`,
+trả HTTP 200 và envelope/no-store hiện có.
+
+Trip xử lý action `PREVIEW_CLOTHING_NOTICES` qua `ExecuteDresscode`, kiểm tra
+membership/scope trong snapshot chỉ đọc rồi đóng transaction trước khi gọi
+`TravelService.EvaluateClothingNotices`. RPC này chỉ cho caller Trip và có deadline
+20 giây. Trước khi trả, Trip kiểm tra lại membership và `plan_version`; lịch trình
+đã đổi trả `VERSION_CONFLICT`. Preview không gọi LIST hoặc RECOMMEND: LIST có thể
+đóng poll hết hạn, còn RECOMMEND lưu recommendation và receipt.
+
+Engine Travel dùng bộ JSON v2.1 riêng gồm 35 category, 21 quy tắc cơ sở và 3 quy
+tắc kết hợp. Category lấy từ địa điểm đã lưu hoặc POI active khớp identity/tọa độ,
+không suy từ `activity_type`, tiêu đề hoặc cờ hành vi. Chỉ `temple` sinh lời khuyên
+trực tiếp; các category khác dùng câu điều kiện. `A13_WALK`, `A14_SWIM_VIS`,
+`X01_CAVE_TREK`, `X03_HEAT_UV_INSECT`, `X05_HEAT_INSECT` không được kích hoạt lại.
+Không xóa hoặc sửa dữ liệu lịch sử để loại các mã này.
+
+Weather hiện chỉ cung cấp DAILY: UV tùy chọn và xác suất mưa là đầu vào đủ để
+kích hoạt `W01_UV`/`W03_RAIN`, kèm `weather_scope=DAY` và câu khuyên trong ngày.
+Không dùng nhiệt độ không khí thay cho nhiệt độ cảm nhận. Các rule thiếu trường
+dữ liệu, `W07_WET_COLD` và ba composite đều bất hoạt với nguồn DAILY hiện tại.
+HOURLY chỉ được dùng khi có bằng chứng đúng interval/vị trí/khung ghé, không ghép
+các cực trị khác giờ. Các predicate đó được kiểm thử bằng fixture, không mở rộng
+các trường provider trong đợt tích hợp này.
+
+Chỉ xét Weather cho OUTDOOR hoặc bằng chứng curated ngoài trời được chấp nhận;
+INDOOR luôn bỏ Weather, MIXED/UNKNOWN không được mặc định thành OUTDOOR.
+`indoor=false` tường minh từ POI golden khớp identity/tọa độ là giả định tin cậy
+curated của phiên bản này; `coord_verified` riêng lẻ không chứng minh môi trường.
+Forecast phải đúng ngày, không mock/stale và không quá 3 giờ. Provider hiện dùng
+`Asia/Ho_Chi_Minh`; Trip khác timezone bỏ Weather thay vì tự đổi nhãn ngày.
+Tối đa 8 điểm chuẩn hóa/request, 4 lookup đồng thời; điểm vượt ngân sách hoặc
+provider lỗi vẫn giữ kết quả category cùng warnings.
+
+Response có `rule_version`, `plan_version`, `scope`, `by_activity`,
+`shared_notices`, `individual_notices`, `advisories`, `warnings`. Mỗi activity giữ
+`all`, `visible` tối đa 3 và `overflow`; shared không xóa dữ liệu riêng. Nhóm theo
+rule/ngày/scope thời tiết/nội dung, giữ `activity_ids` và Weather provenance.
+Advisory thay đồ chỉ là câu điều kiện cho các category phù hợp trong cùng ngày.
+
+Không có migration hoặc bảng lưu auto notices. Mỗi preview tính lại context hiện
+tại và dùng Weather cache 3 giờ hiện hữu; cache miss vẫn có thể cập nhật cache và
+quota Travel. Không tăng plan/export revision, ghi receipt/audit/outbox, đóng poll,
+đổi decision, màu, β hoặc kết quả bình chọn. Văn bản thủ công trong description
+và instruction giữ nguyên qua API hiện tại, không bị parse hoặc nối thêm auto
+notices. Triển khai contract/Travel trước, sau đó Trip/Gateway; rollback route mới
+không yêu cầu rollback dữ liệu.

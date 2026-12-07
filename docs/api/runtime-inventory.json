@@ -3,6 +3,11 @@
   "scope": "Reviewed OpenAPI inventory and Gateway routing-source fingerprints; executable Plan/Fund coverage in demo1-openapi.test.ts. Not proof that all target SRS APIs exist.",
   "operations": [
     {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/clothing-notices/preview",
+      "document": "dresscode.openapi.json"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/trips/{id}/dresscode",
       "document": "dresscode.openapi.json"
@@ -890,7 +895,7 @@
     "contribution-management-http.ts": "6173449cc59358a7a8d40c7e226facd45b2ea2e632cf1503751ed0eaa296a400",
     "contribution-request-http.ts": "7c789e2101b6f82c50f4f11e1cffb1e353d69b94c3645f9747d51b818761b5c5",
     "dress-code-image-http.ts": "b77697c6367bf4271fd5c9f6687bbb09de09a1ebf73b046fa8b86a3126500d8c",
-    "dresscode-proxy.ts": "e28672e925602a698953bfb772dd6103b6cfe79dea1c6b26f37e9b350d8bfafe",
+    "dresscode-proxy.ts": "2fe2340966914a51cd13cb63f7a38b6c125aa32813e4b659e1697cbd50b4bcb0",
     "expense-http.ts": "d85759333839eb195b70960ed8b5d63c56ea5e73c671819e6c89aa312cafdda0",
     "finance-history-http.ts": "0a293735654fcfc3e386137310d7f74af54abc6a197836c12c9d20b8996692a2",
     "finance-proxy.ts": "51207bc829c30f0aa54a3cd46529f951c3949eb39130f1b785ad7a407b7156ab",

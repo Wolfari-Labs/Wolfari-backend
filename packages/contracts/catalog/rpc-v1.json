@@ -18,6 +18,14 @@
   {
     "package": "wolfari.travel.v1",
     "service": "TravelService",
+    "method": "EvaluateClothingNotices",
+    "callers": ["Trip"],
+    "deadline_ms": 20000,
+    "source": "Clothing notices v2.1 on authorized Trip activity snapshots; no Dresscode mutations"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
     "method": "RankDresscode",
     "callers": ["Trip"],
     "deadline_ms": 20000,

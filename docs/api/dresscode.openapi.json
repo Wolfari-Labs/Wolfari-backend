@@ -16,6 +16,80 @@
     }
   ],
   "paths": {
+    "/trips/{tripId}/dresscode/clothing-notices/preview": {
+      "post": {
+        "operationId": "previewClothingNotices",
+        "summary": "Preview clothing notices for existing itinerary items without changing Dresscode",
+        "description": "Current Trip members may preview ACTIVITY, SESSION, DAY or TRIP scope. No Idempotency-Key is required and no operation receipt is written. Weather failure returns category notices and warnings; a changed Plan returns 409. Responses are private/no-store.",
+        "tags": ["Dresscode"],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClothingNoticesPreviewInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Computed notices, including partial weather results or an empty scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ClothingNoticesPreview"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid DTO, scope, duplicate/out-of-scope activity IDs, or more than 200 resolved activities. Limit reason: ACTIVITY_LIMIT_EXCEEDED."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "404": {
+            "description": "Trip unavailable to the current member."
+          },
+          "409": {
+            "description": "VERSION_CONFLICT: itinerary changed while the preview was computed; reload and request a new preview."
+          },
+          "503": {
+            "description": "Trip, Travel, or clothing-rule configuration unavailable. No Trip mutation has occurred."
+          }
+        }
+      }
+    },
     "/trips/{tripId}/dresscode": {
       "get": {
         "operationId": "getDresscode",
@@ -928,6 +1002,770 @@
       }
     },
     "schemas": {
+      "ClothingNoticesPreviewInput": {
+        "description": "Read-only preview. ACTIVITY uses target_id. DAY/SESSION/TRIP may select unique activity_ids within the resolved scope; omitted IDs mean all items in that scope. The resolved result is limited to 200 items, never silently truncated. DAY target_id is the existing date alias and must match plan_date when both are supplied. Categories, weather, actors and behavioral flags are not accepted.",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "scope_type": {
+                "type": "string",
+                "enum": ["ACTIVITY"]
+              },
+              "target_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "plan_date": {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              },
+              "session": {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              }
+            },
+            "required": ["scope_type", "target_id"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scope_type": {
+                "type": "string",
+                "enum": ["SESSION"]
+              },
+              "target_id": {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              },
+              "plan_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "session": {
+                "type": "string",
+                "enum": ["MORNING", "AFTERNOON", "EVENING"]
+              },
+              "activity_ids": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 200,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "required": ["scope_type", "plan_date", "session"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scope_type": {
+                "type": "string",
+                "enum": ["DAY"]
+              },
+              "target_id": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              },
+              "plan_date": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              },
+              "session": {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              },
+              "activity_ids": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 200,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "required": ["scope_type"],
+            "additionalProperties": false,
+            "anyOf": [
+              {
+                "required": ["plan_date"],
+                "properties": {
+                  "plan_date": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              },
+              {
+                "required": ["target_id"],
+                "properties": {
+                  "target_id": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scope_type": {
+                "type": "string",
+                "enum": ["TRIP"]
+              },
+              "target_id": {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              },
+              "plan_date": {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              },
+              "session": {
+                "type": "string",
+                "nullable": true,
+                "enum": [null]
+              },
+              "activity_ids": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 200,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "required": ["scope_type"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "ClothingNoticeScope": {
+        "type": "object",
+        "properties": {
+          "scope_type": {
+            "type": "string",
+            "enum": ["ACTIVITY", "SESSION", "DAY", "TRIP"]
+          },
+          "scope_key": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "session": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["MORNING", "AFTERNOON", "EVENING", null]
+          }
+        },
+        "required": ["scope_type", "scope_key", "target_id", "plan_date", "session"],
+        "additionalProperties": false
+      },
+      "ClothingNoticeWarning": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "activity_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": ["code", "activity_ids"],
+        "additionalProperties": false
+      },
+      "ClothingNoticeWeatherEvidence": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "forecast_timezone": {
+            "type": "string",
+            "minLength": 1
+          },
+          "point": {
+            "type": "object",
+            "properties": {
+              "latitude": {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              "longitude": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              }
+            },
+            "required": ["latitude", "longitude"],
+            "additionalProperties": false
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "end_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": ["start_at", "end_at"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["provider", "fetched_at", "forecast_timezone", "point", "intervals"],
+        "additionalProperties": false
+      },
+      "ClothingNotice": {
+        "type": "object",
+        "properties": {
+          "activity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rule_id": {
+            "type": "string",
+            "enum": [
+              "C01_TEMPLE",
+              "A01_CAVE",
+              "A02_WATER_PARK",
+              "A03_SWIM",
+              "A04_WET",
+              "A05_TREK",
+              "A06_TERRAIN",
+              "A07_CAMP",
+              "A08_INSECT",
+              "A09_RIDE",
+              "A10_CRAFT",
+              "A11_SPORT",
+              "A12_PLAY",
+              "W01_UV",
+              "W02_HEAT",
+              "W03_RAIN",
+              "W04_COLD",
+              "W05_WIND",
+              "W06_FOG",
+              "W07_WET_COLD",
+              "W08_SNOW",
+              "X02_RAIN_COLD_WIND",
+              "X04_COLD_WIND",
+              "X06_HEAT_UV"
+            ]
+          },
+          "advice_type": {
+            "type": "string",
+            "enum": ["DIRECT", "CONDITIONAL"]
+          },
+          "requirement": {
+            "type": "string",
+            "enum": ["RECOMMENDED"]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "day_key": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "weather_scope": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["DAY", "HOURLY", null]
+          },
+          "source_rule_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "C01_TEMPLE",
+                "A01_CAVE",
+                "A02_WATER_PARK",
+                "A03_SWIM",
+                "A04_WET",
+                "A05_TREK",
+                "A06_TERRAIN",
+                "A07_CAMP",
+                "A08_INSECT",
+                "A09_RIDE",
+                "A10_CRAFT",
+                "A11_SPORT",
+                "A12_PLAY",
+                "W01_UV",
+                "W02_HEAT",
+                "W03_RAIN",
+                "W04_COLD",
+                "W05_WIND",
+                "W06_FOG",
+                "W07_WET_COLD",
+                "W08_SNOW",
+                "X02_RAIN_COLD_WIND",
+                "X04_COLD_WIND",
+                "X06_HEAT_UV"
+              ]
+            }
+          },
+          "weather_evidence": {
+            "$ref": "#/components/schemas/ClothingNoticeWeatherEvidence"
+          }
+        },
+        "required": [
+          "activity_id",
+          "rule_id",
+          "advice_type",
+          "requirement",
+          "title",
+          "message",
+          "priority",
+          "day_key",
+          "weather_scope",
+          "source_rule_ids"
+        ],
+        "additionalProperties": false
+      },
+      "ClothingActivityNotices": {
+        "type": "object",
+        "properties": {
+          "activity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "type": "string",
+            "nullable": true
+          },
+          "day_key": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "exposure": {
+            "type": "string",
+            "enum": ["OUTDOOR", "INDOOR", "MIXED", "UNKNOWN"]
+          },
+          "all": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClothingNotice"
+            }
+          },
+          "visible": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/ClothingNotice"
+            }
+          },
+          "overflow": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClothingNotice"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClothingNoticeWarning"
+            }
+          }
+        },
+        "required": [
+          "activity_id",
+          "category",
+          "day_key",
+          "exposure",
+          "all",
+          "visible",
+          "overflow",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
+      "ClothingSharedNotice": {
+        "type": "object",
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "enum": [
+              "C01_TEMPLE",
+              "A01_CAVE",
+              "A02_WATER_PARK",
+              "A03_SWIM",
+              "A04_WET",
+              "A05_TREK",
+              "A06_TERRAIN",
+              "A07_CAMP",
+              "A08_INSECT",
+              "A09_RIDE",
+              "A10_CRAFT",
+              "A11_SPORT",
+              "A12_PLAY",
+              "W01_UV",
+              "W02_HEAT",
+              "W03_RAIN",
+              "W04_COLD",
+              "W05_WIND",
+              "W06_FOG",
+              "W07_WET_COLD",
+              "W08_SNOW",
+              "X02_RAIN_COLD_WIND",
+              "X04_COLD_WIND",
+              "X06_HEAT_UV"
+            ]
+          },
+          "advice_type": {
+            "type": "string",
+            "enum": ["DIRECT", "CONDITIONAL"]
+          },
+          "requirement": {
+            "type": "string",
+            "enum": ["RECOMMENDED"]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "day_key": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "weather_scope": {
+            "type": "string",
+            "nullable": true,
+            "enum": ["DAY", "HOURLY", null]
+          },
+          "source_rule_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "C01_TEMPLE",
+                "A01_CAVE",
+                "A02_WATER_PARK",
+                "A03_SWIM",
+                "A04_WET",
+                "A05_TREK",
+                "A06_TERRAIN",
+                "A07_CAMP",
+                "A08_INSECT",
+                "A09_RIDE",
+                "A10_CRAFT",
+                "A11_SPORT",
+                "A12_PLAY",
+                "W01_UV",
+                "W02_HEAT",
+                "W03_RAIN",
+                "W04_COLD",
+                "W05_WIND",
+                "W06_FOG",
+                "W07_WET_COLD",
+                "W08_SNOW",
+                "X02_RAIN_COLD_WIND",
+                "X04_COLD_WIND",
+                "X06_HEAT_UV"
+              ]
+            }
+          },
+          "activity_ids": {
+            "type": "array",
+            "minItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "contexts": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "properties": {
+                "activity_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "weather_evidence": {
+                  "type": "object",
+                  "properties": {
+                    "provider": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "fetched_at": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "forecast_timezone": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "point": {
+                      "type": "object",
+                      "properties": {
+                        "latitude": {
+                          "type": "number",
+                          "minimum": -90,
+                          "maximum": 90
+                        },
+                        "longitude": {
+                          "type": "number",
+                          "minimum": -180,
+                          "maximum": 180
+                        }
+                      },
+                      "required": ["latitude", "longitude"],
+                      "additionalProperties": false
+                    },
+                    "intervals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "start_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "end_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": ["start_at", "end_at"],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": ["provider", "fetched_at", "forecast_timezone", "point", "intervals"],
+                  "additionalProperties": false,
+                  "nullable": true
+                }
+              },
+              "required": ["activity_id", "weather_evidence"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "rule_id",
+          "advice_type",
+          "requirement",
+          "title",
+          "message",
+          "priority",
+          "day_key",
+          "weather_scope",
+          "source_rule_ids",
+          "activity_ids",
+          "contexts"
+        ],
+        "additionalProperties": false
+      },
+      "ClothingIndividualNotice": {
+        "type": "object",
+        "description": "Reference to the complete notice in by_activity; automatic notices only.",
+        "properties": {
+          "activity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rule_id": {
+            "type": "string",
+            "enum": [
+              "C01_TEMPLE",
+              "A01_CAVE",
+              "A02_WATER_PARK",
+              "A03_SWIM",
+              "A04_WET",
+              "A05_TREK",
+              "A06_TERRAIN",
+              "A07_CAMP",
+              "A08_INSECT",
+              "A09_RIDE",
+              "A10_CRAFT",
+              "A11_SPORT",
+              "A12_PLAY",
+              "W01_UV",
+              "W02_HEAT",
+              "W03_RAIN",
+              "W04_COLD",
+              "W05_WIND",
+              "W06_FOG",
+              "W07_WET_COLD",
+              "W08_SNOW",
+              "X02_RAIN_COLD_WIND",
+              "X04_COLD_WIND",
+              "X06_HEAT_UV"
+            ]
+          }
+        },
+        "required": ["activity_id", "rule_id"],
+        "additionalProperties": false
+      },
+      "ClothingNoticeAdvisory": {
+        "type": "object",
+        "properties": {
+          "advisory_type": {
+            "type": "string",
+            "enum": ["CHANGE_OF_CLOTHES"]
+          },
+          "advice_type": {
+            "type": "string",
+            "enum": ["CONDITIONAL"]
+          },
+          "requirement": {
+            "type": "string",
+            "enum": ["RECOMMENDED"]
+          },
+          "day_key": {
+            "type": "string",
+            "format": "date"
+          },
+          "activity_ids": {
+            "type": "array",
+            "minItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "advisory_type",
+          "advice_type",
+          "requirement",
+          "day_key",
+          "activity_ids",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "ClothingNoticesPreview": {
+        "type": "object",
+        "description": "Computed notices only. Manual instruction/description fields remain unchanged in their existing APIs. Weather currently supports DAILY UV/rain only. No Trip receipt, audit, outbox, poll update, ranking, or decision write occurs; provider cache/quota may be updated on cache miss.",
+        "properties": {
+          "rule_version": {
+            "type": "string",
+            "enum": ["2.1"]
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ClothingNoticeScope"
+          },
+          "by_activity": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/ClothingActivityNotices"
+            }
+          },
+          "shared_notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClothingSharedNotice"
+            }
+          },
+          "individual_notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClothingIndividualNotice"
+            }
+          },
+          "advisories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClothingNoticeAdvisory"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClothingNoticeWarning"
+            }
+          }
+        },
+        "required": [
+          "rule_version",
+          "plan_version",
+          "scope",
+          "by_activity",
+          "shared_notices",
+          "individual_notices",
+          "advisories",
+          "warnings"
+        ],
+        "additionalProperties": false
+      },
       "Color": {
         "type": "object",
         "properties": {

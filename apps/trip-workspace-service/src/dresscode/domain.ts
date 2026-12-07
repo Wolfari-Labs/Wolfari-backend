@@ -26,6 +26,7 @@ export type Constraint = {
 };
 export const ACTIONS = new Set([
   'LIST',
+  'PREVIEW_CLOTHING_NOTICES',
   'RECOMMEND',
   'CREATE_PROPOSAL',
   'UPDATE_PROPOSAL',

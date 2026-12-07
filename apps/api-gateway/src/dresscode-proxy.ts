@@ -22,6 +22,7 @@ const ROOT = /^\/api\/v1\/trips\/([^/]+)\/dresscode(?:\/(.*))?\/?$/;
 type Route = { tripId?: string; action: string; resourceId?: string; status: number };
 const rules: [string, RegExp, string, number][] = [
   ['GET', /^$/, 'LIST', 200],
+  ['POST', /^clothing-notices\/preview\/?$/, 'PREVIEW_CLOTHING_NOTICES', 200],
   ['POST', /^recommendations\/?$/, 'RECOMMEND', 201],
   ['POST', /^proposals\/?$/, 'CREATE_PROPOSAL', 201],
   ['PATCH', /^proposals\/([^/]+)\/?$/, 'UPDATE_PROPOSAL', 200],
@@ -48,6 +49,7 @@ export function dresscodeRoute(method: string, path: string): Route | null {
 
 const fields: Record<string, readonly string[]> = {
   LIST: [],
+  PREVIEW_CLOTHING_NOTICES: ['scope_type', 'target_id', 'plan_date', 'session', 'activity_ids'],
   RECOMMEND: ['scope_type', 'target_id', 'plan_date', 'session', 'constraints', 'model_version'],
   CREATE_PROPOSAL: [
     'scope_type',
@@ -116,11 +118,13 @@ export class DresscodeProxy {
       if (image?.proposalId) return this.images.handle(request, response, url, image);
       const route = dresscodeRoute(request.method ?? '', url.pathname);
       if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
-      const write = route.action !== 'LIST';
+      // A preview has a POST body but never creates an operation or a receipt.
+      const hasBody = route.action !== 'LIST';
+      const write = hasBody && route.action !== 'PREVIEW_CLOTHING_NOTICES';
       const auth = await authenticate(request, response, this.validateSession, write);
       if (!auth) return;
       ensureQuery(url, []);
-      const body = write ? record(await requestBody(request)) : {};
+      const body = hasBody ? record(await requestBody(request)) : {};
       onlyKeys(body, fields[route.action]!);
       const tripId = route.tripId ?? body.trip_id;
       if (typeof tripId !== 'string' || !uuid.test(tripId))
@@ -144,7 +148,14 @@ export class DresscodeProxy {
       json(response, route.status, { data, meta: { correlation_id: auth.correlationId } });
     } catch (error) {
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
-      return grpcFailure(response, error, request.method !== 'GET');
+      return grpcFailure(
+        response,
+        error,
+        request.method !== 'GET' &&
+          !/\/clothing-notices\/preview\/?$/.test(
+            new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost').pathname,
+          ),
+      );
     }
   }
   close() {

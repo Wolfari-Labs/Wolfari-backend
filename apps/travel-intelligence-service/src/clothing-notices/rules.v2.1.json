@@ -1,0 +1,396 @@
+{
+  "version": "2.1",
+  "visible_limit": 3,
+  "thresholds": {
+    "uv_min": 3,
+    "heat_feels_like_c_min": 35,
+    "cold_feels_like_c_max": 15,
+    "rain_probability_min": 0.6,
+    "wind_kmh_min": 35,
+    "visibility_m_max": 300,
+    "freshness_ms": 10800000,
+    "future_tolerance_ms": 60000
+  },
+  "retired": ["A13_WALK", "A14_SWIM_VIS", "X01_CAVE_TREK", "X03_HEAT_UV_INSECT", "X05_HEAT_INSECT"],
+  "categories": {
+    "museum": {
+      "rules": [],
+      "exposure": "INDOOR"
+    },
+    "historic": {
+      "rules": ["A06_TERRAIN"],
+      "exposure": "MIXED"
+    },
+    "attraction": {
+      "rules": [],
+      "exposure": "UNKNOWN"
+    },
+    "viewpoint": {
+      "rules": ["A06_TERRAIN"],
+      "exposure": "OUTDOOR"
+    },
+    "park": {
+      "rules": ["A08_INSECT"],
+      "exposure": "OUTDOOR"
+    },
+    "beach": {
+      "rules": ["A03_SWIM"],
+      "exposure": "OUTDOOR"
+    },
+    "temple": {
+      "rules": ["C01_TEMPLE"],
+      "exposure": "MIXED"
+    },
+    "gallery": {
+      "rules": [],
+      "exposure": "INDOOR"
+    },
+    "zoo": {
+      "rules": ["A08_INSECT"],
+      "exposure": "MIXED"
+    },
+    "theme_park": {
+      "rules": ["A09_RIDE", "A04_WET"],
+      "exposure": "MIXED"
+    },
+    "old_quarter": {
+      "rules": ["A06_TERRAIN"],
+      "exposure": "OUTDOOR"
+    },
+    "craft_village": {
+      "rules": ["A10_CRAFT"],
+      "exposure": "MIXED"
+    },
+    "market": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "nature_area": {
+      "rules": ["A05_TREK", "A06_TERRAIN", "A08_INSECT"],
+      "exposure": "OUTDOOR"
+    },
+    "performance_venue": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "water_park": {
+      "rules": ["A02_WATER_PARK"],
+      "exposure": "MIXED"
+    },
+    "playground": {
+      "rules": ["A12_PLAY"],
+      "exposure": "MIXED"
+    },
+    "walking_street": {
+      "rules": [],
+      "exposure": "OUTDOOR"
+    },
+    "bridge": {
+      "rules": ["A06_TERRAIN"],
+      "exposure": "OUTDOOR"
+    },
+    "cave": {
+      "rules": ["A01_CAVE", "A06_TERRAIN"],
+      "exposure": "MIXED"
+    },
+    "waterfall": {
+      "rules": ["A04_WET", "A06_TERRAIN", "A08_INSECT"],
+      "exposure": "OUTDOOR"
+    },
+    "campground": {
+      "rules": ["A07_CAMP", "A08_INSECT"],
+      "exposure": "OUTDOOR"
+    },
+    "trailhead": {
+      "rules": ["A05_TREK", "A06_TERRAIN", "A08_INSECT"],
+      "exposure": "OUTDOOR"
+    },
+    "restaurant": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "food_street": {
+      "rules": [],
+      "exposure": "OUTDOOR"
+    },
+    "cafe": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "accommodation": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "bar_nightlife": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "shopping": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "entertainment": {
+      "rules": ["A12_PLAY"],
+      "exposure": "MIXED"
+    },
+    "sports_recreation": {
+      "rules": ["A11_SPORT"],
+      "exposure": "MIXED"
+    },
+    "wellness": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "transport_hub": {
+      "rules": [],
+      "exposure": "MIXED"
+    },
+    "traveler_service": {
+      "rules": [],
+      "exposure": "UNKNOWN"
+    },
+    "other": {
+      "rules": [],
+      "exposure": "UNKNOWN"
+    }
+  },
+  "base_rules": [
+    {
+      "id": "C01_TEMPLE",
+      "kind": "CATEGORY",
+      "title": "Trang phục lịch sự",
+      "message": "Nên mặc trang phục lịch sự, che vai và đầu gối. Hãy kiểm tra hướng dẫn trang phục tại địa điểm; một số khu thờ tự có thể yêu cầu tháo giày hoặc mũ.",
+      "advice_type": "DIRECT",
+      "priority": 100,
+      "supersedes": []
+    },
+    {
+      "id": "A01_CAVE",
+      "kind": "CATEGORY",
+      "title": "Giày khi tham quan hang",
+      "message": "Nếu tham quan bên trong hang, nên mang giày kín mũi, đế bám tốt; chuẩn bị áo khoác nếu trong hang lạnh.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A02_WATER_PARK",
+      "kind": "CATEGORY",
+      "title": "Đồ bơi khi tham gia trò chơi nước",
+      "message": "Nếu xuống nước hoặc tham gia trò chơi dưới nước, hãy chuẩn bị đồ bơi phù hợp và quần áo khô để thay.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A03_SWIM",
+      "kind": "CATEGORY",
+      "title": "Trang phục khi xuống nước",
+      "message": "Nếu dự định xuống nước, hãy chuẩn bị đồ bơi phù hợp và quần áo khô để thay.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A04_WET",
+      "kind": "CATEGORY",
+      "title": "Trang phục nhanh khô",
+      "message": "Nếu đến gần khu vực có nước bắn hoặc tham gia hoạt động dễ làm ướt quần áo, nên chọn đồ nhanh khô và mang đồ thay khi cần.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A05_TREK",
+      "kind": "CATEGORY",
+      "title": "Giày đi đường mòn",
+      "message": "Nếu đi bộ đường mòn hoặc trekking tại đây, nên mang giày đế bám tốt và trang phục dễ vận động.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A06_TERRAIN",
+      "kind": "CATEGORY",
+      "title": "Giày phù hợp địa hình",
+      "message": "Nếu phải đi qua nền đá, bậc dốc hoặc đường trơn ướt, nên dùng giày có độ bám tốt và tránh dép dễ trượt.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A07_CAMP",
+      "kind": "CATEGORY",
+      "title": "Trang phục khi cắm trại qua đêm",
+      "message": "Nếu ở lại qua đêm, hãy chuẩn bị trang phục giữ ấm và đồ dự phòng phù hợp nhiệt độ ban đêm.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A08_INSECT",
+      "kind": "CATEGORY",
+      "title": "Che phủ da khi có côn trùng",
+      "message": "Nếu đi vào khu vực nhiều muỗi, côn trùng hoặc cây rậm, nên mặc áo dài tay, quần dài và giày kín.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A09_RIDE",
+      "kind": "CATEGORY",
+      "title": "Trang phục khi chơi trò vận động",
+      "message": "Nếu tham gia trò chơi vận động mạnh, nên mặc đồ gọn, giày chắc chân và tránh phụ kiện vướng víu.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A10_CRAFT",
+      "kind": "CATEGORY",
+      "title": "Trang phục khi thực hành",
+      "message": "Nếu tham gia trải nghiệm thực hành, nên mặc đồ gọn, tránh tay áo rộng và phụ kiện vướng víu; làm theo hướng dẫn của người phụ trách.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A11_SPORT",
+      "kind": "CATEGORY",
+      "title": "Trang phục thể thao",
+      "message": "Nếu trực tiếp tham gia thể thao, hãy chọn quần áo và giày phù hợp môn chơi; sử dụng đồ bảo hộ nếu môn chơi yêu cầu.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "A12_PLAY",
+      "kind": "CATEGORY",
+      "title": "Trang phục dễ vận động",
+      "message": "Nếu tham gia hoạt động chạy nhảy hoặc vận động, nên chọn trang phục gọn, thoải mái và giày chắc chân.",
+      "advice_type": "CONDITIONAL",
+      "priority": 50,
+      "supersedes": []
+    },
+    {
+      "id": "W01_UV",
+      "kind": "WEATHER",
+      "title": "Trang phục chống nắng",
+      "message": "Nếu ở ngoài trời khi UV cao, nên mặc đồ che phủ da hoặc có UPF phù hợp và đội mũ rộng vành.",
+      "advice_type": "CONDITIONAL",
+      "priority": 60,
+      "supersedes": [],
+      "hourly_message": "Dự báo UV từ 3 trở lên trong thời gian ghé thăm; nếu ở ngoài trời, nên mặc đồ che phủ da hoặc có UPF phù hợp.",
+      "daily_message": "Dự báo UV cao trong ngày; nếu có thời gian ngoài trời, nên chuẩn bị áo che phủ da và mũ rộng vành."
+    },
+    {
+      "id": "W02_HEAT",
+      "kind": "WEATHER",
+      "title": "Trang phục khi trời nóng",
+      "message": "Nếu hoạt động ngoài trời lúc trời nóng, nên mặc đồ nhẹ, rộng, thoáng khí.",
+      "advice_type": "CONDITIONAL",
+      "priority": 60,
+      "supersedes": [],
+      "hourly_message": "Dự báo trời nóng trong thời gian ghé thăm; nếu ở ngoài trời, nên mặc quần áo nhẹ, rộng, thoáng khí.",
+      "daily_message": "Dự báo có thời điểm nóng trong ngày; nếu tham quan ngoài trời, nên chọn trang phục nhẹ, rộng và thoáng khí."
+    },
+    {
+      "id": "W03_RAIN",
+      "kind": "WEATHER",
+      "title": "Áo chống mưa",
+      "message": "Nếu có hoạt động ngoài trời khi trời mưa, nên mang áo mưa hoặc áo khoác chống nước.",
+      "advice_type": "CONDITIONAL",
+      "priority": 70,
+      "supersedes": [],
+      "hourly_message": "Dự báo có mưa trong thời gian ghé thăm; nếu ở ngoài trời, nên mang áo mưa hoặc áo khoác chống nước.",
+      "daily_message": "Dự báo có khả năng mưa trong ngày; nếu tham quan ngoài trời, nên chuẩn bị áo mưa hoặc áo khoác chống nước."
+    },
+    {
+      "id": "W04_COLD",
+      "kind": "WEATHER",
+      "title": "Trang phục giữ ấm",
+      "message": "Nếu hoạt động ngoài trời khi trời lạnh, nên mặc nhiều lớp và chuẩn bị áo khoác phù hợp.",
+      "advice_type": "CONDITIONAL",
+      "priority": 70,
+      "supersedes": [],
+      "hourly_message": "Dự báo trời lạnh trong thời gian ghé thăm; nếu ở ngoài trời, nên mặc nhiều lớp và chuẩn bị áo khoác.",
+      "daily_message": "Dự báo có thời điểm lạnh trong ngày; nếu tham quan ngoài trời, nên chuẩn bị lớp áo giữ ấm."
+    },
+    {
+      "id": "W05_WIND",
+      "kind": "WEATHER",
+      "title": "Áo khoác chắn gió",
+      "message": "Nếu có hoạt động ngoài trời lúc gió mạnh, nên chuẩn bị áo khoác chắn gió và hạn chế phụ kiện dễ bay.",
+      "advice_type": "CONDITIONAL",
+      "priority": 70,
+      "supersedes": [],
+      "hourly_message": "Dự báo gió mạnh trong thời gian ghé thăm; nếu ở ngoài trời, nên mang áo khoác chắn gió.",
+      "daily_message": "Dự báo có thời điểm gió mạnh trong ngày; nếu ra ngoài, nên chuẩn bị áo khoác chắn gió."
+    },
+    {
+      "id": "W06_FOG",
+      "kind": "WEATHER",
+      "title": "Trang phục dễ nhận diện",
+      "message": "Nếu đi đường mòn vào thời điểm có sương mù, nên dùng áo khoác ngoài dễ nhận diện; điều này không thay thế các biện pháp an toàn.",
+      "advice_type": "CONDITIONAL",
+      "priority": 80,
+      "supersedes": [],
+      "hourly_message": "Dự báo tầm nhìn thấp trong thời gian ghé; nếu đi đường mòn, nên dùng áo ngoài dễ nhận diện.",
+      "daily_message": "Dự báo có sương mù trong ngày; nếu đi đường mòn, nên chuẩn bị lớp áo ngoài dễ nhận diện."
+    },
+    {
+      "id": "W07_WET_COLD",
+      "kind": "WEATHER",
+      "title": "Giữ ấm và chống ướt",
+      "message": "Nếu gặp mưa trong thời tiết lạnh khi ở ngoài trời, nên mặc nhiều lớp, có áo khoác chống nước và giày phù hợp.",
+      "advice_type": "CONDITIONAL",
+      "priority": 80,
+      "supersedes": ["W03_RAIN", "W04_COLD"],
+      "hourly_message": "Dự báo mưa kèm trời lạnh trong thời gian ghé; nếu ở ngoài trời, nên mặc nhiều lớp và có áo chống nước.",
+      "daily_message": null
+    },
+    {
+      "id": "W08_SNOW",
+      "kind": "WEATHER",
+      "title": "Trang phục khi có tuyết",
+      "message": "Nếu đi ra ngoài khi có tuyết hoặc băng, nên mặc nhiều lớp giữ ấm, áo ngoài chống ẩm và giày bám tốt.",
+      "advice_type": "CONDITIONAL",
+      "priority": 90,
+      "supersedes": [],
+      "hourly_message": "Dự báo có tuyết hoặc băng trong thời gian ghé; nếu ra ngoài, nên mặc nhiều lớp và giày bám tốt.",
+      "daily_message": "Dự báo có tuyết hoặc băng trong ngày; nếu ra ngoài, nên chuẩn bị đồ giữ ấm và giày bám tốt."
+    }
+  ],
+  "composite_rules": [
+    {
+      "id": "X02_RAIN_COLD_WIND",
+      "kind": "COMPOSITE",
+      "title": "Giữ ấm, chống mưa và chắn gió",
+      "message": "Nếu ở ngoài trời khi mưa lạnh và gió, nên mặc nhiều lớp, khoác áo chống nước và chắn gió, mang giày phù hợp.",
+      "advice_type": "CONDITIONAL",
+      "priority": 90,
+      "requires": ["W07_WET_COLD", "W05_WIND"],
+      "supersedes": ["W07_WET_COLD", "W03_RAIN", "W04_COLD", "W05_WIND", "X04_COLD_WIND"]
+    },
+    {
+      "id": "X04_COLD_WIND",
+      "kind": "COMPOSITE",
+      "title": "Giữ ấm và chắn gió",
+      "message": "Nếu ở ngoài trời khi lạnh và có gió, nên mặc nhiều lớp và chuẩn bị áo khoác giữ ấm, chắn gió.",
+      "advice_type": "CONDITIONAL",
+      "priority": 80,
+      "requires": ["W04_COLD", "W05_WIND"],
+      "supersedes": ["W04_COLD", "W05_WIND"]
+    },
+    {
+      "id": "X06_HEAT_UV",
+      "kind": "COMPOSITE",
+      "title": "Trang phục khi nắng nóng và UV cao",
+      "message": "Nếu ở ngoài trời lúc nắng nóng và UV cao, nên chọn đồ nhẹ, rộng, thoáng khí nhưng che phủ da.",
+      "advice_type": "CONDITIONAL",
+      "priority": 60,
+      "requires": ["W02_HEAT", "W01_UV"],
+      "supersedes": ["W02_HEAT", "W01_UV"]
+    }
+  ]
+}

@@ -70,6 +70,38 @@ export async function runDresscodeWorkflowScenarios({
   let version = trip.plan_version;
   const check = (response, status) =>
     assert.equal(response.status, status, JSON.stringify(response.body));
+  async function snapshotDresscodeState(tripId) {
+    return (
+      await query(
+        'trip',
+        `SELECT jsonb_build_object(
+          'versions',(SELECT jsonb_build_object('plan_version',plan_version,'export_revision',export_revision)
+            FROM trips WHERE id=$1),
+          'proposals',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.id),'[]'::jsonb)
+            FROM dresscode_proposals p WHERE p.trip_id=$1),
+          'options',(SELECT coalesce(jsonb_agg(to_jsonb(o) ORDER BY o.id),'[]'::jsonb)
+            FROM dresscode_options o JOIN dresscode_proposals p ON p.id=o.proposal_id WHERE p.trip_id=$1),
+          'polls',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.id),'[]'::jsonb)
+            FROM dresscode_polls p WHERE p.trip_id=$1),
+          'votes',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY v.poll_id,v.member_id),'[]'::jsonb)
+            FROM dresscode_votes v JOIN dresscode_polls p ON p.id=v.poll_id WHERE p.trip_id=$1),
+          'decisions',(SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id),'[]'::jsonb)
+            FROM dresscode_decisions d WHERE d.trip_id=$1),
+          'manual',(SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id),'[]'::jsonb)
+            FROM dress_codes d WHERE d.trip_id=$1),
+          'recommendations',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.id),'[]'::jsonb)
+            FROM dresscode_recommendations r WHERE r.trip_id=$1),
+          'receipts',(SELECT coalesce(jsonb_agg(to_jsonb(o) ORDER BY o.operation_id),'[]'::jsonb)
+            FROM trip_operations o WHERE o.trip_id=$1),
+          'audit',(SELECT coalesce(jsonb_agg(to_jsonb(a) ORDER BY a.id),'[]'::jsonb)
+            FROM trip_audit_logs a WHERE a.trip_id=$1),
+          'outbox_ids',(SELECT coalesce(jsonb_agg(event_id ORDER BY event_id),'[]'::jsonb)
+            FROM outbox_events WHERE trip_id=$1)
+        ) AS state`,
+        [tripId],
+      )
+    )[0].state;
+  }
   async function send(path, body = {}, options = {}) {
     const { user = owner, method = 'POST', key = randomUUID() } = options;
     const expected = Object.hasOwn(options, 'expected') ? options.expected : version;
@@ -501,6 +533,29 @@ export async function runDresscodeWorkflowScenarios({
     "UPDATE dresscode_polls SET closes_at=clock_timestamp()-interval '1 second',opened_at=clock_timestamp()-interval '1 minute' WHERE id=$1",
     [emptyPoll.body.data.id],
   );
+  const beforePreview = await snapshotDresscodeState(trip.id);
+  const preview = await request(
+    `${api}/clothing-notices/preview`,
+    'POST',
+    { scope_type: 'ACTIVITY', target_id: activityId },
+    bearer(owner),
+  );
+  check(preview, 200);
+  assert.equal(preview.body.data.rule_version, '2.1');
+  assert.equal(preview.body.data.plan_version, version);
+  assert.equal(preview.body.data.by_activity[0].activity_id, activityId);
+  assert.deepEqual(await snapshotDresscodeState(trip.id), beforePreview);
+  assert.equal(
+    (
+      await query('trip', 'SELECT status FROM dresscode_polls WHERE id=$1', [
+        emptyPoll.body.data.id,
+      ])
+    )[0].status,
+    'OPEN',
+  );
+  pass(
+    'Clothing preview leaves expired polls, confirmed colors, votes, manual text, receipts, audit and revisions unchanged',
+  );
   state = await read();
   assert.equal(state.polls.find((p) => p.id === emptyPoll.body.data.id).status, 'CLOSED');
   check(
@@ -665,4 +720,133 @@ export async function runDresscodeWorkflowScenarios({
   check(await request(api, 'GET', undefined, bearer(owner)), 200);
   check(await action('proposals', { scope_type: 'TRIP', title: 'Archived', options: colors }), 409);
   pass('Archived trips allow historical reads and reject dresscode mutations');
+
+  // These trusted server-side snapshots belong only to this isolated harness. No external
+  // POI/Weather request is needed, so acceptance does not depend on a live provider.
+  const noticeCreated = await request(
+    '/api/v1/trips',
+    'POST',
+    tripBody('Clothing notices occurrences'),
+    bearer(owner),
+  );
+  check(noticeCreated, 201);
+  const noticeTrip = noticeCreated.body.data;
+  const noticeApi = `/api/v1/trips/${noticeTrip.id}/dresscode/clothing-notices/preview`;
+  await query(
+    'trip',
+    "INSERT INTO trip_members(trip_id,user_id,role,joined_at) VALUES($1,$2,'MEMBER',clock_timestamp())",
+    [noticeTrip.id, member.id],
+  );
+  const locationRows = [];
+  for (const category of ['temple', 'beach']) {
+    locationRows.push(
+      (
+        await query(
+          'trip',
+          `INSERT INTO selected_locations(trip_id,provider,provider_place_id,name,metadata,source,fetched_at,created_by_user_id)
+           VALUES($1,'GEOAPIFY',$2,$3,$4::jsonb,'PROVIDER',clock_timestamp(),$5) RETURNING id`,
+          [
+            noticeTrip.id,
+            `clothing-fixture-${randomUUID()}`,
+            category,
+            JSON.stringify({ categories: [category] }),
+            owner.id,
+          ],
+        )
+      )[0],
+    );
+  }
+  const occurrences = [];
+  for (let position = 0; position < 3; position++) {
+    occurrences.push(
+      (
+        await query(
+          'trip',
+          `INSERT INTO activities(trip_id,selected_location_id,title,activity_type,starts_at,ends_at,position,created_by_user_id)
+           VALUES($1,$2,$3,'OTHER',$4,$5,$6,$7) RETURNING id`,
+          [
+            noticeTrip.id,
+            locationRows[position === 0 ? 0 : 1].id,
+            `Occurrence ${position}`,
+            noticeTrip.start_at,
+            new Date(Date.parse(noticeTrip.start_at) + 3600_000).toISOString(),
+            position,
+            owner.id,
+          ],
+        )
+      )[0].id,
+    );
+  }
+  await query(
+    'trip',
+    `INSERT INTO dress_codes(trip_id,scope_type,label,description,created_by_user_id)
+     VALUES($1,'TRIP','Manual outfit','Giữ nguyên lưu ý do người tổ chức nhập',$2)`,
+    [noticeTrip.id, owner.id],
+  );
+  const fixtureBefore = await snapshotDresscodeState(noticeTrip.id);
+  const previewNotices = await request(noticeApi, 'POST', { scope_type: 'TRIP' }, bearer(member));
+  check(previewNotices, 200);
+  const byActivity = previewNotices.body.data.by_activity;
+  assert.deepEqual(
+    byActivity.map((item) => item.activity_id),
+    occurrences,
+  );
+  assert.equal(byActivity[0].all[0].rule_id, 'C01_TEMPLE');
+  assert.equal(byActivity[0].all[0].advice_type, 'DIRECT');
+  for (const beach of byActivity.slice(1)) {
+    assert.equal(beach.all[0].rule_id, 'A03_SWIM');
+    assert.equal(beach.all[0].advice_type, 'CONDITIONAL');
+    assert.match(beach.all[0].message, /^Nếu /);
+    assert(beach.visible.length <= 3);
+    assert.deepEqual(beach.all, [...beach.visible, ...beach.overflow]);
+  }
+  assert.deepEqual(
+    previewNotices.body.data.shared_notices.find((item) => item.rule_id === 'A03_SWIM')
+      .activity_ids,
+    occurrences.slice(1),
+  );
+  assert.equal(previewNotices.body.data.advisories.length, 1);
+  assert(
+    previewNotices.body.data.by_activity.every((item) =>
+      item.all.every((n) => n.weather_scope === null),
+    ),
+  );
+  const subset = await request(
+    noticeApi,
+    'POST',
+    {
+      scope_type: 'DAY',
+      plan_date: byActivity[0].day_key,
+      activity_ids: occurrences.slice(1),
+    },
+    bearer(member),
+  );
+  check(subset, 200);
+  assert.deepEqual(
+    subset.body.data.by_activity.map((item) => item.activity_id),
+    occurrences.slice(1),
+  );
+  assert.deepEqual(subset.body.data.advisories, []);
+  check(await request(noticeApi, 'POST', { scope_type: 'TRIP' }, bearer(outsider)), 404);
+  check(
+    await request(
+      noticeApi,
+      'POST',
+      { scope_type: 'ACTIVITY', target_id: activityId },
+      bearer(member),
+    ),
+    400,
+  );
+  check(
+    await request(noticeApi, 'POST', { scope_type: 'TRIP', category: 'beach' }, bearer(member)),
+    400,
+  );
+  assert.deepEqual(await snapshotDresscodeState(noticeTrip.id), fixtureBefore);
+  await query('trip', 'UPDATE trips SET archived_at=clock_timestamp() WHERE id=$1', [
+    noticeTrip.id,
+  ]);
+  check(await request(noticeApi, 'POST', { scope_type: 'TRIP' }, bearer(member)), 200);
+  pass(
+    'Clothing notices resolve trusted categories, repeated POI occurrences, shared advice and same-day change advice without writes',
+  );
 }

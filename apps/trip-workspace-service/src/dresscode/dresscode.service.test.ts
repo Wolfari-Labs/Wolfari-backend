@@ -205,3 +205,379 @@ describe('dresscode service permission, voting and receipt boundaries', () => {
     }
   });
 });
+
+const plannedActivity = (n: number, overrides: Record<string, unknown> = {}) => ({
+  id: id(n),
+  title: 'Địa điểm có thể lặp lại',
+  activity_type: 'SWIMMING',
+  starts_at: '2026-12-08T02:00:00Z',
+  ends_at: '2026-12-08T03:00:00Z',
+  plan_date: '2026-12-08',
+  local_hour: 9,
+  latitude: '16.05',
+  longitude: '108.20',
+  metadata: { categories: ['beach'] },
+  provider: 'WOLFARI',
+  provider_place_id: 'same-original-poi',
+  ...overrides,
+});
+
+function previewHarness(
+  activities = [plannedActivity(101)],
+  initialAccess: Record<string, unknown> | null = { ...access, role: 'MEMBER' },
+) {
+  let reads = 0,
+    inTransaction = false;
+  let currentAccess = initialAccess;
+  const query = vi.fn(async (sql: string, params: unknown[] = []) => {
+    if (/\b(?:INSERT|UPDATE|DELETE|FOR UPDATE|pg_advisory_xact_lock)\b/i.test(sql))
+      throw new Error('A preview attempted to mutate or lock Trip data');
+    if (sql.includes('FROM trips t JOIN trip_members')) {
+      const row = reads++ === 0 ? initialAccess : currentAccess;
+      return { rows: row ? [row] : [] };
+    }
+    if (sql.startsWith('SELECT id FROM activities WHERE id=')) {
+      return { rows: activities.filter((activity) => activity.id === params[0]) };
+    }
+    if (sql.startsWith('SELECT $1::date')) return { rows: [{ valid: true }] };
+    if (sql.includes('FROM activities a JOIN trips')) return { rows: activities };
+    if (sql.startsWith('SET TRANSACTION')) return { rows: [] };
+    throw new Error(`Unexpected preview SQL: ${sql}`);
+  });
+  const travel = {
+    rankDresscode: vi.fn(),
+    evaluateClothingNotices: vi.fn(async (rpc: { context_json: string }) => {
+      expect(inTransaction).toBe(false);
+      const context = JSON.parse(rpc.context_json) as {
+        activities: { id: string; category_candidates: string[]; plan_date: string | null }[];
+      };
+      return {
+        result_json: JSON.stringify({
+          rule_version: '2.1',
+          by_activity: context.activities.map((activity) => ({
+            activity_id: activity.id,
+            category: activity.category_candidates[0] ?? null,
+            day_key: activity.plan_date,
+            exposure: 'UNKNOWN',
+            all: [],
+            visible: [],
+            overflow: [],
+          })),
+          shared_notices: [],
+          individual_notices: [],
+          advisories: [],
+          warnings: [],
+        }),
+      };
+    }),
+  };
+  const database = {
+    query,
+    withTransaction: async (work: (client: { query: typeof query }) => Promise<unknown>) => {
+      inTransaction = true;
+      try {
+        return await work({ query });
+      } finally {
+        inTransaction = false;
+      }
+    },
+  } as unknown as DatabaseProvider;
+  const service = new DresscodeService(
+    database,
+    travel as unknown as TravelClient,
+    { get: () => undefined } as unknown as ConfigService,
+  );
+  const input = (payload: Record<string, unknown>): DresscodeInput => ({
+    action: 'PREVIEW_CLOTHING_NOTICES',
+    actorUserId: actor,
+    tripId,
+    correlationId: id(10),
+    payload,
+  });
+  return {
+    service,
+    query,
+    travel,
+    input,
+    setCurrentAccess: (row: Record<string, unknown> | null) => {
+      currentAccess = row;
+    },
+  };
+}
+
+describe('read-only clothing notices preview', () => {
+  it('lets a current member preview without an operation ID and never calls the color workflow', async () => {
+    const h = previewHarness([
+      plannedActivity(101),
+      plannedActivity(102, { starts_at: null, ends_at: null, local_hour: null }),
+    ]);
+    const result = await h.service.execute(h.input({ scope_type: 'TRIP' }));
+    expect(result).toMatchObject({
+      rule_version: '2.1',
+      plan_version: 4,
+      scope: { scope_type: 'TRIP' },
+    });
+    expect((result.by_activity as unknown[]).length).toBe(2);
+    expect(h.travel.rankDresscode).not.toHaveBeenCalled();
+    expect(h.query.mock.calls.filter(([sql]) => sql.startsWith('SET TRANSACTION'))).toHaveLength(2);
+    expect(
+      h.query.mock.calls.filter(([sql]) => sql.includes('FROM trips t JOIN trip_members')),
+    ).toHaveLength(2);
+    expect(
+      h.query.mock.calls.some(([sql]) =>
+        /dresscode_polls|trip_operations|dresscode_recommendations|outbox_events|audit_logs/.test(
+          sql,
+        ),
+      ),
+    ).toBe(false);
+    const context = JSON.parse(h.travel.evaluateClothingNotices.mock.calls[0]![0].context_json);
+    expect(context.activities.map((activity: { id: string }) => activity.id)).toEqual([
+      id(101),
+      id(102),
+    ]);
+  });
+
+  it('only sends canonical stored location categories, never behavior, title or environment fallback', async () => {
+    const h = previewHarness([
+      plannedActivity(101, {
+        metadata: { categories: [' Beach ', 'beach', 'tourism.beach'], environment: 'OUTDOOR' },
+      }),
+      plannedActivity(102, { metadata: null }),
+    ]);
+    await h.service.execute(h.input({ scope_type: 'TRIP' }));
+    const context = JSON.parse(h.travel.evaluateClothingNotices.mock.calls[0]![0].context_json);
+    expect(context.activities[0]).toEqual({
+      id: id(101),
+      category_candidates: ['beach'],
+      plan_date: '2026-12-08',
+      starts_at: '2026-12-08T02:00:00.000Z',
+      ends_at: '2026-12-08T03:00:00.000Z',
+      latitude: 16.05,
+      longitude: 108.2,
+      provider: 'WOLFARI',
+      provider_place_id: 'same-original-poi',
+    });
+    expect(context.activities[1].category_candidates).toEqual([]);
+    expect(context.activities[1]).not.toHaveProperty('activity_type');
+    expect(context.activities[1]).not.toHaveProperty('title');
+    expect(context.activities[1]).not.toHaveProperty('environment');
+  });
+
+  it('selects a subset inside DAY/SESSION and excludes unscheduled items from sessions', async () => {
+    const h = previewHarness([
+      plannedActivity(101),
+      plannedActivity(102, { local_hour: 19 }),
+      plannedActivity(103, { local_hour: null, starts_at: null, ends_at: null }),
+      plannedActivity(104, { plan_date: '2026-12-09' }),
+    ]);
+    const day = await h.service.execute(
+      h.input({ scope_type: 'DAY', plan_date: '2026-12-08', activity_ids: [id(103), id(101)] }),
+    );
+    expect((day.by_activity as { activity_id: string }[]).map((a) => a.activity_id)).toEqual([
+      id(101),
+      id(103),
+    ]);
+    const session = await h.service.execute(
+      h.input({ scope_type: 'SESSION', plan_date: '2026-12-08', session: 'MORNING' }),
+    );
+    expect((session.by_activity as { activity_id: string }[]).map((a) => a.activity_id)).toEqual([
+      id(101),
+    ]);
+    await expect(
+      h.service.execute(
+        h.input({
+          scope_type: 'SESSION',
+          plan_date: '2026-12-08',
+          session: 'MORNING',
+          activity_ids: [id(103)],
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('rejects missing membership, cross-trip IDs and selected IDs outside the current scope', async () => {
+    const missing = previewHarness(undefined, null);
+    await expect(
+      missing.service.execute(missing.input({ scope_type: 'TRIP' })),
+    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
+    expect(missing.travel.evaluateClothingNotices).not.toHaveBeenCalled();
+    for (const payload of [
+      { scope_type: 'ACTIVITY', target_id: id(999) },
+      { scope_type: 'TRIP', activity_ids: [id(999)] },
+      { scope_type: 'DAY', plan_date: '2026-12-09', activity_ids: [id(101)] },
+    ]) {
+      const h = previewHarness();
+      await expect(h.service.execute(h.input(payload))).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+      expect(h.travel.evaluateClothingNotices).not.toHaveBeenCalled();
+    }
+  });
+
+  it('validates selection shape and rejects injected evidence before reading Trip data', async () => {
+    for (const payload of [
+      { scope_type: 'TRIP', activity_ids: [] },
+      { scope_type: 'TRIP', activity_ids: [id(101), id(101)] },
+      { scope_type: 'TRIP', activity_ids: ['invalid'] },
+      { scope_type: 'TRIP', activity_ids: Array.from({ length: 201 }, (_, n) => id(n + 100)) },
+      { scope_type: 'ACTIVITY', target_id: id(101), activity_ids: [id(101)] },
+      { scope_type: 'TRIP', category: 'beach' },
+      { scope_type: 'TRIP', weather: {} },
+      { scope_type: 'TRIP', waterEntry: true },
+    ]) {
+      const h = previewHarness();
+      await expect(h.service.execute(h.input(payload))).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+      });
+      expect(h.query).not.toHaveBeenCalled();
+    }
+  });
+
+  it('accepts 200 occurrences but refuses a larger automatically resolved scope without truncation', async () => {
+    const activities = Array.from({ length: 201 }, (_, n) => plannedActivity(n + 100));
+    const h = previewHarness(activities);
+    await expect(h.service.execute(h.input({ scope_type: 'TRIP' }))).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      details: { reason: 'ACTIVITY_LIMIT_EXCEEDED' },
+    });
+    expect(h.travel.evaluateClothingNotices).not.toHaveBeenCalled();
+    const result = await h.service.execute(
+      h.input({ scope_type: 'TRIP', activity_ids: activities.slice(0, 200).map((a) => a.id) }),
+    );
+    expect(result.by_activity).toHaveLength(200);
+  });
+
+  it('returns an empty or archived scope without changing workflow state', async () => {
+    const empty = previewHarness([]);
+    const result = await empty.service.execute(empty.input({ scope_type: 'TRIP' }));
+    expect(result).toMatchObject({
+      by_activity: [],
+      warnings: [{ code: 'NO_ACTIVITIES_IN_SCOPE', activity_ids: [] }],
+    });
+    expect(empty.travel.evaluateClothingNotices).not.toHaveBeenCalled();
+    const archived = previewHarness(undefined, { ...access, archived_at: new Date() });
+    await expect(
+      archived.service.execute(archived.input({ scope_type: 'ACTIVITY', target_id: id(101) })),
+    ).resolves.toMatchObject({ rule_version: '2.1' });
+  });
+
+  it('rechecks current access and revision after Travel without retrying', async () => {
+    const changed = previewHarness();
+    changed.setCurrentAccess({ ...access, plan_version: 5 });
+    await expect(
+      changed.service.execute(changed.input({ scope_type: 'TRIP' })),
+    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT', details: { plan_version: 5 } });
+    expect(changed.travel.evaluateClothingNotices).toHaveBeenCalledTimes(1);
+    const departed = previewHarness();
+    departed.setCurrentAccess(null);
+    await expect(
+      departed.service.execute(departed.input({ scope_type: 'TRIP' })),
+    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
+  });
+
+  it('rejects malformed, incomplete or cross-activity upstream results as unavailable', async () => {
+    for (const value of [
+      null,
+      { rule_version: '2.0' },
+      {
+        rule_version: '2.1',
+        by_activity: [],
+        shared_notices: [],
+        individual_notices: [],
+        advisories: [],
+        warnings: [],
+      },
+      {
+        rule_version: '2.1',
+        by_activity: [{ activity_id: id(999), all: [], visible: [], overflow: [] }],
+        shared_notices: [],
+        individual_notices: [],
+        advisories: [],
+        warnings: [],
+      },
+    ]) {
+      const h = previewHarness();
+      h.travel.evaluateClothingNotices.mockResolvedValue({ result_json: JSON.stringify(value) });
+      await expect(h.service.execute(h.input({ scope_type: 'TRIP' }))).rejects.toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    }
+    const h = previewHarness();
+    h.travel.evaluateClothingNotices.mockRejectedValue({ code: 14 });
+    await expect(h.service.execute(h.input({ scope_type: 'TRIP' }))).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+  });
+
+  it('accepts complete notices and rejects malformed fields or references from Travel', async () => {
+    const notice = {
+      activity_id: id(101),
+      rule_id: 'A03_SWIM',
+      advice_type: 'CONDITIONAL',
+      requirement: 'RECOMMENDED',
+      title: 'Trang phục khi xuống nước',
+      message: 'Nếu dự định xuống nước, hãy chuẩn bị đồ bơi phù hợp và quần áo khô để thay.',
+      priority: 50,
+      day_key: '2026-12-08',
+      weather_scope: null,
+      source_rule_ids: [],
+    };
+    const valid = {
+      rule_version: '2.1',
+      by_activity: [
+        {
+          activity_id: id(101),
+          category: 'beach',
+          day_key: '2026-12-08',
+          exposure: 'OUTDOOR',
+          all: [notice],
+          visible: [notice],
+          overflow: [],
+        },
+      ],
+      shared_notices: [],
+      individual_notices: [{ activity_id: id(101), rule_id: 'A03_SWIM' }],
+      advisories: [],
+      warnings: [],
+    };
+    const h = previewHarness();
+    h.travel.evaluateClothingNotices.mockResolvedValue({ result_json: JSON.stringify(valid) });
+    await expect(h.service.execute(h.input({ scope_type: 'TRIP' }))).resolves.toMatchObject(valid);
+    for (const invalid of [
+      {
+        ...valid,
+        by_activity: [{ ...valid.by_activity[0], day_key: '2026-12-09' }],
+      },
+      {
+        ...valid,
+        by_activity: [
+          {
+            ...valid.by_activity[0],
+            all: [{ ...notice, requirement: 'MANDATORY' }],
+            visible: [{ ...notice, requirement: 'MANDATORY' }],
+          },
+        ],
+      },
+      { ...valid, individual_notices: [{ activity_id: id(999), rule_id: 'A03_SWIM' }] },
+      { ...valid, warnings: [{ code: 'WEATHER_UNAVAILABLE', activity_ids: [id(999)] }] },
+      {
+        ...valid,
+        advisories: [
+          {
+            advisory_type: 'CHANGE_OF_CLOTHES',
+            advice_type: 'CONDITIONAL',
+            requirement: 'RECOMMENDED',
+            day_key: '2026-12-09',
+            activity_ids: [id(101), id(999)],
+            message: 'Nếu dự định xuống nước...',
+          },
+        ],
+      },
+    ]) {
+      h.travel.evaluateClothingNotices.mockResolvedValue({ result_json: JSON.stringify(invalid) });
+      await expect(h.service.execute(h.input({ scope_type: 'TRIP' }))).rejects.toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+      });
+    }
+  });
+});
