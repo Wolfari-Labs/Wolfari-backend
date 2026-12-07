@@ -50,7 +50,7 @@ export class DresscodeNotificationConsumer
     @Inject(DresscodeNotificationService)
     private readonly service: Pick<DresscodeNotificationService, 'process'>,
   ) {
-    this.enabled = notificationEnabled(config.get('AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED'));
+    this.enabled = notificationEnabled(config);
   }
 
   get connected(): boolean {

@@ -6,6 +6,17 @@ const trip = '10000000-0000-4000-8000-000000000001';
 const rec = '30000000-0000-4000-8000-000000000003';
 
 describe('Recommendation Gateway routes', () => {
+  it('matches the two dedicated DSS routes only for POST', () => {
+    for (const [suffix, action] of [
+      ['recommendations/route-order', 'ROUTE_ORDER'],
+      ['schedule-validation', 'VALIDATE_SCHEDULE'],
+    ]) {
+      const path = '/api/v1/trips/' + trip + '/' + suffix;
+      expect(recommendationRoute('POST', path)).toEqual({ action, id: trip });
+      expect(recommendationRoute('GET', path)).toBeNull();
+      expect(() => recommendationRoute('POST', path.replace(trip, 'x'))).toThrow();
+    }
+  });
   it('maps preview, apply and ignore and rejects other methods', () => {
     expect(recommendationRoute('POST', `/api/v1/trips/${trip}/recommendations`)).toEqual({
       action: 'PREVIEW',

@@ -1,0 +1,340 @@
+{
+  "status": "PASS",
+  "gates": [
+    "DATA",
+    "ENGINE",
+    "TX",
+    "RUNTIME",
+    "LOAD",
+    "OPS",
+    "RELEASE"
+  ],
+  "proof_hashes_checked": 37,
+  "unique_paths": 33,
+  "candidate": "3bba56e627902b9897bb0e6cc7b9a649d90bf8d4",
+  "handoff": "0c6bce08cf252fc0e0dc86f929ebefe5302906fa",
+  "source": "382f56a77364f58af86df71419ab1b1cc108f3c6e409d553ff9f21154a437316",
+  "dist": "243e4c6c514f66e8e4a40c329e4b80bb62aa9a7ea6f290ae7166602719f46895",
+  "manifest": "a08ad23f96ce9b02d7779da8c0180581117f263f6a687b0afba77f7407d9e973",
+  "checkpoint": "d6d9a88b4eb1746fe22f42f2389383fd0f83f7f48c39d020e7a3b8e2f95137f3",
+  "history_commits": 14,
+  "expected_after_approval_commit": 15,
+  "merge_commit_additional": 1,
+  "ci_jobs_before": 28,
+  "github_review": "0/1 required; mergeable true, mergeable_state blocked",
+  "preserved_commits": [
+    "a6928a6e108973543967747d55568ea303f789a9",
+    "fca242e8c81d9f2d4997f582e1130369e618a15c",
+    "b7569075b193579a4e7c09b11fbd00f27144aa5d",
+    "ea7592d41280432936cab600522b0b155a2be163",
+    "6148d0227047cf666eadc3b60010792499d3e67e",
+    "d9a61325280c52b3162fce7e365d9c309dc647d8",
+    "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+    "c85c8410fb45165c96785d7031bf40c866b3e60d",
+    "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+    "620375033cd5e02ebc504fe5385e650b883a6e72",
+    "e8dc7670def31e3b3c44281841a80ded42db3b60",
+    "eba6873c9a346efd55eb24563562278710b834fb",
+    "3bba56e627902b9897bb0e6cc7b9a649d90bf8d4",
+    "0c6bce08cf252fc0e0dc86f929ebefe5302906fa"
+  ],
+  "approval_id": "APR-G3-20261206",
+  "approved_at": "2026-12-06T15:50:42.825528+00:00",
+  "approval_basis": "Project Owner message G3 APPROVAL & FINAL HANDOFF",
+  "implementation_approval": "APPROVED",
+  "phase_state": "ACCEPTED",
+  "release_state": "READY_FOR_APPROVAL",
+  "agent_merge_authorization": "NONE; Project Owner performs the regular merge on GitHub",
+  "production_deployment_approval": "NONE",
+  "production_snapshot_activation_approval": "NONE",
+  "merge_readiness": "BLOCKED_REQUIRED_GITHUB_REVIEW",
+  "required_approving_reviews": 1,
+  "approving_reviews_observed": 0,
+  "pre_approval_pr": {
+    "number": 41,
+    "url": "https://github.com/Wolfari-Labs/Wolfari-backend/pull/41",
+    "head": "0c6bce08cf252fc0e0dc86f929ebefe5302906fa",
+    "base_sha": "2231034b63989ec34df50f8b46a3bc6d16ea9e36",
+    "state": "open",
+    "draft": false,
+    "merged": false,
+    "mergeable": true,
+    "mergeable_state": "blocked",
+    "merge_commit_sha": "57670f36a9c9f06a0ad9c49327b89df417793806",
+    "commits": 14
+  },
+  "pre_approval_ci": [
+    {
+      "id": 47662071236,
+      "event": "push",
+      "head": "0c6bce08cf252fc0e0dc86f929ebefe5302906fa",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236",
+      "jobs": [
+        {
+          "name": "contracts (ubuntu-latest)",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637073"
+        },
+        {
+          "name": "trip-invitations-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637214"
+        },
+        {
+          "name": "database-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637217"
+        },
+        {
+          "name": "trip-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637218"
+        },
+        {
+          "name": "finance-notification-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637251"
+        },
+        {
+          "name": "contracts (windows-latest)",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637282"
+        },
+        {
+          "name": "trip-members-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637290"
+        },
+        {
+          "name": "notification-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637292"
+        },
+        {
+          "name": "mobile-completion-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637298"
+        },
+        {
+          "name": "identity-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637299"
+        },
+        {
+          "name": "finance-outbox-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637339"
+        },
+        {
+          "name": "finance-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637351"
+        },
+        {
+          "name": "demo1-acceptance",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637400"
+        },
+        {
+          "name": "price-watch-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662071236/job/146121637404"
+        }
+      ]
+    },
+    {
+      "id": 47662157900,
+      "event": "pull_request",
+      "head": "0c6bce08cf252fc0e0dc86f929ebefe5302906fa",
+      "attempt": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900",
+      "jobs": [
+        {
+          "name": "price-watch-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914214"
+        },
+        {
+          "name": "notification-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914397"
+        },
+        {
+          "name": "demo1-acceptance",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914409"
+        },
+        {
+          "name": "database-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914413"
+        },
+        {
+          "name": "trip-invitations-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914428"
+        },
+        {
+          "name": "finance-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914437"
+        },
+        {
+          "name": "mobile-completion-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914438"
+        },
+        {
+          "name": "contracts (windows-latest)",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914442"
+        },
+        {
+          "name": "finance-outbox-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914443"
+        },
+        {
+          "name": "trip-members-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914446"
+        },
+        {
+          "name": "contracts (ubuntu-latest)",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914468"
+        },
+        {
+          "name": "finance-notification-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914492"
+        },
+        {
+          "name": "identity-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914540"
+        },
+        {
+          "name": "trip-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "html_url": "https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/47662157900/job/146121914575"
+        }
+      ]
+    }
+  ],
+  "required_contexts": [],
+  "post_approval_ci": "Must verify on the one new approval/handoff revision after push",
+  "expected_pr_commits": 15,
+  "new_main_commits_with_regular_merge": 16,
+  "checkpoint_id": "CP-20261206T155042Z-33",
+  "commit_breakdown": {
+    "branch_preparation": 1,
+    "phase_2": 8,
+    "phase_3_implementation_and_handoff": 5,
+    "this_approval_handoff": 1
+  },
+  "limitations": {
+    "hanoi_search": "First 4 km cold query hit PostgreSQL 5s timeout; two identical acceptance reruns passed",
+    "hours": "4308/752011 source-supported hours; live proposals marked conditional/INDETERMINATE",
+    "local_durability": "Graph and PostgreSQL volume remain LOCAL_ONLY",
+    "off_host_recovery": "NOT_VERIFIED; no storage target authorized"
+  },
+  "criteria": {
+    "source": "PHASE_GATES.md section 5, MASTER_STRATEGY.md sections 17-19, PHASE_3_VALIDATION_AND_RELEASE.md sections 7-13",
+    "hours": "Missing hours explicitly allowed when field evidence/status and conditional result retained",
+    "timeout": "Catalog and solver measured separately. No catalog zero-timeout SLO is specified. Cold failure retained, successful six-region route/Apply and bounded degradation evidenced",
+    "recovery": "Local migration/CAS/code-data-graph rollback and exact graph restore rehearsed. The scope permits LOCAL_ONLY and does not require an off-host target for implementation approval",
+    "deployment": "No production target granted; deployment and production timers remain NOT_RUN"
+  },
+  "history": [
+    {
+      "sha": "a6928a6e108973543967747d55568ea303f789a9",
+      "subject": "docs(dss): establish the shared P2 and P3 milestone baseline"
+    },
+    {
+      "sha": "fca242e8c81d9f2d4997f582e1130369e618a15c",
+      "subject": "feat(dss): [P2-02] evaluate visit windows and immutable reservations"
+    },
+    {
+      "sha": "b7569075b193579a4e7c09b11fbd00f27144aa5d",
+      "subject": "feat(dss): [P2-04] schedule route orders with bounded feasible insertion"
+    },
+    {
+      "sha": "ea7592d41280432936cab600522b0b155a2be163",
+      "subject": "feat(dss): [P2-09] validate temporal conflicts and directed adjacencies"
+    },
+    {
+      "sha": "6148d0227047cf666eadc3b60010792499d3e67e",
+      "subject": "feat(travel): [P2-05] orchestrate bounded route search and schedule evidence"
+    },
+    {
+      "sha": "d9a61325280c52b3162fce7e365d9c309dc647d8",
+      "subject": "feat(trip): [P2-06] integrate route previews, atomic apply and validation pages"
+    },
+    {
+      "sha": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "subject": "test(dss): [P2-11] verify route proposals and transactional outcomes end to end"
+    },
+    {
+      "sha": "c85c8410fb45165c96785d7031bf40c866b3e60d",
+      "subject": "fix(dss): [P2-12] enforce receipt expiry and finalize G2 verification"
+    },
+    {
+      "sha": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "subject": "docs(dss): [P2-12] record G2 approval and Phase 3 handoff"
+    },
+    {
+      "sha": "620375033cd5e02ebc504fe5385e650b883a6e72",
+      "subject": "test(dss): [P3-02] reconcile full source dispositions and pin entry evidence"
+    },
+    {
+      "sha": "e8dc7670def31e3b3c44281841a80ded42db3b60",
+      "subject": "feat(dss): [P3-06] bound client cancellation and verify refresh and recovery"
+    },
+    {
+      "sha": "eba6873c9a346efd55eb24563562278710b834fb",
+      "subject": "test(dss): [P3-10] integrate live acceptance, recovery and release gates"
+    },
+    {
+      "sha": "3bba56e627902b9897bb0e6cc7b9a649d90bf8d4",
+      "subject": "fix(contracts): [P3-10] refresh reviewed Gateway source inventory"
+    },
+    {
+      "sha": "0c6bce08cf252fc0e0dc86f929ebefe5302906fa",
+      "subject": "docs(dss): [P3-12] hand off verified G3 release candidate"
+    }
+  ]
+}

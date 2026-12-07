@@ -286,9 +286,34 @@ export interface GetRecommendationResponse {
   provider_sources?: ProviderMetadata[] | undefined;
 }
 
+export interface RecommendRouteOrderRequest {
+  snapshot_json?: string | undefined;
+  request_json?: string | undefined;
+}
+
+export interface RecommendRouteOrderResponse {
+  result_json?: string | undefined;
+}
+
+export interface ValidateScheduleRequest {
+  snapshot_json?: string | undefined;
+  request_json?: string | undefined;
+}
+
+export interface ValidateScheduleResponse {
+  result_json?: string | undefined;
+}
+
 export const WOLFARI_TRAVEL_V1_PACKAGE_NAME = "wolfari.travel.v1";
 
 export interface TravelServiceClient {
+  recommendRouteOrder(
+    request: RecommendRouteOrderRequest,
+    metadata?: Metadata,
+  ): Observable<RecommendRouteOrderResponse>;
+
+  validateSchedule(request: ValidateScheduleRequest, metadata?: Metadata): Observable<ValidateScheduleResponse>;
+
   /** Trip supplies an authorized, server-owned activity snapshot. */
 
   rankDresscode(request: RankDresscodeRequest, metadata?: Metadata): Observable<RankDresscodeResponse>;
@@ -314,6 +339,16 @@ export interface TravelServiceClient {
 }
 
 export interface TravelServiceController {
+  recommendRouteOrder(
+    request: RecommendRouteOrderRequest,
+    metadata?: Metadata,
+  ): Promise<RecommendRouteOrderResponse> | Observable<RecommendRouteOrderResponse> | RecommendRouteOrderResponse;
+
+  validateSchedule(
+    request: ValidateScheduleRequest,
+    metadata?: Metadata,
+  ): Promise<ValidateScheduleResponse> | Observable<ValidateScheduleResponse> | ValidateScheduleResponse;
+
   /** Trip supplies an authorized, server-owned activity snapshot. */
 
   rankDresscode(
@@ -362,6 +397,8 @@ export interface TravelServiceController {
 export function TravelServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
+      "recommendRouteOrder",
+      "validateSchedule",
       "rankDresscode",
       "evaluateClothingNotices",
       "searchPlaces",

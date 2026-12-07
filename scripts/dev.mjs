@@ -67,6 +67,7 @@ async function main() {
   for (const app of apps) await readEnv(resolve(configRoot, 'apps', app.name, '.env'));
   await restartAll();
   if (stopping) return;
+  if (process.connected) process.send({ type: 'apps-started' });
   if (demo) {
     console.log('Wolfari demo đang chạy (không hot reload). Restart demo để áp dụng thay đổi source; Ctrl+C để đóng app và pool.');
     return;

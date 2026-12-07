@@ -4,6 +4,7 @@ import { PlanPdfService } from './plan-pdf.service';
 import { DressCodeImageService } from './planning/dress-code-image.service';
 import { TripCoverService } from './trip-cover.service';
 import { PlanItemsService } from './planning/plan-items.service';
+import { DssRouteService } from './planning/dss-route.service';
 import { RecommendationService } from './planning/recommendation.service';
 import { PlanGrpcHandlers } from './planning/plan.grpc';
 import { LocationService } from './planning/location.service';
@@ -154,6 +155,7 @@ export class TripGrpcController implements TripV1.TripServiceController {
     private readonly dressImages?: DressCodeImageService,
     private readonly covers?: TripCoverService,
     private readonly recommendations?: RecommendationService,
+    private readonly dss?: DssRouteService,
     private readonly dresscodeHandlers?: DresscodeGrpcHandlers,
   ) {}
 
@@ -297,6 +299,27 @@ export class TripGrpcController implements TripV1.TripServiceController {
         ),
       };
     });
+  }
+  private dssRequest(method:'PreviewRouteOrder'|'ValidateSchedule',request:{actor_user_id?:string;trip_id?:string;request_json?:string},
+    metadata?:Metadata,call?: DeadlineCall & {once?(event:'cancelled',callback:()=>void):unknown;removeListener?(event:'cancelled',callback:()=>void):unknown;cancelled?:boolean}) {
+    const correlation=this.authorize(method,metadata);
+    return this.execute(async ()=>{
+      if (!this.dss) throw Error('DSS unavailable');
+      const controller=new AbortController(),cancel=()=>controller.abort();
+      call?.once?.('cancelled',cancel); if(call?.cancelled)cancel();
+      const deadline=Math.min(Date.now()+8000,call?Number(call.getDeadline())-100:Infinity);
+      try {
+        const result=method==='PreviewRouteOrder'?await this.dss.preview(request,correlation,deadline,controller.signal):
+          await this.dss.validate(request,correlation,deadline,controller.signal);
+        return {result_json:JSON.stringify(result)};
+      } finally {call?.removeListener?.('cancelled',cancel);}
+    });
+  }
+  previewRouteOrder(request:{actor_user_id?:string;trip_id?:string;request_json?:string},metadata?:Metadata,call?:DeadlineCall) {
+    return this.dssRequest('PreviewRouteOrder',request,metadata,call);
+  }
+  validateSchedule(request:{actor_user_id?:string;trip_id?:string;request_json?:string},metadata?:Metadata,call?:DeadlineCall) {
+    return this.dssRequest('ValidateSchedule',request,metadata,call);
   }
   applyRecommendation(
     request: TripV1.ApplyRecommendationRequest,

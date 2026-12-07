@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
 import type { DatabaseProvider } from '@wolfari/database';
 import {
   dresscodeNotificationEvent,
   InvalidDresscodeNotificationEvent,
+  notificationEnabled,
 } from './dresscode-notification.event';
 import {
   DresscodeNotificationService,
   noticeContext,
   type DresscodeNotice,
 } from './dresscode-notification.service';
-import type { DresscodeNotificationClient } from './dresscode-notification.client';
+import { DresscodeNotificationClient } from './dresscode-notification.client';
 import { DresscodeNotificationRepository } from './dresscode-notification.repository';
 
 const trip = randomUUID(),
@@ -49,6 +51,23 @@ const notice: DresscodeNotice = {
 const ctx = (notices = [notice]) => ({ trip_id: trip, source_version: 8, notifications: notices });
 
 describe('dresscode notification validation', () => {
+  it('starts with legacy trial configuration and preserves the production transport restriction', () => {
+    const trial = {
+      NODE_ENV: 'production',
+      WOLFARI_DEPLOYMENT_PROFILE: 'single-host-trial',
+      AUTOMATION_TRIP_SECRET: 'a'.repeat(32),
+      AUTOMATION_IDENTITY_SECRET: 'b'.repeat(32),
+    };
+    const legacyConfig = new ConfigService(trial);
+    expect(notificationEnabled(legacyConfig)).toBe(false);
+    expect(() => new DresscodeNotificationClient(legacyConfig)).not.toThrow();
+    const enabled = new ConfigService({
+      ...trial,
+      AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED: 'true',
+    });
+    expect(() => new DresscodeNotificationClient(enabled)).toThrow('requires TLS');
+    expect(notificationEnabled(new ConfigService({ NODE_ENV: 'development' }))).toBe(true);
+  });
   it('accepts only schema-validated Trip PlanUpdated facts and derives bounded IDs', () => {
     const body = envelope();
     expect(dresscodeNotificationEvent(body)).toMatchObject({

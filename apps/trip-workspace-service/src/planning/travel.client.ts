@@ -1,8 +1,11 @@
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Client, credentials, Metadata } from '@grpc/grpc-js';
+import { Client, credentials, Metadata, status } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
 import { GRPC_LOADER_OPTIONS, PROTO_PATHS, TravelV1 } from '@wolfari/contracts/grpc';
+
+import { fail, TripError } from '../trip-common';
+import { DSS_POLICY } from '@wolfari/dss-core';
 
 const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)[
   'wolfari.travel.v1.TravelService'
@@ -53,6 +56,66 @@ export class TravelClient implements OnApplicationShutdown {
           error ? reject(error) : resolve(response as TravelV1.GetRecommendationResponse),
       ),
     );
+  }
+  async dss(
+    methodName: 'RecommendRouteOrder' | 'ValidateSchedule',
+    snapshot: unknown,
+    request: unknown,
+    correlation: string,
+    parentDeadline: number,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
+    const client = this.client;
+    const deadline = Math.min(parentDeadline, Date.now() + DSS_POLICY.travelDeadlineMs);
+    if (!client || signal?.aborted || deadline <= Date.now())
+      return fail('SERVICE_UNAVAILABLE', 503);
+    const method = service[methodName] as unknown as MethodDefinition<
+      { snapshot_json: string; request_json: string },
+      { result_json?: string }
+    >;
+    const metadata = new Metadata();
+    metadata.set('x-caller-service', 'Trip');
+    metadata.set('x-service-secret', this.secret);
+    metadata.set('x-correlation-id', correlation);
+    const result = await new Promise<{ result_json?: string }>((resolve, reject) => {
+      const call = client.makeUnaryRequest(
+        method.path,
+        method.requestSerialize,
+        method.responseDeserialize,
+        { snapshot_json: JSON.stringify(snapshot), request_json: JSON.stringify(request) },
+        metadata,
+        { deadline },
+        (error, response) => {
+          signal?.removeEventListener('abort', cancel);
+          if (!error && response) return resolve(response);
+          let domain: Record<string, unknown> = {};
+          try {
+            domain = JSON.parse(error?.details ?? '{}');
+          } catch {
+            /* Transport failure. */
+          }
+          if (domain?.code === 'DSS_SCOPE_TOO_LARGE' || domain?.code === 'UNSUPPORTED_DSS_SCOPE')
+            return reject(
+              new TripError(
+                domain.code,
+                422,
+                domain.details && typeof domain.details === 'object' ? domain.details : null,
+              ),
+            );
+          if (error?.code === status.RESOURCE_EXHAUSTED)
+            return reject(new TripError('RESOURCE_EXHAUSTED', 429, { reason: 'DSS_QUEUE_FULL' }));
+          reject(new TripError('SERVICE_UNAVAILABLE', 503));
+        },
+      );
+      const cancel = () => call.cancel();
+      signal?.addEventListener('abort', cancel, { once: true });
+      if (signal?.aborted) cancel();
+    });
+    try {
+      return JSON.parse(result.result_json!);
+    } catch {
+      return fail('SERVICE_UNAVAILABLE', 503);
+    }
   }
   rankDresscode(
     request: { context_json: string },

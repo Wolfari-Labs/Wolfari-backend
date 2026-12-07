@@ -23,6 +23,7 @@ export class TripClient {
     methodName: string,
     request: Request,
     correlationId: string,
+    signal?: AbortSignal,
   ): Promise<Response> {
     const method = tripService[methodName] as unknown as
       MethodDefinition<Request, Response> | undefined;
@@ -31,8 +32,10 @@ export class TripClient {
     metadata.set('x-caller-service', 'ApiGateway');
     metadata.set('x-service-secret', this.secret);
     metadata.set('x-correlation-id', correlationId);
-    return new Promise((resolve, reject) =>
-      this.client.makeUnaryRequest(
+    if (signal?.aborted) return Promise.reject(signal.reason);
+    return new Promise((resolve, reject) => {
+      const abort = () => call.cancel();
+      const call = this.client.makeUnaryRequest(
         method.path,
         method.requestSerialize,
         method.responseDeserialize,
@@ -45,10 +48,15 @@ export class TripClient {
               (entry) => entry.service === 'TripService' && entry.method === methodName,
             )?.deadline_ms ?? 2000),
         },
-        (error: ServiceError | null, response?: Response) =>
-          error ? reject(error) : resolve(response as Response),
-      ),
-    );
+        (error: ServiceError | null, response?: Response) => {
+          signal?.removeEventListener('abort', abort);
+          if (error) reject(error);
+          else resolve(response as Response);
+        },
+      );
+      signal?.addEventListener('abort', abort, { once: true });
+      if (signal?.aborted) abort();
+    });
   }
 
   createTrip(request: RpcMessage, correlationId: string) {

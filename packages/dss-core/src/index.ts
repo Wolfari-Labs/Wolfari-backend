@@ -1,4 +1,9 @@
 export * from './facts';
+export * from './engine-types';
+export * from './opening-hours';
+export * from './request';
+export * from './solve-day';
+export * from './temporal';
 export type * from './contracts';
 export const DSS_SCOPE = Object.freeze(['01', '22', '31', '46', '48', '79'] as const);
 export const DSS_ROUTE_POLICY = Object.freeze({
@@ -80,7 +85,9 @@ export function duration(input: DurationInput) {
       interval.endMs <= interval.startMs)
   )
     throw new RangeError('INVALID_INTERVAL');
-  if (overrideMinutes != null && (!Number.isFinite(overrideMinutes) || overrideMinutes <= 0))
+  const usableMinutes = (n: number) =>
+    Number.isSafeInteger(Math.round(n * 60000)) && Math.round(n * 60000) > 0;
+  if (overrideMinutes != null && !usableMinutes(overrideMinutes))
     throw new RangeError('INVALID_DURATION_OVERRIDE');
   if (interval && (!interval.movable || overrideMinutes == null))
     return { minutes: (interval.endMs - interval.startMs) / 60000, origin: 'INTERVAL' } as const;
@@ -90,7 +97,7 @@ export function duration(input: DurationInput) {
     ['SAVED', input.savedMinutes],
     ['POI_ESTIMATE', input.poiMinutes],
   ] as const) {
-    if (minutes != null && Number.isFinite(minutes) && minutes > 0) return { minutes, origin };
+    if (minutes != null && usableMinutes(minutes)) return { minutes, origin };
   }
   if (Object.hasOwn(estimates, input.taxonomy))
     return {

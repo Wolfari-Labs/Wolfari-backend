@@ -5,6 +5,8 @@ import "google/protobuf/timestamp.proto";
 import "wolfari/common/v1/types.proto";
 
 service TripService {
+  rpc PreviewRouteOrder(PreviewRouteOrderRequest) returns (PreviewRouteOrderResponse);
+  rpc ValidateSchedule(ValidateScheduleRequest) returns (ValidateScheduleResponse);
   // Versioned dresscode workflow; payload is validated by action at the Trip boundary.
   rpc ExecuteDresscode(ExecuteDresscodeRequest) returns (ExecuteDresscodeResponse);
   rpc GetDresscodeNotificationContext(GetDresscodeNotificationContextRequest) returns (GetDresscodeNotificationContextResponse);
@@ -739,3 +741,21 @@ message GetTripCoverRequest { string actor_user_id = 1; string trip_id = 2; }
 message GetTripCoverResponse { bytes content = 1; string mime_type = 2; int32 size_bytes = 3; }
 message DeleteTripCoverRequest { string actor_user_id = 1; string trip_id = 2; }
 message DeleteTripCoverResponse { Trip trip = 1; }
+
+message PreviewRouteOrderRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  string request_json = 3;
+}
+message PreviewRouteOrderResponse {
+  string result_json = 1;
+}
+
+message ValidateScheduleRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  string request_json = 3;
+}
+message ValidateScheduleResponse {
+  string result_json = 1;
+}

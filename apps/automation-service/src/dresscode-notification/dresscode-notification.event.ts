@@ -16,8 +16,11 @@ export function recipientUuid(value: unknown): string {
     throw new Error('DRESSCODE_NOTIFICATION_CONTEXT_UNAVAILABLE');
   return value.toLowerCase();
 }
-export function notificationEnabled(value: unknown): boolean {
-  if (value === undefined || value === '' || value === 'true') return true;
+export function notificationEnabled(config: { get(key: string): unknown }): boolean {
+  const value = config.get('AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED');
+  if (value === undefined || value === '')
+    return (config.get('NODE_ENV') ?? process.env.NODE_ENV) !== 'production';
+  if (value === 'true') return true;
   if (value === 'false') return false;
   throw new Error('AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED must be true or false');
 }

@@ -212,6 +212,8 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
       values.TRAVELPAYOUTS_VND_VERIFIED === 'true';
     if (values.PRICE_WATCH_WORKER_ENABLED === 'true' && !searchApiReady && !travelpayoutsReady)
       invalid('PRICE_WATCH_PROVIDER');
+    if (!['', 'false'].includes(String(values.AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED ?? '')))
+      invalid('AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED');
     if (
       !['true', 'false'].includes(String(values.PRICE_WATCH_WORKER_ENABLED)) ||
       values.AUTOMATION_FINANCE_NOTIFICATION_ENABLED !== 'false'

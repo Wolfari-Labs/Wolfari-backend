@@ -5,6 +5,8 @@ import "wolfari/common/v1/types.proto";
 import "wolfari/trip/v1/trip.proto";
 
 service TravelService {
+  rpc RecommendRouteOrder(RecommendRouteOrderRequest) returns (RecommendRouteOrderResponse);
+  rpc ValidateSchedule(ValidateScheduleRequest) returns (ValidateScheduleResponse);
   // Trip supplies an authorized, server-owned activity snapshot.
   rpc RankDresscode(RankDresscodeRequest) returns (RankDresscodeResponse);
   // Read-only clothing advice, independent of color ranking and Dresscode decisions.
@@ -176,4 +178,20 @@ message GetRecommendationResponse {
   string input_hash = 3;
   repeated string warnings = 4;
   repeated ProviderMetadata provider_sources = 5;
+}
+
+message RecommendRouteOrderRequest {
+  string snapshot_json = 1;
+  string request_json = 2;
+}
+message RecommendRouteOrderResponse {
+  string result_json = 1;
+}
+
+message ValidateScheduleRequest {
+  string snapshot_json = 1;
+  string request_json = 2;
+}
+message ValidateScheduleResponse {
+  string result_json = 1;
 }

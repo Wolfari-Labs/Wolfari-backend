@@ -177,7 +177,7 @@ describe('gRPC contracts', () => {
     });
   });
 
-  it('loads exactly the 157 RPCs declared by the catalog', () => {
+  it('loads exactly the 161 RPCs declared by the catalog', () => {
     const loaded = [
       [
         GRPC_PACKAGES.identity,
@@ -216,7 +216,7 @@ describe('gRPC contracts', () => {
       (entry) => `${entry.package}.${entry.service}/${entry.method}`,
     ).sort();
     expect(loadedMethods).toEqual(catalogMethods);
-    expect(RPC_CATALOG).toHaveLength(157);
+    expect(RPC_CATALOG).toHaveLength(161);
     expect(
       RPC_CATALOG.filter((entry) => entry.deadline_ms === 10_000)
         .map((entry) => entry.method)

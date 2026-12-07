@@ -1,0 +1,207 @@
+{
+  "candidate": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+  "worktree": "../Wolfari-backend/.local/dss/p3-gates",
+  "runs": [
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "build"
+      ],
+      "head": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "end_head": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "start": "20261205T204353Z",
+      "seconds": 55.93,
+      "exit": 0,
+      "source": {
+        "sha256": "aceaf6946c229b6c72d79b0a73d99ebf62e9875cfa5a3fb49e84bc8f4a2432cc",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "aceaf6946c229b6c72d79b0a73d99ebf62e9875cfa5a3fb49e84bc8f4a2432cc",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "count": 0
+      },
+      "end_dist": {
+        "sha256": "ffd8589a690c72cbef4ea57fcaa75b901cd7a9620c38dbe7694ffcec0f2bc028",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T204353Z-build.log",
+      "log_sha256": "b6558f6003c4c9594b32474591c95a3c047aad44ddae8ec694eb6fef856e3ba6",
+      "stable": true
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "dss:integration:test"
+      ],
+      "head": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "end_head": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "start": "20261205T204507Z",
+      "seconds": 89.88,
+      "exit": 0,
+      "source": {
+        "sha256": "aceaf6946c229b6c72d79b0a73d99ebf62e9875cfa5a3fb49e84bc8f4a2432cc",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "aceaf6946c229b6c72d79b0a73d99ebf62e9875cfa5a3fb49e84bc8f4a2432cc",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "ffd8589a690c72cbef4ea57fcaa75b901cd7a9620c38dbe7694ffcec0f2bc028",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "ffd8589a690c72cbef4ea57fcaa75b901cd7a9620c38dbe7694ffcec0f2bc028",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T204507Z-dss-integration-test.log",
+      "log_sha256": "e000d2db4592ac59d0b41662e2e437b3ef3bc1b894fe4db825c8703ded572ee4",
+      "stable": true
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "db:test"
+      ],
+      "head": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "end_head": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "start": "20261205T204637Z",
+      "seconds": 95.38,
+      "exit": 0,
+      "source": {
+        "sha256": "aceaf6946c229b6c72d79b0a73d99ebf62e9875cfa5a3fb49e84bc8f4a2432cc",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "aceaf6946c229b6c72d79b0a73d99ebf62e9875cfa5a3fb49e84bc8f4a2432cc",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "ffd8589a690c72cbef4ea57fcaa75b901cd7a9620c38dbe7694ffcec0f2bc028",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "ffd8589a690c72cbef4ea57fcaa75b901cd7a9620c38dbe7694ffcec0f2bc028",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T204637Z-db-test.log",
+      "log_sha256": "6b7951c0851c183aa172d59e4ba593c280746739175e1c6acb038840590bedd7",
+      "stable": true
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "dev:test"
+      ],
+      "head": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "end_head": "38fdf4ff844a9d6985eb3e9d846f8075b3939367",
+      "start": "20261205T204813Z",
+      "seconds": 45.45,
+      "exit": 1,
+      "source": {
+        "sha256": "aceaf6946c229b6c72d79b0a73d99ebf62e9875cfa5a3fb49e84bc8f4a2432cc",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "aceaf6946c229b6c72d79b0a73d99ebf62e9875cfa5a3fb49e84bc8f4a2432cc",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "ffd8589a690c72cbef4ea57fcaa75b901cd7a9620c38dbe7694ffcec0f2bc028",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "ffd8589a690c72cbef4ea57fcaa75b901cd7a9620c38dbe7694ffcec0f2bc028",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T204813Z-dev-test.log",
+      "log_sha256": "97ff9986e9d00737853b22aeba023cb5f4d45510060eabb59f59a8a06ae56a44",
+      "stable": true
+    }
+  ],
+  "file_audit": {
+    "command": "node scripts/dss/release/accounting.mjs --intake ../Wolfari-backend/.local/dss/artifacts/data/run-04 --raw ../Wolfari-backend/.local/poi/overture/raw-vn-bbox-2026-10-21.0.parquet --manifest docs/implementation/travel-dss/evidence/P1-DATA-MANIFEST.json",
+    "start": "2026-12-05T20:47:46.138Z",
+    "end": "2026-12-05T20:48:19.588Z",
+    "exit": 0,
+    "path": ".local/dss/artifacts/p3-gates/source-accounting-01.json",
+    "sha256": "ce38b9051aaf2e22314c545ff77c1ed9680175e4c5b47513bdde7e258e7e68ba",
+    "script_sha256": "7ea21f92971e558e0ec4d823f62a6bb959b6c82128992879bcb77f81fa176d6c",
+    "inputs": {
+      "P1-DATA-MANIFEST.json": "631e6251a7625d84a7a376cfa54033b5c4a4714234ca276a0f04c8dca0099a6a",
+      "raw-vn-bbox-2026-10-21.0.parquet": "5bab084d1c3419536d87e408fca20694178280322724448b9e2cdf7c9ef716ba",
+      "stage.duckdb": "38c8f4d9a87ba53462dc890f3d73e1d37f2c0c01fcb213e4ca571ca773b068b2",
+      "catalog.parquet": "17a2758c4cfa802f7b478fe434ee03a1fe15bf6b9173b98f5ef9440762461400",
+      "dispositions.parquet": "826c6d07f1de985d567862e996453f611bf2123dda9537a91d62266fcc51cc0e",
+      "field_evidence.parquet": "f9032a81aea7a1dbdc4fed46a5d996cd5e69c155f3368978540c58fc75fb0bc8",
+      "possible_duplicates.parquet": "23517559510be089b9b0fff448bebf2d328df7259bb66d935055deef3f57377d"
+    },
+    "counts": [
+      {
+        "province_code": "01",
+        "n": 247807
+      },
+      {
+        "province_code": "22",
+        "n": 19753
+      },
+      {
+        "province_code": "31",
+        "n": 43325
+      },
+      {
+        "province_code": "46",
+        "n": 20166
+      },
+      {
+        "province_code": "48",
+        "n": 75109
+      },
+      {
+        "province_code": "79",
+        "n": 345851
+      }
+    ],
+    "checks": [
+      {
+        "issue": "source_missing",
+        "n": 0
+      },
+      {
+        "issue": "source_extra",
+        "n": 0
+      },
+      {
+        "issue": "duplicate_source",
+        "n": 0
+      },
+      {
+        "issue": "duplicate_canonical",
+        "n": 0
+      },
+      {
+        "issue": "without_one_owner",
+        "n": 0
+      },
+      {
+        "issue": "invalid_mapping",
+        "n": 0
+      },
+      {
+        "issue": "invalid_fact_identity",
+        "n": 0
+      }
+    ],
+    "dispositions": 2383635,
+    "disposition_groups": 2164,
+    "quality_groups": 466
+  }
+}

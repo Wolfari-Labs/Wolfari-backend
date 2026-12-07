@@ -1035,9 +1035,33 @@ export interface DeleteTripCoverResponse {
   trip?: Trip | undefined;
 }
 
+export interface PreviewRouteOrderRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  request_json?: string | undefined;
+}
+
+export interface PreviewRouteOrderResponse {
+  result_json?: string | undefined;
+}
+
+export interface ValidateScheduleRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  request_json?: string | undefined;
+}
+
+export interface ValidateScheduleResponse {
+  result_json?: string | undefined;
+}
+
 export const WOLFARI_TRIP_V1_PACKAGE_NAME = "wolfari.trip.v1";
 
 export interface TripServiceClient {
+  previewRouteOrder(request: PreviewRouteOrderRequest, metadata?: Metadata): Observable<PreviewRouteOrderResponse>;
+
+  validateSchedule(request: ValidateScheduleRequest, metadata?: Metadata): Observable<ValidateScheduleResponse>;
+
   /** Versioned dresscode workflow; payload is validated by action at the Trip boundary. */
 
   executeDresscode(request: ExecuteDresscodeRequest, metadata?: Metadata): Observable<ExecuteDresscodeResponse>;
@@ -1179,6 +1203,16 @@ export interface TripServiceClient {
 }
 
 export interface TripServiceController {
+  previewRouteOrder(
+    request: PreviewRouteOrderRequest,
+    metadata?: Metadata,
+  ): Promise<PreviewRouteOrderResponse> | Observable<PreviewRouteOrderResponse> | PreviewRouteOrderResponse;
+
+  validateSchedule(
+    request: ValidateScheduleRequest,
+    metadata?: Metadata,
+  ): Promise<ValidateScheduleResponse> | Observable<ValidateScheduleResponse> | ValidateScheduleResponse;
+
   /** Versioned dresscode workflow; payload is validated by action at the Trip boundary. */
 
   executeDresscode(
@@ -1442,6 +1476,8 @@ export interface TripServiceController {
 export function TripServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
+      "previewRouteOrder",
+      "validateSchedule",
       "executeDresscode",
       "getDresscodeNotificationContext",
       "saveSelectedLocation",

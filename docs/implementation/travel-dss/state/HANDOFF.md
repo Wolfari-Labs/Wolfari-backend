@@ -1,9 +1,9 @@
-# Bàn giao Travel DSS
+# G3 final handoff
 
-checkpoint_id: CP-20261205T102754Z-09
+checkpoint_id: CP-20261206T155042Z-33
 
-G1 kỹ thuật PASS trên candidate df7b3e4b74fc2f33795719923f823ccff8a882be, tree 250c21d671141c5d8dd16d5da0021c8c82225dde. Báo cáo đã commit ở d12d5de455a8d2f82189b11e18a49049331abd29: docs/implementation/travel-dss/evidence/P1-G1-review.md, docs/implementation/travel-dss/evidence/P1-G1-local-runs.json, docs/implementation/travel-dss/evidence/P1-09-final-regression.md. Checkpoint ở state/checkpoints dùng cùng basename như checkpoint_id phía trên. Dữ liệu, source và graph LOCAL_ONLY. PostgreSQL 17 cách ly giữ candidate bd86c923-b63b-4d2f-89f8-7d350a05b483 complete/inactive, active base fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14. Chờ chủ dự án duyệt package. Các task P1-01 đến P1-10 đã hoàn tất.
+G3 implementation ACCEPTED APR-G3-20261206, 7/7. GitHub merge review 0/1, mergeable=true/blocked. PR dự kiến 15 commit sau đúng một commit approval. [Bàn giao cuối](../evidence/P3-FINAL-HANDOFF.md). Production approval NONE.
 
-Sau khi chủ dự án duyệt G1 và giao P2, bắt đầu P2-01 bằng đối chiếu candidate SHA, hai snapshot ID, manifest và graph theo gói duyệt. Nếu input đổi, đánh dấu revalidation_required và chạy lại phần bị ảnh hưởng. Trong lúc chờ duyệt, giữ candidate inactive.
+APR-G3-20261206 | Project Owner, 2026-12-06, yêu cầu G3 APPROVAL & FINAL HANDOFF. APPROVED phạm vi G3 implementation và chuẩn bị source main cho candidate `3bba56e627902b9897bb0e6cc7b9a649d90bf8d4`, HEAD bàn giao `0c6bce08cf252fc0e0dc86f929ebefe5302906fa`. Release manifest `a08ad23f96ce9b02d7779da8c0180581117f263f6a687b0afba77f7407d9e973`, source `382f56a77364f58af86df71419ab1b1cc108f3c6e409d553ff9f21154a437316`, dist `243e4c6c514f66e8e4a40c329e4b80bb62aa9a7ea6f290ae7166602719f46895`. 7/7 gate được revalidate. Cho phép tối đa một commit approval/final handoff và push fast-forward integration/travel-dss-p2-p3. Merge do Project Owner thực hiện trực tiếp trên GitHub; required review hiện 0/1, mergeable=true nhưng blocked. Production deployment/snapshot activation approval NONE. Hours thiếu, cold timeout Hà Nội, graph/volume LOCAL_ONLY và off-host recovery NOT_VERIFIED đã đối chiếu yêu cầu trong [bàn giao](../evidence/P3-FINAL-HANDOFF.md).
 
-[G?i duy?t G1](../evidence/P1-G1-review.md) ? [Bi?n nh?n](../evidence/P1-G1-local-runs.json) ? [Regression](../evidence/P1-09-final-regression.md)
+Next safe action: verify one approval commit/push/CI on PR #41. Before new writes compare local HEAD, upstream and existing approval entry. Final receipts .local/dss/artifacts/g3-approval/final.json. Await required GitHub review and Project Owner regular merge.

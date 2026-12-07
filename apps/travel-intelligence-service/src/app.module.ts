@@ -1,3 +1,5 @@
+import { DssController } from './dss/dss.grpc';
+import { DssService } from './dss/dss.service';
 import { Module } from '@nestjs/common';
 import { DresscodeRankingService } from './dresscode/dresscode-ranking.service';
 import { DresscodeRankingController } from './dresscode.grpc';
@@ -28,6 +30,7 @@ import { ClothingNoticesWeatherAdapter } from './clothing-notices/weather.adapte
     RouteController,
     WeatherController,
     RecommendationController,
+    DssController,
     PoiImageController,
   ],
   providers: [
@@ -35,6 +38,7 @@ import { ClothingNoticesWeatherAdapter } from './clothing-notices/weather.adapte
     RouteService,
     WeatherService,
     RecommendationService,
+    DssService,
     DresscodeRankingService,
     ClothingNoticesService,
     ClothingNoticesWeatherAdapter,

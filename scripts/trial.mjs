@@ -89,6 +89,7 @@ export async function initTrial(directory) {
         PRICE_WATCH_PROVIDER: 'TRAVELPAYOUTS_CACHE',
         TRAVELPAYOUTS_VND_VERIFIED: 'false',
         AUTOMATION_FINANCE_NOTIFICATION_ENABLED: 'false',
+        AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED: 'false',
       });
     if (['identity-service', 'finance-service', 'trip-workspace-service', 'travel-intelligence-service'].includes(app.name)) {
       values.MINIO_ACCESS_KEY = {

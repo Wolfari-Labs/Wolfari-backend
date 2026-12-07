@@ -26,7 +26,7 @@ export class DresscodeNotificationClient implements OnApplicationShutdown {
   private readonly secret: string;
   constructor(config: ConfigService) {
     this.secret = config.get<string>('AUTOMATION_TRIP_SECRET') ?? '';
-    if (!notificationEnabled(config.get('AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED'))) return;
+    if (!notificationEnabled(config)) return;
     const target = config.get<string>('TRIP_GRPC_TARGET') ?? '127.0.0.1:3202';
     const identityTarget = config.get<string>('IDENTITY_GRPC_TARGET') ?? '127.0.0.1:3201';
     const identitySecret = config.get<string>('AUTOMATION_IDENTITY_SECRET') ?? '';

@@ -175,7 +175,8 @@ còn quyền. Kiểm tra này vẫn hoạt động khi poll hết hạn bằng t
 Consumer chỉ ACK sau commit; lỗi tạm thời đi retry 10 giây, 30 giây, 2 phút, 5 phút,
 15 phút. Event sai hoặc retry cạn đi DLQ. Retry/DLQ dùng persistent, mandatory và
 publisher confirm; chưa xác nhận chuyển queue thì giữ nguyên message chưa ACK.
-`AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED=false` tắt consumer; mặc định bật.
+Consumer mặc định bật khi chạy local. Đặt `AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED=false` để tắt.
+Profile `single-host-trial` tắt consumer vì kết nối gRPC của consumer chưa hỗ trợ TLS cho production.
 
 Inbox hiện có sẽ hiển thị các loại `DRESSCODE_*`. Push worker hiện có tự nhận
 notification AVAILABLE trong group PLAN, tôn trọng preference và kiểm tra lại membership

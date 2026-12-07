@@ -165,7 +165,14 @@
                   "type": "object",
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/Recommendation"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Recommendation"
+                        },
+                        {
+                          "$ref": "#/components/schemas/RouteOrderRecommendation"
+                        }
+                      ]
                     },
                     "meta": {
                       "type": "object",
@@ -221,7 +228,14 @@
                   "type": "object",
                   "properties": {
                     "data": {
-                      "$ref": "#/components/schemas/Recommendation"
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Recommendation"
+                        },
+                        {
+                          "$ref": "#/components/schemas/RouteOrderRecommendation"
+                        }
+                      ]
                     },
                     "meta": {
                       "type": "object",
@@ -394,6 +408,63 @@
             "type": "object"
           }
         }
+      },
+      "RouteOrderRecommendation": {
+        "allOf": [
+          {
+            "$ref": "./travel-dss.openapi.json#/components/schemas/Preview"
+          },
+          {
+            "type": "object",
+            "required": ["id", "type", "status", "can_apply"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "type": {
+                "const": "ROUTE_ORDER"
+              },
+              "status": {
+                "enum": ["PREVIEWED", "APPLIED", "REJECTED", "EXPIRED"]
+              },
+              "can_apply": {
+                "type": "boolean"
+              },
+              "applied": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "enum": ["NO_CHANGE", "APPLIED"]
+                  },
+                  "item_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "created": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["candidate_visit_id", "activity_id"],
+                      "properties": {
+                        "activity_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "candidate_visit_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   }

@@ -21,6 +21,19 @@ const ITEM_ID = /^[0-9a-f]{24}$/;
 
 /** FR-DS01: preview → apply/ignore for rule-based packing and dress-code suggestions. */
 export function recommendationRoute(method: string, path: string) {
+  const dss =
+    /^\/api\/v1\/trips\/([^/]+)\/(recommendations\/route-order|schedule-validation)\/?$/.exec(path);
+  if (dss) {
+    if (!uuid.test(dss[1]!)) throw new RequestError('Invalid ID');
+    if (method !== 'POST') return null;
+    return {
+      action:
+        dss[2] === 'schedule-validation'
+          ? ('VALIDATE_SCHEDULE' as const)
+          : ('ROUTE_ORDER' as const),
+      id: dss[1]!.toLowerCase(),
+    };
+  }
   const preview = /^\/api\/v1\/trips\/([^/]+)\/recommendations\/?$/.exec(path);
   if (preview) {
     if (!uuid.test(preview[1]!)) throw new RequestError('Invalid ID');
@@ -59,13 +72,15 @@ export class RecommendationProxy {
   matches(request: IncomingMessage & { originalUrl?: string }) {
     const path = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost').pathname;
     return (
-      /^\/api\/v1\/trips\/[^/]+\/recommendations\/?$/.test(path) ||
-      /^\/api\/v1\/recommendations(?:\/|$)/.test(path)
+      /^\/api\/v1\/trips\/[^/]+\/(?:recommendations(?:\/route-order)?|schedule-validation)\/?$/.test(
+        path,
+      ) || /^\/api\/v1\/recommendations(?:\/|$)/.test(path)
     );
   }
   async handle(request: IncomingMessage & { originalUrl?: string }, response: ServerResponse) {
     response.setHeader('Cache-Control', 'no-store');
     const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
+    let validationContext: 'dss' | 'apply' | undefined;
     try {
       const route = recommendationRoute(request.method ?? '', url.pathname);
       if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
@@ -74,6 +89,47 @@ export class RecommendationProxy {
       ensureQuery(url, []);
       const body = record(await requestBody(request));
       let result: Record<string, unknown>;
+      if (route.action === 'ROUTE_ORDER' || route.action === 'VALIDATE_SCHEDULE') {
+        validationContext = 'dss';
+        const preview = route.action === 'ROUTE_ORDER';
+        onlyKeys(
+          body,
+          preview
+            ? ['expected_plan_version', 'region_codes', 'travel_mode', 'apply_mode', 'days']
+            : [
+                'expected_plan_version',
+                'dates',
+                'travel_mode',
+                'proposed_changes',
+                'page_size',
+                'validation_id',
+                'cursor',
+              ],
+        );
+        if (response.destroyed || request.aborted) return;
+        const cancellation = new AbortController();
+        const abort = () => cancellation.abort();
+        response.once('close', abort);
+        try {
+          const wire = await this.client.call(
+            preview ? 'PreviewRouteOrder' : 'ValidateSchedule',
+            {
+              actor_user_id: auth.actorUserId,
+              trip_id: route.id,
+              request_json: JSON.stringify(body),
+            },
+            auth.correlationId,
+            cancellation.signal,
+          );
+          if (cancellation.signal.aborted) return;
+          const data = JSON.parse(String(wire.result_json));
+          if (!data || typeof data[preview ? 'recommendation_id' : 'validation_id'] !== 'string')
+            throw new Error('Invalid DSS response');
+          return json(response, 200, { data, meta: { correlation_id: auth.correlationId } });
+        } finally {
+          response.off('close', abort);
+        }
+      }
       if (route.action === 'PREVIEW') {
         onlyKeys(body, ['type', 'date', 'activity_ids']);
         const type = body.type ?? 'ALL';
@@ -95,6 +151,7 @@ export class RecommendationProxy {
           auth.correlationId,
         );
       } else if (route.action === 'APPLY') {
+        validationContext = 'apply';
         onlyKeys(body, ['item_ids', 'expected_plan_version']);
         const revision = body.expected_plan_version;
         if (
@@ -138,8 +195,9 @@ export class RecommendationProxy {
         meta: { correlation_id: auth.correlationId },
       });
     } catch (error) {
+      if (response.destroyed) return;
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
-      return grpcFailure(response, error, true);
+      return grpcFailure(response, error, true, validationContext);
     }
   }
   close() {

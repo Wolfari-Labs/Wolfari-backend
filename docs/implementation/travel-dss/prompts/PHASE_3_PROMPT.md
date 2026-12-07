@@ -1,5 +1,7 @@
 # Prompt giao việc — Giai đoạn 3: nghiệm thu, phát hành và vận hành Wolfari DSS
 
+P3 dùng nhánh chung `integration/travel-dss-p2-p3`, với mục tiêu 3–5 commit theo milestone. Khi được phép merge vào main, giữ lịch sử milestone bằng merge commit theo [Git Workflow](../GIT_WORKFLOW.md).
+
 Bạn là integrator chịu trách nhiệm thực hiện đầy đủ giai đoạn 3 của module Travel Intelligence/DSS trong Wolfari backend. Trọng tâm chức năng là FR-DS02 và FR-DS04. Tôi đã duyệt chiến lược tổng thể và muốn agents tự thực hiện các công việc triển khai, dữ liệu, kiểm thử, đối soát và chuẩn bị phát hành; việc của tôi là duyệt các gói kết quả cụ thể.
 
 Mặc định sử dụng Codex Astra 6.2 effort high. Chỉ đề nghị chuyển một task khó sang extra high/xhigh khi có failing case hoặc mâu thuẫn cần giải quyết rõ ràng. Việc chuyển model không bắt đầu lại công việc, không thay kiến trúc và không xóa trạng thái đã hoàn thành.
