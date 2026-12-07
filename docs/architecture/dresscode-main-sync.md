@@ -39,8 +39,8 @@ Focused compatibility tests cover the affected Plan projections.
 
 ## Validation checkpoint
 
-Status: VALIDATED, pending integration commit and PR. Remote refs were fetched
-again after validation and still match the inputs above. Tested staged tree:
+Status: PR_OPEN. Remote refs were fetched again after validation and still match
+the inputs above. Tested staged tree:
 `012fc057aae5bcfae2d47ba928112c6e18c2b083`. Subsequent changes to this report
 only add evidence.
 
@@ -77,3 +77,24 @@ Local logs are under `.cache/main-sync-20261207/` and are not release artifacts:
 All validation processes finished; their isolated test stacks were removed by
 their harnesses. No production migration or dataset activation was performed.
 Travel DSS phase state and approvals remain those of main.
+
+## Handoff and durability
+
+- Implementation commit: `610e74f422bb760486604f63b1fea4983252d3fe`.
+- Implementation durability: REMOTE_VERIFIED. `git ls-remote` verified that commit
+  on `origin/integration/dresscode-v2-1-main` after push.
+- PR: [#43 into main](https://github.com/Wolfari-Labs/Wolfari-backend/pull/43).
+  GitHub verified the base as `main`, head as `integration/dresscode-v2-1-main`
+  and state as OPEN. Remote CI was IN_PROGRESS when the PR opened.
+- Local `main` now matches `origin/main` at the target SHA. The former local
+  `a1fa74dcc45dca1e3cdc241cdfaf29bc9256bc5f` is preserved at
+  `backup/main-before-remote-sync-20261207`.
+- All 32 unrelated local files were restored outside the commit. After Git line
+  ending normalization, 31 match their preserved stash content exactly. The
+  runtime inventory combines the restored route fingerprint with current main;
+  REST inventory and contract reproducibility checks pass after restoration.
+  The two previously untracked tests are present. The stash remains as backup.
+- No local validation job or unknown mutation remains. Runtime evidence above
+  applies to the committed integration, before restoring unrelated local work.
+  The next action is review of PR #43 and its CI results; no further local
+  migration, dataset rebuild or Travel DSS phase work is required for this sync.
