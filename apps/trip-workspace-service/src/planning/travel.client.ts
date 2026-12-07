@@ -117,6 +117,58 @@ export class TravelClient implements OnApplicationShutdown {
       return fail('SERVICE_UNAVAILABLE', 503);
     }
   }
+  rankDresscode(
+    request: { context_json: string },
+    correlation: string,
+  ): Promise<{ result_json: string }> {
+    if (!this.client) return Promise.reject(new Error('Travel unavailable'));
+    const method = service.RankDresscode as unknown as MethodDefinition<
+      { context_json: string },
+      { result_json: string }
+    >;
+    if (!method) return Promise.reject(new Error('Travel dresscode contract unavailable'));
+    const metadata = new Metadata();
+    metadata.set('x-caller-service', 'Trip');
+    metadata.set('x-service-secret', this.secret);
+    metadata.set('x-correlation-id', correlation);
+    return new Promise((resolve, reject) =>
+      this.client!.makeUnaryRequest(
+        method.path,
+        method.requestSerialize,
+        method.responseDeserialize,
+        request,
+        metadata,
+        { deadline: Date.now() + 20000 },
+        (error, response) => (error ? reject(error) : resolve(response as { result_json: string })),
+      ),
+    );
+  }
+  evaluateClothingNotices(
+    request: { context_json: string },
+    correlation: string,
+  ): Promise<{ result_json: string }> {
+    if (!this.client) return Promise.reject(new Error('Travel unavailable'));
+    const method = service.EvaluateClothingNotices as unknown as MethodDefinition<
+      { context_json: string },
+      { result_json: string }
+    >;
+    if (!method) return Promise.reject(new Error('Travel clothing notices contract unavailable'));
+    const metadata = new Metadata();
+    metadata.set('x-caller-service', 'Trip');
+    metadata.set('x-service-secret', this.secret);
+    metadata.set('x-correlation-id', correlation);
+    return new Promise((resolve, reject) =>
+      this.client!.makeUnaryRequest(
+        method.path,
+        method.requestSerialize,
+        method.responseDeserialize,
+        request,
+        metadata,
+        { deadline: Date.now() + 20000 },
+        (error, response) => (error ? reject(error) : resolve(response as { result_json: string })),
+      ),
+    );
+  }
   onApplicationShutdown() {
     this.client?.close();
   }

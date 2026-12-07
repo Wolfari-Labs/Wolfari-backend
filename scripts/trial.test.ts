@@ -35,6 +35,17 @@ describe('trial configuration tooling', () => {
     const configs = await checkTrial(path);
     expect(configs.size).toBe(7);
     const beforeProvider = await readFile(automationPath, 'utf8');
+    expect(configs.get('automation-service').AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED).toBe(
+      'false',
+    );
+    await writeFile(
+      automationPath,
+      beforeProvider.replace(
+        'AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED="false"',
+        'AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED="true"',
+      ),
+    );
+    await expect(checkTrial(path)).rejects.toThrow('AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED');
     const enabledProvider = beforeProvider.replace(
       'PRICE_WATCH_WORKER_ENABLED="false"',
       'PRICE_WATCH_WORKER_ENABLED="true"',

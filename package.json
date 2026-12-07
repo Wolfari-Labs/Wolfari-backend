@@ -8,6 +8,8 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "dresscode:test": "corepack pnpm build && node scripts/trip-integration.mjs --dresscode",
+    "dresscode:model": "node scripts/dresscode-model.mjs",
     "trial:init": "node scripts/trial.mjs init",
     "trial:check": "node scripts/trial.mjs check",
     "trial:health": "node scripts/trial.mjs health",

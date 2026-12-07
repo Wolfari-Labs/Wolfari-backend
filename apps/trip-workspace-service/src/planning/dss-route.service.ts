@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import type { ApplyGroup } from '@wolfari/dss-core';
+import { syncUpdatedDresscodeActivities } from '../dresscode/synchronization';
 import {
   fail,
   insertReceipt,
@@ -359,6 +360,16 @@ export class DssRouteService {
           [row.trip_id],
         );
         version++;
+        await syncUpdatedDresscodeActivities(
+          client,
+          {
+            tripId: row.trip_id,
+            actorUserId: actor,
+            correlationId: correlation,
+            planVersion: version,
+          },
+          changes.map((activity) => activity.id),
+        );
         await client.query(
           `INSERT INTO trip_audit_logs(trip_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,details,correlation_id)
           VALUES($1,$2,$3,'RECOMMENDATION',$4,$5,$6,$7::jsonb,$8)`,

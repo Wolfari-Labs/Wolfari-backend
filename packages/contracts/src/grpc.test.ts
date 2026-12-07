@@ -156,7 +156,28 @@ describe('gRPC contracts', () => {
     expect(clear.ends_at).toEqual({ clear: true, change: 'clear' });
   });
 
-  it('loads exactly the 157 RPCs declared by the catalog', () => {
+  it('round-trips clothing notices without widening the Trip-only caller contract', () => {
+    const travel = methods(PROTO_PATHS.travel, GRPC_PACKAGES.travel, 'TravelService');
+    const rpc = travel.EvaluateClothingNotices as MethodDefinition<
+      { context_json: string },
+      { result_json: string }
+    >;
+    const context = { timezone: 'Asia/Ho_Chi_Minh', activities: [] };
+    expect(
+      rpc.requestDeserialize(rpc.requestSerialize({ context_json: JSON.stringify(context) })),
+    ).toEqual({ context_json: JSON.stringify(context) });
+    expect(
+      rpc.responseDeserialize(rpc.responseSerialize({ result_json: '{"rule_version":"2.1"}' })),
+    ).toEqual({ result_json: '{"rule_version":"2.1"}' });
+    expect(RPC_CATALOG.find((entry) => entry.method === 'EvaluateClothingNotices')).toMatchObject({
+      package: GRPC_PACKAGES.travel,
+      service: 'TravelService',
+      callers: ['Trip'],
+      deadline_ms: 20000,
+    });
+  });
+
+  it('loads exactly the 161 RPCs declared by the catalog', () => {
     const loaded = [
       [
         GRPC_PACKAGES.identity,
@@ -195,7 +216,7 @@ describe('gRPC contracts', () => {
       (entry) => `${entry.package}.${entry.service}/${entry.method}`,
     ).sort();
     expect(loadedMethods).toEqual(catalogMethods);
-    expect(RPC_CATALOG).toHaveLength(157);
+    expect(RPC_CATALOG).toHaveLength(161);
     expect(
       RPC_CATALOG.filter((entry) => entry.deadline_ms === 10_000)
         .map((entry) => entry.method)

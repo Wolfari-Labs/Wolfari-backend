@@ -77,9 +77,14 @@ export class DressCodeImageService implements OnApplicationShutdown {
     }
     return key;
   }
-  async download(tripId: string, actorId: string, dressCodeId: string) {
+  async download(tripId: string, actorId: string, dressCodeId: string, proposalId?: string) {
     await this.authorize(tripId, actorId, false);
-    const row = (await this.db.query<{ reference_image_key: string | null }>('SELECT reference_image_key FROM dress_codes WHERE id=$1 AND trip_id=$2', [uuid(dressCodeId), uuid(tripId)])).rows[0];
+    if (proposalId && dressCodeId) return fail('VALIDATION_FAILED', 400);
+    const row = (await this.db.query<{ reference_image_key: string | null }>(
+      proposalId ? 'SELECT reference_image_key FROM dresscode_proposals WHERE id=$1 AND trip_id=$2'
+        : 'SELECT reference_image_key FROM dress_codes WHERE id=$1 AND trip_id=$2',
+      [uuid(proposalId ?? dressCodeId), uuid(tripId)],
+    )).rows[0];
     if (!row?.reference_image_key) return fail('RESOURCE_NOT_FOUND', 404);
     if (!row.reference_image_key.startsWith(`trips/${tripId}/dress-images/`)) return fail('SERVICE_UNAVAILABLE', 503);
     const stream = await this.storage.getObject(BUCKET, row.reference_image_key);
@@ -97,7 +102,10 @@ export class DressCodeImageService implements OnApplicationShutdown {
   async cleanup() {
     for await (const object of this.storage.listObjectsV2(BUCKET, 'trips/', true)) {
       if (!object.name || !object.lastModified || Date.now() - object.lastModified.getTime() < 48 * 3600_000) continue;
-      const used = await this.db.query('SELECT id FROM dress_codes WHERE reference_image_key=$1 LIMIT 1', [object.name]);
+      const used = await this.db.query(
+        `SELECT id FROM dress_codes WHERE reference_image_key=$1
+         UNION ALL SELECT id FROM dresscode_proposals WHERE reference_image_key=$1 LIMIT 1`, [object.name],
+      );
       if (!used.rows.length) await this.storage.removeObject(BUCKET, object.name);
     }
   }

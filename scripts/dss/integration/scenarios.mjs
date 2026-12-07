@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { DSS_POLICY } from '@wolfari/dss-core';
 import { apiCapScenario } from '../load/api.mjs';
+import { exerciseDresscodeApply } from './dresscode-apply.mjs';
 
 const minute = 60_000;
 const day = 86_400_000;
@@ -25,6 +26,7 @@ const field = (value, id) => ({
 export async function runDssScenarios({
   request,
   query,
+  transaction,
   bearer,
   account,
   tripBody,
@@ -192,6 +194,10 @@ export async function runDssScenarios({
     return;
   }
   // Each case owns a freshly created trip in a random Compose project.
+  await exerciseDresscodeApply({
+    trip, place, addActivity, firstDate, scope, preview, apply, effects, owner,
+    request, bearer, db, transaction, status, pass,
+  });
   await apiCapScenario({
     trip,
     place,

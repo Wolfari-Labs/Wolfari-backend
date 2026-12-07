@@ -30,6 +30,22 @@ export enum RouteMode {
   UNRECOGNIZED = -1,
 }
 
+export interface RankDresscodeRequest {
+  context_json?: string | undefined;
+}
+
+export interface RankDresscodeResponse {
+  result_json?: string | undefined;
+}
+
+export interface EvaluateClothingNoticesRequest {
+  context_json?: string | undefined;
+}
+
+export interface EvaluateClothingNoticesResponse {
+  result_json?: string | undefined;
+}
+
 export interface ProviderMetadata {
   status?: ProviderStatus | undefined;
   provider?: string | undefined;
@@ -298,6 +314,17 @@ export interface TravelServiceClient {
 
   validateSchedule(request: ValidateScheduleRequest, metadata?: Metadata): Observable<ValidateScheduleResponse>;
 
+  /** Trip supplies an authorized, server-owned activity snapshot. */
+
+  rankDresscode(request: RankDresscodeRequest, metadata?: Metadata): Observable<RankDresscodeResponse>;
+
+  /** Read-only clothing advice, independent of color ranking and Dresscode decisions. */
+
+  evaluateClothingNotices(
+    request: EvaluateClothingNoticesRequest,
+    metadata?: Metadata,
+  ): Observable<EvaluateClothingNoticesResponse>;
+
   searchPlaces(request: SearchPlacesRequest, metadata?: Metadata): Observable<SearchPlacesResponse>;
 
   getRoute(request: GetRouteRequest, metadata?: Metadata): Observable<GetRouteResponse>;
@@ -321,6 +348,23 @@ export interface TravelServiceController {
     request: ValidateScheduleRequest,
     metadata?: Metadata,
   ): Promise<ValidateScheduleResponse> | Observable<ValidateScheduleResponse> | ValidateScheduleResponse;
+
+  /** Trip supplies an authorized, server-owned activity snapshot. */
+
+  rankDresscode(
+    request: RankDresscodeRequest,
+    metadata?: Metadata,
+  ): Promise<RankDresscodeResponse> | Observable<RankDresscodeResponse> | RankDresscodeResponse;
+
+  /** Read-only clothing advice, independent of color ranking and Dresscode decisions. */
+
+  evaluateClothingNotices(
+    request: EvaluateClothingNoticesRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<EvaluateClothingNoticesResponse>
+    | Observable<EvaluateClothingNoticesResponse>
+    | EvaluateClothingNoticesResponse;
 
   searchPlaces(
     request: SearchPlacesRequest,
@@ -355,6 +399,8 @@ export function TravelServiceControllerMethods() {
     const grpcMethods: string[] = [
       "recommendRouteOrder",
       "validateSchedule",
+      "rankDresscode",
+      "evaluateClothingNotices",
       "searchPlaces",
       "getRoute",
       "getWeather",

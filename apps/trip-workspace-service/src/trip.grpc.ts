@@ -1,4 +1,5 @@
 import { TripManagementService } from './trip-management.service';
+import { DresscodeGrpcHandlers } from './dresscode.grpc';
 import { PlanPdfService } from './plan-pdf.service';
 import { DressCodeImageService } from './planning/dress-code-image.service';
 import { TripCoverService } from './trip-cover.service';
@@ -155,7 +156,18 @@ export class TripGrpcController implements TripV1.TripServiceController {
     private readonly covers?: TripCoverService,
     private readonly recommendations?: RecommendationService,
     private readonly dss?: DssRouteService,
+    private readonly dresscodeHandlers?: DresscodeGrpcHandlers,
   ) {}
+
+  executeDresscode(request: TripV1.ExecuteDresscodeRequest, metadata?: Metadata): Promise<TripV1.ExecuteDresscodeResponse> {
+    if (!this.dresscodeHandlers) return this.execute(async () => { throw new Error('Dresscode service unavailable'); });
+    return this.dresscodeHandlers.execute(request, metadata);
+  }
+
+  getDresscodeNotificationContext(request: TripV1.GetDresscodeNotificationContextRequest, metadata?: Metadata): Promise<TripV1.GetDresscodeNotificationContextResponse> {
+    if (!this.dresscodeHandlers) return this.execute(async () => { throw new Error('Dresscode service unavailable'); });
+    return this.dresscodeHandlers.notificationContext(request, metadata);
+  }
 
   saveSelectedLocation(request: TripV1.SaveSelectedLocationRequest, metadata?: Metadata) {
     const id = this.authorize('SaveSelectedLocation', metadata);
@@ -641,7 +653,7 @@ export class TripGrpcController implements TripV1.TripServiceController {
     this.authorize('GetDressCodeImage', metadata);
     return this.execute(async () => {
       if (!this.dressImages) throw Error('Image service unavailable');
-      return this.dressImages.download(request.trip_id ?? '', request.actor_user_id ?? '', request.dress_code_id ?? '');
+      return this.dressImages.download(request.trip_id ?? '', request.actor_user_id ?? '', request.dress_code_id ?? '', request.proposal_id);
     });
   }
   uploadTripCover(request: TripV1.UploadTripCoverRequest, metadata?: Metadata): Promise<TripV1.UploadTripCoverResponse> {

@@ -1,4 +1,5 @@
 import { TripToolsProxy } from './trip-tools-proxy';
+import { DresscodeProxy } from './dresscode-proxy';
 import { TravelProxy } from './travel-proxy';
 import { TravelPlacesProxy } from './travel-places-proxy';
 import { PlanItemsProxy } from './plan-items-proxy';
@@ -35,6 +36,9 @@ export class GatewayRouter implements OnApplicationShutdown {
   private readonly tripTools = new TripToolsProxy((token, correlation) =>
     this.identity.validateSession(token, correlation),
   );
+  private readonly dresscode = new DresscodeProxy((token, correlation) =>
+    this.identity.validateSession(token, correlation),
+  );
 
   private readonly travel = new TravelProxy((token, correlation) =>
     this.identity.validateSession(token, correlation),
@@ -64,6 +68,7 @@ export class GatewayRouter implements OnApplicationShutdown {
   private readonly poiImages = new PoiImageHttp();
 
   handle(request: IncomingMessage & { originalUrl?: string }, response: ServerResponse) {
+    if (this.dresscode.matches(request)) return this.dresscode.handle(request, response);
     if (this.poiImages.matches(request)) return this.poiImages.handle(request, response);
     if (this.places.matches(request)) return this.places.handle(request, response);
     if (this.tripTools.matches(request)) return this.tripTools.handle(request, response);
@@ -83,6 +88,7 @@ export class GatewayRouter implements OnApplicationShutdown {
   }
 
   onApplicationShutdown() {
+    this.dresscode.close();
     this.poiImages.close();
     this.places.close();
     this.travel.close();

@@ -153,7 +153,9 @@ describe('event contracts', () => {
   });
 
   it('publishes dedicated invitation, general Automation, Price Watch and export bindings', () => {
-    expect(EVENT_TOPOLOGY.queues.map((queue) => queue.bindings.length)).toEqual([2, 3, 5, 5, 1, 3]);
+    expect(EVENT_TOPOLOGY.queues.map((queue) => queue.bindings.length)).toEqual([2, 2, 1, 5, 5, 1, 3]);
+    expect(EVENT_TOPOLOGY.queues.find((queue) =>
+      queue.name === 'wolfari.automation.dresscode-notifications.v1')?.bindings).toEqual(['PlanUpdated']);
     expect(
       EVENT_TOPOLOGY.queues.find(
         (queue) => queue.name === 'wolfari.automation.finance-notifications.v1',

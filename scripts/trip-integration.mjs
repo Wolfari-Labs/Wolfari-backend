@@ -1,4 +1,5 @@
 import { runMobileCompletion } from './mobile-completion-integration.mjs';
+import { runDresscodeWorkflowScenarios } from './dresscode-workflow-integration.mjs';
 import { runFinanceHistoryTests } from './finance-history-integration.mjs';
 import { runFinanceReadTests } from './finance-read-integration.mjs';
 import { runFinanceAutomationContextTests } from './finance-automation-context-integration.mjs';
@@ -32,6 +33,7 @@ const acceptanceMode = process.argv.includes('--dss-acceptance');
 const rollbackMode = process.argv.includes('--dss-rollback');
 const dssMode = rollbackMode || acceptanceMode || process.argv.includes('--dss');
 const mobileCompletion = process.argv.includes('--mobile-completion');
+const dresscodeMode = process.argv.includes('--dresscode');
 const historyOnly = process.argv.includes('--finance-history');
 const demo1Mode = process.argv.includes('--demo1');
 const automationContextOnly = process.argv.includes('--finance-automation-context');
@@ -215,6 +217,8 @@ async function request(path, method = 'GET', body, headers = {}, signal) {
 const ports = { gateway: 0, identity: 0, trip: 0, identityGrpc: 0, tripGrpc: 0, automationGrpc: 0 };
 const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const secrets = {
+  TRIP_TRAVEL_SECRET: randomBytes(32).toString('hex'),
+  GATEWAY_TRAVEL_SECRET: randomBytes(32).toString('hex'),
   IDENTITY_ACCESS_PRIVATE_KEY: pair.privateKey
     .export({ type: 'pkcs8', format: 'der' })
     .toString('base64'),
@@ -325,7 +329,7 @@ async function main() {
     'minio',
     ...(invitationMode || demo1Mode
       ? ['rabbitmq', 'mailpit']
-      : membershipMode || priceWatchMode || notificationMode || financeNotificationMode
+      : membershipMode || priceWatchMode || notificationMode || financeNotificationMode || dresscodeMode
         ? ['rabbitmq']
         : []),
   ]);
@@ -337,11 +341,23 @@ async function main() {
     ...(priceWatchMode ? ['automation'] : []),
     ...(notificationMode ? ['automation'] : []),
     ...(financeNotificationMode ? ['automation'] : []),
+    ...(dresscodeMode ? ['travel', 'automation'] : []),
     ...(membershipMode || financeReadMode ? ['finance'] : []),
   ]) {
     await migrate(service, databaseUrl(infra, service), await migrationFiles(service));
   }
   pass('isolated Compose and required service migrations');
+  const travelPort = dresscodeMode || dssMode ? await port() : undefined;
+  if (dresscodeMode) {
+    await start('travel-intelligence-service', {
+      TRAVEL_PORT: String(await port()),
+      TRAVEL_GRPC_PORT: String(travelPort),
+      DATABASE_URL: databaseUrl(infra, 'travel'),
+      GATEWAY_TRAVEL_SECRET: secrets.GATEWAY_TRAVEL_SECRET,
+      TRIP_TRAVEL_SECRET: secrets.TRIP_TRAVEL_SECRET,
+      TRAVEL_WEATHER_MOCK: 'true',
+    });
+  }
   const financePort = await port();
   const financeSecret = randomBytes(32).toString('hex');
   if (membershipMode)
@@ -376,12 +392,10 @@ async function main() {
     TRAVEL_IDENTITY_SECRET: secrets.TRAVEL_IDENTITY_SECRET,
     EXPORT_IDENTITY_SECRET: secrets.EXPORT_IDENTITY_SECRET,
   });
-  const dssPort = dssMode ? await port() : undefined;
-  const dssSecret = dssMode ? randomBytes(32).toString('hex') : undefined;
   const tripValues = {
-    ...(dssMode ? {
-      TRAVEL_GRPC_TARGET: `127.0.0.1:${dssPort}`,
-      TRIP_TRAVEL_SECRET: dssSecret,
+    ...(travelPort ? {
+      TRAVEL_GRPC_TARGET: `127.0.0.1:${travelPort}`,
+      TRIP_TRAVEL_SECRET: secrets.TRIP_TRAVEL_SECRET,
     } : {}),
     PLACE_SELECTION_SECRET: randomBytes(32).toString('hex'),
     MINIO_ENDPOINT: `127.0.0.1:${infra.MINIO_API_PORT}`,
@@ -405,7 +419,7 @@ async function main() {
     TRIP_INVITATION_LINK_BASE_URL: `http://127.0.0.1:${ports.gateway}`,
     IDENTITY_GRPC_TARGET: `127.0.0.1:${ports.identityGrpc}`,
     TRIP_IDENTITY_SECRET: secrets.TRIP_IDENTITY_SECRET,
-    TRIP_OUTBOX_ENABLED: invitationMode || demo1Mode ? 'true' : 'false',
+    TRIP_OUTBOX_ENABLED: invitationMode || demo1Mode || dresscodeMode ? 'true' : 'false',
     RABBITMQ_URL: brokerUrl(),
     DATABASE_URL: databaseUrl(infra, 'trip'),
     GATEWAY_TRIP_SECRET: secrets.GATEWAY_TRIP_SECRET,
@@ -416,7 +430,7 @@ async function main() {
   let tripProcess = await start('trip-workspace-service', tripValues);
   const automationHttpPort = await port();
   const financeHttpPort = await port();
-  if (priceWatchMode || notificationMode || demo1Mode || financeNotificationMode) {
+  if (priceWatchMode || notificationMode || demo1Mode || financeNotificationMode || dresscodeMode) {
     await start('automation-service', {
       AUTOMATION_PORT: String(automationHttpPort),
       REMINDER_WORKER_ENABLED: mobileCompletion ? 'true' : 'false',
@@ -425,6 +439,7 @@ async function main() {
       GATEWAY_AUTOMATION_SECRET: secrets.GATEWAY_AUTOMATION_SECRET,
       AUTOMATION_CURSOR_SECRET: secrets.AUTOMATION_CURSOR_SECRET,
       AUTOMATION_FINANCE_NOTIFICATION_ENABLED: financeNotificationMode ? 'true' : 'false',
+      AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED: dresscodeMode ? 'true' : 'false',
       AUTOMATION_FINANCE_REMINDER_POLL_MS: '500',
       FINANCE_GRPC_TARGET: `127.0.0.1:${financePort}`,
       AUTOMATION_FINANCE_SECRET: secrets.AUTOMATION_FINANCE_SECRET,
@@ -471,7 +486,7 @@ async function main() {
   const acceptanceGatewaySecret = acceptance ? randomBytes(32).toString('hex') : undefined;
   await start('api-gateway', {
     ...(acceptance ? {
-      TRAVEL_GRPC_TARGET: `127.0.0.1:${dssPort}`,
+      TRAVEL_GRPC_TARGET: `127.0.0.1:${travelPort}`,
       GATEWAY_TRAVEL_SECRET: acceptanceGatewaySecret,
     } : {}),
     GATEWAY_PORT: String(ports.gateway),
@@ -495,13 +510,26 @@ async function main() {
   });
   assert.equal((await fetch(`http://127.0.0.1:${ports.gateway}/health/ready`)).status, 200);
   pass('Gateway, Identity and Trip are ready');
+  if (dresscodeMode) {
+    const users = {
+      owner: await account('Dresscode Owner'),
+      member: await account('Dresscode Member'),
+      outsider: await account('Dresscode Outsider'),
+      late: await account('Dresscode Late Member'),
+    };
+    await runDresscodeWorkflowScenarios({
+      request, query, transaction, bearer, tripBody, pass, users, waitFor,
+    });
+    console.log(`PASS dresscode:test completed ${checks} groups.`);
+    return;
+  }
   if (acceptance) {
     await start('travel-intelligence-service', {
       TRAVEL_PORT: String(await port()),
-      TRAVEL_GRPC_PORT: String(dssPort),
+      TRAVEL_GRPC_PORT: String(travelPort),
       DATABASE_URL: acceptance.databaseUrl,
       TRIP_GRPC_TARGET: `127.0.0.1:${ports.tripGrpc}`,
-      TRIP_TRAVEL_SECRET: dssSecret,
+      TRIP_TRAVEL_SECRET: secrets.TRIP_TRAVEL_SECRET,
       TRAVEL_TRIP_SECRET: secrets.TRAVEL_TRIP_SECRET,
       GATEWAY_TRAVEL_SECRET: acceptanceGatewaySecret,
       PLACE_SELECTION_SECRET: tripValues.PLACE_SELECTION_SECRET,
@@ -520,14 +548,15 @@ async function main() {
     dssRouting = await startRoutingFixture();
     const travelValues = {
       TRAVEL_PORT: String(await port()),
-      TRAVEL_GRPC_PORT: String(dssPort),
+      TRAVEL_GRPC_PORT: String(travelPort),
       DATABASE_URL: databaseUrl(infra, 'travel'),
       TRIP_GRPC_TARGET: `127.0.0.1:${ports.tripGrpc}`,
-      TRIP_TRAVEL_SECRET: dssSecret,
+      TRIP_TRAVEL_SECRET: secrets.TRIP_TRAVEL_SECRET,
       TRAVEL_TRIP_SECRET: secrets.TRAVEL_TRIP_SECRET,
       GATEWAY_TRAVEL_SECRET: randomBytes(32).toString('hex'),
       PLACE_SELECTION_SECRET: tripValues.PLACE_SELECTION_SECRET,
       DSS_ROUTE_FIXTURE: 'true',
+      TRAVEL_WEATHER_MOCK: 'true',
       OSRM_URL: dssRouting.url,
       OSRM_DRIVING_GRAPH_REVISION: 'TEST_FIXTURE-dss-directed-v1',
       OSRM_DRIVING_PROFILE_REVISION: 'TEST_FIXTURE-driving-v1',
@@ -546,9 +575,10 @@ async function main() {
     } : undefined;
     await runDssScenarios({
       rollback,
+      transaction,
       request, query, bearer, account, tripBody, pass,
       routing: dssRouting, stopTravel: () => stop(travel),
-      incompleteDecision: decision => startIncompleteDecisionFixture(dssPort, dssSecret, decision),
+      incompleteDecision: decision => startIncompleteDecisionFixture(travelPort, secrets.TRIP_TRAVEL_SECRET, decision),
     });
     console.log(`PASS dss:integration:test completed ${checks} groups (isolated PostgreSQL and synthetic route provider).`);
     return;

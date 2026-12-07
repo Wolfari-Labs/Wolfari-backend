@@ -1,4 +1,7 @@
 import { TripManagementService } from './trip-management.service';
+import { DresscodeService } from './dresscode/dresscode.service';
+import { DresscodeGrpcHandlers } from './dresscode.grpc';
+import { DresscodeNotificationContextService } from './dresscode-notification-context';
 import { PlanPdfService } from './plan-pdf.service';
 import { PlanItemsService } from './planning/plan-items.service';
 import { DssRouteService } from './planning/dss-route.service';
@@ -32,6 +35,9 @@ import { TripOutboxService, TripDependenciesController } from './trip-outbox.ser
   ],
   controllers: [TripGrpcController, TripDependenciesController],
   providers: [
+    DresscodeService,
+    DresscodeGrpcHandlers,
+    DresscodeNotificationContextService,
     TripManagementService,
     PlanPdfService,
     MembershipRepository,
