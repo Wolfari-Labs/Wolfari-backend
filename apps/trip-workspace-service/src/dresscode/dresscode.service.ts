@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { status as grpcStatus } from '@grpc/grpc-js';
 import { DatabaseProvider } from '@wolfari/database';
+import { isCalendarDate, isPoiCategory } from '@wolfari/common';
 import { createHmac, randomInt } from 'node:crypto';
 import {
   digest,
@@ -343,6 +344,7 @@ export class DresscodeService {
     };
     if (!ACTIONS.has(input.action)) return fail('VALIDATION_FAILED', 400);
     if (input.action === 'LIST') return this.list(input);
+    if (input.action === 'PREVIEW_CLOTHING_NOTICES') return this.previewClothingNotices(input);
     if (input.action === 'RECOMMEND') return this.recommend(input);
     if (input.action === 'PAIRWISE_CHALLENGE') return this.challenge(input);
     if (input.action === 'PAIRWISE_FEEDBACK') return this.feedback(input);
@@ -515,6 +517,204 @@ export class DresscodeService {
         [tripId],
       )
     ).rows;
+  }
+  private async previewClothingNotices(input: DresscodeInput) {
+    keys(input.payload, [...SCOPE_FIELDS, 'activity_ids']);
+    const selected = scope(input.payload);
+    let requestedIds: Set<string> | undefined;
+    if (Object.hasOwn(input.payload, 'activity_ids')) {
+      const rawIds = input.payload.activity_ids;
+      if (selected.scope_type === 'ACTIVITY' || !Array.isArray(rawIds) || !rawIds.length)
+        return fail('VALIDATION_FAILED', 400);
+      if (rawIds.length > 200)
+        return fail('VALIDATION_FAILED', 400, { reason: 'ACTIVITY_LIMIT_EXCEEDED' });
+      requestedIds = new Set(rawIds.map((id) => uuid(id)));
+      if (requestedIds.size !== rawIds.length) return fail('VALIDATION_FAILED', 400);
+    }
+    const snapshot = await this.database.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const access = await this.access(client, input);
+      await this.assertScope(client, selected, access);
+      const inScope = (await this.activities(client, input.tripId)).filter((activity) =>
+        activityInsideScope(activity, selected),
+      );
+      if (requestedIds && [...requestedIds].some((id) => !inScope.some((a) => a.id === id)))
+        return fail('VALIDATION_FAILED', 400, { reason: 'ACTIVITY_OUTSIDE_SCOPE' });
+      const activities = requestedIds ? inScope.filter((a) => requestedIds.has(a.id)) : inScope;
+      if (activities.length > 200)
+        return fail('VALIDATION_FAILED', 400, { reason: 'ACTIVITY_LIMIT_EXCEEDED' });
+      return { access, activities };
+    });
+    const context = {
+      timezone: snapshot.access.timezone,
+      activities: snapshot.activities.map((activity) => {
+        const metadata = activity.metadata ?? {};
+        const candidates = [
+          metadata.category,
+          ...(Array.isArray(metadata.categories) ? metadata.categories : []),
+        ];
+        const categoryCandidates = candidates.flatMap((candidate) => {
+          if (typeof candidate !== 'string') return [];
+          const normalized = candidate.trim().toLowerCase();
+          return isPoiCategory(normalized) ? [normalized] : [];
+        });
+        const coordinate = (value: string | null) => {
+          if (value === null) return null;
+          const parsed = Number(value);
+          return Number.isFinite(parsed) ? parsed : null;
+        };
+        return {
+          id: activity.id,
+          category_candidates: [...new Set(categoryCandidates)],
+          plan_date: activity.plan_date,
+          starts_at: activity.starts_at ? ISO(activity.starts_at) : null,
+          ends_at: activity.ends_at ? ISO(activity.ends_at) : null,
+          latitude: coordinate(activity.latitude),
+          longitude: coordinate(activity.longitude),
+          provider: activity.provider,
+          provider_place_id: activity.provider_place_id,
+        };
+      }),
+    };
+    let result: Record<string, unknown>;
+    if (!context.activities.length) {
+      result = {
+        rule_version: '2.1',
+        by_activity: [],
+        shared_notices: [],
+        individual_notices: [],
+        advisories: [],
+        warnings: [{ code: 'NO_ACTIVITIES_IN_SCOPE', activity_ids: [] }],
+      };
+    } else {
+      try {
+        const response = await this.travel.evaluateClothingNotices(
+          { context_json: JSON.stringify(context) },
+          input.correlationId,
+        );
+        result = this.clothingNoticesResult(JSON.parse(response.result_json), snapshot.activities);
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code === grpcStatus.INVALID_ARGUMENT)
+          return fail('VALIDATION_FAILED', 400);
+        return fail('SERVICE_UNAVAILABLE', 503);
+      }
+    }
+    // The provider call happens after the snapshot transaction has closed. Recheck current
+    // membership and revision before returning a result derived from that snapshot.
+    await this.database.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const current = await this.access(client, input);
+      if (current.plan_version !== snapshot.access.plan_version)
+        return fail('VERSION_CONFLICT', 409, { plan_version: current.plan_version });
+    });
+    return { ...result, scope: selected, plan_version: snapshot.access.plan_version };
+  }
+  private clothingNoticesResult(value: unknown, activities: Activity[]): Record<string, unknown> {
+    const record = (raw: unknown): raw is Record<string, unknown> =>
+      !!raw && typeof raw === 'object' && !Array.isArray(raw);
+    if (
+      !record(value) ||
+      value.rule_version !== '2.1' ||
+      !Array.isArray(value.by_activity) ||
+      value.by_activity.length !== activities.length ||
+      !['shared_notices', 'individual_notices', 'advisories', 'warnings'].every((key) =>
+        Array.isArray(value[key]),
+      )
+    )
+      throw new Error('Invalid clothing notices response');
+    const expected = new Set(activities.map((activity) => activity.id));
+    const days = new Map(activities.map((activity) => [activity.id, activity.plan_date]));
+    const seen = new Set<string>();
+    const ruleIds = new Map<string, Set<string>>();
+    for (const activity of value.by_activity) {
+      if (
+        !record(activity) ||
+        typeof activity.activity_id !== 'string' ||
+        !expected.has(activity.activity_id) ||
+        seen.has(activity.activity_id) ||
+        (activity.category !== null && !isPoiCategory(activity.category)) ||
+        activity.day_key !== days.get(activity.activity_id) ||
+        (activity.day_key !== null && !isCalendarDate(activity.day_key)) ||
+        !['OUTDOOR', 'INDOOR', 'MIXED', 'UNKNOWN'].includes(String(activity.exposure)) ||
+        !Array.isArray(activity.all) ||
+        !Array.isArray(activity.visible) ||
+        !Array.isArray(activity.overflow) ||
+        activity.visible.length > 3 ||
+        JSON.stringify(activity.all) !== JSON.stringify([...activity.visible, ...activity.overflow])
+      )
+        throw new Error('Invalid clothing notices activity');
+      seen.add(activity.activity_id);
+      const ownRules = new Set<string>();
+      for (const notice of activity.all) {
+        if (
+          !record(notice) ||
+          notice.activity_id !== activity.activity_id ||
+          typeof notice.rule_id !== 'string' ||
+          !notice.rule_id.length ||
+          ownRules.has(notice.rule_id) ||
+          typeof notice.title !== 'string' ||
+          typeof notice.message !== 'string' ||
+          !Number.isInteger(notice.priority) ||
+          notice.day_key !== activity.day_key ||
+          ![null, 'DAY', 'HOURLY'].includes(notice.weather_scope as string | null) ||
+          !Array.isArray(notice.source_rule_ids) ||
+          !notice.source_rule_ids.every((id) => typeof id === 'string') ||
+          !['DIRECT', 'CONDITIONAL'].includes(String(notice.advice_type)) ||
+          notice.requirement !== 'RECOMMENDED'
+        )
+          throw new Error('Invalid clothing notice');
+        ownRules.add(notice.rule_id);
+      }
+      ruleIds.set(activity.activity_id, ownRules);
+    }
+    for (const shared of value.shared_notices as unknown[]) {
+      if (
+        !record(shared) ||
+        typeof shared.rule_id !== 'string' ||
+        !Array.isArray(shared.activity_ids) ||
+        shared.activity_ids.length < 2 ||
+        new Set(shared.activity_ids).size !== shared.activity_ids.length ||
+        shared.activity_ids.some(
+          (id) => typeof id !== 'string' || !ruleIds.get(id)?.has(String(shared.rule_id)),
+        )
+      )
+        throw new Error('Invalid shared clothing notice');
+    }
+    for (const individual of value.individual_notices as unknown[]) {
+      if (
+        !record(individual) ||
+        typeof individual.activity_id !== 'string' ||
+        typeof individual.rule_id !== 'string' ||
+        !ruleIds.get(individual.activity_id)?.has(individual.rule_id)
+      )
+        throw new Error('Invalid individual clothing notice');
+    }
+    for (const warning of value.warnings as unknown[]) {
+      if (
+        !record(warning) ||
+        typeof warning.code !== 'string' ||
+        !Array.isArray(warning.activity_ids) ||
+        warning.activity_ids.some((id) => typeof id !== 'string' || !expected.has(id))
+      )
+        throw new Error('Invalid clothing notice warning');
+    }
+    for (const advisory of value.advisories as unknown[]) {
+      if (
+        !record(advisory) ||
+        advisory.advisory_type !== 'CHANGE_OF_CLOTHES' ||
+        advisory.advice_type !== 'CONDITIONAL' ||
+        advisory.requirement !== 'RECOMMENDED' ||
+        !isCalendarDate(advisory.day_key) ||
+        typeof advisory.message !== 'string' ||
+        !Array.isArray(advisory.activity_ids) ||
+        advisory.activity_ids.length < 2 ||
+        advisory.activity_ids.some(
+          (id) => typeof id !== 'string' || !expected.has(id) || days.get(id) !== advisory.day_key,
+        )
+      )
+        throw new Error('Invalid clothing notice advisory');
+    }
+    return value;
   }
   private async proposal(client: QueryClient, tripId: string, id: unknown) {
     return (

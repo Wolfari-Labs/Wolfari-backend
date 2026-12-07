@@ -38,6 +38,14 @@ export interface RankDresscodeResponse {
   result_json?: string | undefined;
 }
 
+export interface EvaluateClothingNoticesRequest {
+  context_json?: string | undefined;
+}
+
+export interface EvaluateClothingNoticesResponse {
+  result_json?: string | undefined;
+}
+
 export interface ProviderMetadata {
   status?: ProviderStatus | undefined;
   provider?: string | undefined;
@@ -280,6 +288,13 @@ export interface TravelServiceClient {
 
   rankDresscode(request: RankDresscodeRequest, metadata?: Metadata): Observable<RankDresscodeResponse>;
 
+  /** Read-only clothing advice, independent of color ranking and Dresscode decisions. */
+
+  evaluateClothingNotices(
+    request: EvaluateClothingNoticesRequest,
+    metadata?: Metadata,
+  ): Observable<EvaluateClothingNoticesResponse>;
+
   searchPlaces(request: SearchPlacesRequest, metadata?: Metadata): Observable<SearchPlacesResponse>;
 
   getRoute(request: GetRouteRequest, metadata?: Metadata): Observable<GetRouteResponse>;
@@ -300,6 +315,16 @@ export interface TravelServiceController {
     request: RankDresscodeRequest,
     metadata?: Metadata,
   ): Promise<RankDresscodeResponse> | Observable<RankDresscodeResponse> | RankDresscodeResponse;
+
+  /** Read-only clothing advice, independent of color ranking and Dresscode decisions. */
+
+  evaluateClothingNotices(
+    request: EvaluateClothingNoticesRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<EvaluateClothingNoticesResponse>
+    | Observable<EvaluateClothingNoticesResponse>
+    | EvaluateClothingNoticesResponse;
 
   searchPlaces(
     request: SearchPlacesRequest,
@@ -333,6 +358,7 @@ export function TravelServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
       "rankDresscode",
+      "evaluateClothingNotices",
       "searchPlaces",
       "getRoute",
       "getWeather",
