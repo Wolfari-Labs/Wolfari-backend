@@ -123,7 +123,9 @@
     "package": "wolfari.trip.v1",
     "service": "TripService",
     "method": "SaveSelectedLocation",
-    "callers": ["ApiGateway"],
+    "callers": [
+      "ApiGateway"
+    ],
     "deadline_ms": 2000,
     "source": "POI provider integration 2026-11-12"
   },
@@ -131,7 +133,9 @@
     "package": "wolfari.trip.v1",
     "service": "TripService",
     "method": "DeleteSelectedLocation",
-    "callers": ["ApiGateway"],
+    "callers": [
+      "ApiGateway"
+    ],
     "deadline_ms": 2000,
     "source": "POI provider integration 2026-11-12"
   },
@@ -1536,5 +1540,45 @@
     ],
     "deadline_ms": 15000,
     "source": "Trip private cover image upload/read/remove"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "PreviewRouteOrder",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 9000,
+    "source": "FR-DS02/FR-DS04 Travel DSS contract freeze v1"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "ValidateSchedule",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 9000,
+    "source": "FR-DS02/FR-DS04 Travel DSS contract freeze v1"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
+    "method": "RecommendRouteOrder",
+    "callers": [
+      "Trip"
+    ],
+    "deadline_ms": 8000,
+    "source": "FR-DS02/FR-DS04 Travel DSS contract freeze v1"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
+    "method": "ValidateSchedule",
+    "callers": [
+      "Trip"
+    ],
+    "deadline_ms": 8000,
+    "source": "FR-DS02/FR-DS04 Travel DSS contract freeze v1"
   }
 ]

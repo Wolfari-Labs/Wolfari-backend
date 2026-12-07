@@ -4,6 +4,9 @@ export interface TripErrorDetails {
   membership_revision?: number;
   export_revision?: number;
   reason?: string;
+  actual?: number;
+  limit?: number;
+  split_by?: string;
   activity_count?: number;
   dress_code_count?: number;
 }
@@ -18,6 +21,9 @@ export class TripError extends Error {
       | 'STATE_CONFLICT'
       | 'IDEMPOTENCY_CONFLICT'
       | 'FINANCE_OBLIGATION_BLOCKED'
+      | 'DSS_SCOPE_TOO_LARGE'
+      | 'UNSUPPORTED_DSS_SCOPE'
+      | 'RESOURCE_EXHAUSTED'
       | 'SERVICE_UNAVAILABLE',
     public readonly status: number,
     public readonly details: TripErrorDetails | null = null,

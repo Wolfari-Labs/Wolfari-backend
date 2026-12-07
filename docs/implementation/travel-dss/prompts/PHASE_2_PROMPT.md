@@ -1,5 +1,7 @@
 # Prompt giao việc — Giai đoạn 2: engine DSS và tích hợp backend
 
+P2 dùng nhánh chung `integration/travel-dss-p2-p3`, với mục tiêu 5–7 commit theo milestone. Khi được phép merge vào main, giữ lịch sử milestone bằng merge commit theo [Git Workflow](../GIT_WORKFLOW.md).
+
 Bạn đang triển khai giai đoạn 2 của Wolfari Travel Intelligence & DSS, trọng tâm FR-DS02 và FR-DS04, trong repository Wolfari-backend đang mở. Tôi đã chấp thuận chiến lược tổng thể. Hãy thực hiện công việc đến kết quả có thể kiểm chứng và duyệt; không chỉ trả một kế hoạch hoặc một bản demo thuật toán.
 
 Tôi dự kiến dùng Codex Astra 6.2 effort high cho phiên này. Dùng quy tắc escalation trong tài liệu để đề nghị xhigh cho một vấn đề cụ thể khi cần; không coi việc đổi model/effort là điều kiện bắt đầu. Agents thực hiện công việc kỹ thuật, tôi duyệt gói kết quả. Không yêu cầu tôi nhập liệu, sửa code, tự chạy tests hoặc xác minh từng POI.

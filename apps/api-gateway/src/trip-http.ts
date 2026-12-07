@@ -144,12 +144,21 @@ export function domainFailure(
         'export_revision',
         'invitation_version',
         'current_version',
+        'actual',
+        'limit',
         'activity_count',
         'dress_code_count',
       ] as const) {
         const value = details[key];
         if (Number.isSafeInteger(value) && Number(value) >= 1) revisions[key] = Number(value);
       }
+      if (
+        typeof details.split_by === 'string' &&
+        ['day', 'date', 'scope', 'requested', 'days', 'dates', 'activities'].includes(
+          details.split_by,
+        )
+      )
+        revisions.split_by = details.split_by;
       // Machine-readable conflict sub-reason (Finance); anything else is dropped, never echoed.
       if (typeof details.reason === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(details.reason))
         revisions.reason = details.reason;
@@ -160,12 +169,29 @@ export function domainFailure(
   }
 }
 
-export function grpcFailure(response: ServerResponse, cause: unknown, write: boolean) {
+export function grpcFailure(
+  response: ServerResponse,
+  cause: unknown,
+  write: boolean,
+  validationContext?: 'dss' | 'apply',
+) {
   const error = cause as Partial<ServiceError>;
   const domain = domainFailure(cause);
   if (domain?.code === 'PAYMENT_PROVIDER_NOT_CONFIGURED')
     return fail(response, 503, 'PAYMENT_PROVIDER_NOT_CONFIGURED', { retryable: false });
-  if (domain?.code === 'VALIDATION_FAILED') return fail(response, 400, 'VALIDATION_FAILED');
+  if (domain?.code === 'VALIDATION_FAILED') {
+    const reason = domain.details?.reason;
+    const exposeReason =
+      validationContext === 'dss' ||
+      (validationContext === 'apply' && reason === 'PARTIAL_DEPENDENCY_GROUP');
+    return fail(response, 400, 'VALIDATION_FAILED', {
+      details: exposeReason && typeof reason === 'string' ? { reason } : null,
+    });
+  }
+  if (domain?.code === 'DSS_SCOPE_TOO_LARGE' || domain?.code === 'UNSUPPORTED_DSS_SCOPE')
+    return fail(response, 422, domain.code, { details: domain.details });
+  if (domain?.code === 'RESOURCE_EXHAUSTED' && domain.details?.reason === 'DSS_QUEUE_FULL')
+    response.setHeader('Retry-After', '1');
   if (domain?.code === 'UNAUTHENTICATED') return fail(response, 401, 'UNAUTHENTICATED');
   if (domain?.code === 'PERMISSION_DENIED') return fail(response, 403, 'PERMISSION_DENIED');
   if (domain?.code === 'RESOURCE_NOT_FOUND') return fail(response, 404, 'RESOURCE_NOT_FOUND');
@@ -294,7 +320,8 @@ export async function authenticate(
       throw new Error('Invalid Identity response');
     actorUserId = session.user_id.toLowerCase();
     if (session.session_family_id !== undefined) {
-      if (!uuid.test(session.session_family_id)) throw new Error("Invalid Identity session binding");
+      if (!uuid.test(session.session_family_id))
+        throw new Error('Invalid Identity session binding');
       sessionFamilyId = session.session_family_id.toLowerCase();
     }
   } catch (cause) {

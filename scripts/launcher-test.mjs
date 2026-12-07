@@ -13,6 +13,29 @@ function waitForExit(process, timeoutMs) {
   });
 }
 
+// The launcher compiles the entire workspace before it forks the seven apps.
+function waitForAppProcesses(launcher) {
+  return new Promise((resolvePromise, reject) => {
+    const cleanup = () => {
+      clearTimeout(timer);
+      launcher.off('message', onMessage);
+      launcher.off('exit', onExit);
+      launcher.off('error', onError);
+    };
+    const onError = error => { cleanup(); reject(error); };
+    const onExit = code => onError(new Error(`DEV_EXIT_BEFORE_START: ${code}`));
+    const onMessage = message => {
+      if (message?.type !== 'apps-started') return;
+      cleanup();
+      resolvePromise();
+    };
+    const timer = setTimeout(() => onError(new Error('DEV_BUILD_OR_FORK_TIMEOUT')), 180_000);
+    launcher.on('message', onMessage);
+    launcher.once('exit', onExit);
+    launcher.once('error', onError);
+  });
+}
+
 async function waitForLiveness(timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   const pending = new Set(apps.map(app => app.name));
@@ -39,6 +62,7 @@ try {
   });
   child.stdout.on('data', chunk => output.push(chunk.toString()));
   child.stderr.on('data', chunk => output.push(chunk.toString()));
+  await waitForAppProcesses(child);
   await waitForLiveness(30_000);
   console.log('PASS launcher started 7 liveness endpoints.');
   if (process.platform === 'win32') {

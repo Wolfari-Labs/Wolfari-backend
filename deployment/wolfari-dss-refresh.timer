@@ -1,0 +1,11 @@
+[Unit]
+Description=Resume due DSS source jobs
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=60
+Unit=wolfari-dss-refresh.service
+
+[Install]
+WantedBy=timers.target

@@ -1,5 +1,7 @@
 # Giai đoạn 2 — Engine DSS và tích hợp vào Wolfari backend
 
+P2 dùng nhánh chung `integration/travel-dss-p2-p3`, với mục tiêu 5–7 commit theo milestone. Khi được phép merge vào main, giữ lịch sử milestone bằng merge commit theo [Git Workflow](../GIT_WORKFLOW.md).
+
 > Đường dẫn đích: `docs/implementation/travel-dss/phases/PHASE_2_ENGINE_AND_INTEGRATION.md`.
 > Đây là tài liệu giao việc. Trạng thái thực nằm trong `../state/STATUS.md`, không nằm trong tiêu đề tài liệu.
 > Baseline đã khảo sát: `a1fa74dcc45dca1e3cdc241cdfaf29bc9256bc5f`. Agent phải đọc HEAD hiện tại trước khi sửa.

@@ -95,6 +95,11 @@ export function tripGrpcStatus(error: TripError): status {
   switch (error.code) {
     case 'VALIDATION_FAILED':
       return status.INVALID_ARGUMENT;
+    case 'DSS_SCOPE_TOO_LARGE':
+    case 'UNSUPPORTED_DSS_SCOPE':
+      return status.OUT_OF_RANGE;
+    case 'RESOURCE_EXHAUSTED':
+      return status.RESOURCE_EXHAUSTED;
     case 'RESOURCE_NOT_FOUND':
       return status.NOT_FOUND;
     case 'PERMISSION_DENIED':

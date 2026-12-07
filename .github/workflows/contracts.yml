@@ -30,6 +30,8 @@ jobs:
       - run: corepack pnpm test
       - run: corepack pnpm lint
       - run: corepack pnpm dev:test
+      - run: corepack pnpm dss:test
+      - run: node --test scripts/dss/release/check.test.mjs
       - name: Contract compatibility against pull-request base
         if: github.event_name == 'pull_request'
         run: node scripts/ci-contract-breaking.mjs "origin/${{ github.base_ref }}"
@@ -69,6 +71,7 @@ jobs:
       - run: corepack enable
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm trip:test
+      - run: corepack pnpm dss:integration:test
 
   trip-invitations-integration:
     runs-on: ubuntu-latest

@@ -1,3 +1,4 @@
+import { DssRouteService, routeReceiptView } from './dss-route.service';
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { TravelV1, TripV1 } from '@wolfari/contracts/grpc';
@@ -172,13 +173,14 @@ export function projectRecommendation(row: ReceiptRow, canApply: boolean) {
 }
 
 const RECEIPT_COLUMNS =
-  'id,trip_id,rule_version,base_plan_version,proposal,apply_request_id,status,applied_plan_version,created_at,expires_at,recommendation_type';
+  'id,trip_id,rule_version,base_plan_version,proposal,apply_request_id,status,applied_plan_version,created_at,expires_at,recommendation_type,input_hash,evidence_hash,proposal_schema_version,apply_outcome';
 
 @Injectable()
 export class RecommendationService {
   constructor(
     private readonly database: DatabaseProvider,
     private readonly travel: TravelClient,
+    private readonly route?: DssRouteService,
   ) {}
 
   private async access(client: QueryClient, tripId: string, actor: string, lock = false) {
@@ -317,6 +319,10 @@ export class RecommendationService {
     },
     correlationId: string,
   ) {
+    if (this.route) {
+      const result = await this.route.applyIfRoute(raw,correlationId);
+      if (result) return result;
+    }
     const actor = uuid(raw.actor_user_id),
       recommendationId = uuid(raw.recommendation_id),
       operation = uuid(raw.apply_request_id);
@@ -536,6 +542,7 @@ export class RecommendationService {
               )
             ).rows[0]!
           : receipt;
+      if (row.recommendation_type === 'ROUTE_ORDER') return routeReceiptView(row,editor);
       return projectRecommendation(row, editor);
     });
   }

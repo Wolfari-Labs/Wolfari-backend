@@ -1,6 +1,6 @@
 // Finite, single-writer background enrichment. Only registered HTTPS pages can be requested.
 import { readFile, mkdir, rename, writeFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import https from 'node:https';
 import { DatabaseSync } from 'node:sqlite';
@@ -82,8 +82,8 @@ async function fetchPage(url, allowed) {
   });
 }
 
-async function main(command,out,requestedRevision) {
-  if(!out||!['inspect','resume','retry'].includes(command))throw Error('Usage: node scripts/poi/dss-enrichment.mjs inspect|resume|retry <output-dir> [refresh-revision]');
+export async function runJobs(command, out, requestedRevision, { fetchSource = fetchPage, now = Date.now } = {}) {
+  if(!out||!['inspect','resume','retry','schedule','status'].includes(command))throw Error('Usage: node scripts/poi/dss-enrichment.mjs inspect|resume|retry|schedule|status <output-dir> [refresh-revision]');
   const input=await readFile(join(import.meta.dirname,'dss-sources.json'),'utf8');
   const registry=JSON.parse(input);
   const rev=requestedRevision??(registry.version+'-'+officialParserVersion);
@@ -93,23 +93,42 @@ async function main(command,out,requestedRevision) {
   const dir=resolve(out);await mkdir(dir,{recursive:true});
   const db=new DatabaseSync(join(dir,'jobs.sqlite'));
   db.exec('PRAGMA journal_mode=WAL;PRAGMA busy_timeout=1000; CREATE TABLE IF NOT EXISTS job (k TEXT PRIMARY KEY, revision TEXT NOT NULL, state TEXT NOT NULL, attempts INTEGER NOT NULL, next_try INTEGER NOT NULL, result TEXT);');
-  let save=db.prepare('INSERT INTO job VALUES(?,?,?,?,?,?) ON CONFLICT(k) DO UPDATE SET state=excluded.state, attempts=excluded.attempts,next_try=excluded.next_try,result=excluded.result');
+  const scheduled = command === 'schedule' || command === 'status';
+  const prior = db.prepare(`SELECT * FROM job WHERE json_extract(result, '$.schedule_key')=? ORDER BY rowid DESC LIMIT 1`);
+  const latest = [];
+  const save=db.prepare('INSERT INTO job VALUES(?,?,?,?,?,?) ON CONFLICT(k) DO UPDATE SET state=excluded.state, attempts=excluded.attempts,next_try=excluded.next_try,result=excluded.result');
   for (const job of jobs) {
-    const key=hash(JSON.stringify([job,rev,hash(input)]));
+    const scheduleKey = hash(JSON.stringify([job,rev,hash(input)]));
+    let key = scheduleKey;
     if(command==='retry' && !db.prepare('SELECT 1 FROM job WHERE k=?').get(key))continue;
     if(command==='inspect')continue;
     db.exec('BEGIN IMMEDIATE');
     try {
+      let generation = rev;
+      if (scheduled) {
+        const previous = prior.get(scheduleKey);
+        const last = previous && JSON.parse(previous.result);
+        const interval = last?.status === 'SOURCE_SUPPORTED' ? DSS_POLICY.hoursRefreshMs : 7 * 86400000;
+        const due = !previous || (previous.state === 'DONE' && now() >= Date.parse(last.attempted_at) + interval)
+          || (previous.state === 'RETRY' && now() >= previous.next_try);
+        if (command === 'status' || !due) {
+          if (previous) latest.push(previous);
+          db.exec('COMMIT');
+          continue;
+        }
+        generation = previous?.state === 'RETRY' ? previous.revision : rev + '/' + new Date(now()).toISOString();
+        key = hash(JSON.stringify([scheduleKey,generation]));
+      }
       const old=db.prepare('SELECT * FROM job WHERE k=?').get(key);
-      if(old && (old.state==='DONE'||old.state==='BLOCKED'||old.next_try>Date.now()||old.attempts> DSS_POLICY.enrichmentRetries)) {db.exec('COMMIT');continue;}
+      if(old && (old.state==='DONE'||old.state==='BLOCKED'||old.next_try>now()||old.attempts> DSS_POLICY.enrichmentRetries)) {db.exec('COMMIT');continue;}
       const attempts=(old?.attempts??0)+1;
-      let result={...job,revision:rev,attempted_at:new Date().toISOString(),status:'NOT_FETCHED',fetched_at:null,value:null};
+      let result={...job,revision:generation,...(scheduled ? { schedule_key:scheduleKey } : {}),attempted_at:new Date(now()).toISOString(),status:'NOT_FETCHED',fetched_at:null,value:null};
       let state='DONE';let wait=0;
       const start=Date.now();
       try {
-        const r=await fetchPage(job.url,allowed);
+        const r=await fetchSource(job.url,allowed);
         if(r.status===200 && r.html) {
-          result={...result,...(job.field==='portal_access'?{status:'SOURCE_REACHED'}:extractOfficialHours(r.html,job)),fetched_at:new Date().toISOString(),response_sha256:hash(r.html)};
+          result={...result,...(job.field==='portal_access'?{status:'SOURCE_REACHED'}:extractOfficialHours(r.html,job)),fetched_at:new Date(now()).toISOString(),response_sha256:hash(r.html)};
         } else {
           result.reason=r.blocked??'HTTP_'+r.status;
           state=([408,429].includes(r.status)||r.status>=500)?'RETRY':'BLOCKED';
@@ -117,17 +136,28 @@ async function main(command,out,requestedRevision) {
         }
       } catch(e) {result.reason=String(e.code??e.message).slice(0,60);state=['URL_BLOCKED','ADDRESS_BLOCKED','SIZE_LIMIT'].includes(result.reason)?'BLOCKED':'RETRY';}
       if(state==='RETRY' && attempts>DSS_POLICY.enrichmentRetries)state='BLOCKED';
-      const nextTry=state==='RETRY'?Date.now()+Math.max(wait,2**attempts*1000+Math.random()*1000):0;
-      save.run(key,rev,state,attempts,Math.ceil(nextTry),JSON.stringify(result));
+      const nextTry=state==='RETRY'?now()+Math.max(wait,2**attempts*1000+Math.random()*1000):0;
+      save.run(key,generation,state,attempts,Math.ceil(nextTry),JSON.stringify(result));
       // The transaction is the exclusive acquisition lease. OS process death releases it.
       await sleep(Math.max(0,DSS_POLICY.perHostIntervalMs-(Date.now()-start)));
+      if (scheduled) latest.push(db.prepare('SELECT * FROM job WHERE k=?').get(key));
       db.exec('COMMIT');
     } catch(e){db.exec('ROLLBACK');throw e;}
   }
-  const rows=db.prepare('SELECT * FROM job WHERE revision=? ORDER BY k').all(rev).map(r=>({...r,result:JSON.parse(r.result)}));
+  const rows=(scheduled ? latest : db.prepare('SELECT * FROM job WHERE revision=? ORDER BY k').all(rev)).map(r=>({...r,result:JSON.parse(r.result)}));
   db.close();
-  const filename=join(dir,'official-'+hash(rev).slice(0,12)+'.json');
-  await writeFile(filename+'.partial',JSON.stringify(rows,null,2));await rename(filename+'.partial',filename);
-  console.log(JSON.stringify(rows.map(r=>[r.result.region,r.result.field,r.state,r.result.status,r.result.reason??null])));
+  const prefix = scheduled ? 'official-schedule-' : 'official-';
+  const serialized = JSON.stringify(rows, null, 2);
+  const filename = join(dir, prefix + (scheduled ? hash(serialized) : hash(rev)).slice(0,12) + '.json');
+  if (command !== 'status') {
+    const temp = filename + '.' + randomUUID() + '.partial';
+    await writeFile(temp, serialized);
+    await rename(temp, filename);
+  }
+  return { filename, rows };
+
 }
-if (process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) await main(...process.argv.slice(2));
+if (process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
+  const { filename, rows } = await runJobs(...process.argv.slice(2));
+  console.log(JSON.stringify({ artifact:filename, jobs:rows.map(r=>[r.result.region,r.result.field,r.state,r.result.status,r.next_try,r.attempts]) }));
+}

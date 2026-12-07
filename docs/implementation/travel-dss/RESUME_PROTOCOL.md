@@ -55,7 +55,7 @@ Dirty fingerprint phải bao phủ tracked diff và nội dung untracked files t
 2. Ghi checkpoint mới vào temp file cùng thư mục, đóng/flush rồi rename sang tên final chưa tồn tại. Không sửa checkpoint đã phát hành; correction là checkpoint mới trỏ parent.
 3. Cập nhật TASK_BOARD/HANDOFF/EVIDENCE_INDEX/RUN_LOG theo checkpoint mới, mỗi file bằng temp+rename khi phù hợp. Giữ append history của approvals/decisions.
 4. Sau khi xác nhận lại ownership token/expected parent dưới lock, **ghi STATUS cuối cùng**, đặt pointer + hash checkpoint mới. Đây là commit marker của state protocol, không phải transaction DB hay Git commit.
-5. Release writer lock theo owner token sau khi ghi xong. Tạo local Git checkpoint commit phù hợp khi code/docs đủ để lưu; commit không được chứa raw data/secret. Nếu dirty work cần giữ, ghi rõ và bảo toàn; không ép sửa code dở thành code xanh để có commit đẹp.
+5. Release writer lock theo owner token sau khi ghi xong. Trên nhánh P2/P3, giữ checkpoint cùng milestone đã kiểm thử. Worker có thể lưu local recovery commit trong worktree riêng. Nếu dirty work cần giữ, ghi rõ và bảo toàn; không ép sửa code dở thành code xanh để có commit đẹp.
 
 Nếu crash trước bước 4, STATUS có thể còn trỏ checkpoint trước. Phiên sau tìm orphan checkpoint mới, kiểm tính đầy đủ/hash/evidence với filesystem/runtime; chỉ promote sau reconcile. Không chọn file mới nhất theo mtime rồi mặc định tin nó. Nếu checkpoint và projections lệch, checkpoint được STATUS trỏ tới là điểm bắt đầu, sau đó reconcile thực tế và tạo checkpoint mới; không xóa công việc mới chỉ vì pointer cũ.
 

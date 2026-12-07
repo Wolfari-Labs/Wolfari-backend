@@ -1,0 +1,80 @@
+{
+  "target": {
+    "id": "ef2d64a91df46e41c806fa3c5a5b2851da21b32706a629ad9bc6709c9c6313ba",
+    "active": "bd86c923-b63b-4d2f-89f8-7d350a05b483",
+    "volume": "wolfari-dss-p3-accept-20261206a"
+  },
+  "result": {
+    "base_active_snapshot_id": "fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14",
+    "preservation": {
+      "sha256": "0cc0cbb2ac21c255900114225155eccf4e76b802d929ead0011777ecb3303999",
+      "pois": 507053,
+      "sources": 507869
+    },
+    "scoped_catalog": {
+      "rows": 752011,
+      "sha256": "c9c8642499b2e38d74e46db045d7d31d9dc7de967c7caffb603a98d7468fcc9f",
+      "catalog_sha256": "17a2758c4cfa802f7b478fe434ee03a1fe15bf6b9173b98f5ef9440762461400",
+      "sources": {
+        "rows": 2383635,
+        "mapped": 753374,
+        "dispositions_sha256": "826c6d07f1de985d567862e996453f611bf2123dda9537a91d62266fcc51cc0e",
+        "retained": 13
+      }
+    },
+    "regions": [
+      {
+        "province_code": "01",
+        "n": 247807,
+        "invalid": 0
+      },
+      {
+        "province_code": "79",
+        "n": 345851,
+        "invalid": 0
+      },
+      {
+        "province_code": "48",
+        "n": 75109,
+        "invalid": 0
+      },
+      {
+        "province_code": "22",
+        "n": 19753,
+        "invalid": 0
+      },
+      {
+        "province_code": "46",
+        "n": 20166,
+        "invalid": 0
+      },
+      {
+        "province_code": "31",
+        "n": 43325,
+        "invalid": 0
+      }
+    ],
+    "sources": [
+      {
+        "source": "golden",
+        "n": 49,
+        "invalid": 0
+      },
+      {
+        "source": "overture",
+        "n": 2288379,
+        "invalid": 0
+      },
+      {
+        "source": "osm",
+        "n": 95207,
+        "invalid": 0
+      }
+    ]
+  },
+  "negative": {
+    "exit": 1,
+    "command": "node scripts/poi/gates.mjs fa5b7850-cfcc-4c55-b3c0-1fa5ef8c8a14 --strict --intake ../Wolfari-backend/.local/dss/artifacts/data/run-04 --env ../Wolfari-backend/.local/dss/p3-acceptance/clone.env",
+    "reason": "Snapshot gate: INCOMPLETE"
+  }
+}

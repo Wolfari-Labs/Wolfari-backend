@@ -1,5 +1,7 @@
 # Giai đoạn 3 — Nghiệm thu sản phẩm, phát hành và vận hành
 
+P3 dùng nhánh chung `integration/travel-dss-p2-p3`, với mục tiêu 3–5 commit theo milestone. Khi được phép merge vào main, giữ lịch sử milestone bằng merge commit theo [Git Workflow](../GIT_WORKFLOW.md).
+
 **Vị trí trong repo:** `docs/implementation/travel-dss/phases/PHASE_3_VALIDATION_AND_RELEASE.md`  
 **Mục tiêu:** chứng minh implementation từ giai đoạn 2 chạy đúng trên dữ liệu sáu địa bàn, chịu lỗi có kiểm soát, phát hành/khôi phục được và có đủ bằng chứng để duyệt.  
 **Model mặc định:** Codex Astra 6.2, effort high.  

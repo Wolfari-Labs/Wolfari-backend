@@ -1,0 +1,537 @@
+{
+  "review_id": "G2-20261206",
+  "base_sha": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+  "tested_git_tree": "1440196487710deee0741bfeed5a4935a3fce84e",
+  "staged_binary_diff_sha256": "56322a58df691b47b79abd0d724d7c8d1c5553c2a74e1590bd54cfff032d9ca6",
+  "source_sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+  "dist_sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+  "worktree": "Wolfari-backend-dss-p2-p3",
+  "durability": "LOCAL_ONLY",
+  "environment": {
+    "node": "v24.19.0",
+    "pnpm": "10.34.5",
+    "platform": "Windows x64",
+    "routing": "HTTP test fixture, local isolated Compose PostgreSQL; Gateway, Identity, Trip and Travel services",
+    "policy": "dss-policy-v1 / dss-duration-v1 / dss-facts-v1",
+    "schema": "Trip V008 / Travel V008",
+    "property_seeds": "1..64"
+  },
+  "input_sha256": {
+    "apps/travel-intelligence-service/migrations/V008.sql": "b9c7ccdb08cd2e5fe0d451117c4ce0bb503ff5b87183de3d8fbe88ee9e609161",
+    "apps/trip-workspace-service/migrations/V008.sql": "78e8b61b44f4388a62eeaf5244e013527729e9dc76531a5525b31b79e7b753c9",
+    "docs/implementation/travel-dss/evidence/P1-07-smoke.json": "71d9112413347106d63abb0a0d5b5d0dcdf8827d68d1fa847d3887465c59c122",
+    "docs/implementation/travel-dss/evidence/P1-08-catalog-result.json": "5ad0cfe06d63867982909474edd934f42ba0f0f626b77cbb7771ef5dcf92ae41",
+    "docs/implementation/travel-dss/evidence/P1-DATA-MANIFEST.json": "631e6251a7625d84a7a376cfa54033b5c4a4714234ca276a0f04c8dca0099a6a",
+    "packages/dss-core/src/index.ts": "5a481ef3360166b3fdc4328d1730888c39bbc7cd46861123546f621be0c0ddb4",
+    "scripts/dss/integration/decision-fixture.mjs": "e46029fd935963f298f7186afdac92a15d0a5059aa91616c7c8c52c22311c720",
+    "scripts/dss/integration/routing-fixture.mjs": "7dbd3acc451a0b3bade5603c7836ff8f758dc9e2cb30dc4b5ba3bc67a51801e9",
+    "scripts/dss/integration/scenarios.mjs": "6dcef36eb97fab1ff1d8541ede7df3b3b79ea42b01604f29bfae0a281e4c9cde",
+    "scripts/dss/verification/composite-report.mjs": "6b54839dae6b5c8d83ca59d973e74e143f53b8e2421fb3c1adb2814a338c54e3",
+    "scripts/dss/verification/composite.test.mjs": "7c5daf58fabea42e4e9e1628da8113d87e689f3ee73f2a3adfee086d539008b3",
+    "scripts/dss/verification/engine.test.mjs": "7ba837401b7b3638cc94048cbbf7d3e0122cd3635d7064a49fbf46e0a2b18c13",
+    "scripts/dss/verification/fixtures/foundation.json": "b13039c94711d0deeb16e39194a40c7fb7d4db95adf3f2cb09931afc08631e7c",
+    "scripts/dss/verification/foundation.test.mjs": "f35795058e598ba6b35c00f2b20a511c4e49ef8194ebc8c515df09d88f30915f",
+    "scripts/dss/verification/init-postgres.mjs": "7c3b179195a28c142413d7fedecf009a16e3245fe7e757ca48f3167e4285f277",
+    "scripts/dss/verification/receipt-contract.ts": "387e939e013f14cd548aa8a601b0da1024df34ffd601b2104a6ff26f1ebc65a4",
+    "scripts/dss/verification/reference.test.mjs": "9f6190d7f870ea288cffef31b385ce790d17367ef93464d8560b49e5d083762c",
+    "scripts/dss/verification/reference.ts": "3b92cb41803aba8c2c873af6ab4e3fc629a117b3f055211742823df8d699433e",
+    "scripts/dss/verification/selection-size.mjs": "79d0beb4417e3dadb07a43b36141ddb75dfcc660a6506dd7c912a40327dec719",
+    "scripts/dss/verification/test_checkpoint.py": "148e0bcebcc53be6b06dad1ff5b694aeb8f0d21ee97b2502fa9b1f30c536c43a",
+    "scripts/dss/verification/witness.mjs": "11dc9bc432b4b6def6d440e7872407c642faaa6f2158ec9f835147a259c64fd1",
+    "scripts/trip-integration.mjs": "178d96e39802c9a5ef90a63718f8d0940fb52568efb6ec331692c4e33b2f6d36"
+  },
+  "canonical_runs": [
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "build"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201227Z",
+      "seconds": 29.01,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "ef7d0ae36e0b6e36046b63525741f18477fa04f3a09a7ea2c563109aa6b7c2af",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201227Z-build.log",
+      "log_sha256": "cac2a785b80bf1a56798b7724bb62fbbc287fdac12d8a57519156dda345e0b42",
+      "stable": true,
+      "assertions": "Exit 0"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "dss:integration:test"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201257Z",
+      "seconds": 72.05,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201257Z-dss-integration-test.log",
+      "log_sha256": "307c276e4fcce14e02f9598d79f39527bee22b367432221020d2c6c77f30d736",
+      "stable": true,
+      "checks": [
+        "PASS isolated Compose and required service migrations",
+        "PASS Gateway, Identity and Trip are ready",
+        "PASS E2-14/16/18/20/21 selected dates 1 persist only their creates; current permission, key replay and group consumption",
+        "PASS E2-14/16/18/20/21 selected dates 0 persist only their creates; current permission, key replay and group consumption",
+        "PASS E2-14/16/18/20/21 selected dates 0+1 persist only their creates; current permission, key replay and group consumption",
+        "PASS E2-22 injected outbox failure rolls back Plan, version, audit, operations and proposal; same key recovers",
+        "PASS E2-17 ORDER_AND_TIME saves only the previewed instants and respects the day-only schema constraint",
+        "PASS E2-15 one atomic group owns the shared midnight reservation and rejects an unissued component ID",
+        "PASS E2-09/13 duplicate activity references reject and requested cap counts missing IDs before lookup",
+        "PASS E2-23/24 NO_CHANGE consumes the group and survives preview expiry without mutation or event",
+        "PASS E2-19 expired and stale-version Apply reject before writing Plan",
+        "PASS E2-19 manual Plan edit commits while provider is paused; Trip rejects stale preview before inserting a receipt",
+        "PASS E2-29 source refresh between pages preserves prior result; fresh validation observes new provider durations",
+        "PASS E2-25/26/27 DS04 uses directed fixture travel deficit and validates overlapping draft without persisting it",
+        "PASS E2-28/29/30 Travel process stopped; real Plan save/read, compact 500-way fallback, pinned repeat pagination, access and expiry",
+        "PASS E2-32 an otherwise authentic fixture decision missing duration origin is rejected in full at Trip gRPC boundary",
+        "PASS dss:integration:test completed 16 groups (isolated PostgreSQL and synthetic route provider)."
+      ],
+      "assertions": "16 nhóm tích hợp"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "contracts:lint"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201410Z",
+      "seconds": 1.28,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201410Z-contracts-lint.log",
+      "log_sha256": "1649e4e14d9e7c693bb40d3853fd6efe76925471af37ec3bcb28b67a5eeb0ee2",
+      "stable": true,
+      "assertions": "Exit 0"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "contracts:check"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201411Z",
+      "seconds": 2.07,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201411Z-contracts-check.log",
+      "log_sha256": "6522f94fe86a02a96cbd5829522256b3174f40b845b3beb70b719fa8317a17e2",
+      "stable": true,
+      "assertions": "Generated tái lập, 167 mục REST"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "contracts:test"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201414Z",
+      "seconds": 5.24,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201414Z-contracts-test.log",
+      "log_sha256": "66af4827a6a2a0f0b39cb7cbc5b325d4b11559a25fa8adcb25ae99bfb8a4082e",
+      "stable": true,
+      "assertions": "97 Vitest"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "contracts:rest"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201420Z",
+      "seconds": 3.67,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201420Z-contracts-rest.log",
+      "log_sha256": "449bfc3345100f2cda24146a718f8f7c65b409db505cf3fdad2c87a88ea1b6b2",
+      "stable": true,
+      "assertions": "6 Vitest"
+    },
+    {
+      "command": [
+        "node",
+        "scripts/ci-contract-breaking.mjs",
+        "2231034b63989ec34df50f8b46a3bc6d16ea9e36"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201424Z",
+      "seconds": 1.57,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201424Z-breaking.log",
+      "log_sha256": "a62de4af29c9f7fdf3f57116ac43b9fec5ab470c72f6d9e291f14405f477d19f",
+      "stable": true,
+      "assertions": "Tương thích với squash G1"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "dss:test"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201426Z",
+      "seconds": 5.89,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201426Z-dss-test.log",
+      "log_sha256": "df17e8a0632e99f52c0cb603f5eae82ff52bf05ed269fa2065777bf8b1fbf620",
+      "stable": true,
+      "assertions": "32 node:test + 58 Vitest"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "lint"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201432Z",
+      "seconds": 10.51,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201432Z-lint.log",
+      "log_sha256": "91e59c060f1abd1edc08cf8cc027fd6cf243393ec09cfa3efb04dd3ef1d289c1",
+      "stable": true,
+      "assertions": "Exit 0"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "test"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201443Z",
+      "seconds": 36.16,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201443Z-test.log",
+      "log_sha256": "f99638b586b8592020a0622644b6b0c6b9e7975a8a48ae0c8ee5f91c131ed65a",
+      "stable": true,
+      "assertions": "2818 Vitest"
+    },
+    {
+      "command": [
+        "corepack.cmd",
+        "pnpm",
+        "trip:test"
+      ],
+      "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+      "start": "20261205T201520Z",
+      "seconds": 64.02,
+      "exit": 0,
+      "source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "end_source": {
+        "sha256": "03b234066de6489d9a636f3d588928ff93fae2c133a0cba75256af189f5bfe0c",
+        "count": 946
+      },
+      "dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "end_dist": {
+        "sha256": "0533c7120662c25e3dd7589e8e88f5a64164df519538ae0d6a6e629ededd45ef",
+        "count": 1183
+      },
+      "log": ".local/dss/artifacts/p2-gates/20261205T201520Z-trip-test.log",
+      "log_sha256": "e0f66c02e7a773cc18d695ca78935fa065c1b33a579897006b9306212e81ad94",
+      "stable": true,
+      "checks": [
+        "PASS isolated Compose and required service migrations",
+        "PASS Gateway, Identity and Trip are ready",
+        "PASS Trip gRPC rejects an invalid service secret",
+        "PASS Identity routes remain reachable through Gateway",
+        "PASS membership, audit and receipt failures each roll back the complete create transaction",
+        "PASS parallel create commits one Trip, one Owner, one receipt and one audit",
+        "PASS create rejects mismatched and cross-actor idempotency reuse",
+        "PASS Owner and Member can read while outsider, forged header and Admin cannot",
+        "PASS PATCH enforces idempotency, strict fields and Owner-only access",
+        "PASS concurrent update has one winner and stable idempotent replay",
+        "PASS no-op update keeps revision and audit count unchanged",
+        "PASS GetAccessContext enforces current membership, action, projection and service identity",
+        "PASS Plan policy route requires idempotency, Owner session and same-Trip active Member IDs",
+        "PASS departed editor loses access immediately while saved assignments stay inert until replaced",
+        "PASS Owner can grant, revoke and switch all three Plan policies with immediate effect",
+        "PASS Plan write check waiting behind editor revocation uses the post-commit permission snapshot",
+        "PASS Plan policy no-op writes one receipt without audit or revision and stale revisions conflict",
+        "PASS policy races have one winner and receipt replay cannot bypass current Owner permission",
+        "PASS policy replay after a later mutation returns its original response without changing current state",
+        "PASS Plan policy audit and receipt failures roll back policy, editors and revision",
+        "PASS cursor is stable and bound to actor plus filter",
+        "PASS archived Trips are read-only in access context and deleted Trips are hidden",
+        "PASS receipt replay cannot restore revoked Owner or departed membership access",
+        "PASS Location, packing and dress code writes roll back on audit/outbox/receipt failure and recover with the same key",
+        "PASS Shared Plan collections: CRUD, assignment/completion, idempotency, stale versions, access, audit/outbox and persisted reload",
+        "PASS Reorder clears backwards 8h/7h and midnight times on the original Trip-local day; overnight, other days, day-only, unscheduled and completion data survive",
+        "PASS Order + time clearing rolls back together; concurrent replay emits one revision/audit/outbox, stale writes fail, no-op and historical replay preserve current state",
+        "PASS Plan snapshot: membership, permissions, all four lists, timezone-safe date and exact decimals",
+        "PASS Plan create inserts at requested position and atomically records one revision, audit, event and receipt",
+        "PASS Plan validates writes, version details and merged partial timestamp PATCH before committing",
+        "PASS AT02: ordinary member completion, author/Owner reopening and completed no-op retain original attribution",
+        "PASS AT03: an edit waiting on Trip lock sees editor revocation committed before lock acquisition",
+        "PASS All three Plan policies, selected-editor reopening, revoked replay and fresh membership on rejoin",
+        "PASS Idempotency: concurrent and historical replay preserve saved outcome; no-op writes only a receipt",
+        "PASS AC-PL01: competing reorders have one winner, contiguous positions, and an unchanged-order no-op",
+        "PASS Delete cascades only activity dress codes, compacts positions and retains audit plus tombstones",
+        "PASS Audit, outbox and receipt insertion failures each roll back all Plan changes; same-key retry succeeds",
+        "PASS Plan revision overflow rolls back; archive is read-only and deleted Trips are hidden",
+        "PASS Empty Plan accepts an empty reorder without changing its version",
+        "PASS Dress code create: one revision, audit, PlanUpdated and receipt; same-key replay is stable",
+        "PASS Dress code list: members read all three scopes in Plan order; outsiders see nothing",
+        "PASS Dress code validation: scope shape, Trip days, same-Trip activity, version and Editor checks write nothing",
+        "PASS Dress code update: merged scope validation, explicit clears, unchanged PATCH keeps the version",
+        "PASS Dress code delete: tombstone event, replay after deletion, cascade with its Activity",
+        "PASS Dress reference image: MinIO persistence, editor/member isolation, private JPEG, retain/replace/remove, archived replay",
+        "PASS Dress code writes are rejected on an archived Trip",
+        "PASS locations: real DB manual save/replay, payload/version conflicts and viewer/outsider denial",
+        "PASS locations: signed provider snapshot, 600-char ID, duplicate dedup, attach/reload and delete-used conflict",
+        "PASS locations: WOLFARI token saved once; second save returns same location without a new plan_version",
+        "PASS revoked Identity session fails before Trip authorization",
+        "PASS trip_db connection outage fails closed and recovers",
+        "PASS Trip outage fails closed and lowers Gateway readiness",
+        "PASS application output does not contain tokens or configured secrets",
+        "PASS trip:test completed 53 groups."
+      ],
+      "assertions": "53 nhóm tích hợp"
+    }
+  ],
+  "superseded_unit_failure": {
+    "command": [
+      "corepack.cmd",
+      "pnpm",
+      "test"
+    ],
+    "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+    "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+    "start": "20261205T200215Z",
+    "seconds": 57.02,
+    "exit": 1,
+    "source": {
+      "sha256": "b547b7ba2921854007d425e06b47b8a66e6763ba4b44a75bf06c073d81811586",
+      "count": 946
+    },
+    "end_source": {
+      "sha256": "b547b7ba2921854007d425e06b47b8a66e6763ba4b44a75bf06c073d81811586",
+      "count": 946
+    },
+    "dist": {
+      "sha256": "561f1ffec86590571b1bdd9bb0edc20a3f1f819fdf35ae06cda2defc3d998a53",
+      "count": 1183
+    },
+    "end_dist": {
+      "sha256": "561f1ffec86590571b1bdd9bb0edc20a3f1f819fdf35ae06cda2defc3d998a53",
+      "count": 1183
+    },
+    "log": ".local/dss/artifacts/p2-gates/20261205T200215Z-test.log",
+    "log_sha256": "ee6144b9d662ccf0e64a87b333696b82c8543aa3c90f6b68fe604aaab348838b",
+    "stable": true,
+    "assertions": "1 failed, 2817 passed. Generic VALIDATION_FAILED exposed FUND_NOT_OPEN."
+  },
+  "superseded_expiry_failure": {
+    "command": [
+      "corepack.cmd",
+      "pnpm",
+      "dss:integration:test"
+    ],
+    "head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+    "end_head": "ce3dd07ba106345692058467c6daf4e0b8a0eecc",
+    "start": "20261205T200743Z",
+    "seconds": 64.49,
+    "exit": 1,
+    "source": {
+      "sha256": "ea8fd67374b0ed6d95b38a3d599cad596e470b8cd0d9e90c1e45ec5d03d104e8",
+      "count": 946
+    },
+    "end_source": {
+      "sha256": "ea8fd67374b0ed6d95b38a3d599cad596e470b8cd0d9e90c1e45ec5d03d104e8",
+      "count": 946
+    },
+    "dist": {
+      "sha256": "ef7d0ae36e0b6e36046b63525741f18477fa04f3a09a7ea2c563109aa6b7c2af",
+      "count": 1183
+    },
+    "end_dist": {
+      "sha256": "ef7d0ae36e0b6e36046b63525741f18477fa04f3a09a7ea2c563109aa6b7c2af",
+      "count": 1183
+    },
+    "log": ".local/dss/artifacts/p2-gates/20261205T200743Z-dss-integration-test.log",
+    "log_sha256": "f32d6d3b3f389d896c3ede16e448a8b9e3e822a40de692f53584a6b4c35d7b1d",
+    "stable": true,
+    "assertions": "E2-19: expired at DB time, Apply returned HTTP 200 instead of 409.",
+    "tested_git_tree": "d70210f3144a67ee7a8a3ca4dea5aebd19d8a433"
+  }
+}

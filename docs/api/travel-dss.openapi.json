@@ -1,0 +1,1122 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Wolfari route order and schedule validation",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3000"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    },
+    {
+      "cookie": []
+    }
+  ],
+  "paths": {
+    "/api/v1/trips/{trip_id}/recommendations/route-order": {
+      "post": {
+        "operationId": "previewRouteOrder",
+        "description": "Preview requested visits using explicit time windows and travel mode. Groups expire after 30 minutes. Apply selected group item_ids through the existing recommendation Apply endpoint.",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Computed decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Preview"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED, including ambiguous occurrence or partial dependency group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+          },
+          "409": {
+            "description": "VERSION_CONFLICT or STATE_CONFLICT. Expired validation cursors carry VALIDATION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNSUPPORTED_DSS_SCOPE or DSS_SCOPE_TOO_LARGE. Size errors include actual, limit and split_by.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RESOURCE_EXHAUSTED. DSS_QUEUE_FULL indicates preview queue saturation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Retry delay in seconds when the preview queue is full.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/trips/{trip_id}/schedule-validation": {
+      "post": {
+        "operationId": "validateSchedule",
+        "description": "Check Plan or draft. Later pages read the same validation snapshot for up to ten minutes. Travel outage preserves temporal checks.",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Computed decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Page"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["correlation_id"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data", "meta"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED, including ambiguous occurrence or partial dependency group.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+          },
+          "409": {
+            "description": "VERSION_CONFLICT or STATE_CONFLICT. Expired validation cursors carry VALIDATION_EXPIRED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "UNSUPPORTED_DSS_SCOPE or DSS_SCOPE_TOO_LARGE. Size errors include actual, limit and split_by.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RESOURCE_EXHAUSTED. DSS_QUEUE_FULL indicates preview queue saturation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./recommendations.openapi.json#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Retry delay in seconds when the preview queue is full.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "./recommendations.openapi.json#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "wolfari_access"
+      }
+    },
+    "schemas": {
+      "Occurrence": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "activity_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": ["activity_id"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "selected_location_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "occurrence_key": {
+                "type": "string"
+              },
+              "intent": {
+                "enum": ["CREATE_ACTIVITY"]
+              }
+            },
+            "required": ["selected_location_id", "occurrence_key", "intent"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "DayScope": {
+        "type": "object",
+        "properties": {
+          "scheduled_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "available_windows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "starts_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ends_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": ["starts_at", "ends_at"],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "requested": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Occurrence"
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "movable_activity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true
+          },
+          "start_anchor": {
+            "type": "object",
+            "properties": {
+              "selected_location_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": ["selected_location_id"],
+            "additionalProperties": false
+          },
+          "end_anchor": {
+            "type": "object",
+            "properties": {
+              "selected_location_id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": ["selected_location_id"],
+            "additionalProperties": false
+          },
+          "duration_overrides": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "occurrence": {
+                  "$ref": "#/components/schemas/Occurrence"
+                },
+                "minutes": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": ["occurrence", "minutes"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["scheduled_date", "available_windows", "requested", "movable_activity_ids"],
+        "additionalProperties": false
+      },
+      "PreviewRequest": {
+        "type": "object",
+        "properties": {
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "travel_mode": {
+            "enum": ["DRIVING", "WALKING", "CYCLING"]
+          },
+          "apply_mode": {
+            "enum": ["ORDER_ONLY", "ORDER_AND_TIME"]
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayScope"
+            },
+            "minItems": 1
+          },
+          "region_codes": {
+            "type": "array",
+            "items": {
+              "enum": ["01", "22", "31", "46", "48", "79"]
+            },
+            "uniqueItems": true
+          }
+        },
+        "required": ["expected_plan_version", "travel_mode", "apply_mode", "days"],
+        "additionalProperties": false
+      },
+      "Operation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": ["REORDER"]
+              },
+              "activity_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "uniqueItems": true
+              }
+            },
+            "required": ["type", "activity_ids"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": ["CREATE_ACTIVITY"]
+              },
+              "candidate_visit_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "selected_location_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "scheduled_date": {
+                "type": "string",
+                "format": "date"
+              },
+              "duration_minutes": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "type",
+              "candidate_visit_id",
+              "selected_location_id",
+              "scheduled_date",
+              "duration_minutes"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": ["SET_TIME"]
+              },
+              "activity_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "starts_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "ends_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": ["type", "activity_id", "starts_at", "ends_at"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Group": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "before_order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "resulting_order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "operations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Operation"
+            }
+          }
+        },
+        "required": ["item_id", "dates", "before_order", "resulting_order", "operations"],
+        "additionalProperties": false
+      },
+      "Assessment": {
+        "type": "object",
+        "properties": {
+          "completeness": {
+            "enum": ["COMPLETE", "PARTIAL"]
+          },
+          "feasibility": {
+            "enum": ["FEASIBLE", "INFEASIBLE", "INDETERMINATE"]
+          },
+          "scheduled": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "retained_fixed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unplaced": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["completeness", "feasibility", "scheduled", "retained_fixed", "unplaced"],
+        "additionalProperties": false
+      },
+      "Counts": {
+        "type": "object",
+        "properties": {
+          "requested": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scheduled_checked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "scheduled_conditional": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "retained_fixed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unplaced": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "requested",
+          "scheduled_checked",
+          "scheduled_conditional",
+          "retained_fixed",
+          "unplaced"
+        ],
+        "additionalProperties": false
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "occurrence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["reason", "occurrence_ids", "evidence_ids"],
+        "additionalProperties": false
+      },
+      "Timing": {
+        "type": "object",
+        "properties": {
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_minutes": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "duration_origin": {
+            "enum": ["INTERVAL", "USER_OVERRIDE", "SAVED", "POI_ESTIMATE", "POLICY_ESTIMATE"]
+          },
+          "duration_policy_version": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "starts_at",
+          "ends_at",
+          "duration_minutes",
+          "duration_origin",
+          "duration_policy_version"
+        ],
+        "additionalProperties": false
+      },
+      "Outcome": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "activity_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "enum": ["SCHEDULED_CHECKED", "SCHEDULED_CONDITIONAL", "RETAINED_FIXED"]
+              },
+              "timing": {
+                "$ref": "#/components/schemas/Timing"
+              }
+            },
+            "required": ["activity_id", "status", "timing"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "activity_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "enum": ["UNPLACED"]
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": ["activity_id", "status", "reason"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "candidate_visit_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "occurrence_key": {
+                "type": "string"
+              },
+              "selected_location_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "enum": ["SCHEDULED_CHECKED", "SCHEDULED_CONDITIONAL", "RETAINED_FIXED"]
+              },
+              "timing": {
+                "$ref": "#/components/schemas/Timing"
+              }
+            },
+            "required": [
+              "candidate_visit_id",
+              "occurrence_key",
+              "selected_location_id",
+              "status",
+              "timing"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "candidate_visit_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "occurrence_key": {
+                "type": "string"
+              },
+              "selected_location_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "status": {
+                "enum": ["UNPLACED"]
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "candidate_visit_id",
+              "occurrence_key",
+              "selected_location_id",
+              "status",
+              "reason"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "DayResult": {
+        "type": "object",
+        "properties": {
+          "scheduled_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "scope_of_check": {
+            "type": "object",
+            "properties": {
+              "requested_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "context_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              }
+            },
+            "required": ["requested_ids", "context_ids"],
+            "additionalProperties": false
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Outcome"
+            }
+          },
+          "ordered_occurrence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "proposal_assessment": {
+            "$ref": "#/components/schemas/Assessment"
+          },
+          "resulting_plan_assessment": {
+            "$ref": "#/components/schemas/Assessment"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          },
+          "assumptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          },
+          "unchecked_constraints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          }
+        },
+        "required": [
+          "scheduled_date",
+          "scope_of_check",
+          "outcomes",
+          "ordered_occurrence_ids",
+          "counts",
+          "proposal_assessment",
+          "resulting_plan_assessment",
+          "warnings",
+          "assumptions",
+          "unchecked_constraints"
+        ]
+      },
+      "Evidence": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": ["string", "null"]
+          },
+          "license": {
+            "type": ["string", "null"]
+          },
+          "attribution": {
+            "type": ["string", "null"]
+          },
+          "fetched_at": {
+            "type": ["string", "null"]
+          },
+          "stale": {
+            "type": ["boolean", "null"]
+          },
+          "is_mock": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "record_id",
+          "revision",
+          "license",
+          "attribution",
+          "fetched_at",
+          "stale",
+          "is_mock"
+        ]
+      },
+      "Preview": {
+        "type": "object",
+        "properties": {
+          "recommendation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "input_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "input_hash": {
+            "type": "string"
+          },
+          "evidence_hash": {
+            "type": "string"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PreviewRequest"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "versions": {
+            "type": "object",
+            "properties": {
+              "algorithm": {
+                "type": "string"
+              },
+              "policy": {
+                "type": "string"
+              },
+              "config": {
+                "type": "string"
+              },
+              "catalog": {
+                "type": "string"
+              },
+              "enrichment": {
+                "type": "string"
+              },
+              "graph": {
+                "type": ["string", "null"]
+              },
+              "profile": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "algorithm",
+              "policy",
+              "config",
+              "catalog",
+              "enrichment",
+              "graph",
+              "profile"
+            ],
+            "additionalProperties": false
+          },
+          "day_results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayResult"
+            }
+          },
+          "applicable": {
+            "type": "boolean"
+          },
+          "search_stop_reason": {
+            "type": "string"
+          },
+          "provider_evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            }
+          },
+          "apply_groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            }
+          },
+          "proposal_assessment": {
+            "$ref": "#/components/schemas/Assessment"
+          },
+          "resulting_plan_assessment": {
+            "$ref": "#/components/schemas/Assessment"
+          }
+        },
+        "required": [
+          "recommendation_id",
+          "input_plan_version",
+          "input_hash",
+          "evidence_hash",
+          "generated_at",
+          "expires_at",
+          "scope",
+          "counts",
+          "versions",
+          "day_results",
+          "applicable",
+          "search_stop_reason",
+          "provider_evidence",
+          "apply_groups",
+          "proposal_assessment",
+          "resulting_plan_assessment"
+        ]
+      },
+      "ValidationRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "expected_plan_version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "dates": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "minItems": 1
+              },
+              "travel_mode": {
+                "enum": ["DRIVING", "WALKING", "CYCLING"]
+              },
+              "proposed_changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Operation"
+                }
+              },
+              "page_size": {
+                "type": "integer",
+                "default": 200,
+                "minimum": 1,
+                "maximum": 500
+              }
+            },
+            "required": ["dates", "expected_plan_version"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "validation_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "cursor": {
+                "type": "string"
+              },
+              "expected_plan_version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": ["validation_id", "cursor", "expected_plan_version"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Page": {
+        "type": "object",
+        "properties": {
+          "validation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "candidate_hash": {
+            "type": "string"
+          },
+          "evidence_hash": {
+            "type": "string"
+          },
+          "result_hash": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "total_warnings": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unchecked_legs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "travel_check": {
+            "enum": ["CHECKED", "PARTIAL", "UNCHECKED"]
+          },
+          "has_more": {
+            "type": "boolean"
+          },
+          "next_cursor": {
+            "type": ["string", "null"]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string"
+                },
+                "activity_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "missing_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": ["reason", "activity_ids"]
+            },
+            "maxItems": 500
+          }
+        },
+        "required": [
+          "validation_id",
+          "base_plan_version",
+          "candidate_hash",
+          "evidence_hash",
+          "result_hash",
+          "expires_at",
+          "total_warnings",
+          "unchecked_legs",
+          "travel_check",
+          "has_more",
+          "next_cursor",
+          "warnings"
+        ]
+      }
+    }
+  }
+}

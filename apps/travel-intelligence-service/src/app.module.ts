@@ -1,3 +1,5 @@
+import { DssController } from './dss/dss.grpc';
+import { DssService } from './dss/dss.service';
 import { Module } from '@nestjs/common';
 import { InfrastructureModule } from '@wolfari/common';
 import { DatabaseModule } from '@wolfari/database';
@@ -21,8 +23,9 @@ import { PoiImageController } from './poi-image.grpc';
     RouteController,
     WeatherController,
     RecommendationController,
+    DssController,
     PoiImageController,
   ],
-  providers: [PlacesService, RouteService, WeatherService, RecommendationService],
+  providers: [PlacesService, RouteService, WeatherService, RecommendationService, DssService],
 })
 export class AppModule {}

@@ -4,9 +4,11 @@ import type { DssBoundaryIndex } from './dss-catalog-boundary';
 type Database = {
   query<T extends Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
 };
+type Boundary = Pick<DssBoundaryIndex, 'has' | 'revision' | 'byPoint'>;
 type Snapshot = { id: string };
 type Row = {
   wolfari_key: string;
+  category: string | null;
   planning_facts: PlanningFacts | null;
   province_code: string | null;
 };
@@ -32,7 +34,7 @@ const window = (v: unknown) =>
   range(v.end_minute, 1, 1440) &&
   Number(v.end_minute) > Number(v.start_minute);
 
-function catalogFacts(row: Row, boundary: DssBoundaryIndex): PlanningFacts | null {
+function catalogFacts(row: Row, boundary: Boundary): PlanningFacts | null {
   const f = row.planning_facts;
   if (f === null) return null; // Existing legacy snapshots have no typed facts.
   if (
@@ -114,7 +116,7 @@ function catalogFacts(row: Row, boundary: DssBoundaryIndex): PlanningFacts | nul
     throw Error('Invalid catalog hours');
   return f;
 }
-function supportedRegion(facts: PlanningFacts, boundary: DssBoundaryIndex) {
+function supportedRegion(facts: PlanningFacts, boundary: Boundary) {
   const field = facts.region,
     value = field.value;
   return value &&
@@ -131,7 +133,7 @@ function supportedRegion(facts: PlanningFacts, boundary: DssBoundaryIndex) {
 /** One active snapshot lookup per preview. Explicit complete candidates are for isolated validation. */
 export async function pinDssCatalog(
   db: Database,
-  boundary: DssBoundaryIndex,
+  boundary: Boundary,
   candidateId?: string,
 ) {
   const { rows } = await db.query<Snapshot>(
@@ -151,11 +153,12 @@ export async function pinDssCatalog(
       ];
       if (new Set(inputs.map((i) => i.occurrenceId)).size !== inputs.length)
         throw Error('Duplicate occurrence ID');
+      const categories = new Map<string, string>();
       const catalog = new Map<string, PlanningFacts>();
       if (snapshotId && keys.length) {
         // Left join distinguishes a pruned snapshot from a valid snapshot with no matching key.
         const result = await db.query<Row>(
-          `SELECT p.wolfari_key,p.planning_facts,p.province_code
+          `SELECT p.wolfari_key,p.planning_facts,p.province_code,p.category
           FROM poi_snapshots s LEFT JOIN pois p ON p.snapshot_id=s.id AND p.wolfari_key=ANY($2::text[])
           WHERE s.id=$1 AND coalesce(s.manifest->>'status','complete')='complete'`,
           [snapshotId, keys],
@@ -163,6 +166,7 @@ export async function pinDssCatalog(
         if (!result.rows.length) throw Error('Pinned catalog snapshot unavailable');
         for (const row of result.rows) {
           if (!row.wolfari_key) continue;
+          if (row.category) categories.set(row.wolfari_key, row.category);
           const f = catalogFacts(row, boundary);
           if (f) catalog.set(row.wolfari_key, f);
         }
@@ -226,6 +230,7 @@ export async function pinDssCatalog(
           facts: { ...merged, region: resolvedField },
           resolvedRegion: region as Region | null,
           regionSource,
+          taxonomy: saved.canonical_key ? categories.get(saved.canonical_key) ?? null : null,
           snapshotId,
           boundaryRevision: boundary.revision,
         };
