@@ -484,7 +484,7 @@ async function main() {
   }
   pass('cài mới và chạy lại cả 5 migration');
   stage = 'schema-and-constraints';
-  const counts = [8, 20, 14, 20, 16];
+  const counts = [8, 30, 21, 20, 16];
   let fks = 0;
   for (const [index, service] of services.entries())
     await db(service, async (client) => {
@@ -503,18 +503,18 @@ async function main() {
         service === 'automation'
           ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010']
           : service === 'trip'
-            ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
+            ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
             : service === 'finance'
               ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
               : service === 'identity'
                 ? ['V001', 'V002']
                 : service === 'travel'
-                  ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
+                  ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
                   : ['V001'],
       );
     });
-  assert.equal(fks, 63);
-  pass('73 bảng mô hình + 5 lịch sử, 63 FK');
+  assert.equal(fks, 90);
+  pass('90 bảng mô hình + 5 lịch sử, 90 FK');
   await db('finance', async (client) => {
     await client.query(
       await readFile(
@@ -713,6 +713,7 @@ async function main() {
       'V006',
       'V007',
       'V008',
+      'V009',
     ]);
     await client.query("INSERT INTO schema_migrations(version) VALUES('V999')");
     try {

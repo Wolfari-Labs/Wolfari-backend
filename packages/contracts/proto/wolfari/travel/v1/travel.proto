@@ -5,6 +5,10 @@ import "wolfari/common/v1/types.proto";
 import "wolfari/trip/v1/trip.proto";
 
 service TravelService {
+  // Trip supplies an authorized, server-owned activity snapshot.
+  rpc RankDresscode(RankDresscodeRequest) returns (RankDresscodeResponse);
+  // Read-only clothing advice, independent of color ranking and Dresscode decisions.
+  rpc EvaluateClothingNotices(EvaluateClothingNoticesRequest) returns (EvaluateClothingNoticesResponse);
   rpc SearchPlaces(SearchPlacesRequest) returns (SearchPlacesResponse);
   rpc GetRoute(GetRouteRequest) returns (GetRouteResponse);
   rpc GetWeather(GetWeatherRequest) returns (GetWeatherResponse);
@@ -12,6 +16,10 @@ service TravelService {
   // POI-IMAGES: one stored WebP variant of a licensed POI photo (public, content-addressed).
   rpc GetPoiImage(GetPoiImageRequest) returns (GetPoiImageResponse);
 }
+message RankDresscodeRequest { string context_json = 1; }
+message RankDresscodeResponse { string result_json = 1; }
+message EvaluateClothingNoticesRequest { string context_json = 1; }
+message EvaluateClothingNoticesResponse { string result_json = 1; }
 enum ProviderStatus {
   PROVIDER_STATUS_UNSPECIFIED = 0;
   PROVIDER_STATUS_SUCCESS = 1;

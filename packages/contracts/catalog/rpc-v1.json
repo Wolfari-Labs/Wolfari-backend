@@ -1,5 +1,37 @@
 [
   {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetDresscodeNotificationContext",
+    "callers": ["Automation"],
+    "deadline_ms": 2000,
+    "source": "Authoritative current recipients and dresscode change context for PlanUpdated delivery"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "ExecuteDresscode",
+    "callers": ["ApiGateway"],
+    "deadline_ms": 25000,
+    "source": "Dresscode proposals, polls, decisions and pairwise feedback; report implementation"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
+    "method": "EvaluateClothingNotices",
+    "callers": ["Trip"],
+    "deadline_ms": 20000,
+    "source": "Clothing notices v2.1 on authorized Trip activity snapshots; no Dresscode mutations"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
+    "method": "RankDresscode",
+    "callers": ["Trip"],
+    "deadline_ms": 20000,
+    "source": "Dresscode D-W ranking on authoritative Trip activity snapshots"
+  },
+  {
     "package": "wolfari.finance.v1",
     "service": "FinanceService",
     "method": "ReceiveBankTransfer",

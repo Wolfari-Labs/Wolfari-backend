@@ -60,6 +60,30 @@ export enum DressScope {
   UNRECOGNIZED = -1,
 }
 
+export interface ExecuteDresscodeRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  action?: string | undefined;
+  operation_id?: string | undefined;
+  payload_json?: string | undefined;
+}
+
+export interface ExecuteDresscodeResponse {
+  result_json?: string | undefined;
+}
+
+export interface GetDresscodeNotificationContextRequest {
+  trip_id?: string | undefined;
+  source_version?: number | undefined;
+  changed_ids?: string[] | undefined;
+  notification_source_id?: string | undefined;
+  recipient_user_id?: string | undefined;
+}
+
+export interface GetDresscodeNotificationContextResponse {
+  result_json?: string | undefined;
+}
+
 export interface SaveSelectedLocationRequest {
   operation_id?: string | undefined;
   actor_user_id?: string | undefined;
@@ -971,6 +995,7 @@ export interface GetDressCodeImageRequest {
   actor_user_id?: string | undefined;
   trip_id?: string | undefined;
   dress_code_id?: string | undefined;
+  proposal_id?: string | undefined;
 }
 
 export interface GetDressCodeImageResponse {
@@ -1013,6 +1038,15 @@ export interface DeleteTripCoverResponse {
 export const WOLFARI_TRIP_V1_PACKAGE_NAME = "wolfari.trip.v1";
 
 export interface TripServiceClient {
+  /** Versioned dresscode workflow; payload is validated by action at the Trip boundary. */
+
+  executeDresscode(request: ExecuteDresscodeRequest, metadata?: Metadata): Observable<ExecuteDresscodeResponse>;
+
+  getDresscodeNotificationContext(
+    request: GetDresscodeNotificationContextRequest,
+    metadata?: Metadata,
+  ): Observable<GetDresscodeNotificationContextResponse>;
+
   saveSelectedLocation(
     request: SaveSelectedLocationRequest,
     metadata?: Metadata,
@@ -1145,6 +1179,21 @@ export interface TripServiceClient {
 }
 
 export interface TripServiceController {
+  /** Versioned dresscode workflow; payload is validated by action at the Trip boundary. */
+
+  executeDresscode(
+    request: ExecuteDresscodeRequest,
+    metadata?: Metadata,
+  ): Promise<ExecuteDresscodeResponse> | Observable<ExecuteDresscodeResponse> | ExecuteDresscodeResponse;
+
+  getDresscodeNotificationContext(
+    request: GetDresscodeNotificationContextRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<GetDresscodeNotificationContextResponse>
+    | Observable<GetDresscodeNotificationContextResponse>
+    | GetDresscodeNotificationContextResponse;
+
   saveSelectedLocation(
     request: SaveSelectedLocationRequest,
     metadata?: Metadata,
@@ -1393,6 +1442,8 @@ export interface TripServiceController {
 export function TripServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
+      "executeDresscode",
+      "getDresscodeNotificationContext",
       "saveSelectedLocation",
       "deleteSelectedLocation",
       "exportPlanPdf",

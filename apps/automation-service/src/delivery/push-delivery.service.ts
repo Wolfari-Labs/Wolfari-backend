@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DatabaseProvider } from '@wolfari/database';
 import { createHash, randomUUID } from 'node:crypto';
@@ -6,6 +6,7 @@ import { NotificationRepository } from '../notification/notification.repository'
 import { DeliveryContextClient } from './delivery-context.client';
 import { getExpoReceipt, sendExpoPush } from './expo-push.provider';
 import { terminalSourceError } from './reminder.service';
+import { DresscodeNotificationClient } from '../dresscode-notification/dresscode-notification.client';
 
 type Delivery = {
   id: string;
@@ -53,6 +54,7 @@ export class PushDeliveryService {
     private readonly context: DeliveryContextClient,
     private readonly notifications: NotificationRepository,
     config: ConfigService,
+    @Optional() private readonly dresscodes?: DresscodeNotificationClient,
   ) {
     const flag = config.get<string>('PUSH_DELIVERY_ENABLED') ?? 'false';
     if (!['true', 'false'].includes(flag)) throw Error('Invalid push flag');
@@ -128,6 +130,13 @@ export class PushDeliveryService {
       ) {
         await this.failed(row.id, 'RECIPIENT_UNAVAILABLE');
         return;
+      }
+      if (notice.type.startsWith('DRESSCODE_')) {
+        if (!notice.trip_id || !notice.source_id || !this.dresscodes ||
+            !(await this.dresscodes.sourceAllowed(notice.trip_id, notice.source_id, notice.user_id))) {
+          await this.failed(row.id, 'SOURCE_CHANGED');
+          return;
+        }
       }
       if (notice.type.endsWith('_REMINDER')) {
         const reminder = (

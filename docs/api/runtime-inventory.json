@@ -4,6 +4,66 @@
   "operations": [
     {
       "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/clothing-notices/preview",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/dresscode",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/recommendations",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/proposals",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/trips/{id}/dresscode/proposals/{id}",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/polls",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/trips/{id}/dresscode/polls/{id}/vote",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/polls/{id}/close",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/decisions",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/feedback/challenges",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/dresscode/feedback/pairwise",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/dresscode/proposals/{id}/reference-image",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/webhooks/bank/{id}",
       "document": "finance-bank-transfers.openapi.json"
     },
@@ -834,7 +894,8 @@
     "closure-http.ts": "560a81a422774d1f4289653093e2bb4b0a2fc73dffa22ff37fa566de2fa1406c",
     "contribution-management-http.ts": "6173449cc59358a7a8d40c7e226facd45b2ea2e632cf1503751ed0eaa296a400",
     "contribution-request-http.ts": "7c789e2101b6f82c50f4f11e1cffb1e353d69b94c3645f9747d51b818761b5c5",
-    "dress-code-image-http.ts": "73807adac2e250d82a172c69ba70ffef6643509a9f500c0f11bfd88df2508322",
+    "dress-code-image-http.ts": "b77697c6367bf4271fd5c9f6687bbb09de09a1ebf73b046fa8b86a3126500d8c",
+    "dresscode-proxy.ts": "2fe2340966914a51cd13cb63f7a38b6c125aa32813e4b659e1697cbd50b4bcb0",
     "expense-http.ts": "d85759333839eb195b70960ed8b5d63c56ea5e73c671819e6c89aa312cafdda0",
     "finance-history-http.ts": "0a293735654fcfc3e386137310d7f74af54abc6a197836c12c9d20b8996692a2",
     "finance-proxy.ts": "51207bc829c30f0aa54a3cd46529f951c3949eb39130f1b785ad7a407b7156ab",

@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { DresscodeRankingService } from './dresscode/dresscode-ranking.service';
+import { DresscodeRankingController } from './dresscode.grpc';
 import { InfrastructureModule } from '@wolfari/common';
 import { DatabaseModule } from '@wolfari/database';
 import { PlacesService } from './places.service';
@@ -10,6 +12,9 @@ import { WeatherController } from './weather.grpc';
 import { RecommendationService } from './recommendation.service';
 import { RecommendationController } from './recommendation.grpc';
 import { PoiImageController } from './poi-image.grpc';
+import { ClothingNoticesController } from './clothing-notices/clothing-notices.grpc';
+import { ClothingNoticesService } from './clothing-notices/clothing-notices.service';
+import { ClothingNoticesWeatherAdapter } from './clothing-notices/weather.adapter';
 
 @Module({
   imports: [
@@ -17,12 +22,22 @@ import { PoiImageController } from './poi-image.grpc';
     DatabaseModule.forService('travel'),
   ],
   controllers: [
+    ClothingNoticesController,
+    DresscodeRankingController,
     PlacesController,
     RouteController,
     WeatherController,
     RecommendationController,
     PoiImageController,
   ],
-  providers: [PlacesService, RouteService, WeatherService, RecommendationService],
+  providers: [
+    PlacesService,
+    RouteService,
+    WeatherService,
+    RecommendationService,
+    DresscodeRankingService,
+    ClothingNoticesService,
+    ClothingNoticesWeatherAdapter,
+  ],
 })
 export class AppModule {}

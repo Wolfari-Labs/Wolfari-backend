@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 // JavaScript CLI modules are exercised directly, without a second implementation.
@@ -321,16 +322,48 @@ describe('development configuration', () => {
         service === 'automation'
           ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010']
           : service === 'trip'
-            ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
+            ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
             : service === 'finance'
               ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
               : service === 'identity'
                 ? ['V001', 'V002']
                 : service === 'travel'
-                  ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
+                  ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
                   : ['V001'],
       );
     }
+  });
+  it('preserves published DSS migrations and appends Dresscode in V009', async () => {
+    const published = [
+      [
+        'apps/travel-intelligence-service/migrations/V007.sql',
+        '9439a846a433ce2dca083991fd5f7a36c0a61d6441d16cf2746f028cb3afa708',
+      ],
+      [
+        'apps/travel-intelligence-service/migrations/V008.sql',
+        'b9c7ccdb08cd2e5fe0d451117c4ce0bb503ff5b87183de3d8fbe88ee9e609161',
+      ],
+      [
+        'apps/trip-workspace-service/migrations/V008.sql',
+        '78e8b61b44f4388a62eeaf5244e013527729e9dc76531a5525b31b79e7b753c9',
+      ],
+    ] as const;
+    for (const [path, checksum] of published) {
+      const bytes = await readFile(resolve(root, path));
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(checksum);
+    }
+    const travel = await readFile(
+      resolve(root, 'apps/travel-intelligence-service/migrations/V009.sql'),
+      'utf8',
+    );
+    const trip = await readFile(
+      resolve(root, 'apps/trip-workspace-service/migrations/V009.sql'),
+      'utf8',
+    );
+    expect(travel).toContain('CREATE TABLE dresscode_colors');
+    expect(trip).toContain('CREATE TABLE dresscode_proposals');
+    for (const sql of [travel, trip])
+      expect(sql).toMatch(/INSERT INTO schema_migrations\(version\) VALUES\s*\('V009'\)/);
   });
   it('refuses modified SQL before connecting to PostgreSQL', async () => {
     const base = await mkdtemp(resolve(tmpdir(), 'wolfari-checksum-test-'));

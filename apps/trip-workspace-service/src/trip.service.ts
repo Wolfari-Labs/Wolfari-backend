@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
+import { syncDresscodeTripContext } from './dresscode/synchronization';
+import { insertPlanUpdated } from './planning/plan.events';
 import {
   UUID,
   TripError,
@@ -177,7 +179,10 @@ function project(row: TripRow, now = new Date()): TripView {
         ? (['TRIP_INVITE'] as TripPermission[])
         : []),
     ],
-    budget_amount: row.budget_amount === null || row.budget_amount === undefined ? null : String(row.budget_amount),
+    budget_amount:
+      row.budget_amount === null || row.budget_amount === undefined
+        ? null
+        : String(row.budget_amount),
     cover_image_available: !!row.cover_image_key,
   };
 }
@@ -555,7 +560,11 @@ export class TripService {
         .filter(([key, value]) => {
           if (key === 'start_at' || key === 'end_at')
             return Date.parse(String(value)) !== Date.parse(iso(current[key]));
-          return current[key as 'name' | 'description' | 'public_description' | 'timezone' | 'budget_amount'] !== value;
+          return (
+            current[
+              key as 'name' | 'description' | 'public_description' | 'timezone' | 'budget_amount'
+            ] !== value
+          );
         })
         .map(([key]) => key);
       if (changedFields.length > 0) {
@@ -600,6 +609,27 @@ export class TripService {
           membership_left_at: row.membership_left_at,
           selected_editor: row.selected_editor,
         };
+        if (scheduleChanged) {
+          const affectedDresscodes = await syncDresscodeTripContext(client, {
+            tripId,
+            actorUserId,
+            correlationId,
+            planVersion: row.plan_version,
+          });
+          if (affectedDresscodes.length)
+            await insertPlanUpdated(client, {
+              tripId,
+              actorUserId,
+              operationId,
+              correlationId,
+              planVersion: row.plan_version,
+              changes: affectedDresscodes.map((id) => ({
+                type: 'DRESS_CODE',
+                id,
+                action: 'UPSERT',
+              })),
+            });
+        }
         await client.query(
           `INSERT INTO trip_audit_logs(
              trip_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,details,correlation_id

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { assertLegacyDresscodeMutable } from '../dresscode/synchronization';
 import { isCalendarDate } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import {
@@ -48,7 +49,8 @@ const packingFields = [
   'due_at',
 ];
 const locationFields = ['name', 'address', 'latitude', 'longitude', 'attribution'];
-const locationColumns = 'id,trip_id,name,address,latitude::text,longitude::text,provider,provider_place_id,source,opening_hours,fetched_at,metadata';
+const locationColumns =
+  'id,trip_id,name,address,latitude::text,longitude::text,provider,provider_place_id,source,opening_hours,fetched_at,metadata';
 const dressColumns =
   "id,trip_id,scope_type,to_char(plan_date,'YYYY-MM-DD') AS plan_date,activity_id,label,description,public_description,reference_image_key,source";
 const packingColumns =
@@ -65,7 +67,9 @@ export function normalizeItemFields(kind: ItemKind, action: ItemAction, value: u
         ? []
         : kind === 'DRESS_CODE'
           ? dressFields
-          : kind === 'SELECTED_LOCATION' ? locationFields : packingFields;
+          : kind === 'SELECTED_LOCATION'
+            ? locationFields
+            : packingFields;
   if (
     Object.keys(input).some((key) => !allowed.includes(key)) ||
     (action === 'UPDATE' && !Object.keys(input).length)
@@ -76,14 +80,38 @@ export function normalizeItemFields(kind: ItemKind, action: ItemAction, value: u
     if (!Object.hasOwn(input, key)) continue;
     const raw = input[key];
     if (key === 'attribution') {
-      if (!Array.isArray(raw) || raw.length > 5 || raw.some(a => !a || typeof a.text !== 'string' || !a.text.trim() || a.text.length > 500 || typeof a.url !== 'string' || a.url.length > 2000 || !/^https:\/\//.test(a.url))) return fail('VALIDATION_FAILED', 400);
-      fields.metadata = JSON.stringify({ attribution: raw.map(a => ({ text: a.text.trim(), url: a.url })) });
+      if (
+        !Array.isArray(raw) ||
+        raw.length > 5 ||
+        raw.some(
+          (a) =>
+            !a ||
+            typeof a.text !== 'string' ||
+            !a.text.trim() ||
+            a.text.length > 500 ||
+            typeof a.url !== 'string' ||
+            a.url.length > 2000 ||
+            !/^https:\/\//.test(a.url),
+        )
+      )
+        return fail('VALIDATION_FAILED', 400);
+      fields.metadata = JSON.stringify({
+        attribution: raw.map((a) => ({ text: a.text.trim(), url: a.url })),
+      });
       continue;
     }
     if (key === 'latitude' || key === 'longitude') {
-      if (raw === null) { fields[key] = null; continue; }
+      if (raw === null) {
+        fields[key] = null;
+        continue;
+      }
       const limit = key === 'latitude' ? 90 : 180;
-      if (typeof raw !== 'string' || !/^-?\d{1,3}(?:\.\d{1,6})?$/.test(raw) || Math.abs(Number(raw)) > limit) return fail('VALIDATION_FAILED', 400);
+      if (
+        typeof raw !== 'string' ||
+        !/^-?\d{1,3}(?:\.\d{1,6})?$/.test(raw) ||
+        Math.abs(Number(raw)) > limit
+      )
+        return fail('VALIDATION_FAILED', 400);
       fields[key] = Number(raw).toFixed(6);
       continue;
     }
@@ -179,8 +207,18 @@ export class PlanItemsService {
     const fields = normalizeItemFields(kind, action, decoded);
     const operationType = `${action}_${kind}`;
     const requestHash = digest({ operationType, actor, tripId, itemId, expected, fields });
-    const table = kind === 'DRESS_CODE' ? 'dress_codes' : kind === 'SELECTED_LOCATION' ? 'selected_locations' : 'packing_items';
-    const columns = kind === 'DRESS_CODE' ? dressColumns : kind === 'SELECTED_LOCATION' ? locationColumns : packingColumns;
+    const table =
+      kind === 'DRESS_CODE'
+        ? 'dress_codes'
+        : kind === 'SELECTED_LOCATION'
+          ? 'selected_locations'
+          : 'packing_items';
+    const columns =
+      kind === 'DRESS_CODE'
+        ? dressColumns
+        : kind === 'SELECTED_LOCATION'
+          ? locationColumns
+          : packingColumns;
     return this.database.withTransaction(async (client) => {
       await lockOperation(client, operation);
       await client.query('SELECT id FROM trips WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [
@@ -209,9 +247,21 @@ export class PlanItemsService {
           ).rows[0] ?? fail('RESOURCE_NOT_FOUND', 404))
         : undefined;
       const merged = { ...existing, ...fields };
+      if (kind === 'DRESS_CODE' && existing)
+        await assertLegacyDresscodeMutable(client, tripId, existing.id);
       if (kind === 'SELECTED_LOCATION') {
-        if (action !== 'DELETE' && ((merged.latitude == null) !== (merged.longitude == null))) return fail('VALIDATION_FAILED', 400);
-        if (action === 'DELETE' && (await client.query('SELECT id FROM activities WHERE trip_id=$1 AND selected_location_id=$2 LIMIT 1', [tripId, itemId])).rowCount) return fail('STATE_CONFLICT', 409);
+        if (action !== 'DELETE' && (merged.latitude == null) !== (merged.longitude == null))
+          return fail('VALIDATION_FAILED', 400);
+        if (
+          action === 'DELETE' &&
+          (
+            await client.query(
+              'SELECT id FROM activities WHERE trip_id=$1 AND selected_location_id=$2 LIMIT 1',
+              [tripId, itemId],
+            )
+          ).rowCount
+        )
+          return fail('STATE_CONFLICT', 409);
       }
       if (action === 'COMPLETE') {
         if (
@@ -300,7 +350,9 @@ export class PlanItemsService {
         item =
           kind === 'DRESS_CODE'
             ? projectDressCode(row, version.plan_version)
-            : kind === 'SELECTED_LOCATION' ? projectLocation(row, version.plan_version) : projectPackingItem(row, version.plan_version);
+            : kind === 'SELECTED_LOCATION'
+              ? projectLocation(row, version.plan_version)
+              : projectPackingItem(row, version.plan_version);
       }
       await client.query(
         'INSERT INTO trip_audit_logs(trip_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,details,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)',

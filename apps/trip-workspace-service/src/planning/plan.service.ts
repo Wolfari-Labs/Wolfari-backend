@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { syncDresscodeActivity } from '../dresscode/synchronization';
 import { isCalendarDate } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import {
@@ -535,6 +536,16 @@ export class PlanService {
           [input.tripId],
         );
         version = revised.rows[0]!;
+        if (input.command !== 'SET_ACTIVITY_COMPLETION') {
+          for (const changed of changes.values()) {
+            if (changed.type !== 'ACTIVITY') continue;
+            await syncDresscodeActivity(client, {
+              ...input, activityId: changed.id,
+              kind: changed.action === 'DELETE' ? 'DELETED' : 'UPDATED',
+              planVersion: version.plan_version,
+            });
+          }
+        }
         await client.query(
           `INSERT INTO trip_audit_logs(trip_id,actor_user_id,action,entity_type,
           entity_id,from_version,to_version,details,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)`,

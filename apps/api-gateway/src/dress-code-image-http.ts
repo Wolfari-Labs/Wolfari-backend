@@ -4,12 +4,14 @@ import { readMultipartFile } from './multipart-upload';
 import { authenticate, ensureQuery, fail, grpcFailure, json, RequestError, uuid, type SessionValidator } from './trip-http';
 
 const LIMIT = 2 * 1024 * 1024;
-type ImageRoute = { tripId: string; dressCodeId?: string };
+type ImageRoute = { tripId: string; dressCodeId?: string; proposalId?: string };
 export function dressImageRoute(path: string): ImageRoute | undefined {
   const upload = /^\/api\/v1\/trips\/([^/]+)\/dress-code-images$/.exec(path);
   if (upload) return { tripId: upload[1]! };
   const read = /^\/api\/v1\/trips\/([^/]+)\/dress-codes\/([^/]+)\/reference-image$/.exec(path);
   if (read) return { tripId: read[1]!, dressCodeId: read[2]! };
+  const proposal = /^\/api\/v1\/trips\/([^/]+)\/dresscode\/proposals\/([^/]+)\/reference-image$/.exec(path);
+  if (proposal) return { tripId: proposal[1]!, proposalId: proposal[2]! };
 }
 export class DressCodeImageHttp {
   private active = 0;
@@ -17,7 +19,7 @@ export class DressCodeImageHttp {
   async handle(request: IncomingMessage, response: ServerResponse, url: URL, route: ImageRoute) {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Referrer-Policy', 'no-referrer');
-    const upload = !route.dressCodeId;
+    const upload = !route.dressCodeId && !route.proposalId;
     if (request.method !== (upload ? 'POST' : 'GET')) return fail(response, 404, 'RESOURCE_NOT_FOUND');
     if (this.active >= 2) return fail(response, 503, 'SERVICE_UNAVAILABLE');
     this.active++;
@@ -26,12 +28,12 @@ export class DressCodeImageHttp {
     try {
       const auth = await authenticate(request, response, this.validate, upload);
       if (!auth) return;
-      if (!uuid.test(route.tripId) || (route.dressCodeId && !uuid.test(route.dressCodeId))) throw new RequestError('Invalid scope');
+      if (!uuid.test(route.tripId) || (route.dressCodeId && !uuid.test(route.dressCodeId)) || (route.proposalId && !uuid.test(route.proposalId))) throw new RequestError('Invalid scope');
       ensureQuery(url, []);
       if (!upload && (request.headers['transfer-encoding'] || (request.headers['content-length'] && request.headers['content-length'] !== '0'))) throw new RequestError('Unexpected body');
       const file = upload ? await readMultipartFile(request, abort.signal, { maxBytes: LIMIT, mimeTypes: ['image/jpeg', 'image/png'] }) : {};
       const result = await this.client.call<Record<string, unknown>, Record<string, unknown>>(upload ? 'UploadDressCodeImage' : 'GetDressCodeImage', {
-        ...file, actor_user_id: auth.actorUserId, trip_id: route.tripId.toLowerCase(), ...(route.dressCodeId ? { dress_code_id: route.dressCodeId.toLowerCase() } : {}),
+        ...file, actor_user_id: auth.actorUserId, trip_id: route.tripId.toLowerCase(), ...(route.dressCodeId ? { dress_code_id: route.dressCodeId.toLowerCase() } : {}), ...(route.proposalId ? { proposal_id: route.proposalId.toLowerCase() } : {}),
       }, auth.correlationId);
       if (abort.signal.aborted) return;
       if (result.mime_type !== 'image/jpeg' || !Number.isInteger(result.size_bytes) || Number(result.size_bytes) < 1 || Number(result.size_bytes) > LIMIT) throw Error('Invalid image response');

@@ -23,6 +23,7 @@ import {
   type PlanVersion,
 } from './plan.projection';
 import { isPlanEditor, type PlanCommandInput } from './plan.service';
+import { assertLegacyDresscodeMutable } from '../dresscode/synchronization';
 
 /** FR-PL03 / API051-053: manual dress code writes for Plan Editors. */
 export type DressScope = DressCodeRow['scope_type'];
@@ -124,7 +125,9 @@ export function normalizeDressCodeFields(value: unknown, create: boolean): Dress
     if (Object.hasOwn(input, key)) fields[key] = freeText(input[key]);
     else if (create) fields[key] = null;
   }
-  if (Object.hasOwn(input, 'reference_image_id')) fields.reference_image_id = input.reference_image_id === null ? null : uuid(input.reference_image_id);
+  if (Object.hasOwn(input, 'reference_image_id'))
+    fields.reference_image_id =
+      input.reference_image_id === null ? null : uuid(input.reference_image_id);
   if (create) assertDressScope(fields);
   return fields;
 }
@@ -194,7 +197,10 @@ async function assertDayInsideTrip(client: QueryClient, date: string, trip: Acce
 
 @Injectable()
 export class DressCodeService {
-  constructor(private readonly database: DatabaseProvider, @Optional() private readonly images?: DressCodeImageService) {}
+  constructor(
+    private readonly database: DatabaseProvider,
+    @Optional() private readonly images?: DressCodeImageService,
+  ) {}
 
   async createDressCode(input: PlanCommandInput & { fields: unknown }): Promise<DressCodeResult> {
     return this.write({
@@ -228,9 +234,21 @@ export class DressCodeService {
       if (input.fields.reference_image_id) {
         if (!this.images) return fail('SERVICE_UNAVAILABLE', 503);
         await this.images.authorize(input.tripId, input.actorUserId, true, true);
-        const replay = await this.database.query('SELECT operation_id FROM trip_operations WHERE operation_id=$1', [input.operationId]);
-        if (!replay.rows.length) await this.images.validate(input.tripId, input.actorUserId, input.fields.reference_image_id);
-        imageKey = this.images.key(input.tripId, input.actorUserId, input.fields.reference_image_id);
+        const replay = await this.database.query(
+          'SELECT operation_id FROM trip_operations WHERE operation_id=$1',
+          [input.operationId],
+        );
+        if (!replay.rows.length)
+          await this.images.validate(
+            input.tripId,
+            input.actorUserId,
+            input.fields.reference_image_id,
+          );
+        imageKey = this.images.key(
+          input.tripId,
+          input.actorUserId,
+          input.fields.reference_image_id,
+        );
       }
     }
     return this.database.withTransaction(async (client) => {
@@ -266,6 +284,7 @@ export class DressCodeService {
       const existing = input.dressCodeId
         ? await dressCodeById(client, input.tripId, input.dressCodeId)
         : undefined;
+      if (existing) await assertLegacyDresscodeMutable(client, input.tripId, existing.id);
       let changed = false;
       let saved: DressCodeRow | undefined;
       let action = 'DRESS_CODE_DELETED';
@@ -273,7 +292,8 @@ export class DressCodeService {
       if (input.fields) {
         const fields = input.fields;
         const merged = { ...existing, ...fields };
-        const referenceKey = imageKey === undefined ? existing?.reference_image_key ?? null : imageKey;
+        const referenceKey =
+          imageKey === undefined ? (existing?.reference_image_key ?? null) : imageKey;
         assertDressScope(merged);
         // Re-check references only when the write sets them; stored rows are already valid.
         if (merged.scope_type === 'DAY' && (!existing || fields.plan_date !== undefined))
@@ -309,7 +329,11 @@ export class DressCodeService {
           details = { changed_fields: Object.keys(fields) };
         } else {
           const changedFields = FIELD_NAMES.filter(
-            (key) => Object.hasOwn(fields, key) && (key === 'reference_image_id' ? referenceKey !== (existing.reference_image_key ?? null) : fields[key] !== existing[key]),
+            (key) =>
+              Object.hasOwn(fields, key) &&
+              (key === 'reference_image_id'
+                ? referenceKey !== (existing.reference_image_key ?? null)
+                : fields[key] !== existing[key]),
           );
           saved = existing;
           if (changedFields.length) {
