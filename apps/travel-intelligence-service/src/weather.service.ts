@@ -9,13 +9,28 @@ import { VIETNAM_BBOX } from './route.service';
  * FR-TI01 weather. Open-Meteo's free API (non-commercial, no key, CC BY 4.0 attribution) gives
  * up to 16 days of daily forecast with rain probability and UV, which the DSS rules need.
  * One call fetches every day for a point; the whole series is cached, so a trip's days share it.
+ *
+ * Past days (a finished trip's recap) come from Open-Meteo's historical archive instead: observed
+ * temperatures and rainfall, one call per point and calendar month. Those answers carry the
+ * HISTORICAL_OBSERVATION warning, and their rain_probability is 1 for a day with at least
+ * RAINY_DAY_MM of rain and 0 otherwise, because it was observed rather than forecast.
  */
 export const WEATHER_TTL_MS = 3 * 3600_000;
 export const FORECAST_DAYS = 16;
 /** Open-Meteo's free tier allows 10,000 calls a day; stay well under it. */
 export const DAILY_CALL_LIMIT = 9000;
+/** The archive (ERA5 reanalysis) starts in 1940. */
+export const ARCHIVE_FIRST_DATE = '1940-01-01';
+/** A day counts as rainy from this much precipitation. */
+export const RAINY_DAY_MM = 1;
+/** The last week of observations can still be filled in or revised; older months never change. */
+export const ARCHIVE_RECENT_TTL_MS = 6 * 3600_000;
+export const ARCHIVE_SETTLED_TTL_MS = 30 * 86400_000;
+const SETTLED_AFTER_DAYS = 7;
+export const HISTORICAL_WARNING = 'HISTORICAL_OBSERVATION';
 const PROVIDER = 'OPEN_METEO';
 const DEFAULT_URL = 'https://api.open-meteo.com/v1/';
+const DEFAULT_ARCHIVE_URL = 'https://archive-api.open-meteo.com/v1/';
 const ATTRIBUTION = [{ text: 'Weather data by Open-Meteo.com', url: 'https://open-meteo.com/' }];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -75,18 +90,46 @@ export function inForecastRange(date: string, now = new Date()) {
   return day >= today && day < today + FORECAST_DAYS * 86400000;
 }
 
-/** Open-Meteo `daily` arrays → one record per day. Missing values make that day unusable. */
-export function openMeteoDaily(payload: unknown): DailyWeather[] {
+/** True when `date` is before today in Vietnam. YYYY-MM-DD strings sort like the dates they name. */
+export function isPastDate(date: string, now = new Date()) {
+  return date < vietnamToday(now);
+}
+
+const addDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+
+/**
+ * The archive range a past date is fetched with: its whole calendar month, clipped to yesterday.
+ * Every day of a trip in that month then shares one call and one cache row.
+ */
+export function archiveWindow(date: string, now = new Date()) {
+  const [year, month] = date.split('-').map(Number);
+  const monthEnd = new Date(Date.UTC(year!, month!, 0)).toISOString().slice(0, 10);
+  const yesterday = addDays(vietnamToday(now), -1);
+  return { start: `${date.slice(0, 7)}-01`, end: monthEnd < yesterday ? monthEnd : yesterday };
+}
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const round1 = (v: number) => Math.round(v * 10) / 10;
+
+function dailyColumns(payload: unknown) {
   const daily = (payload as { daily?: Record<string, unknown> } | null)?.daily;
   if (!daily || typeof daily !== 'object' || !Array.isArray(daily.time))
     throw new Error('PROVIDER_RESPONSE_INVALID');
-  const column = (name: string) => (Array.isArray(daily[name]) ? (daily[name] as unknown[]) : []);
+  return {
+    time: daily.time as unknown[],
+    column: (name: string) => (Array.isArray(daily[name]) ? (daily[name] as unknown[]) : []),
+  };
+}
+
+/** Open-Meteo `daily` arrays → one record per day. Missing values make that day unusable. */
+export function openMeteoDaily(payload: unknown): DailyWeather[] {
+  const { time, column } = dailyColumns(payload);
   const max = column('temperature_2m_max'),
     min = column('temperature_2m_min'),
     rain = column('precipitation_probability_max'),
     uv = column('uv_index_max');
-  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-  return (daily.time as unknown[]).flatMap((date, i) => {
+  return time.flatMap((date, i) => {
     const hi = num(max.at(i)),
       lo = num(min.at(i)),
       pop = num(rain.at(i));
@@ -102,10 +145,43 @@ export function openMeteoDaily(payload: unknown): DailyWeather[] {
     return [
       {
         date,
-        temperature_max_c: Math.round(hi * 10) / 10,
-        temperature_min_c: Math.round(lo * 10) / 10,
+        temperature_max_c: round1(hi),
+        temperature_min_c: round1(lo),
         rain_probability: Math.min(1, Math.max(0, pop / 100)),
-        ...(u === undefined ? {} : { uv_index: Math.round(u * 10) / 10 }),
+        ...(u === undefined ? {} : { uv_index: round1(u) }),
+      },
+    ];
+  });
+}
+
+/**
+ * Open-Meteo archive `daily` arrays → one record per observed day. The archive has no UV and no
+ * rain probability: rain_probability records whether it rained (≥ RAINY_DAY_MM). The last few
+ * days are still null while the reanalysis catches up, so they are left out.
+ */
+export function openMeteoArchiveDaily(payload: unknown): DailyWeather[] {
+  const { time, column } = dailyColumns(payload);
+  const max = column('temperature_2m_max'),
+    min = column('temperature_2m_min'),
+    rain = column('precipitation_sum');
+  return time.flatMap((date, i) => {
+    const hi = num(max.at(i)),
+      lo = num(min.at(i)),
+      mm = num(rain.at(i));
+    if (
+      typeof date !== 'string' ||
+      !DATE.test(date) ||
+      hi === undefined ||
+      lo === undefined ||
+      mm === undefined
+    )
+      return [];
+    return [
+      {
+        date,
+        temperature_max_c: round1(hi),
+        temperature_min_c: round1(lo),
+        rain_probability: mm >= RAINY_DAY_MM ? 1 : 0,
       },
     ];
   });
@@ -136,21 +212,90 @@ export class WeatherService {
     return this.config.get<string>('TRAVEL_WEATHER_MOCK')?.trim() === 'true';
   }
 
+  private endpoint(setting: string, fallback: string, path: string) {
+    const base = this.config.get<string>(setting)?.trim() || fallback;
+    return new URL(path, base.endsWith('/') ? base : `${base}/`);
+  }
+
   /** The cached or freshly fetched daily series for one point. Never throws for provider trouble. */
   async lookup(point: Point, now = new Date()): Promise<WeatherLookup> {
     if (this.mock) {
       const days = new Map<string, DailyWeather>();
       for (let i = 0; i < FORECAST_DAYS; i++) {
-        const date = new Date(Date.parse(`${vietnamToday(now)}T00:00:00Z`) + i * 86400000)
-          .toISOString()
-          .slice(0, 10);
+        const date = addDays(vietnamToday(now), i);
         days.set(date, mockDay(point, date));
       }
       return { days, fetched_at: now, stale: false, is_mock: true, provider: 'MOCK' };
     }
-    const key = createHash('sha256')
-      .update(JSON.stringify({ v: 1, points: [point.latitude, point.longitude] }))
-      .digest('hex');
+    const url = this.endpoint('OPEN_METEO_URL', DEFAULT_URL, 'forecast');
+    url.searchParams.set('latitude', String(point.latitude));
+    url.searchParams.set('longitude', String(point.longitude));
+    url.searchParams.set(
+      'daily',
+      'temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max',
+    );
+    url.searchParams.set('timezone', 'Asia/Ho_Chi_Minh');
+    url.searchParams.set('forecast_days', String(FORECAST_DAYS));
+    return this.series(
+      { v: 1, points: [point.latitude, point.longitude] },
+      url,
+      openMeteoDaily,
+      WEATHER_TTL_MS,
+      now,
+    );
+  }
+
+  /**
+   * Observed weather for the month around a past date. Never throws for provider trouble.
+   * Months that ended over a week ago are cached for 30 days; recent ones for 6 hours.
+   */
+  async history(point: Point, date: string, now = new Date()): Promise<WeatherLookup> {
+    if (this.mock) {
+      const { rain_probability, temperature_max_c, temperature_min_c } = mockDay(point, date);
+      const day = {
+        date,
+        temperature_max_c,
+        temperature_min_c,
+        rain_probability: rain_probability >= 0.5 ? 1 : 0,
+      };
+      return {
+        days: new Map([[date, day]]),
+        fetched_at: now,
+        stale: false,
+        is_mock: true,
+        provider: 'MOCK',
+      };
+    }
+    const { start, end } = archiveWindow(date, now);
+    const url = this.endpoint('OPEN_METEO_ARCHIVE_URL', DEFAULT_ARCHIVE_URL, 'archive');
+    url.searchParams.set('latitude', String(point.latitude));
+    url.searchParams.set('longitude', String(point.longitude));
+    url.searchParams.set('start_date', start);
+    url.searchParams.set('end_date', end);
+    url.searchParams.set('daily', 'temperature_2m_max,temperature_2m_min,precipitation_sum');
+    url.searchParams.set('timezone', 'Asia/Ho_Chi_Minh');
+    const settled = end < addDays(vietnamToday(now), -SETTLED_AFTER_DAYS);
+    return this.series(
+      { v: 1, archive: [point.latitude, point.longitude, start, end] },
+      url,
+      openMeteoArchiveDaily,
+      settled ? ARCHIVE_SETTLED_TTL_MS : ARCHIVE_RECENT_TTL_MS,
+      now,
+    );
+  }
+
+  /**
+   * One Open-Meteo daily series behind the shared cache and the shared daily call quota.
+   * An expired row is refreshed; when that fails it is still served, labelled stale.
+   */
+  private async series(
+    identity: Record<string, unknown>,
+    url: URL,
+    parse: (payload: unknown) => DailyWeather[],
+    ttlMs: number,
+    now: Date,
+  ): Promise<WeatherLookup> {
+    const key = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
     const cached = (
       await this.database.query<Cached>(
         `SELECT payload,fetched_at,expires_at FROM provider_cache WHERE provider='${PROVIDER}' AND data_type='WEATHER' AND canonical_key=$1`,
@@ -175,20 +320,10 @@ export class WeatherService {
         WHERE provider_usage.usage_day<>EXCLUDED.usage_day OR provider_usage.calls<${DAILY_CALL_LIMIT} RETURNING calls`,
       );
       if (!permit.rowCount) throw new Error('PROVIDER_RATE_LIMITED');
-      const base = this.config.get<string>('OPEN_METEO_URL')?.trim() || DEFAULT_URL;
-      const url = new URL('forecast', base.endsWith('/') ? base : `${base}/`);
-      url.searchParams.set('latitude', String(point.latitude));
-      url.searchParams.set('longitude', String(point.longitude));
-      url.searchParams.set(
-        'daily',
-        'temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max',
-      );
-      url.searchParams.set('timezone', 'Asia/Ho_Chi_Minh');
-      url.searchParams.set('forecast_days', String(FORECAST_DAYS));
       const response = await fetch(url, { signal: AbortSignal.timeout(4000), redirect: 'error' });
       if (response.status === 429) throw new Error('PROVIDER_RATE_LIMITED');
       if (!response.ok) throw new Error('PROVIDER_UNAVAILABLE');
-      const days = openMeteoDaily(await response.json());
+      const days = parse(await response.json());
       const fetched = new Date();
       await this.database.query(
         `INSERT INTO provider_cache(provider,data_type,canonical_key,payload,status,fetched_at,expires_at)
@@ -199,7 +334,7 @@ export class WeatherService {
           JSON.stringify(days),
           days.length ? 'SUCCESS' : 'NO_RESULT',
           fetched,
-          new Date(fetched.getTime() + WEATHER_TTL_MS),
+          new Date(fetched.getTime() + ttlMs),
         ],
       );
       return {
@@ -250,7 +385,8 @@ export class WeatherService {
     now = new Date(),
   ): Promise<TravelV1.GetWeatherResponse> {
     const { point, date } = normalizeWeather(request);
-    if (!inForecastRange(date, now))
+    const past = isPastDate(date, now);
+    if (past ? date < ARCHIVE_FIRST_DATE : !inForecastRange(date, now))
       return {
         meta: {
           status: TravelV1.ProviderStatus.PROVIDER_STATUS_NO_RESULT,
@@ -260,7 +396,8 @@ export class WeatherService {
           warnings: ['FORECAST_OUT_OF_RANGE'],
         },
       };
-    const found = await this.lookup(point, now);
+    const found = past ? await this.history(point, date, now) : await this.lookup(point, now);
+    const warnings = past ? [HISTORICAL_WARNING] : [];
     const day = found.days.get(date);
     if (!day)
       return {
@@ -269,6 +406,7 @@ export class WeatherService {
           found.error && !found.stale
             ? TravelV1.ProviderStatus.PROVIDER_STATUS_ERROR
             : TravelV1.ProviderStatus.PROVIDER_STATUS_NO_RESULT,
+          warnings,
         ),
       };
     return {
@@ -279,7 +417,7 @@ export class WeatherService {
         rain_probability: day.rain_probability,
         ...(day.uv_index === undefined ? {} : { uv_index: day.uv_index }),
       },
-      meta: this.meta(found, TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS),
+      meta: this.meta(found, TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS, warnings),
     };
   }
 }

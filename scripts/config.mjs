@@ -220,6 +220,7 @@ export function appEnvironment(app, values, inherited = process.env) {
     'GEOAPIFY_API_KEY',
     'TRIP_TRAVEL_SECRET',
     'OPEN_METEO_URL',
+    'OPEN_METEO_ARCHIVE_URL',
     'TRAVEL_WEATHER_MOCK',
     'OSRM_URL',
     'OSRM_WALKING_URL',
@@ -458,6 +459,8 @@ export async function initEnvironment(
                       TRIP_TRAVEL_SECRET: shared.TRIP_TRAVEL_SECRET,
                       // FR-TI01: Open-Meteo free API (non-commercial, no key).
                       OPEN_METEO_URL: 'https://api.open-meteo.com/v1/',
+                      // Past days (a finished trip's recap) come from the historical archive.
+                      OPEN_METEO_ARCHIVE_URL: 'https://archive-api.open-meteo.com/v1/',
                       TRAVEL_WEATHER_MOCK: 'false',
                       MINIO_ENDPOINT: `127.0.0.1:${shared.MINIO_API_PORT}`,
                       MINIO_ACCESS_KEY: shared.MINIO_ROOT_USER,

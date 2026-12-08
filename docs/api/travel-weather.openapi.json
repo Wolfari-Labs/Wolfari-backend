@@ -3,7 +3,7 @@
   "info": {
     "title": "Wolfari Travel Weather (FR-TI01)",
     "version": "1.0.0",
-    "description": "Daily forecast for one point and date via Open-Meteo (free, non-commercial, CC BY 4.0: clients must show the attribution). Up to 16 days ahead. Cached 3 h per point; stale cache is served with stale=true when Open-Meteo is down. TRAVEL_WEATHER_MOCK=true returns deterministic mock data with is_mock=true."
+    "description": "Daily forecast for one point and date via Open-Meteo (free, non-commercial, CC BY 4.0: clients must show the attribution). Up to 16 days ahead. Past dates (1940-01-01 to yesterday) return observed weather from the Open-Meteo historical archive with warnings: HISTORICAL_OBSERVATION; there rain_probability is 1 when at least 1 mm of rain fell and 0 otherwise, and uv_index is null. Forecasts are cached 3 h per point, past months 30 days (6 h while recent); stale cache is served with stale=true when Open-Meteo is down. TRAVEL_WEATHER_MOCK=true returns deterministic mock data with is_mock=true."
   },
   "servers": [
     {
@@ -52,7 +52,7 @@
         ],
         "responses": {
           "200": {
-            "description": "SUCCESS, or NO_RESULT (data null) when the date is outside the forecast window (warnings: FORECAST_OUT_OF_RANGE).",
+            "description": "SUCCESS, or NO_RESULT (data null) when the date is beyond the forecast window or before 1940 (warnings: FORECAST_OUT_OF_RANGE), or a recent past day has no observation yet (warnings: HISTORICAL_OBSERVATION).",
             "content": {
               "application/json": {
                 "schema": {
