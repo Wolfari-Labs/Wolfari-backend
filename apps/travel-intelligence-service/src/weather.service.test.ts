@@ -3,10 +3,15 @@ import { ConfigService } from '@nestjs/config';
 import type { DatabaseProvider } from '@wolfari/database';
 import { TravelV1 } from '@wolfari/contracts/grpc';
 import {
+  ARCHIVE_RECENT_TTL_MS,
+  ARCHIVE_SETTLED_TTL_MS,
   WeatherService,
+  archiveWindow,
   inForecastRange,
+  isPastDate,
   mockDay,
   normalizeWeather,
+  openMeteoArchiveDaily,
   openMeteoDaily,
   WEATHER_TTL_MS,
 } from './weather.service';
@@ -198,5 +203,114 @@ describe('WeatherService', () => {
     expect(a.data?.temperature_c).toBe(
       mockDay({ latitude: 16.05, longitude: 108.2 }, '2026-11-27').temperature_max_c,
     );
+  });
+});
+
+describe('past days (Open-Meteo archive)', () => {
+  const archive = {
+    daily: {
+      time: ['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04'],
+      temperature_2m_max: [31.26, 29, 30, null],
+      temperature_2m_min: [24.1, 23.5, 23, 22],
+      precipitation_sum: [0.4, 12.6, 1, 0],
+    },
+  };
+  const insertedTtl = (db: ReturnType<typeof service>['db']) => {
+    const insert = db.query.mock.calls.find(([sql]) =>
+      String(sql).includes('INSERT INTO provider_cache'),
+    );
+    const [, params] = insert as unknown as [string, unknown[]];
+    return (params[4] as Date).getTime() - (params[3] as Date).getTime();
+  };
+
+  it('treats only days before today in Vietnam as past', () => {
+    expect(isPastDate('2026-11-24', now)).toBe(true);
+    expect(isPastDate('2026-11-25', now)).toBe(false);
+    // 23:30 on the 24th UTC is already the 25th in Vietnam.
+    expect(isPastDate('2026-11-24', new Date('2026-11-24T23:30:00Z'))).toBe(true);
+  });
+  it('fetches the whole month, clipped to yesterday', () => {
+    expect(archiveWindow('2026-10-17', now)).toEqual({ start: '2026-10-01', end: '2026-10-31' });
+    expect(archiveWindow('2026-11-03', now)).toEqual({ start: '2026-11-01', end: '2026-11-24' });
+    expect(archiveWindow('2024-02-10', now)).toEqual({ start: '2024-02-01', end: '2024-02-29' });
+  });
+  it('records whether it rained, without UV, and skips days still missing', () =>
+    expect(openMeteoArchiveDaily(archive)).toEqual([
+      { date: '2026-10-01', temperature_max_c: 31.3, temperature_min_c: 24.1, rain_probability: 0 },
+      { date: '2026-10-02', temperature_max_c: 29, temperature_min_c: 23.5, rain_probability: 1 },
+      { date: '2026-10-03', temperature_max_c: 30, temperature_min_c: 23, rain_probability: 1 },
+    ]));
+  it('answers a past day from the archive, labelled as an observation and cached for 30 days', async () => {
+    const fetch = ok(archive);
+    vi.stubGlobal('fetch', fetch);
+    const { db, svc } = service();
+    const res = await svc.weather({ coordinate: daNang, date: '2026-10-02' }, now);
+    expect(res.data).toMatchObject({
+      temperature_c: 29,
+      temperature_min_c: 23.5,
+      rain_probability: 1,
+    });
+    expect(res.data?.uv_index).toBeUndefined();
+    expect(res.meta).toMatchObject({
+      status: TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS,
+      provider: 'OPEN_METEO',
+      warnings: ['HISTORICAL_OBSERVATION'],
+    });
+    expect(res.meta?.attribution?.[0]?.url).toBe('https://open-meteo.com/');
+    const url = new URL(String((fetch.mock.calls[0] as unknown[])[0]));
+    expect(url.origin + url.pathname).toBe('https://archive-api.open-meteo.com/v1/archive');
+    expect(url.searchParams.get('start_date')).toBe('2026-10-01');
+    expect(url.searchParams.get('end_date')).toBe('2026-10-31');
+    expect(url.searchParams.get('daily')).toBe(
+      'temperature_2m_max,temperature_2m_min,precipitation_sum',
+    );
+    expect(insertedTtl(db)).toBe(ARCHIVE_SETTLED_TTL_MS);
+  });
+  it('caches the current month briefly while observations are still arriving', async () => {
+    vi.stubGlobal('fetch', ok({ daily: { ...archive.daily, time: ['2026-11-20'] } }));
+    const { db, svc } = service();
+    await svc.weather({ coordinate: daNang, date: '2026-11-20' }, now);
+    expect(insertedTtl(db)).toBe(ARCHIVE_RECENT_TTL_MS);
+  });
+  it('reports no result for a day the archive has not filled in yet', async () => {
+    vi.stubGlobal('fetch', ok(archive));
+    const res = await service().svc.weather({ coordinate: daNang, date: '2026-10-04' }, now);
+    expect(res.data).toBeUndefined();
+    expect(res.meta).toMatchObject({
+      status: TravelV1.ProviderStatus.PROVIDER_STATUS_NO_RESULT,
+      warnings: ['HISTORICAL_OBSERVATION'],
+    });
+  });
+  it('keeps the forecast and the archive in separate cache rows', async () => {
+    vi.stubGlobal('fetch', ok(archive));
+    const { db, svc } = service();
+    await svc.weather({ coordinate: daNang, date: '2026-10-02' }, now);
+    vi.stubGlobal('fetch', ok(body));
+    await svc.weather({ coordinate: daNang, date: '2026-11-25' }, now);
+    const keys = db.query.mock.calls
+      .filter(([sql]) => String(sql).startsWith('SELECT'))
+      .map((call) => (call as unknown as [string, string[]])[1][0]);
+    expect(new Set(keys).size).toBe(2);
+  });
+  it('does not look before the archive starts', async () => {
+    const fetch = ok(archive);
+    vi.stubGlobal('fetch', fetch);
+    const res = await service().svc.weather({ coordinate: daNang, date: '1939-12-31' }, now);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(res.meta?.warnings).toEqual(['FORECAST_OUT_OF_RANGE']);
+  });
+  it('mock mode answers past days offline, as observations', async () => {
+    const fetch = ok(archive);
+    vi.stubGlobal('fetch', fetch);
+    const { db, svc } = service({ config: { TRAVEL_WEATHER_MOCK: 'true' } });
+    const res = await svc.weather({ coordinate: daNang, date: '2026-10-02' }, now);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(db.query).not.toHaveBeenCalled();
+    const day = mockDay({ latitude: 16.05, longitude: 108.2 }, '2026-10-02');
+    expect(res.data).toMatchObject({
+      temperature_c: day.temperature_max_c,
+      rain_probability: day.rain_probability >= 0.5 ? 1 : 0,
+    });
+    expect(res.meta).toMatchObject({ is_mock: true, warnings: ['HISTORICAL_OBSERVATION'] });
   });
 });
