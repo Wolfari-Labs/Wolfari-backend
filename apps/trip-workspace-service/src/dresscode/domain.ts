@@ -30,6 +30,8 @@ export const ACTIONS = new Set([
   'RECOMMEND',
   'CREATE_PROPOSAL',
   'UPDATE_PROPOSAL',
+  'DELETE_PROPOSAL',
+  'ADD_OPTION',
   'OPEN_POLL',
   'VOTE',
   'CLOSE_POLL',
@@ -40,6 +42,7 @@ export const ACTIONS = new Set([
 export const EDITOR_ACTIONS = new Set([
   'CREATE_PROPOSAL',
   'UPDATE_PROPOSAL',
+  'DELETE_PROPOSAL',
   'OPEN_POLL',
   'CLOSE_POLL',
   'DECIDE',

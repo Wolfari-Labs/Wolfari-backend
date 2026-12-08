@@ -26,6 +26,8 @@ const rules: [string, RegExp, string, number][] = [
   ['POST', /^recommendations\/?$/, 'RECOMMEND', 201],
   ['POST', /^proposals\/?$/, 'CREATE_PROPOSAL', 201],
   ['PATCH', /^proposals\/([^/]+)\/?$/, 'UPDATE_PROPOSAL', 200],
+  ['DELETE', /^proposals\/([^/]+)\/?$/, 'DELETE_PROPOSAL', 200],
+  ['POST', /^proposals\/([^/]+)\/options\/?$/, 'ADD_OPTION', 201],
   ['POST', /^polls\/?$/, 'OPEN_POLL', 201],
   ['PUT', /^polls\/([^/]+)\/vote\/?$/, 'VOTE', 200],
   ['POST', /^polls\/([^/]+)\/close\/?$/, 'CLOSE_POLL', 200],
@@ -76,6 +78,8 @@ const fields: Record<string, readonly string[]> = {
     'expected_plan_version',
     'expected_version',
   ],
+  ADD_OPTION: ['label', 'colors', 'instruction', 'expected_plan_version'],
+  DELETE_PROPOSAL: ['expected_plan_version'],
   OPEN_POLL: ['proposal_id', 'closes_at', 'expected_plan_version'],
   VOTE: ['option_id'],
   CLOSE_POLL: ['expected_plan_version'],
@@ -132,7 +136,11 @@ export class DresscodeProxy {
       const payload = { ...body };
       delete payload.trip_id;
       if (route.resourceId)
-        payload[route.action === 'UPDATE_PROPOSAL' ? 'proposal_id' : 'poll_id'] = route.resourceId;
+        payload[
+          ['UPDATE_PROPOSAL', 'DELETE_PROPOSAL', 'ADD_OPTION'].includes(route.action)
+            ? 'proposal_id'
+            : 'poll_id'
+        ] = route.resourceId;
       const result = await this.client.call<Record<string, unknown>, Record<string, unknown>>(
         'ExecuteDresscode',
         {

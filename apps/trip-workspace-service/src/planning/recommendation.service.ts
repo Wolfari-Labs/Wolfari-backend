@@ -19,6 +19,7 @@ import { ACCESS_SQL, readPlanLists, type AccessRow } from './plan.projection';
 import { isPlanEditor } from './plan.service';
 import { insertPlanUpdated, type PlanChange } from './plan.events';
 import { TravelClient } from './travel.client';
+import { assertDresscodeScopeAvailable } from '../dresscode/scope-occupancy';
 
 /**
  * FR-DS01: every member may preview a recommendation; only a Plan editor applies it.
@@ -443,6 +444,11 @@ export class RecommendationService {
             skipped.push({ item_id: item.id, reason: 'ACTIVITY_REMOVED' });
             continue;
           }
+          await assertDresscodeScopeAvailable(
+            client,
+            tripId,
+            `ACTIVITY:${item.dress_code.activity_id}`,
+          );
           const id = (
             await client.query<{ id: string }>(
               "INSERT INTO dress_codes(trip_id,created_by_user_id,scope_type,activity_id,label,description,source) VALUES($1,$2,'ACTIVITY',$3,$4,$5,'DSS') RETURNING id",

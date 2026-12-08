@@ -3,7 +3,7 @@
   "info": {
     "title": "Wolfari Dresscode workflow",
     "version": "1.0.0",
-    "description": "Backend implementation of Bao_cao_Wolfari_Dresscode_hoan_chinh. Manual legacy dress-codes APIs remain available; formal decisions protect their legacy mirrors. SESSION uses Trip-local start hour: MORNING [00,12), AFTERNOON [12,18), EVENING [18,24). Scope precedence ACTIVITY > SESSION > DAY > TRIP. All responses are private/no-store. Sources initially needs_review and AHP weights are experimental."
+    "description": "Backend implementation of Bao_cao_Wolfari_Dresscode_hoan_chinh. Manual legacy dress-codes APIs remain available; formal decisions protect their legacy mirrors. SESSION uses Trip-local start hour: MORNING [00,12), AFTERNOON [12,18), EVENING [18,24). Scope precedence ACTIVITY > SESSION > DAY > TRIP. All responses are private/no-store. Sources initially needs_review and AHP weights are experimental. Exact-scope occupancy also protects legacy manual dress-code creation and moves to another scope; edits that retain their existing scope remain allowed. Existing duplicate records are retained; no automatic deduplication is performed."
   },
   "servers": [
     {
@@ -247,6 +247,7 @@
       "post": {
         "operationId": "createDresscodeProposal",
         "summary": "Create a manual or edited DSS draft",
+        "description": "An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead.",
         "tags": ["Dresscode"],
         "parameters": [
           {
@@ -321,7 +322,7 @@
             "description": "Trip or resource unavailable to current member."
           },
           "409": {
-            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
           },
           "503": {
             "description": "Dependency unavailable; retry the same key after an uncertain write."
@@ -332,8 +333,8 @@
     "/trips/{tripId}/dresscode/proposals/{proposalId}": {
       "patch": {
         "operationId": "replaceDresscodeProposal",
-        "summary": "Replace a draft or create a replacement of a confirmed proposal",
-        "description": "Send the complete scope, title and options. Confirmed proposals create a new draft ID and retain the old effective decision. Options are immutable after poll opening.",
+        "summary": "Replace a draft in an available exact scope",
+        "description": "Send the complete scope, title and options. Only DRAFT proposals may be replaced. A draft may keep its own scope while its metadata or options are edited; moving it to an occupied exact scope is rejected. A CONFIRMED proposal cannot be cloned into a replacement draft, including when its historical decision is inactive. To replace an active Dresscode, delete it before creating a new proposal. Existing options are immutable after poll opening; additional choices may be appended through the dedicated options endpoint. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead.",
         "tags": ["Dresscode"],
         "parameters": [
           {
@@ -417,7 +418,108 @@
             "description": "Trip or resource unavailable to current member."
           },
           "409": {
-            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDresscodeProposal",
+        "summary": "Cancel a Dresscode proposal and remove its effective choice",
+        "description": "Authenticated Plan editors may soft-cancel a proposal. The proposal becomes CANCELLED and its version increases. An OPEN poll is cancelled while its options and votes remain available as history. Active decisions end and their legacy dress-code mirrors are removed with Plan tombstones. Requires the current Plan version. Retrying the identical idempotency key and payload replays the original receipt; a new request for an already cancelled proposal returns 409 with reason PROPOSAL_CANCELLED.",
+        "tags": [
+          "Dresscode"
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteProposalInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposal cancelled and any effective legacy Dresscode removed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DeleteProposalResult"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, Plan version, or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current member is not a Plan editor."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Plan version, idempotency or state conflict. A new request for a cancelled proposal returns reason PROPOSAL_CANCELLED."
           },
           "503": {
             "description": "Dependency unavailable; retry the same key after an uncertain write."
@@ -425,10 +527,114 @@
         }
       }
     },
+    "/trips/{tripId}/dresscode/proposals/{proposalId}/options": {
+      "post": {
+        "operationId": "addDresscodeOption",
+        "summary": "Append one choice to a draft or an open poll",
+        "tags": [
+          "Dresscode"
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddOptionInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Option appended; existing choices and votes retained.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AddOptionResult"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid DTO, color or recommendation constraint, duplicate label, more than 10 options, or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "DRAFT requires a Plan editor; an open poll requires an active member of its snapshotted electorate."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Plan version, idempotency or proposal state conflict, or the poll is closed or its deadline has passed."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        },
+        "description": "Plan editors may append to DRAFT proposals. Active members in the snapshotted electorate may append while the proposal is VOTING and its poll is OPEN before its deadline. At most 10 options are allowed, with case-insensitively unique labels. Colors must satisfy the attached recommendation constraints and preserve palette ID/HEX consistency. Existing options and votes are retained. Requires the current Plan version; an identical idempotency key and body replay the original result."
+      }
+    },
     "/trips/{tripId}/dresscode/polls": {
       "post": {
         "operationId": "openDresscodePoll",
-        "summary": "Freeze choices and current membership electorate",
+        "summary": "Freeze existing choices and current membership electorate",
+        "description": "An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead.",
         "tags": ["Dresscode"],
         "parameters": [
           {
@@ -503,7 +709,7 @@
             "description": "Trip or resource unavailable to current member."
           },
           "409": {
-            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
           },
           "503": {
             "description": "Dependency unavailable; retry the same key after an uncertain write."
@@ -705,7 +911,7 @@
       "post": {
         "operationId": "decideDresscode",
         "summary": "Confirm an explicit option with optimistic scope version",
-        "description": "Direct draft confirmation is allowed. A closed poll with no valid votes cannot create a decision. Ties require an explicit editor choice. expected_scope_version is 0 for the first decision, otherwise the latest historical version.",
+        "description": "Direct draft confirmation is allowed. A closed poll with no valid votes cannot create a decision. Ties require an explicit editor choice. expected_scope_version is 0 for the first decision, otherwise the latest historical version. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead.",
         "tags": ["Dresscode"],
         "parameters": [
           {
@@ -780,7 +986,7 @@
             "description": "Trip or resource unavailable to current member."
           },
           "409": {
-            "description": "Version/idempotency/state conflict; refresh state or retry the original operation."
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
           },
           "503": {
             "description": "Dependency unavailable; retry the same key after an uncertain write."
@@ -1812,6 +2018,156 @@
         "required": ["label", "colors"],
         "additionalProperties": false
       },
+      "AddOptionInput": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "colors": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "$ref": "#/components/schemas/Color"
+            }
+          },
+          "instruction": {
+            "type": "string",
+            "maxLength": 10000,
+            "nullable": true
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "label",
+          "colors",
+          "expected_plan_version"
+        ],
+        "additionalProperties": false
+      },
+      "AddOptionResult": {
+        "type": "object",
+        "properties": {
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "option": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              "colors": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "$ref": "#/components/schemas/Color"
+                }
+              },
+              "instruction": {
+                "type": "string",
+                "maxLength": 10000,
+                "nullable": true
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "colors",
+              "instruction"
+            ],
+            "additionalProperties": false
+          },
+          "trip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "export_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "proposal_id",
+          "option",
+          "trip_id",
+          "plan_version",
+          "export_revision"
+        ],
+        "additionalProperties": true
+      },
+      "DeleteProposalInput": {
+        "type": "object",
+        "properties": {
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "expected_plan_version"
+        ],
+        "additionalProperties": false
+      },
+      "DeleteProposalResult": {
+        "type": "object",
+        "properties": {
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "deleted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "trip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "export_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "proposal_id",
+          "deleted",
+          "trip_id",
+          "plan_version",
+          "export_revision"
+        ],
+        "additionalProperties": true
+      },
       "Constraint": {
         "type": "object",
         "properties": {
@@ -2287,7 +2643,15 @@
           "polls": {
             "type": "array",
             "items": {
-              "type": "object"
+              "type": "object",
+              "properties": {
+                "eligible_voter_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Current active Trip members in this poll's snapshotted electorate. Public count only; member identities and individual votes are not exposed."
+                }
+              },
+              "additionalProperties": true
             }
           },
           "decisions": {

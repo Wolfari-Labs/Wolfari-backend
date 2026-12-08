@@ -9,6 +9,11 @@ export interface TripErrorDetails {
   split_by?: string;
   activity_count?: number;
   dress_code_count?: number;
+  scope_key?: string;
+  existing_proposal_id?: string;
+  existing_dress_code_id?: string;
+  existing_poll_id?: string;
+  existing_status?: string;
 }
 
 export class TripError extends Error {
