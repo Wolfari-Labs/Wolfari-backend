@@ -87,7 +87,7 @@ test(
       client.on('error', () => {});
       await client.connect();
       const files = await migrationFiles('trip');
-      assert.equal(files.at(-1).version, 'V014');
+      assert.equal(files.at(-1).version, 'V015');
       const v11Index = files.findIndex((file) => file.version === 'V011');
       assert.ok(v11Index > 0);
       await migrate('trip', connectionString, files.slice(0, v11Index));

@@ -34,6 +34,7 @@ export type TypedQuestion<A extends Attribute = Attribute> = {
 };
 export type QuestionVote = { member_id: string; option_id: string };
 export type RoundVote = QuestionVote & { attribute_type: Attribute };
+export type BallotAnswer = { attribute: Attribute; option_id: string };
 export type MemberIds = ReadonlySet<string> | readonly string[];
 export type QuestionTally = {
   counts: Record<string, number>;
@@ -139,8 +140,28 @@ export function normalizeRule(attribute: Attribute, raw: unknown): TypedRule {
 /** Only new published poll options are restricted; direct rules and existing ballots retain their modes. */
 export function assertPollRule(attribute: Attribute, rule: TypedRule): void {
   if (attribute === 'COLOR' && rule.mode !== 'FIXED') return invalid('POLL_COLOR_MUST_BE_FIXED');
-  if (attribute === 'GARMENT' && rule.mode !== 'REQUIRED')
-    return invalid('POLL_GARMENT_MUST_BE_REQUIRED');
+  if (attribute === 'GARMENT' && rule.mode !== 'REQUIRED' && rule.mode !== 'FREE')
+    return invalid('POLL_GARMENT_MUST_BE_REQUIRED_OR_FREE');
+}
+
+export function normalizeBallotAnswers(
+  raw: unknown,
+  askedAttributes: readonly Attribute[],
+): BallotAnswer[] {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > ATTRIBUTES.length)
+    return invalid('ALL_ROUND_ANSWERS_REQUIRED');
+  const answers = raw.map((item) => {
+    const answer = object(item);
+    keys(answer, ['attribute', 'option_id']);
+    return { attribute: normalizeAttribute(answer.attribute), option_id: uuid(answer.option_id) };
+  });
+  if (
+    answers.length !== askedAttributes.length ||
+    new Set(answers.map((answer) => answer.attribute)).size !== answers.length ||
+    askedAttributes.some((attribute) => !answers.some((answer) => answer.attribute === attribute))
+  )
+    return invalid('ALL_ROUND_ANSWERS_REQUIRED');
+  return answers;
 }
 
 export function normalizeSelection(raw: unknown): ScopeSelection {

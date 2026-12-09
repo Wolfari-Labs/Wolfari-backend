@@ -11,7 +11,7 @@ Ngày: 09/12/2026, Asia/Saigon. Cơ sở nghiệp vụ: `writing-block.md` v1.3 
 - BE-16/17: Plan/workflow/PDF dùng cùng resolver; PDF ghi legacy là dữ liệu cần rà soát. Audit, receipt/outbox, nguồn thông báo theo từng thuộc tính; thay đổi lịch/phạm vi chỉ thông báo khi effective attributes đổi.
 - FE-01…09: API/mock repository, board/editor/ballots, OWNER panel, missing-question reround, preview/replacement, media, empty/manual library, itinerary chip và manual session controls. Giữ shell, route và design system hiện có.
 
-Schema additive `dresscode_v11_*` giữ nguyên bảng legacy. V011 là nền; V012 bổ sung description của phương án; V013 bảo vệ chuỗi replacement, preserved attributes và shared selection; V014 bảo vệ mode của phương án bình chọn mới và cho phép danh sách biến thể rỗng. Không sửa migrations cũ.
+Schema additive `dresscode_v11_*` giữ nguyên bảng legacy. V011 là nền; V012 bổ sung description của phương án; V013 bảo vệ chuỗi replacement, preserved attributes và shared selection; V014 bảo vệ mode của phương án bình chọn mới và cho phép danh sách biến thể rỗng; V015 bổ sung lựa chọn GARMENT `FREE` cho bình chọn mới. Không sửa migrations cũ.
 
 Hai thuộc tính của một proposal phải có đủ kết quả trước khi áp dụng cùng transaction. COLOR ready + GARMENT không có phiếu không được áp dụng riêng hay điền DIRECT. DIRECT không vượt POLL ở cùng scope, scope con hoặc scope hiện chưa có activities. Đổi shared selection phải đưa mọi thuộc tính đang có vào proposal để tránh âm thầm đổi hiệu lực phần được giữ lại.
 
@@ -39,6 +39,26 @@ node scripts/rest-contracts.mjs
 node scripts/contracts.mjs lint
 node scripts/contracts.mjs check
 ```
+
+## Cập nhật: trang phục tự do và phiếu đủ câu hỏi — 09/12/2026
+
+Quyết định tiếp theo của người dùng thay thế giới hạn GARMENT của mốc V014: bình chọn mới cho phép trang phục `REQUIRED` hoặc lựa chọn chính thức `FREE`; `INHERIT` và `RECOMMENDED` vẫn không được công bố làm phương án mới. COLOR vẫn chỉ nhận `FIXED`. V015 cập nhật trigger bằng migration tiến tới, giữ nguyên V014 cùng mọi option/vote/decision đã có. FREE thắng được ghi nguồn `POLL`, dừng kế thừa trang phục cấp trên và vẫn phải bình chọn lại nếu muốn thay bằng quy ước khác.
+
+Mỗi lệnh VOTE mới phải gửi đúng một lựa chọn cho từng thuộc tính trong `round.attributes`. Vòng chung màu/trang phục cần cả hai; vòng bổ sung chỉ hỏi trang phục cần đúng câu trang phục. Service kiểm tra đầy đủ tập câu hỏi và tất cả option trước khi ghi. Lỗi ở câu sau không để lại phiếu câu trước, dấu first-vote, audit hoặc receipt. Khi vòng còn OPEN, thành viên có thể gửi lại phiếu đầy đủ để đổi lựa chọn.
+
+Phiếu từng câu của phiên bản cũ được giữ nguyên; không backfill hoặc loại khỏi tally. Receipt cũ được xác minh và phát lại trước kiểm tra phiếu đầy đủ mới. Các luồng đọc, đóng theo deadline, chờ kết quả còn thiếu và mở vòng bổ sung vẫn xử lý lịch sử này; first-vote lock, OWNER/winner-only, áp dụng chung mọi kết quả và bảo vệ POLL không đổi.
+
+Kiểm chứng cho delta hiện tại: **633/633 Vitest tests trên 74 file**, **26/26 migration tests**, Trip build, scoped ESLint/Prettier và contract lint/check đều PASS. Focused suite **111/111** nằm trong suite rộng, không cộng lặp. PostgreSQL disposable bao phủ V014→V015/replay với partial votes và official decision không đổi, công bố FREE từ nháp, FREE thắng với evidence POLL và các mode vẫn bị cấm. Service integration kiểm tra lỗi phiếu toàn bộ không có side effects, đổi phiếu đầy đủ, phát lại receipt partial cũ, giữ quy ước chính thức khi thiếu kết quả và FREE chặn inheritance/DIRECT.
+
+```text
+corepack pnpm exec vitest run apps/trip-workspace-service apps/api-gateway packages/contracts apps/automation-service/src/dresscode-notification scripts/foundation.test.ts --maxWorkers=3
+node --test scripts/dresscode-v11-migration.test.mjs scripts/dresscode-v11-replacement-migration.test.mjs scripts/dresscode-v11-poll-options-migration.test.mjs scripts/dresscode-v11-free-garment-migration.test.mjs
+corepack pnpm --filter @wolfari/trip-workspace-service build
+node scripts/contracts.mjs lint
+node scripts/contracts.mjs check
+```
+
+Catalog/curation ảnh trang phục chưa nằm trong delta này; thư viện tiếp tục trả rỗng trung thực. Không migration DB người dùng hoặc triển khai dịch vụ; các gate hệ thống/browser phía dưới vẫn chưa được nghiệm thu bởi kết quả local này.
 
 ## Bằng chứng và phạm vi kiểm chứng
 

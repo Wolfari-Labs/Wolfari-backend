@@ -26,6 +26,7 @@ import {
   atomicReadiness,
   normalizeAttribute,
   normalizeAttributes,
+  normalizeBallotAnswers,
   normalizeOption,
   normalizeQuestions,
   normalizeSelection,
@@ -876,30 +877,20 @@ export class DresscodeV11Service {
       positiveRevision(input.payload.expected_plan_version);
     const round = this.round(state, input.payload.poll_id);
     if (round.status !== 'OPEN') return fail('STATE_CONFLICT', 409, { reason: 'POLL_CLOSED' });
+    const answers = normalizeBallotAnswers(input.payload.answers, round.attributes);
     if (
-      !Array.isArray(input.payload.answers) ||
-      !input.payload.answers.length ||
-      input.payload.answers.length > 2
-    )
-      return fail('VALIDATION_FAILED', 400);
-    const answers = input.payload.answers.map((raw) => {
-      const answer = object(raw);
-      keys(answer, ['attribute', 'option_id']);
-      return { attribute: normalizeAttribute(answer.attribute), option_id: uuid(answer.option_id) };
-    });
-    if (new Set(answers.map((a) => a.attribute)).size !== answers.length)
-      return fail('VALIDATION_FAILED', 400);
-    for (const answer of answers) {
-      if (
-        !round.attributes.includes(answer.attribute) ||
-        !state.options.some(
-          (o) =>
-            o.id === answer.option_id &&
-            o.round_id === round.id &&
-            o.attribute === answer.attribute,
-        )
+      answers.some(
+        (answer) =>
+          !state.options.some(
+            (o) =>
+              o.id === answer.option_id &&
+              o.round_id === round.id &&
+              o.attribute === answer.attribute,
+          ),
       )
-        return fail('VALIDATION_FAILED', 400);
+    )
+      return fail('VALIDATION_FAILED', 400, { reason: 'INVALID_BALLOT_OPTION' });
+    for (const answer of answers) {
       await client.query(
         `INSERT INTO dresscode_v11_votes(poll_id,trip_id,proposal_id,attribute,member_id,option_id)
         VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(poll_id,attribute,member_id) DO UPDATE SET option_id=excluded.option_id,updated_at=clock_timestamp()`,

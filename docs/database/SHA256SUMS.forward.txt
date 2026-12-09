@@ -36,3 +36,4 @@ addb65ccc9cc56fa05a9bf4194ab39ba86d6bad6d68a79bb7971f062a9c32f12  apps/trip-work
 cd564241e813eff63a1667718d374501c86e538433392194b701f0a7051a1235  apps/trip-workspace-service/migrations/V012.sql
 84d3406edb27f64cdbf5810ca0fd6b8013788a4b372b8a859a317ae90c07f1e6  apps/trip-workspace-service/migrations/V013.sql
 606c00c7c98828c5b250be07c009a8c6c9f2c814833dc96bdb549b436b42d3d7  apps/trip-workspace-service/migrations/V014.sql
+c7b3a79e4fb17e58cf94f863cc6250a1c2392fa4cbe1b47824136384b7aa2855  apps/trip-workspace-service/migrations/V015.sql

@@ -9,6 +9,7 @@ import {
   atomicReadiness,
   lockAfterVote,
   normalizeAttributes,
+  normalizeBallotAnswers,
   normalizeOption,
   normalizeOptions,
   normalizeQuestions,
@@ -115,16 +116,15 @@ describe('Dresscode typed rules and scope selection', () => {
         }),
       ),
     ).not.toThrow();
+    expect(() =>
+      assertPollRule('GARMENT', normalizeRule('GARMENT', { mode: 'FREE' })),
+    ).not.toThrow();
     for (const mode of ['FREE', 'INHERIT']) {
       const value = normalizeRule('COLOR', { mode });
       expect(value).toEqual({ mode });
       expect(() => assertPollRule('COLOR', value)).toThrow('VALIDATION_FAILED');
     }
-    for (const value of [
-      { mode: 'FREE' },
-      { mode: 'INHERIT' },
-      { mode: 'RECOMMENDED', name: 'Sơ mi' },
-    ]) {
+    for (const value of [{ mode: 'INHERIT' }, { mode: 'RECOMMENDED', name: 'Sơ mi' }]) {
       const rule = normalizeRule('GARMENT', value);
       expect(() => assertPollRule('GARMENT', rule)).toThrow('VALIDATION_FAILED');
     }
@@ -229,6 +229,35 @@ describe('Dresscode typed rules and scope selection', () => {
     expect(normalizeAttributes(['GARMENT', 'COLOR'])).toEqual(['COLOR', 'GARMENT']);
     for (const value of [[], ['COLOR', 'COLOR'], ['OUTFIT'], null])
       expect(() => normalizeAttributes(value)).toThrow('VALIDATION_FAILED');
+  });
+
+  it('requires one answer for every currently asked attribute, independently of proposal history', () => {
+    const color = { attribute: 'COLOR', option_id: id(1) };
+    const garment = { attribute: 'GARMENT', option_id: id(2) };
+    expect(normalizeBallotAnswers([garment, color], ['COLOR', 'GARMENT'])).toEqual([
+      garment,
+      color,
+    ]);
+    expect(normalizeBallotAnswers([garment], ['GARMENT'])).toEqual([garment]);
+    expect(normalizeBallotAnswers([color], ['COLOR'])).toEqual([color]);
+    for (const answers of [
+      undefined,
+      [],
+      [color],
+      [garment],
+      [color, color],
+      [color, garment, color],
+    ])
+      expect(() => normalizeBallotAnswers(answers, ['COLOR', 'GARMENT'])).toThrow(
+        'VALIDATION_FAILED',
+      );
+    expect(() => normalizeBallotAnswers([color, garment], ['GARMENT'])).toThrow(
+      'VALIDATION_FAILED',
+    );
+    expect(() => normalizeBallotAnswers([color], ['GARMENT'])).toThrow('VALIDATION_FAILED');
+    expect(() =>
+      normalizeBallotAnswers([{ ...garment, option_id: 'invalid' }], ['GARMENT']),
+    ).toThrow('VALIDATION_FAILED');
   });
 });
 

@@ -358,6 +358,7 @@ describe('development configuration', () => {
                 'V012',
                 'V013',
                 'V014',
+                'V015',
               ]
             : service === 'finance'
               ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']

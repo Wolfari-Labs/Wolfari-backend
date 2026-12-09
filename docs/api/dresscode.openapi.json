@@ -4068,7 +4068,7 @@
         ]
       },
       "TypedDresscodeGarment": {
-        "description": "Direct rules and historical ballots retain their recorded mode. Newly published poll options must use REQUIRED. Accepted variants are optional legacy-compatible data; omitted variants normalize to an empty array.",
+        "description": "Direct rules and historical ballots retain their recorded mode. Newly published poll options must use REQUIRED for a concrete garment or FREE for an explicit unrestricted garment choice; INHERIT and RECOMMENDED are not new poll choices. Accepted variants are optional legacy-compatible data; omitted variants normalize to an empty array.",
         "oneOf": [
           {
             "type": "object",
@@ -4501,7 +4501,7 @@
       },
       "TypedDresscodeOpenPoll": {
         "type": "object",
-        "description": "Publishes a new round with concrete FIXED color choices and REQUIRED garment choices. The service validates both supplied questions and saved draft options before publishing. Historical ballots keep their recorded modes and remain readable, votable and confirmable.",
+        "description": "Publishes a new round with concrete FIXED color choices and REQUIRED or FREE garment choices. The service validates both supplied questions and saved draft options before publishing. Historical ballots keep their recorded modes and remain readable, votable and confirmable.",
         "properties": {
           "schema_version": {
             "type": "integer",
@@ -4553,6 +4553,7 @@
       },
       "TypedDresscodeVote": {
         "type": "object",
+        "description": "Each command submits one answer for every attribute currently asked by this round, and no other attributes. A COLOR/GARMENT round requires both choices; a single-question supplementary round requires only its own attribute. All options are validated before any vote is written and a complete resubmission may change previous choices while OPEN. Historical partial votes remain readable and count toward their recorded questions without being rewritten.",
         "properties": {
           "schema_version": {
             "type": "integer",
@@ -4669,7 +4670,7 @@
       },
       "TypedDresscodeAddOption": {
         "type": "object",
-        "description": "Draft options may use any valid rule mode. Contributions to an open poll must use FIXED for COLOR or REQUIRED for GARMENT and are rejected after the first vote locks the round. Accepted variants may be omitted.",
+        "description": "Draft options may use any valid rule mode. Contributions to an open poll must use FIXED for COLOR, or REQUIRED or FREE for GARMENT, and are rejected after the first vote locks the round. Accepted variants may be omitted.",
         "properties": {
           "schema_version": {
             "type": "integer",
