@@ -424,6 +424,65 @@ describe('dresscode Gateway boundary', () => {
     }
   });
 
+  it('previews typed color suggestions without an operation while retaining legacy recommendation idempotency', async () => {
+    const f = await fixture();
+    try {
+      const headers: Record<string, string> = { ...f.headers };
+      delete headers['idempotency-key'];
+      const path = `${f.url}/api/v1/trips/${trip}/dresscode/recommendations`;
+      const body = {
+        schema_version: 2,
+        scope_type: 'DAY',
+        plan_date: '2026-12-09',
+        selection_mode: 'SELECTED',
+        activity_ids: [poll],
+      };
+      const response = await fetch(path, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const call = f.client.call.mock.calls[0]!;
+      expect(call[1]).toMatchObject({ action: 'RECOMMEND', actor_user_id: actor, trip_id: trip });
+      expect(call[1]).not.toHaveProperty('operation_id');
+      expect(JSON.parse(call[1].payload_json)).toEqual(body);
+      expect(
+        (
+          await fetch(path, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ scope_type: 'TRIP' }),
+          })
+        ).status,
+      ).toBe(400);
+      for (const field of ['weather', 'activities', 'actor_user_id', 'primary_color']) {
+        expect(
+          (
+            await fetch(path, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({ ...body, [field]: {} }),
+            })
+          ).status,
+        ).toBe(400);
+      }
+      expect(f.client.call).toHaveBeenCalledTimes(1);
+
+      f.client.call.mockRejectedValueOnce({ code: 14 });
+      const unavailable = await fetch(path, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      });
+      expect(unavailable.status).toBe(503);
+      expect(JSON.stringify(await unavailable.json())).not.toContain('khóa chống lặp');
+    } finally {
+      await f.close();
+    }
+  });
+
   it.each([
     ['proposals', 'CANCEL_PROPOSAL', 'proposal_id'],
     ['polls', 'CANCEL_POLL', 'poll_id'],

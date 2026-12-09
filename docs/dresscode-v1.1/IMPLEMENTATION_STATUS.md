@@ -15,6 +15,14 @@ Schema additive `dresscode_v11_*` giữ nguyên bảng legacy. V011 là nền; V
 
 Hai thuộc tính của một proposal phải có đủ kết quả trước khi áp dụng cùng transaction. COLOR ready + GARMENT không có phiếu không được áp dụng riêng hay điền DIRECT. DIRECT không vượt POLL ở cùng scope, scope con hoặc scope hiện chưa có activities. Đổi shared selection phải đưa mọi thuộc tính đang có vào proposal để tránh âm thầm đổi hiệu lực phần được giữ lại.
 
+## Cập nhật UX/API — 09/12/2026
+
+`POST /api/v1/trips/{tripId}/dresscode/recommendations` với `schema_version: 2` trả **200** để xem trước gợi ý màu cho cả luồng lưu trực tiếp và tạo bình chọn. Request dùng scope/subset typed; response giữ thứ tự xếp hạng Travel và bổ sung `schema_version`, `scope`, `plan_version`. Giao diện dùng `id/name_vi/hex` làm ô màu chọn nhanh, không dùng ảnh màu. API kiểm tra lại membership, phiên bản Plan và quyền gửi constraints sau lời gọi Travel; không tạo recommendation, receipt, audit, vote hoặc đổi revision của Trip.
+
+Không cần `Idempotency-Key` ở chế độ xem trước typed. API không có `schema_version` giữ nguyên hành vi legacy: lưu recommendation, yêu cầu khóa chống lặp và trả **201**. Thuật toán/bằng chứng màu không đổi; không thêm migration, proto hoặc nguồn catalog trang phục. Thư viện outfit vẫn trả rỗng trung thực khi chưa có curation.
+
+Delta này đã đạt **64/64 tests trong 5 file** (gợi ý màu, service hiện có, Gateway, OpenAPI và Travel ranking), scoped ESLint, TypeScript Trip/Gateway, contract lint/check và REST inventory **190 operations**. Contract check xác nhận catalog/generated sources tái tạo đúng. Đây là kiểm chứng riêng cho delta UX/API; không cộng vào hoặc thay thế kết quả suite mở rộng ở mốc trước.
+
 ## Bằng chứng và phạm vi kiểm chứng
 
 Suite mở rộng tại mốc runtime `be09999` đã đạt **601/601 Vitest tests, 73/73 files**, **16/16 migration tests**, build Trip/Gateway, scoped ESLint và typecheck. Foundation 17 test nằm trong lần chạy Vitest; không cộng lặp vào tổng. Contract lint/check và REST inventory (190 operations) đã PASS. Bản sửa tiếp theo sắp xếp fingerprint theo occurrence ID để đổi thứ tự lịch trình không làm ballot bị stale; suite workflow PostgreSQL **19/19 PASS**, lint và typecheck PASS cho delta này. Các suite chính:

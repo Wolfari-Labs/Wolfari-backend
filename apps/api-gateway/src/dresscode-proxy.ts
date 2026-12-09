@@ -115,6 +115,7 @@ const typedProposal = [
 const typedFields: Record<string, readonly string[]> = {
   LIST: [],
   OUTFIT_LIBRARY: [],
+  RECOMMEND: [...typedScope, 'constraints', 'model_version'],
   PREVIEW: typedProposal,
   CREATE_PROPOSAL: typedProposal,
   UPDATE_PROPOSAL: typedProposal,
@@ -165,6 +166,7 @@ export class DresscodeProxy {
   }
   async handle(request: IncomingMessage & { originalUrl?: string }, response: ServerResponse) {
     response.setHeader('Cache-Control', 'no-store');
+    let write = false;
     try {
       const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
       const image = dressImageRoute(url.pathname);
@@ -173,7 +175,7 @@ export class DresscodeProxy {
       if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
       // A preview has a POST body but never creates an operation or a receipt.
       const hasBody = !['LIST', 'OUTFIT_LIBRARY'].includes(route.action);
-      const write = hasBody && !['PREVIEW_CLOTHING_NOTICES', 'PREVIEW'].includes(route.action);
+      write = hasBody && !['PREVIEW_CLOTHING_NOTICES', 'PREVIEW'].includes(route.action);
       const auth = await authenticate(request, response, this.validateSession, write);
       if (!auth) return;
       ensureQuery(url, hasBody ? [] : ['schema_version']);
@@ -185,6 +187,7 @@ export class DresscodeProxy {
           : undefined;
       if (version !== undefined && version !== 2) throw new RequestError('Invalid schema version');
       const typed = version === 2;
+      if (typed && route.action === 'RECOMMEND') write = false;
       const allowed = typed ? typedFields[route.action] : fields[route.action];
       if (!allowed) throw new RequestError('Typed workflow required');
       onlyKeys(body, [...allowed, ...(typed ? ['schema_version'] : [])]);
@@ -218,17 +221,13 @@ export class DresscodeProxy {
         auth.correlationId,
       );
       const data = responseRecord(JSON.parse(String(result.result_json ?? 'null')));
-      json(response, route.status, { data, meta: { correlation_id: auth.correlationId } });
+      json(response, typed && route.action === 'RECOMMEND' ? 200 : route.status, {
+        data,
+        meta: { correlation_id: auth.correlationId },
+      });
     } catch (error) {
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
-      return grpcFailure(
-        response,
-        error,
-        request.method !== 'GET' &&
-          !/\/clothing-notices\/preview\/?$/.test(
-            new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost').pathname,
-          ),
-      );
+      return grpcFailure(response, error, write);
     }
   }
   close() {

@@ -207,7 +207,7 @@
       "post": {
         "operationId": "recommendDresscode",
         "summary": "Rank one dominant color and up to two independent alternatives",
-        "description": "Activities, categories and weather are assembled by the backend. Only a Plan Editor may supply verified constraints with provenance. Missing evidence uses a neutral score; score_index is not a probability.",
+        "description": "Activities, categories and weather are assembled by the backend. Only a Plan Editor may supply verified constraints with provenance. Missing evidence uses a neutral score; score_index is not a probability. With schema_version 2, this route previews color swatches for an exact typed scope/subset and returns 200. No Idempotency-Key is required and no Trip recommendation, receipt, audit, poll or Plan revision is written. Current membership and Plan version are rechecked after Travel ranking; provider weather-cache behavior is unchanged. Without schema_version, the existing saved recommendation behavior and required idempotency key remain.",
         "tags": [
           "Dresscode"
         ],
@@ -224,12 +224,12 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
             },
-            "description": "Replay the identical key and body after an uncertain result."
+            "description": "Required only for the legacy saved recommendation without schema_version. Omit for the schema_version 2 read-only color preview."
           }
         ],
         "requestBody": {
@@ -237,14 +237,54 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RecommendationInput"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RecommendationInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedColorSuggestionsInput"
+                  }
+                ]
               }
             }
           }
         },
         "responses": {
+          "200": {
+            "description": "Read-only schema_version 2 color suggestions. No Trip mutation or operation receipt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/TypedColorSuggestions"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
           "201": {
-            "description": "Success",
+            "description": "Legacy saved recommendation without schema_version.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5363,6 +5403,261 @@
             ]
           }
         }
+      },
+      "TypedColorSuggestionsInput": {
+        "type": "object",
+        "description": "Read-only suggestions for direct creation or poll options. ALL requires omitted/empty activity_ids; SELECTED requires 1-200 unique IDs inside the scope and is unavailable for ACTIVITY. Activities, weather, categories and result fields are server-owned.",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "scope_type": {
+            "type": "string",
+            "enum": [
+              "TRIP",
+              "DAY",
+              "SESSION",
+              "ACTIVITY"
+            ]
+          },
+          "target_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING"
+            ],
+            "nullable": true
+          },
+          "selection_mode": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ],
+            "default": "ALL"
+          },
+          "activity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 200,
+            "uniqueItems": true
+          },
+          "constraints": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/Constraint"
+            }
+          },
+          "model_version": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "schema_version",
+          "scope_type"
+        ],
+        "additionalProperties": false
+      },
+      "TypedColorSuggestions": {
+        "type": "object",
+        "description": "Existing Travel color ranking with exact typed scope and current Plan version. Use ranked id/name_vi/hex values as selectable swatches; colors are suggestions, never applied decisions or outfit images.",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY",
+              "NEED_ACTIVITIES",
+              "REQUIRE_MANUAL_RESOLUTION"
+            ]
+          },
+          "primary_color": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "name_vi": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "hex": {
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "score_index": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "coverage": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "features": {
+                "type": "object"
+              },
+              "per_activity_breakdown": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "per_day_breakdown": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name_vi",
+              "hex",
+              "score_index",
+              "coverage"
+            ],
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "alternatives": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "$ref": "#/components/schemas/RankedColor"
+            }
+          },
+          "ranking": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RankedColor"
+            }
+          },
+          "ranking_version": {
+            "type": "string"
+          },
+          "model": {
+            "type": "object"
+          },
+          "missing_data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence_sources": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "scope": {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "type": "integer",
+                "enum": [
+                  2
+                ]
+              },
+              "scope_type": {
+                "type": "string",
+                "enum": [
+                  "TRIP",
+                  "DAY",
+                  "SESSION",
+                  "ACTIVITY"
+                ]
+              },
+              "target_id": {
+                "type": "string",
+                "nullable": true
+              },
+              "plan_date": {
+                "type": "string",
+                "format": "date",
+                "nullable": true
+              },
+              "session": {
+                "type": "string",
+                "enum": [
+                  "MORNING",
+                  "AFTERNOON",
+                  "EVENING"
+                ],
+                "nullable": true
+              },
+              "selection_mode": {
+                "type": "string",
+                "enum": [
+                  "ALL",
+                  "SELECTED"
+                ],
+                "default": "ALL"
+              },
+              "activity_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "maxItems": 200,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "scope_type",
+              "selection_mode",
+              "activity_ids"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "schema_version",
+          "plan_version",
+          "scope",
+          "status",
+          "primary_color",
+          "alternatives",
+          "ranking"
+        ],
+        "additionalProperties": true
       }
     }
   }

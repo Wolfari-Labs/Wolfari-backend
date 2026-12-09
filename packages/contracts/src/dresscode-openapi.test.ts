@@ -117,4 +117,41 @@ describe('typed Dresscode executable REST contract', () => {
       }),
     ).toBe(false);
   });
+
+  it('documents read-only typed color previews separately from saved legacy recommendations', () => {
+    const operation = spec.paths['/trips/{tripId}/dresscode/recommendations'].post;
+    expect(
+      operation.parameters.find((item: { name: string }) => item.name === 'Idempotency-Key')
+        ?.required,
+    ).toBe(false);
+    expect(operation.responses['200'].content['application/json'].schema.properties.data.$ref).toBe(
+      '#/components/schemas/TypedColorSuggestions',
+    );
+    expect(operation.responses['201'].content['application/json'].schema.properties.data.$ref).toBe(
+      '#/components/schemas/Recommendation',
+    );
+    validate('TypedColorSuggestionsInput', {
+      schema_version: 2,
+      scope_type: 'DAY',
+      plan_date: '2026-12-09',
+      selection_mode: 'SELECTED',
+      activity_ids: [id],
+    });
+    const color = { id: 'white', name_vi: 'Trắng', hex: '#FFFFFF', score_index: 50, coverage: 1 };
+    validate('TypedColorSuggestions', {
+      schema_version: 2,
+      plan_version: 4,
+      scope: { scope_type: 'TRIP', scope_key: 'TRIP', selection_mode: 'ALL', activity_ids: [] },
+      status: 'READY',
+      primary_color: color,
+      alternatives: [],
+      ranking: [color],
+    });
+    const input = ajv.compile({
+      $ref: '#/components/schemas/TypedColorSuggestionsInput',
+      components: spec.components,
+    });
+    for (const field of ['weather', 'activities', 'actor_user_id', 'primary_color'])
+      expect(input({ schema_version: 2, scope_type: 'TRIP', [field]: {} })).toBe(false);
+  });
 });

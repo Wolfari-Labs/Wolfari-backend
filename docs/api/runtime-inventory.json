@@ -960,7 +960,7 @@
     "contribution-management-http.ts": "6173449cc59358a7a8d40c7e226facd45b2ea2e632cf1503751ed0eaa296a400",
     "contribution-request-http.ts": "7c789e2101b6f82c50f4f11e1cffb1e353d69b94c3645f9747d51b818761b5c5",
     "dress-code-image-http.ts": "8924efa64d894d1b5c8c67910bf830297374e65acea6cf26bb2bda41f2b53024",
-    "dresscode-proxy.ts": "828dc9c448cd59f262d39ff88145c4976f9704307df8e5b55ea741e49cbe6c90",
+    "dresscode-proxy.ts": "a77f3e82b9a102e8d8988aa1d297f94387642558f907e6d35cc6c4738418ead3",
     "expense-http.ts": "d85759333839eb195b70960ed8b5d63c56ea5e73c671819e6c89aa312cafdda0",
     "finance-history-http.ts": "0a293735654fcfc3e386137310d7f74af54abc6a197836c12c9d20b8996692a2",
     "finance-proxy.ts": "51207bc829c30f0aa54a3cd46529f951c3949eb39130f1b785ad7a407b7156ab",

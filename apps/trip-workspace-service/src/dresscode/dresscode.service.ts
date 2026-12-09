@@ -23,6 +23,7 @@ import { DressCodeImageService } from '../planning/dress-code-image.service';
 import { TravelClient } from '../planning/travel.client';
 import { assertDresscodeScopeAvailable } from './scope-occupancy';
 import { DresscodeV11Service } from './v11.service';
+import { normalizeSelection } from './v11-domain';
 import { effectiveSession } from './effective-dresscode';
 import {
   ACTIONS,
@@ -342,6 +343,8 @@ export class DresscodeService {
       correlationId: uuid(raw.correlationId),
       payload: object(raw.payload),
     };
+    if (input.payload.schema_version === 2 && input.action === 'RECOMMEND')
+      return this.previewColors(input);
     if (input.payload.schema_version === 2)
       return new DresscodeV11Service(this.database).execute(input);
     if (!ACTIONS.has(input.action)) return fail('VALIDATION_FAILED', 400);
@@ -1001,34 +1004,17 @@ export class DresscodeService {
     });
   }
 
-  private async recommend(input: DresscodeInput) {
-    keys(input.payload, [...SCOPE_FIELDS, 'constraints', 'model_version']);
-    const command = this.auxiliaryCommand(input);
-    const selected = scope(input.payload);
-    const restrictions = constraints(input.payload.constraints);
-    const snapshot = await this.database.withTransaction(async (client) => {
-      await lockOperation(client, command.operationId);
-      const access = await this.access(client, input);
-      if (
-        restrictions.length &&
-        !isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor)
-      )
-        return fail('PERMISSION_DENIED', 403);
-      const replay = await this.auxiliaryReplay(client, input, command);
-      if (replay) return { replay };
-      if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
-      await this.assertScope(client, selected, access);
-      const activities = (await this.activities(client, input.tripId)).filter((activity) =>
-        activityInsideScope(activity, selected),
-      );
-      if (activities.length > 200) return fail('VALIDATION_FAILED', 400);
-      return { access, activities };
-    });
-    if ('replay' in snapshot) return snapshot.replay!;
-    const context = {
+  private rankingContext(
+    selected: Scope,
+    timezone: string,
+    activities: Activity[],
+    restrictions: Constraint[],
+    modelVersion: unknown,
+  ) {
+    return {
       ...selected,
-      timezone: snapshot.access.timezone,
-      activities: snapshot.activities.map((activity) => {
+      timezone,
+      activities: activities.map((activity) => {
         const category = categoryForActivity(activity);
         const explicitEnvironment = activity.metadata?.environment;
         const environment = ['INDOOR', 'OUTDOOR'].includes(String(explicitEnvironment))
@@ -1054,10 +1040,138 @@ export class DresscodeService {
         };
       }),
       constraints: restrictions,
-      ...(input.payload.model_version !== undefined
-        ? { model_version: text(input.payload.model_version, 80) }
-        : {}),
+      ...(modelVersion !== undefined ? { model_version: text(modelVersion, 80) } : {}),
     };
+  }
+
+  /** A scope-aware swatch preview never persists recommendations, receipts, votes or Plan changes. */
+  private async previewColors(input: DresscodeInput) {
+    const scopeFields = [...SCOPE_FIELDS, 'selection_mode', 'activity_ids'];
+    keys(input.payload, [...scopeFields, 'schema_version', 'constraints', 'model_version']);
+    const selected = normalizeSelection(
+      Object.fromEntries(
+        scopeFields
+          .filter((key) => Object.hasOwn(input.payload, key))
+          .map((key) => [key, input.payload[key]]),
+      ),
+    );
+    const restrictions = constraints(input.payload.constraints);
+    const snapshot = await this.database.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const access = await this.access(client, input);
+      if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
+      if (
+        restrictions.length &&
+        !isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor)
+      )
+        return fail('PERMISSION_DENIED', 403);
+      await this.assertScope(client, selected, access);
+      const inScope = (await this.activities(client, input.tripId)).filter((activity) =>
+        activityInsideScope(activity, selected),
+      );
+      if (selected.activity_ids.some((id) => !inScope.some((activity) => activity.id === id)))
+        return fail('VALIDATION_FAILED', 400, { reason: 'ACTIVITY_OUTSIDE_SCOPE' });
+      const activities =
+        selected.selection_mode === 'SELECTED'
+          ? inScope.filter((activity) => selected.activity_ids.includes(activity.id))
+          : inScope;
+      if (activities.length > 200)
+        return fail('VALIDATION_FAILED', 400, { reason: 'ACTIVITY_LIMIT_EXCEEDED' });
+      return { access, activities };
+    });
+    const context = this.rankingContext(
+      selected,
+      snapshot.access.timezone,
+      snapshot.activities,
+      restrictions,
+      input.payload.model_version,
+    );
+    let result: Record<string, unknown>;
+    try {
+      result = object(
+        JSON.parse(
+          (
+            await this.travel.rankDresscode(
+              { context_json: JSON.stringify(context) },
+              input.correlationId,
+            )
+          ).result_json,
+        ),
+      );
+      if (
+        !['READY', 'NEED_ACTIVITIES', 'REQUIRE_MANUAL_RESOLUTION'].includes(
+          String(result.status),
+        ) ||
+        !Array.isArray(result.ranking) ||
+        !Array.isArray(result.alternatives)
+      )
+        throw new Error('Invalid color suggestion result');
+      const candidates = [
+        ...result.ranking,
+        ...result.alternatives,
+        ...(result.primary_color == null ? [] : [result.primary_color]),
+      ];
+      for (const candidate of candidates) {
+        const value = object(candidate);
+        colors([{ id: value.id, name_vi: value.name_vi, hex: value.hex }]);
+      }
+      if (result.status === 'READY' && (!result.primary_color || !result.ranking.length))
+        throw new Error('Missing color suggestions');
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code === grpcStatus.INVALID_ARGUMENT)
+        return fail('VALIDATION_FAILED', 400);
+      return fail('SERVICE_UNAVAILABLE', 503);
+    }
+    await this.database.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const current = await this.access(client, input);
+      if (current.archived_at !== null || current.plan_version !== snapshot.access.plan_version)
+        return fail('VERSION_CONFLICT', 409, { plan_version: current.plan_version });
+      if (
+        restrictions.length &&
+        !isPlanEditor(current.role, current.plan_edit_policy, current.selected_editor)
+      )
+        return fail('PERMISSION_DENIED', 403);
+    });
+    return {
+      ...result,
+      schema_version: 2,
+      scope: selected,
+      plan_version: snapshot.access.plan_version,
+    };
+  }
+
+  private async recommend(input: DresscodeInput) {
+    keys(input.payload, [...SCOPE_FIELDS, 'constraints', 'model_version']);
+    const command = this.auxiliaryCommand(input);
+    const selected = scope(input.payload);
+    const restrictions = constraints(input.payload.constraints);
+    const snapshot = await this.database.withTransaction(async (client) => {
+      await lockOperation(client, command.operationId);
+      const access = await this.access(client, input);
+      if (
+        restrictions.length &&
+        !isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor)
+      )
+        return fail('PERMISSION_DENIED', 403);
+      const replay = await this.auxiliaryReplay(client, input, command);
+      if (replay) return { replay };
+      if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
+      await this.assertScope(client, selected, access);
+      const activities = (await this.activities(client, input.tripId)).filter((activity) =>
+        activityInsideScope(activity, selected),
+      );
+      if (activities.length > 200) return fail('VALIDATION_FAILED', 400);
+      return { access, activities };
+    });
+    if ('replay' in snapshot) return snapshot.replay!;
+    const context = this.rankingContext(
+      selected,
+      snapshot.access.timezone,
+      snapshot.activities,
+      restrictions,
+      input.payload.model_version,
+    );
     let result: Record<string, unknown>;
     try {
       result = object(
