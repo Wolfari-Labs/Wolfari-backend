@@ -19,7 +19,7 @@ async function docker(args) {
  * Creates a throwaway database on a random loopback port; never reads ambient DB URLs/config.
  * Close any caller-created pools before the callback returns. Do not log connectionString.
  */
-export async function withIsolatedTripDatabase(run) {
+export async function withIsolatedTripDatabase(run, { throughVersion } = {}) {
   const name = `wolfari-dresscode-v11-fixture-${randomUUID().slice(0, 8)}`;
   const password = randomUUID();
   let client;
@@ -46,7 +46,11 @@ export async function withIsolatedTripDatabase(run) {
     assert.ok(port, 'Expected an isolated random loopback port');
     const connectionString = `postgresql://trip_app:${password}@127.0.0.1:${port}/trip_db`;
     const files = await migrationFiles('trip');
-    await migrate('trip', connectionString, files);
+    const lastIndex = throughVersion === undefined
+      ? files.length - 1
+      : files.findIndex((file) => file.version === throughVersion);
+    assert.ok(lastIndex >= 0, 'Expected a known isolated fixture migration version');
+    await migrate('trip', connectionString, files.slice(0, lastIndex + 1));
     client = new pg.Client({ connectionString });
     client.on('error', () => {});
     await client.connect();

@@ -3,6 +3,7 @@ import {
   assertAtomicReadiness,
   assertCanFinishRound,
   assertOwner,
+  assertPollRule,
   assertRoundUnlocked,
   assertWinningOption,
   atomicReadiness,
@@ -71,7 +72,7 @@ describe('Dresscode typed rules and scope selection', () => {
     expect(() => normalizeRule('COLOR', value)).toThrow('VALIDATION_FAILED');
   });
 
-  it('requires explicit garment modes and accepted variants without interpreting images', () => {
+  it('preserves garment variants and defaults an omitted variants list to empty', () => {
     expect(normalizeRule('GARMENT', garment)).toEqual({
       mode: 'REQUIRED',
       name: 'Áo dài',
@@ -79,7 +80,20 @@ describe('Dresscode typed rules and scope selection', () => {
     });
     expect(normalizeRule('GARMENT', { ...garment, mode: 'RECOMMENDED' }).mode).toBe('RECOMMENDED');
     expect(normalizeRule('GARMENT', { mode: 'FREE' })).toEqual({ mode: 'FREE' });
-    expect(() => normalizeRule('GARMENT', { ...garment, accepted_variants: [] })).toThrow(
+    expect(normalizeRule('GARMENT', { mode: 'REQUIRED', name: 'Áo dài' })).toEqual({
+      mode: 'REQUIRED',
+      name: 'Áo dài',
+      accepted_variants: [],
+    });
+    expect(normalizeRule('GARMENT', { mode: 'RECOMMENDED', name: 'Sơ mi' })).toEqual({
+      mode: 'RECOMMENDED',
+      name: 'Sơ mi',
+      accepted_variants: [],
+    });
+    expect(normalizeRule('GARMENT', { ...garment, accepted_variants: [] })).toMatchObject({
+      accepted_variants: [],
+    });
+    expect(() => normalizeRule('GARMENT', { ...garment, accepted_variants: null })).toThrow(
       'VALIDATION_FAILED',
     );
     expect(() =>
@@ -88,6 +102,32 @@ describe('Dresscode typed rules and scope selection', () => {
     expect(() => normalizeRule('GARMENT', { ...garment, personal_exceptions: ['member'] })).toThrow(
       'VALIDATION_FAILED',
     );
+  });
+
+  it('restricts new poll choices without narrowing valid direct rules', () => {
+    expect(() => assertPollRule('COLOR', normalizeRule('COLOR', white))).not.toThrow();
+    expect(() =>
+      assertPollRule(
+        'GARMENT',
+        normalizeRule('GARMENT', {
+          mode: 'REQUIRED',
+          name: 'Áo dài',
+        }),
+      ),
+    ).not.toThrow();
+    for (const mode of ['FREE', 'INHERIT']) {
+      const value = normalizeRule('COLOR', { mode });
+      expect(value).toEqual({ mode });
+      expect(() => assertPollRule('COLOR', value)).toThrow('VALIDATION_FAILED');
+    }
+    for (const value of [
+      { mode: 'FREE' },
+      { mode: 'INHERIT' },
+      { mode: 'RECOMMENDED', name: 'Sơ mi' },
+    ]) {
+      const rule = normalizeRule('GARMENT', value);
+      expect(() => assertPollRule('GARMENT', rule)).toThrow('VALIDATION_FAILED');
+    }
   });
 
   it('supports garment-only questions and keeps two questions independent', () => {

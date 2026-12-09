@@ -33,7 +33,28 @@ const aoDai: TypedRule = {
   name: 'Áo dài',
   accepted_variants: ['Truyền thống', 'Cách tân'],
 };
+const groupShirt: TypedRule = {
+  mode: 'REQUIRED',
+  name: 'Áo thun nhóm',
+  accepted_variants: ['Áo thun', 'Áo polo'],
+};
+const linenShirt: TypedRule = {
+  mode: 'REQUIRED',
+  name: 'Sơ mi linen',
+  accepted_variants: ['Dài tay', 'Ngắn tay'],
+};
 const free: TypedRule = { mode: 'FREE' };
+const nonConcretePollRules: { label: string; attribute: Attribute; value: TypedRule }[] = [
+  { label: 'free color', attribute: 'COLOR', value: free },
+  { label: 'inherited color', attribute: 'COLOR', value: { mode: 'INHERIT' } },
+  { label: 'free garment', attribute: 'GARMENT', value: free },
+  { label: 'inherited garment', attribute: 'GARMENT', value: { mode: 'INHERIT' } },
+  {
+    label: 'recommended garment',
+    attribute: 'GARMENT',
+    value: { mode: 'RECOMMENDED', name: 'Sơ mi', accepted_variants: [] },
+  },
+];
 
 describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   let pool: pg.Pool;
@@ -193,13 +214,13 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   ): QuestionInput[] {
     return attributes.map((attribute) => ({
       attribute,
-      options: (values[attribute] ?? (attribute === 'COLOR' ? [blue, free] : [aoDai, free])).map(
-        (value, index) => ({
-          label: `${attribute} ${index}`,
-          value,
-          media_ids: [],
-        }),
-      ),
+      options: (
+        values[attribute] ?? (attribute === 'COLOR' ? [blue, white] : [aoDai, groupShirt])
+      ).map((value, index) => ({
+        label: `${attribute} ${index}`,
+        value,
+        media_ids: [],
+      })),
     }));
   }
 
@@ -332,6 +353,178 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     });
     return { proposalId: proposed, decisionId: String(result.id) };
   }
+
+  async function storedSnapshot(work: Workspace) {
+    const effects = (
+      await pool.query<{
+        operations: number;
+        audits: number;
+        outbox: number;
+      }>(
+        `SELECT
+         (SELECT count(*)::int FROM trip_operations WHERE trip_id=$1) AS operations,
+         (SELECT count(*)::int FROM trip_audit_logs WHERE trip_id=$1) AS audits,
+         (SELECT count(*)::int FROM outbox_events WHERE trip_id=$1) AS outbox`,
+        [work.tripId],
+      )
+    ).rows[0]!;
+    return { state: await state(work), versions: await versions(work), effects };
+  }
+
+  it.each(nonConcretePollRules)(
+    'rejects $label when opening either saved or replacement poll options without changing state',
+    async ({ attribute, value }) => {
+      for (const suppliedQuestions of [false, true]) {
+        const work = await workspace();
+        const proposed = await proposal(
+          work,
+          [attribute],
+          suppliedQuestions ? {} : { [attribute]: [attribute === 'COLOR' ? blue : aoDai, value] },
+        );
+        const before = await storedSnapshot(work);
+        await expect(
+          execute(work, 'OPEN_POLL', {
+            proposal_id: proposed,
+            closes_at: new Date(Date.now() + 3_600_000).toISOString(),
+            ...(suppliedQuestions
+              ? {
+                  questions: questions([attribute], {
+                    [attribute]: [attribute === 'COLOR' ? blue : aoDai, value],
+                  }),
+                }
+              : {}),
+          }),
+        ).rejects.toMatchObject({
+          code: 'VALIDATION_FAILED',
+          details: {
+            reason:
+              attribute === 'COLOR' ? 'POLL_COLOR_MUST_BE_FIXED' : 'POLL_GARMENT_MUST_BE_REQUIRED',
+          },
+        });
+        expect(await storedSnapshot(work)).toEqual(before);
+      }
+    },
+  );
+
+  it.each(nonConcretePollRules)(
+    'rejects member-added $label before the first vote without changing the active round',
+    async ({ attribute, value }) => {
+      const work = await workspace();
+      const proposed = await proposal(work, [attribute]);
+      const pollId = await open(work, proposed);
+      const before = await storedSnapshot(work);
+      expect(before.state.rounds.find((round) => round.id === pollId)!.first_vote_at).toBeNull();
+      await expect(
+        execute(
+          work,
+          'ADD_OPTION',
+          {
+            proposal_id: proposed,
+            attribute,
+            label: 'New invalid poll choice',
+            value,
+          },
+          work.member,
+        ),
+      ).rejects.toMatchObject({
+        code: 'VALIDATION_FAILED',
+        details: {
+          reason:
+            attribute === 'COLOR' ? 'POLL_COLOR_MUST_BE_FIXED' : 'POLL_GARMENT_MUST_BE_REQUIRED',
+        },
+      });
+      expect(await storedSnapshot(work)).toEqual(before);
+    },
+  );
+
+  it.each(nonConcretePollRules)(
+    'keeps $label available in draft contributions and direct decisions',
+    async ({ attribute, value }) => {
+      const work = await workspace();
+      const proposed = await proposal(
+        work,
+        [attribute],
+        { [attribute]: [attribute === 'COLOR' ? blue : aoDai] },
+        { scope_type: 'ACTIVITY', target_id: work.activityId },
+      );
+      const added = await execute(
+        work,
+        'ADD_OPTION',
+        {
+          proposal_id: proposed,
+          attribute,
+          label: 'Direct-only choice',
+          value,
+        },
+        work.member,
+      );
+      expect(
+        (await state(work)).options.find((entry) => entry.id === added.option_id)?.value,
+      ).toEqual(value);
+      await execute(work, 'DECIDE', {
+        proposal_id: proposed,
+        direct: true,
+        selections: { [attribute]: added.option_id },
+        expected_scope_version: 0,
+      });
+      expect((await state(work)).decisions[0]!.attributes[attribute]).toMatchObject({
+        rule: value,
+        provenance: { origin: 'DIRECT', poll_id: null },
+      });
+    },
+  );
+
+  it.each(['REQUIRED', 'RECOMMENDED'] as const)(
+    'normalizes an omitted variant list to an empty list for a %s direct garment',
+    async (mode) => {
+      const work = await workspace();
+      const result = await execute(work, 'CREATE_PROPOSAL', {
+        scope_type: 'TRIP',
+        title: 'Garment without variants',
+        required_attributes: ['GARMENT'],
+        questions: [
+          {
+            attribute: 'GARMENT',
+            options: [{ label: 'Sơ mi', value: { mode, name: 'Sơ mi' } }],
+          },
+        ],
+      });
+      const proposed = String(result.proposal_id);
+      const stored = (await state(work)).options.find((entry) => entry.proposal_id === proposed)!;
+      expect(stored.value).toEqual({ mode, name: 'Sơ mi', accepted_variants: [] });
+      await execute(work, 'DECIDE', {
+        proposal_id: proposed,
+        direct: true,
+        selections: { GARMENT: stored.id },
+        expected_scope_version: 0,
+      });
+      expect((await state(work)).decisions[0]!.attributes.GARMENT?.rule).toEqual(stored.value);
+    },
+  );
+
+  it('accepts a required member poll option with omitted variants before the first vote', async () => {
+    const work = await workspace();
+    const proposed = await proposal(work, ['GARMENT']);
+    const pollId = await open(work, proposed);
+    const added = await execute(
+      work,
+      'ADD_OPTION',
+      {
+        proposal_id: proposed,
+        attribute: 'GARMENT',
+        label: 'Sơ mi tối giản',
+        value: { mode: 'REQUIRED', name: 'Sơ mi tối giản' },
+      },
+      work.member,
+    );
+    const stored = (await state(work)).options.find((entry) => entry.id === added.option_id)!;
+    expect(stored.round_id).toBe(pollId);
+    expect(stored.value).toEqual({
+      mode: 'REQUIRED',
+      name: 'Sơ mi tối giản',
+      accepted_variants: [],
+    });
+  });
 
   it('confirms DIRECT only for the owner and replays the exact receipt without another write', async () => {
     const work = await workspace();
@@ -495,7 +688,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       selections: { COLOR: other },
       expected_scope_version: 0,
     });
-    expect((await state(work)).decisions[0]!.attributes.COLOR?.rule).toEqual(free);
+    expect((await state(work)).decisions[0]!.attributes.COLOR?.rule).toEqual(white);
   }, 30_000);
 
   it('reconstructs the deadline cutoff when members leave or join before the first lazy close', async () => {
@@ -525,7 +718,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       selections: { COLOR: other },
       expected_scope_version: 0,
     });
-    expect((await state(work)).decisions[0]!.attributes.COLOR?.rule).toEqual(free);
+    expect((await state(work)).decisions[0]!.attributes.COLOR?.rule).toEqual(white);
   }, 30_000);
 
   it('rejects a lower-ranked choice and nonowner confirmation without partially closing or applying', async () => {
@@ -573,7 +766,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
         proposal_id: proposed,
         attribute: 'GARMENT',
         label: 'Late garment',
-        value: free,
+        value: linenShirt,
       }),
     ).rejects.toMatchObject({ details: { reason: 'QUESTION_LOCKED' } });
     await expect(
@@ -603,7 +796,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
         proposal_id: proposed,
         attribute: 'GARMENT',
         label: 'Concurrent garment',
-        value: free,
+        value: linenShirt,
       }),
     ]);
     expect(results[0]!.status).toBe('fulfilled');
@@ -624,7 +817,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
         proposal_id: proposed,
         attribute: 'GARMENT',
         label: 'After the race',
-        value: free,
+        value: linenShirt,
       }),
     ).rejects.toMatchObject({ details: { reason: 'QUESTION_LOCKED' } });
   }, 30_000);

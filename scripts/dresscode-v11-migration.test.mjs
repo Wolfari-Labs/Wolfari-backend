@@ -9,11 +9,13 @@ import { history, migrate, migrationFiles } from './migrations.mjs';
 
 const exec = promisify(execFile);
 const color = { mode: 'FIXED', primary_color: { name_vi: 'Tím', hex: '#8844AA' } };
+const alternateColor = { mode: 'FIXED', primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' } };
 const garment = {
   mode: 'REQUIRED',
   name: 'Áo dài',
   accepted_variants: ['Truyền thống', 'Cách tân'],
 };
+const alternateGarment = { mode: 'REQUIRED', name: 'Sơ mi', accepted_variants: [] };
 const direct = (rule, actor) => ({
   rule,
   provenance: { origin: 'DIRECT', confirmed_by: actor, confirmed_at: new Date().toISOString() },
@@ -85,7 +87,7 @@ test(
       client.on('error', () => {});
       await client.connect();
       const files = await migrationFiles('trip');
-      assert.equal(files.at(-1).version, 'V013');
+      assert.equal(files.at(-1).version, 'V014');
       const v11Index = files.findIndex((file) => file.version === 'V011');
       assert.ok(v11Index > 0);
       await migrate('trip', connectionString, files.slice(0, v11Index));
@@ -314,7 +316,7 @@ test(
             option(work, proposed, null, 'GARMENT', 0, {
               mode: 'REQUIRED',
               name: 'Áo dài',
-              accepted_variants: [],
+              accepted_variants: null,
             }),
           );
           await rejectConstraint(
@@ -386,7 +388,7 @@ test(
             proposed.id,
           ]);
           const c0 = await option(work, proposed, poll, 'COLOR', 0, color);
-          const c1 = await option(work, proposed, poll, 'COLOR', 1, { mode: 'FREE' });
+          const c1 = await option(work, proposed, poll, 'COLOR', 1, alternateColor);
           const g0 = await option(work, proposed, poll, 'GARMENT', 0, garment);
           const contributor = randomUUID();
           await client.query(
@@ -400,7 +402,7 @@ test(
             ])
           ).rows[0].first_vote_at;
           assert.ok(first);
-          await rejectConstraint(option(work, proposed, poll, 'GARMENT', 1, { mode: 'FREE' }));
+          await rejectConstraint(option(work, proposed, poll, 'GARMENT', 1, alternateGarment));
           await rejectConstraint(
             client.query(`UPDATE dresscode_v11_options SET label='Typo correction' WHERE id=$1`, [
               g0.id,
@@ -431,7 +433,7 @@ test(
           await client.query(`UPDATE trip_members SET left_at=clock_timestamp() WHERE id=$1`, [
             contributor,
           ]);
-          await rejectConstraint(option(work, proposed, poll, 'GARMENT', 1, { mode: 'FREE' }));
+          await rejectConstraint(option(work, proposed, poll, 'GARMENT', 1, alternateGarment));
           await rejectConstraint(option(work, proposed, null, 'GARMENT', 1, { mode: 'FREE' }));
           await vote(work, proposed, poll, c0);
           await rejectConstraint(
@@ -562,7 +564,7 @@ test(
             proposed = await proposal(work);
           const firstRound = await round(work, proposed, ['COLOR', 'GARMENT'], '350 milliseconds');
           const c0 = await option(work, proposed, firstRound, 'COLOR', 0, color);
-          const c1 = await option(work, proposed, firstRound, 'COLOR', 1, { mode: 'FREE' });
+          const c1 = await option(work, proposed, firstRound, 'COLOR', 1, alternateColor);
           await option(work, proposed, firstRound, 'GARMENT', 0, garment);
           await client.query(`UPDATE dresscode_v11_proposals SET status='VOTING' WHERE id=$1`, [
             proposed.id,
@@ -648,7 +650,7 @@ test(
           const selectedGarment = pollEvidence(garment, secondRound, g0);
           await rejectConstraint(
             insert({
-              COLOR: pollEvidence({ mode: 'FREE' }, firstRound, c1),
+              COLOR: pollEvidence(alternateColor, firstRound, c1),
               GARMENT: selectedGarment,
             }),
           );

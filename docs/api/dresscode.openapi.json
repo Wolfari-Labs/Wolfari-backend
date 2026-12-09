@@ -4068,6 +4068,7 @@
         ]
       },
       "TypedDresscodeGarment": {
+        "description": "Direct rules and historical ballots retain their recorded mode. Newly published poll options must use REQUIRED. Accepted variants are optional legacy-compatible data; omitted variants normalize to an empty array.",
         "oneOf": [
           {
             "type": "object",
@@ -4091,15 +4092,14 @@
                   "minLength": 1,
                   "maxLength": 100
                 },
-                "minItems": 1,
+                "minItems": 0,
                 "maxItems": 20,
                 "uniqueItems": true
               }
             },
             "required": [
               "mode",
-              "name",
-              "accepted_variants"
+              "name"
             ],
             "additionalProperties": false
           },
@@ -4501,6 +4501,7 @@
       },
       "TypedDresscodeOpenPoll": {
         "type": "object",
+        "description": "Publishes a new round with concrete FIXED color choices and REQUIRED garment choices. The service validates both supplied questions and saved draft options before publishing. Historical ballots keep their recorded modes and remain readable, votable and confirmable.",
         "properties": {
           "schema_version": {
             "type": "integer",
@@ -4668,6 +4669,7 @@
       },
       "TypedDresscodeAddOption": {
         "type": "object",
+        "description": "Draft options may use any valid rule mode. Contributions to an open poll must use FIXED for COLOR or REQUIRED for GARMENT and are rejected after the first vote locks the round. Accepted variants may be omitted.",
         "properties": {
           "schema_version": {
             "type": "integer",

@@ -153,7 +153,14 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
             value: attribute === 'COLOR' ? white : garment,
             media_ids: [],
           },
-          { label: `${attribute} free`, value: { mode: 'FREE' }, media_ids: [] },
+          {
+            label: `${attribute} alternative`,
+            value:
+              attribute === 'COLOR'
+                ? { mode: 'FIXED', primary_color: { name_vi: 'Xanh', hex: '#0000FF' } }
+                : { mode: 'REQUIRED', name: 'Áo thun nhóm', accepted_variants: ['Áo thun'] },
+            media_ids: [],
+          },
         ],
       })),
     });

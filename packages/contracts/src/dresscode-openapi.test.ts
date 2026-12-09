@@ -44,6 +44,39 @@ describe('typed Dresscode executable REST contract', () => {
       validate('TypedDresscodeOption', { label: 'Phương án', value, media_ids: [] });
   });
 
+  it('allows garment choices without accepted variants and preserves historical variants', () => {
+    for (const mode of ['REQUIRED', 'RECOMMENDED']) {
+      for (const variants of [undefined, [], ['Áo dài cách tân']]) {
+        const value = {
+          mode,
+          name: 'Áo dài',
+          ...(variants === undefined ? {} : { accepted_variants: variants }),
+        };
+        validate('TypedDresscodeGarment', value);
+        validate('TypedDresscodeAddOption', {
+          schema_version: 2,
+          attribute: 'GARMENT',
+          label: 'Áo dài',
+          value,
+          expected_plan_version: 1,
+        });
+      }
+    }
+    const garment = ajv.compile({
+      $ref: '#/components/schemas/TypedDresscodeGarment',
+      components: spec.components,
+    });
+    for (const accepted_variants of [
+      null,
+      '',
+      [''],
+      Array.from({ length: 21 }, (_, i) => `Áo ${i}`),
+    ])
+      expect(garment({ mode: 'REQUIRED', name: 'Áo dài', accepted_variants })).toBe(false);
+    expect(garment({ mode: 'REQUIRED' })).toBe(false);
+    expect(garment({ mode: 'REQUIRED', name: '' })).toBe(false);
+  });
+
   it('represents UNSET with nulls and preserves per-attribute POLL provenance', () => {
     const unset = { mode: 'UNSET', rule: null, source: null, inheritance_path: [] };
     validate('TypedDresscodeEffective', {

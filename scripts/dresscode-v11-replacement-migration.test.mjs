@@ -32,7 +32,7 @@ test(
   { timeout: 120_000 },
   async (t) => {
     await withIsolatedTripDatabase(async ({ client, files }) => {
-      assert.equal(files.at(-1).version, 'V013');
+      assert.equal(files.at(-1).version, 'V014');
 
       async function transaction(work) {
         await client.query('BEGIN');

@@ -11,7 +11,7 @@ Ngày: 09/12/2026, Asia/Saigon. Cơ sở nghiệp vụ: `writing-block.md` v1.3 
 - BE-16/17: Plan/workflow/PDF dùng cùng resolver; PDF ghi legacy là dữ liệu cần rà soát. Audit, receipt/outbox, nguồn thông báo theo từng thuộc tính; thay đổi lịch/phạm vi chỉ thông báo khi effective attributes đổi.
 - FE-01…09: API/mock repository, board/editor/ballots, OWNER panel, missing-question reround, preview/replacement, media, empty/manual library, itinerary chip và manual session controls. Giữ shell, route và design system hiện có.
 
-Schema additive `dresscode_v11_*` giữ nguyên bảng legacy. V011 là nền; V012 bổ sung description của phương án; V013 bảo vệ chuỗi replacement, preserved attributes và shared selection. Không sửa migrations cũ.
+Schema additive `dresscode_v11_*` giữ nguyên bảng legacy. V011 là nền; V012 bổ sung description của phương án; V013 bảo vệ chuỗi replacement, preserved attributes và shared selection; V014 bảo vệ mode của phương án bình chọn mới và cho phép danh sách biến thể rỗng. Không sửa migrations cũ.
 
 Hai thuộc tính của một proposal phải có đủ kết quả trước khi áp dụng cùng transaction. COLOR ready + GARMENT không có phiếu không được áp dụng riêng hay điền DIRECT. DIRECT không vượt POLL ở cùng scope, scope con hoặc scope hiện chưa có activities. Đổi shared selection phải đưa mọi thuộc tính đang có vào proposal để tránh âm thầm đổi hiệu lực phần được giữ lại.
 
@@ -22,6 +22,23 @@ Hai thuộc tính của một proposal phải có đủ kết quả trước khi
 Không cần `Idempotency-Key` ở chế độ xem trước typed. API không có `schema_version` giữ nguyên hành vi legacy: lưu recommendation, yêu cầu khóa chống lặp và trả **201**. Thuật toán/bằng chứng màu không đổi; không thêm migration, proto hoặc nguồn catalog trang phục. Thư viện outfit vẫn trả rỗng trung thực khi chưa có curation.
 
 Delta này đã đạt **64/64 tests trong 5 file** (gợi ý màu, service hiện có, Gateway, OpenAPI và Travel ranking), scoped ESLint, TypeScript Trip/Gateway, contract lint/check và REST inventory **190 operations**. Contract check xác nhận catalog/generated sources tái tạo đúng. Đây là kiểm chứng riêng cho delta UX/API; không cộng vào hoặc thay thế kết quả suite mở rộng ở mốc trước.
+
+## Bổ sung: bình chọn bắt buộc, bỏ nhập biến thể — 09/12/2026
+
+Theo yêu cầu tiếp theo của người dùng, phương án đưa vào vòng bình chọn mới chỉ được dùng COLOR `FIXED` và GARMENT `REQUIRED`. Service kiểm tra khi mở vòng từ draft, mở vòng bổ sung và khi thành viên góp phương án; trigger V014 chặn cả ghi trực tiếp vào database. Nháp/direct vẫn hỗ trợ các mode cũ. Không chuyển đổi hay diễn giải lại mode của vòng đã công bố trước nâng cấp; vòng lịch sử vẫn đọc, bỏ phiếu và xác nhận theo nội dung ban đầu.
+
+Form không còn nhập/gửi `accepted_variants`. REST cho phép bỏ trường này hoặc gửi mảng rỗng; domain chuẩn hóa thành `[]` trước persistence. Biến thể lịch sử vẫn được giữ và đọc; không xóa dữ liệu cũ.
+
+Kiểm chứng cuối cho thay đổi này: **632/632 Vitest tests trên 74 file**, **22/22 migration tests**, Trip build, scoped ESLint/Prettier, contract lint/check và REST inventory **190 operations** đều đạt. Suite OpenAPI trong lần chạy rộng bao phủ trường biến thể optional/rỗng và từ chối dữ liệu không hợp lệ. Migration rehearsal dùng PostgreSQL disposable, gồm nâng V013→V014 với options/votes/decisions lịch sử không đổi, tiếp tục vote/chốt vòng cũ, chặn mode mới sai và kiểm tra replay.
+
+```text
+corepack pnpm exec vitest run apps/trip-workspace-service apps/api-gateway packages/contracts apps/automation-service/src/dresscode-notification scripts/foundation.test.ts --maxWorkers=3
+node --test scripts/dresscode-v11-migration.test.mjs scripts/dresscode-v11-replacement-migration.test.mjs scripts/dresscode-v11-poll-options-migration.test.mjs
+corepack pnpm --filter @wolfari/trip-workspace-service build
+node scripts/rest-contracts.mjs
+node scripts/contracts.mjs lint
+node scripts/contracts.mjs check
+```
 
 ## Bằng chứng và phạm vi kiểm chứng
 

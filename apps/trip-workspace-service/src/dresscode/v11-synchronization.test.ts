@@ -168,7 +168,14 @@ describe('typed Dresscode context synchronization on isolated PostgreSQL', () =>
                   : { mode: 'REQUIRED', name: 'Áo dài', accepted_variants: ['Truyền thống'] },
               media_ids: [],
             },
-            { label: 'Tự do', value: { mode: 'FREE' }, media_ids: [] },
+            {
+              label: 'Phương án khác',
+              value:
+                attribute === 'COLOR'
+                  ? { mode: 'FIXED', primary_color: { name_vi: 'Xanh', hex: '#0000FF' } }
+                  : { mode: 'REQUIRED', name: 'Áo thun nhóm', accepted_variants: ['Áo thun'] },
+              media_ids: [],
+            },
           ],
         },
       ],

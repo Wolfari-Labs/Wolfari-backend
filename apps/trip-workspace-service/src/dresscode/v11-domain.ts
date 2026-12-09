@@ -123,13 +123,10 @@ export function normalizeRule(attribute: Attribute, raw: unknown): TypedRule {
   keys(value, ['mode', 'name', 'accepted_variants']);
   if (value.mode !== 'REQUIRED' && value.mode !== 'RECOMMENDED')
     return invalid('INVALID_GARMENT_MODE');
-  if (
-    !Array.isArray(value.accepted_variants) ||
-    value.accepted_variants.length < 1 ||
-    value.accepted_variants.length > MAX_ACCEPTED_VARIANTS
-  )
+  const acceptedVariants = value.accepted_variants === undefined ? [] : value.accepted_variants;
+  if (!Array.isArray(acceptedVariants) || acceptedVariants.length > MAX_ACCEPTED_VARIANTS)
     return invalid('INVALID_GARMENT_VARIANTS');
-  const variants = value.accepted_variants.map((variant) => text(variant, 100)!);
+  const variants = acceptedVariants.map((variant) => text(variant, 100)!);
   if (new Set(variants.map(folded)).size !== variants.length)
     return invalid('DUPLICATE_GARMENT_VARIANT');
   return {
@@ -137,6 +134,13 @@ export function normalizeRule(attribute: Attribute, raw: unknown): TypedRule {
     name: text(value.name, 100)!,
     accepted_variants: variants,
   };
+}
+
+/** Only new published poll options are restricted; direct rules and existing ballots retain their modes. */
+export function assertPollRule(attribute: Attribute, rule: TypedRule): void {
+  if (attribute === 'COLOR' && rule.mode !== 'FIXED') return invalid('POLL_COLOR_MUST_BE_FIXED');
+  if (attribute === 'GARMENT' && rule.mode !== 'REQUIRED')
+    return invalid('POLL_GARMENT_MUST_BE_REQUIRED');
 }
 
 export function normalizeSelection(raw: unknown): ScopeSelection {

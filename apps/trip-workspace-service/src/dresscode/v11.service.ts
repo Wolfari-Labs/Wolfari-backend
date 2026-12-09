@@ -22,6 +22,7 @@ import {
   assertCanFinishRound,
   assertOwner,
   assertWinningOption,
+  assertPollRule,
   atomicReadiness,
   normalizeAttribute,
   normalizeAttributes,
@@ -749,6 +750,7 @@ export class DresscodeV11Service {
       image_ids: input.payload.media_ids ?? [],
       description: input.payload.description,
     });
+    if (round) assertPollRule(attribute, option.rule);
     const existing = state.options.filter(
       (o) =>
         o.proposal_id === proposal.id &&
@@ -832,6 +834,8 @@ export class DresscodeV11Service {
       questions.some((q) => q.options.length < 2)
     )
       return fail('VALIDATION_FAILED', 400, { reason: 'INVALID_OPTION_COUNT' });
+    for (const question of questions)
+      for (const option of question.options) assertPollRule(question.attribute_type, option.rule);
     const roundId = randomUUID();
     await client.query(
       `INSERT INTO dresscode_v11_rounds(id,trip_id,proposal_id,round_number,attributes,closes_at,opened_by)
