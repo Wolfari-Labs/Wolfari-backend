@@ -14,6 +14,9 @@ export interface TripErrorDetails {
   existing_dress_code_id?: string;
   existing_poll_id?: string;
   existing_status?: string;
+  missing_attributes?: string[];
+  attribute_type?: string;
+  decision_ids?: string[];
 }
 
 export class TripError extends Error {

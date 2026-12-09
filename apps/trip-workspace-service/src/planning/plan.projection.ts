@@ -1,4 +1,6 @@
 import { iso, type QueryClient } from '../trip-common';
+import { readEffectiveDresscode } from '../dresscode/v11-read-model';
+import type { EffectiveDresscode } from '../dresscode/effective-dresscode';
 
 import type { PlanningFacts } from '@wolfari/dss-core';
 import { savedPlanningFacts } from './dss-selection';
@@ -92,6 +94,7 @@ export type PlanView = PlanVersion & {
   dress_codes: ReturnType<typeof projectDressCode>[];
   packing_items: ReturnType<typeof projectPackingItem>[];
   permissions: { can_read: boolean; can_edit: boolean; can_complete: boolean };
+  effective_dresscode?: Record<string, EffectiveDresscode>;
 };
 
 export const ACCESS_SQL = `SELECT t.id,t.start_at,t.end_at,t.timezone,t.plan_edit_policy,t.plan_version,
@@ -119,11 +122,21 @@ export function projectLocation(row: LocationRow, version: number) {
   const metadata = Object.fromEntries(
     Object.entries(row.metadata).filter(([key]) => LOCATION_METADATA_KEYS.includes(key)),
   );
-  return { ...row, planning_facts: savedPlanningFacts(row), fetched_at: time(row.fetched_at), metadata, plan_version: version };
+  return {
+    ...row,
+    planning_facts: savedPlanningFacts(row),
+    fetched_at: time(row.fetched_at),
+    metadata,
+    plan_version: version,
+  };
 }
 export function projectDressCode(row: DressCodeRow, version: number) {
   const { reference_image_key, ...publicRow } = row;
-  return { ...publicRow, ...(reference_image_key ? { reference_image_available: true } : {}), plan_version: version };
+  return {
+    ...publicRow,
+    ...(reference_image_key ? { reference_image_available: true } : {}),
+    plan_version: version,
+  };
 }
 export function projectPackingItem(row: PackingRow, version: number) {
   return {
@@ -157,10 +170,12 @@ export async function readPlanLists(client: QueryClient, tripId: string, version
     FROM packing_items WHERE trip_id=$1 ORDER BY created_at,id`,
     [tripId],
   );
+  const effective = await readEffectiveDresscode(client, tripId);
   return {
     activities: activities.rows.map((row) => projectActivity(row, version)),
     selected_locations: locations.rows.map((row) => projectLocation(row, version)),
     dress_codes: dress.rows.map((row) => projectDressCode(row, version)),
     packing_items: packing.rows.map((row) => projectPackingItem(row, version)),
+    ...(Object.keys(effective).length ? { effective_dresscode: effective } : {}),
   };
 }

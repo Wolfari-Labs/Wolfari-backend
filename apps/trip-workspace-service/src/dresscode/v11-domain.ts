@@ -26,6 +26,7 @@ export type TypedOption<A extends Attribute = Attribute> = {
   label: string;
   rule: RuleByAttribute[A];
   image_ids: string[];
+  description?: string | null;
 };
 export type TypedQuestion<A extends Attribute = Attribute> = {
   attribute_type: A;
@@ -165,7 +166,7 @@ export function normalizeSelection(raw: unknown): ScopeSelection {
 
 export function normalizeOption<A extends Attribute>(attribute: A, raw: unknown): TypedOption<A> {
   const value = object(raw);
-  keys(value, ['label', 'rule', 'image_ids']);
+  keys(value, ['label', 'rule', 'image_ids', 'description']);
   const images = value.image_ids ?? [];
   if (!Array.isArray(images) || images.length > MAX_IMAGES_PER_OPTION)
     return invalid('IMAGE_LIMIT_EXCEEDED');
@@ -175,6 +176,7 @@ export function normalizeOption<A extends Attribute>(attribute: A, raw: unknown)
     label: text(value.label, 100)!,
     rule: normalizeRule(attribute, value.rule) as RuleByAttribute[A],
     image_ids: imageIds,
+    description: text(value.description, 1000, true),
   };
 }
 

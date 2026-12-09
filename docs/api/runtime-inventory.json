@@ -74,6 +74,51 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/preview",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/proposals/{id}/cancel",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/polls/{id}/cancel",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/trips/{id}/dresscode/activities/{id}/session",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/media/{id}/hide",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/media/{id}/report",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/dresscode/outfit-library",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/media",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/dresscode/media/{id}",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/webhooks/bank/{id}",
       "document": "finance-bank-transfers.openapi.json"
     },
@@ -914,8 +959,8 @@
     "closure-http.ts": "560a81a422774d1f4289653093e2bb4b0a2fc73dffa22ff37fa566de2fa1406c",
     "contribution-management-http.ts": "6173449cc59358a7a8d40c7e226facd45b2ea2e632cf1503751ed0eaa296a400",
     "contribution-request-http.ts": "7c789e2101b6f82c50f4f11e1cffb1e353d69b94c3645f9747d51b818761b5c5",
-    "dress-code-image-http.ts": "b77697c6367bf4271fd5c9f6687bbb09de09a1ebf73b046fa8b86a3126500d8c",
-    "dresscode-proxy.ts": "7c966600dcf9a8fecefcdfde097e3fbb8c7f74d81b5969fe01511f931e05b1a5",
+    "dress-code-image-http.ts": "8924efa64d894d1b5c8c67910bf830297374e65acea6cf26bb2bda41f2b53024",
+    "dresscode-proxy.ts": "828dc9c448cd59f262d39ff88145c4976f9704307df8e5b55ea741e49cbe6c90",
     "expense-http.ts": "d85759333839eb195b70960ed8b5d63c56ea5e73c671819e6c89aa312cafdda0",
     "finance-history-http.ts": "0a293735654fcfc3e386137310d7f74af54abc6a197836c12c9d20b8996692a2",
     "finance-proxy.ts": "51207bc829c30f0aa54a3cd46529f951c3949eb39130f1b785ad7a407b7156ab",
@@ -931,7 +976,7 @@
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
     "places-proxy.ts": "94f3c84889f9e1842d342bfe65618746e0156f0b709f40fca594868f7f7e2a86",
     "plan-items-proxy.ts": "96d7aef5e3cb6af0319728eb702b3e8b019118156ece492d3c162982006d29ce",
-    "plan-proxy.ts": "fb97e1aff19b55517054f0403f57d74d2f8ba615b392cf79ef7f73fb0d537879",
+    "plan-proxy.ts": "b09b061bbcb215895b1ed9bcbb4f9a1805cc06a3b40f0ed4e82b1683c4edb6a3",
     "poi-image-http.ts": "3c5d74a6be0acccd7df7049e95fa9b51c9e02489d71c9a1bf7966315764071a9",
     "price-watch-proxy.ts": "b93a1b489024972ad566c651c469e0e9f56c340b3671b81778cee45bb2418329",
     "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",

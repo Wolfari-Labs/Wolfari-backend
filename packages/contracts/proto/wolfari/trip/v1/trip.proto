@@ -590,6 +590,8 @@ message Plan {
   bool packing_write = 10;
   bool locations_write = 11;
   bool dress_code_images_write = 12;
+  // Canonical, read-only per-activity color/garment projection from typed Dresscode.
+  optional string effective_dresscode_json = 13;
 }
 message PlanVersion { string trip_id = 1; int32 plan_version = 2; int32 export_revision = 3; }
 
@@ -728,11 +730,15 @@ message DeleteDressCodeRequest {
 }
 message DeleteDressCodeResponse { PlanVersion version = 1; }
 
-message UploadDressCodeImageRequest { string actor_user_id = 1; string trip_id = 2; bytes content = 3; string mime_type = 4; }
+message UploadDressCodeImageRequest {
+  string actor_user_id = 1; string trip_id = 2; bytes content = 3; string mime_type = 4;
+  optional int32 schema_version = 5;
+}
 message UploadDressCodeImageResponse { string image_id = 1; string mime_type = 2; int32 size_bytes = 3; }
 message GetDressCodeImageRequest {
   string actor_user_id = 1; string trip_id = 2; string dress_code_id = 3;
   optional string proposal_id = 4;
+  optional string media_id = 5;
 }
 message GetDressCodeImageResponse { bytes content = 1; string mime_type = 2; int32 size_bytes = 3; }
 message UploadTripCoverRequest { string actor_user_id = 1; string trip_id = 2; bytes content = 3; string mime_type = 4; }

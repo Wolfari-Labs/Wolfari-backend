@@ -240,13 +240,15 @@ export class RecommendationService {
         position: a.position,
         ...(a.scheduled_date ? { scheduled_date: a.scheduled_date } : {}),
       })),
-      selected_locations: lists.selected_locations
-        .map((l) => ({
-          planning_facts_json: JSON.stringify(l.planning_facts),
-          id: l.id,
-          name: l.name,
-          coordinates: l.latitude === null || l.longitude === null ? undefined : { latitude: Number(l.latitude), longitude: Number(l.longitude) },
-        })),
+      selected_locations: lists.selected_locations.map((l) => ({
+        planning_facts_json: JSON.stringify(l.planning_facts),
+        id: l.id,
+        name: l.name,
+        coordinates:
+          l.latitude === null || l.longitude === null
+            ? undefined
+            : { latitude: Number(l.latitude), longitude: Number(l.longitude) },
+      })),
       dress_codes: lists.dress_codes.map((d) => ({
         id: d.id,
         label: d.label,
@@ -321,7 +323,7 @@ export class RecommendationService {
     correlationId: string,
   ) {
     if (this.route) {
-      const result = await this.route.applyIfRoute(raw,correlationId);
+      const result = await this.route.applyIfRoute(raw, correlationId);
       if (result) return result;
     }
     const actor = uuid(raw.actor_user_id),
@@ -397,6 +399,9 @@ export class RecommendationService {
       ) as Stored;
       const chosen = stored.items.filter((i) => itemIds.includes(i.id));
       if (chosen.length !== itemIds.length) return fail('VALIDATION_FAILED', 400);
+      // Recommendations prefill the typed draft; they cannot confirm a group rule.
+      if (chosen.some((item) => item.kind === 'DRESS_CODE'))
+        return fail('STATE_CONFLICT', 409, { reason: 'TYPED_DRESSCODE_REQUIRED' });
 
       // Re-check against the Plan as it is now: no duplicate names, no dress code for a gone activity.
       const names = new Set(
@@ -548,7 +553,7 @@ export class RecommendationService {
               )
             ).rows[0]!
           : receipt;
-      if (row.recommendation_type === 'ROUTE_ORDER') return routeReceiptView(row,editor);
+      if (row.recommendation_type === 'ROUTE_ORDER') return routeReceiptView(row, editor);
       return projectRecommendation(row, editor);
     });
   }

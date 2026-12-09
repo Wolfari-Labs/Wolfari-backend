@@ -285,6 +285,13 @@ export class DressCodeService {
           plan_version: trip.plan_version,
           export_revision: trip.export_revision,
         });
+      if (['CREATE_DRESS_CODE', 'UPDATE_DRESS_CODE', 'DELETE_DRESS_CODE'].includes(input.command))
+        return fail('STATE_CONFLICT', 409, {
+          reason:
+            input.command === 'CREATE_DRESS_CODE'
+              ? 'TYPED_DRESSCODE_REQUIRED'
+              : 'LEGACY_REVIEW_REQUIRED',
+        });
       const existing = input.dressCodeId
         ? await dressCodeById(client, input.tripId, input.dressCodeId)
         : undefined;

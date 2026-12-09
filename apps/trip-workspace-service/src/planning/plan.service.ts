@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { syncDresscodeActivity } from '../dresscode/synchronization';
+import {
+  captureDresscodeContext,
+  syncDresscodeActivity,
+  syncTypedDresscodeContext,
+} from '../dresscode/synchronization';
 import { isCalendarDate } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import {
@@ -332,6 +336,10 @@ export class PlanService {
           plan_version: trip.plan_version,
           export_revision: trip.export_revision,
         });
+      const beforeDresscode =
+        input.command === 'SET_ACTIVITY_COMPLETION'
+          ? undefined
+          : await captureDresscodeContext(client, input.tripId);
       await client.query('SET CONSTRAINTS uq_activities_2 IMMEDIATE');
       let activity = input.activityId
         ? await activityById(client, input.tripId, input.activityId)
@@ -540,11 +548,17 @@ export class PlanService {
           for (const changed of changes.values()) {
             if (changed.type !== 'ACTIVITY') continue;
             await syncDresscodeActivity(client, {
-              ...input, activityId: changed.id,
+              ...input,
+              activityId: changed.id,
               kind: changed.action === 'DELETE' ? 'DELETED' : 'UPDATED',
               planVersion: version.plan_version,
             });
           }
+          await syncTypedDresscodeContext(client, {
+            ...input,
+            beforeDresscode,
+            planVersion: version.plan_version,
+          });
         }
         await client.query(
           `INSERT INTO trip_audit_logs(trip_id,actor_user_id,action,entity_type,

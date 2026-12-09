@@ -213,6 +213,27 @@ export async function renderPlanPdf(snapshot: {
       details: [
         ...(place ? [`Địa điểm · ${[place.name, place.address].filter(Boolean).join(' - ')}`] : []),
         ...(item.description ? [item.description] : []),
+        ...(() => {
+          const effective = plan.effective_dresscode?.[item.id];
+          if (!effective) return [];
+          const color = effective.color.rule;
+          const garment = effective.garment.rule;
+          return [
+            ...(color?.mode === 'FIXED'
+              ? [`Màu chính · ${color.primary_color.name_vi} ${color.primary_color.hex}`]
+              : color?.mode === 'FREE'
+                ? ['Màu · Tự do']
+                : ['Màu · Chưa có quy ước']),
+            ...(garment?.mode === 'REQUIRED' || garment?.mode === 'RECOMMENDED'
+              ? [
+                  `${garment.mode === 'REQUIRED' ? 'Bắt buộc' : 'Khuyến khích'} · ${garment.name}`,
+                  `Chấp nhận · ${garment.accepted_variants.join(', ')}`,
+                ]
+              : garment?.mode === 'FREE'
+                ? ['Trang phục · Tự do']
+                : ['Trang phục · Chưa có quy ước']),
+          ];
+        })(),
       ],
     };
   });
@@ -235,15 +256,17 @@ export async function renderPlanPdf(snapshot: {
     const activity = item.activity_id && activities.get(item.activity_id);
     return {
       title: item.label,
-      meta: activity
-        ? `Hoạt động · ${activity.title}`
-        : item.plan_date
-          ? `Ngày ${calendarDate(item.plan_date)}`
-          : 'Cả chuyến đi',
+      meta: `Chỉ đọc - Cần rà soát · ${
+        activity
+          ? `Hoạt động · ${activity.title}`
+          : item.plan_date
+            ? `Ngày ${calendarDate(item.plan_date)}`
+            : 'Cả chuyến đi'
+      }`,
       details: item.description ? [item.description] : [],
     };
   });
-  section('Dress code', dressCodes, 'Chưa có dress code.');
+  section('Dresscode cũ - Cần rà soát', dressCodes, 'Không có dữ liệu dresscode cũ.');
 
   const { start, count } = doc.bufferedPageRange();
   for (let page = start; page < start + count; page++) {

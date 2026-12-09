@@ -49,6 +49,11 @@ const command = {
   action: 'CREATE',
   fields_json: JSON.stringify({ scope_type: 'TRIP', label: 'White' }),
 };
+const packingCommand = {
+  ...command,
+  entity_type: 'PACKING_ITEM',
+  fields_json: JSON.stringify({ name: 'Water' }),
+};
 function harness(
   overrides: Partial<typeof access> = {},
   saved?: unknown,
@@ -95,7 +100,7 @@ describe('shared Plan collections', () => {
         ),
       ).rejects.toMatchObject({
         code: 'STATE_CONFLICT',
-        details: { reason: 'DRESSCODE_DECISION_MANAGED' },
+        details: { reason: 'LEGACY_REVIEW_REQUIRED' },
       });
       expect(query.mock.calls.some(([sql]) => /^(INSERT|UPDATE|DELETE)/.test(sql))).toBe(false);
     }
@@ -119,11 +124,11 @@ describe('shared Plan collections', () => {
   });
   it('uses one transaction for item, plan revision, audit, outbox and receipt', async () => {
     const { service, query } = harness();
-    const result = await service.mutate(command, operation);
+    const result = await service.mutate(packingCommand, operation);
     expect(result.version).toEqual({ trip_id: trip, plan_version: 5, export_revision: 8 });
-    expect(result.item).toMatchObject({ id: item, label: 'White' });
+    expect(result.item).toMatchObject({ id: item, name: 'Water' });
     const sql = query.mock.calls.map(([sql]) => sql);
-    for (const table of ['dress_codes', 'trip_audit_logs', 'outbox_events', 'trip_operations'])
+    for (const table of ['packing_items', 'trip_audit_logs', 'outbox_events', 'trip_operations'])
       expect(sql.some((value) => value.startsWith('INSERT INTO ' + table))).toBe(true);
     expect(sql[0]).toContain('pg_advisory_xact_lock');
     expect(sql[1]).toContain('FOR UPDATE');
@@ -141,7 +146,7 @@ describe('shared Plan collections', () => {
   });
   it('replays a matching receipt without another mutation and rejects changed intent', async () => {
     const first = harness();
-    await first.service.mutate(command, operation);
+    await first.service.mutate(packingCommand, operation);
     const insert = first.query.mock.calls.find(([sql]) =>
       sql.startsWith('INSERT INTO trip_operations'),
     ) as unknown as [string, unknown[]];
@@ -155,11 +160,11 @@ describe('shared Plan collections', () => {
       outcome: values[6],
     };
     const replay = harness({}, receipt);
-    expect((await replay.service.mutate(command, operation)).version.plan_version).toBe(5);
+    expect((await replay.service.mutate(packingCommand, operation)).version.plan_version).toBe(5);
     expect(replay.query.mock.calls.some(([sql]) => sql.startsWith('INSERT'))).toBe(false);
     await expect(
       replay.service.mutate(
-        { ...command, fields_json: JSON.stringify({ scope_type: 'TRIP', label: 'Changed' }) },
+        { ...packingCommand, fields_json: JSON.stringify({ name: 'Changed' }) },
         operation,
       ),
     ).rejects.toThrow();

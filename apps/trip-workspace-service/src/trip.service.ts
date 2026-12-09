@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
-import { syncDresscodeTripContext } from './dresscode/synchronization';
+import { captureDresscodeContext, syncDresscodeTripContext } from './dresscode/synchronization';
 import { insertPlanUpdated } from './planning/plan.events';
 import {
   UUID,
@@ -539,6 +539,9 @@ export class TripService {
         Date.parse(nextStart) !== Date.parse(iso(current.start_at)) ||
         Date.parse(nextEnd) !== Date.parse(iso(current.end_at)) ||
         nextZone !== current.timezone;
+      const beforeDresscode = scheduleChanged
+        ? await captureDresscodeContext(client, tripId)
+        : undefined;
       if (scheduleChanged) {
         // Never strand planned items outside the trip: the organizer moves or clears them first.
         const outside = (
@@ -615,6 +618,7 @@ export class TripService {
             actorUserId,
             correlationId,
             planVersion: row.plan_version,
+            beforeDresscode,
           });
           if (affectedDresscodes.length)
             await insertPlanUpdated(client, {

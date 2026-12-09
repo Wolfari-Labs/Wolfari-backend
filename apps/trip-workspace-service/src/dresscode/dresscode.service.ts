@@ -22,6 +22,8 @@ import { insertPlanUpdated, type PlanChange } from '../planning/plan.events';
 import { DressCodeImageService } from '../planning/dress-code-image.service';
 import { TravelClient } from '../planning/travel.client';
 import { assertDresscodeScopeAvailable } from './scope-occupancy';
+import { DresscodeV11Service } from './v11.service';
+import { effectiveSession } from './effective-dresscode';
 import {
   ACTIONS,
   EDITOR_ACTIONS,
@@ -32,7 +34,6 @@ import {
   keys,
   object,
   scope,
-  sessionForHour,
   tallyVotes,
   text,
   type Constraint,
@@ -90,6 +91,7 @@ type Activity = {
   ends_at: Date | string | null;
   plan_date: string | null;
   local_hour: number | null;
+  session?: Scope['session'];
   latitude: string | null;
   longitude: string | null;
   metadata: Record<string, unknown> | null;
@@ -198,16 +200,13 @@ export function categoryForActivity(
     : (TYPE_CATEGORY[normalized.toUpperCase()] ?? 'other');
 }
 export function activityInsideScope(
-  activity: Pick<Activity, 'id' | 'plan_date' | 'local_hour'>,
+  activity: Pick<Activity, 'id' | 'plan_date' | 'local_hour' | 'session'>,
   selected: Scope,
 ) {
   if (selected.scope_type === 'TRIP') return true;
   if (selected.scope_type === 'ACTIVITY') return activity.id === selected.target_id;
   if (activity.plan_date !== selected.plan_date) return false;
-  return (
-    selected.scope_type === 'DAY' ||
-    (activity.local_hour !== null && sessionForHour(activity.local_hour) === selected.session)
-  );
+  return selected.scope_type === 'DAY' || effectiveSession(activity) === selected.session;
 }
 function viewProposal(row: Proposal) {
   const { reference_image_key, ...value } = row;
@@ -343,6 +342,8 @@ export class DresscodeService {
       correlationId: uuid(raw.correlationId),
       payload: object(raw.payload),
     };
+    if (input.payload.schema_version === 2)
+      return new DresscodeV11Service(this.database).execute(input);
     if (!ACTIONS.has(input.action)) return fail('VALIDATION_FAILED', 400);
     if (input.action === 'LIST') return this.list(input);
     if (input.action === 'PREVIEW_CLOTHING_NOTICES') return this.previewClothingNotices(input);
@@ -391,6 +392,10 @@ export class DresscodeService {
             tripId: input.tripId,
           }),
         );
+      // Legacy free-text/color-array writes cannot be translated into typed rules safely.
+      // Exact historical receipt replay above remains available; new writes use schema 2.
+      if (input.payload.schema_version !== 2)
+        return fail('STATE_CONFLICT', 409, { reason: 'TYPED_DRESSCODE_REQUIRED' });
       if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
       if (
         input.action !== 'VOTE' &&
@@ -404,7 +409,8 @@ export class DresscodeService {
       let result: Record<string, unknown>;
       if (input.action === 'CREATE_PROPOSAL' || input.action === 'UPDATE_PROPOSAL')
         result = await this.saveProposal(client, input, access, imageKey);
-      else if (input.action === 'DELETE_PROPOSAL') result = await this.deleteProposal(client, input);
+      else if (input.action === 'DELETE_PROPOSAL')
+        result = await this.deleteProposal(client, input);
       else if (input.action === 'ADD_OPTION') result = await this.addOption(client, input, access);
       else if (input.action === 'OPEN_POLL') result = await this.openPoll(client, input);
       else if (input.action === 'VOTE') result = await this.vote(client, input, access);
@@ -512,10 +518,11 @@ export class DresscodeService {
       await client.query<Activity>(
         `SELECT a.id,a.title,a.activity_type,a.starts_at,a.ends_at,
        coalesce(to_char(a.starts_at AT TIME ZONE t.timezone,'YYYY-MM-DD'),to_char(a.scheduled_date,'YYYY-MM-DD')) AS plan_date,
-       extract(hour FROM a.starts_at AT TIME ZONE t.timezone)::integer AS local_hour,
+       extract(hour FROM a.starts_at AT TIME ZONE t.timezone)::integer AS local_hour,s.session,
        l.latitude::text,l.longitude::text,l.metadata,l.provider,l.provider_place_id
        FROM activities a JOIN trips t ON t.id=a.trip_id
        LEFT JOIN selected_locations l ON l.id=a.selected_location_id AND l.trip_id=a.trip_id
+       LEFT JOIN dresscode_v11_session_assignments s ON s.trip_id=a.trip_id AND s.activity_id=a.id
        WHERE a.trip_id=$1 ORDER BY a.position,a.id`,
         [tripId],
       )
@@ -1254,17 +1261,11 @@ export class DresscodeService {
         'INSERT INTO dresscode_options(proposal_id,label,colors,instruction,position) VALUES($1,$2,$3::jsonb,$4,$5)',
         [saved.id, option.label, JSON.stringify(option.colors), option.instruction, position],
       );
-    await this.audit(
-      client,
-      input,
-      saved.id,
-      updating ? 'PROPOSAL_UPDATED' : 'PROPOSAL_CREATED',
-      {
-        scope_key: saved.scope_key,
-        version: saved.version,
-        replaces_proposal_id: null,
-      },
-    );
+    await this.audit(client, input, saved.id, updating ? 'PROPOSAL_UPDATED' : 'PROPOSAL_CREATED', {
+      scope_key: saved.scope_key,
+      version: saved.version,
+      replaces_proposal_id: null,
+    });
     return {
       ...viewProposal(saved),
       options: await this.options(client, saved.id),
@@ -1321,13 +1322,7 @@ export class DresscodeService {
     };
   }
   private async addOption(client: QueryClient, input: DresscodeInput, access: AccessRow) {
-    keys(input.payload, [
-      'proposal_id',
-      'label',
-      'colors',
-      'instruction',
-      'expected_plan_version',
-    ]);
+    keys(input.payload, ['proposal_id', 'label', 'colors', 'instruction', 'expected_plan_version']);
     const proposal = await this.proposal(client, input.tripId, input.payload.proposal_id);
     if (proposal.status === 'DRAFT') {
       if (!isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor))
@@ -1339,11 +1334,7 @@ export class DresscodeService {
           [proposal.id, input.tripId],
         )
       ).rows[0];
-      if (
-        !poll ||
-        poll.status !== 'OPEN' ||
-        new Date(poll.closes_at).getTime() <= Date.now()
-      )
+      if (!poll || poll.status !== 'OPEN' || new Date(poll.closes_at).getTime() <= Date.now())
         return fail('STATE_CONFLICT', 409, { reason: 'POLL_CLOSED' });
       if (
         !(

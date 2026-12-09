@@ -253,15 +253,16 @@ describe('preview', () => {
 });
 
 describe('apply', () => {
-  it('adds the chosen items as DSS rows in one Plan version', async () => {
+  it('rejects a mixed recommendation containing Dresscode before writing any Plan items', async () => {
     const h = harness();
-    const res = await h.svc.apply(apply, correlation);
-    expect(h.inserts).toEqual(['packing_items', 'packing_items', 'dress_codes']);
+    await expect(h.svc.apply(apply, correlation)).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'TYPED_DRESSCODE_REQUIRED' },
+    });
+    expect(h.inserts).toEqual([]);
     expect(
       h.query.mock.calls.filter(([sql]) => String(sql).startsWith('UPDATE trips SET plan_version')),
-    ).toHaveLength(1);
-    expect(res).toMatchObject({ status: 'APPLIED', applied_plan_version: 5 });
-    expect(h.query.mock.calls.some(([sql]) => String(sql).includes("'DSS'"))).toBe(true);
+    ).toHaveLength(0);
   });
   it('applies only what was chosen and skips names already on the list', async () => {
     const h = harness({ existing: ['ô'] });

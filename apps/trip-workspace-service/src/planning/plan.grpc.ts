@@ -83,23 +83,28 @@ function plan(value: PlanView): TripV1.Plan {
   return {
     ...value,
     activities: value.activities.map(activity),
-    dress_codes_write: true,
+    dress_codes_write: false,
     packing_write: true,
     locations_write: true,
     dress_code_images_write: true,
-    selected_locations: value.selected_locations.map(({ metadata, opening_hours, planning_facts, ...row }) => ({
-      planning_facts_json: JSON.stringify(planning_facts),
-      ...row,
-      address: row.address ?? undefined,
-      latitude: row.latitude ?? undefined,
-      longitude: row.longitude ?? undefined,
-      provider: row.provider ?? undefined,
-      provider_place_id: row.provider_place_id ?? undefined,
-      fetched_at: optionalTime(row.fetched_at),
-      source: source[row.source],
-      metadata_json: JSON.stringify(metadata),
-      opening_hours_json: opening_hours === null ? undefined : JSON.stringify(opening_hours),
-    })),
+    effective_dresscode_json: value.effective_dresscode
+      ? JSON.stringify(value.effective_dresscode)
+      : undefined,
+    selected_locations: value.selected_locations.map(
+      ({ metadata, opening_hours, planning_facts, ...row }) => ({
+        planning_facts_json: JSON.stringify(planning_facts),
+        ...row,
+        address: row.address ?? undefined,
+        latitude: row.latitude ?? undefined,
+        longitude: row.longitude ?? undefined,
+        provider: row.provider ?? undefined,
+        provider_place_id: row.provider_place_id ?? undefined,
+        fetched_at: optionalTime(row.fetched_at),
+        source: source[row.source],
+        metadata_json: JSON.stringify(metadata),
+        opening_hours_json: opening_hours === null ? undefined : JSON.stringify(opening_hours),
+      }),
+    ),
     dress_codes: value.dress_codes.map(dressCode),
     packing_items: value.packing_items.map((row) => ({
       ...row,
@@ -257,7 +262,13 @@ export class PlanGrpcHandlers {
         scope_type: scopeName[request.scope_type ?? TripV1.DressScope.DRESS_SCOPE_UNSPECIFIED],
         label: request.label,
       };
-      for (const key of ['description', 'public_description', 'plan_date', 'activity_id', 'reference_image_id'] as const)
+      for (const key of [
+        'description',
+        'public_description',
+        'plan_date',
+        'activity_id',
+        'reference_image_id',
+      ] as const)
         if (request[key] !== undefined) fields[key] = request[key];
       return dressCodeResult(
         await this.dressCodes.createDressCode({ ...base(request, id), fields }),
@@ -273,7 +284,13 @@ export class PlanGrpcHandlers {
       // An unknown enum number becomes undefined and is rejected by field validation.
       if (request.scope_type !== undefined) fields.scope_type = scopeName[request.scope_type];
       if (request.label !== undefined) fields.label = request.label;
-      for (const key of ['description', 'public_description', 'plan_date', 'activity_id', 'reference_image_id'] as const)
+      for (const key of [
+        'description',
+        'public_description',
+        'plan_date',
+        'activity_id',
+        'reference_image_id',
+      ] as const)
         if (request[key] !== undefined) fields[key] = patchValue(request[key]!);
       return dressCodeResult(
         await this.dressCodes.updateDressCode({

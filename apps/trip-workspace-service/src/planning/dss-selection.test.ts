@@ -167,7 +167,10 @@ describe('DSS selection compatibility with the Dresscode integration', () => {
       '2026-12-09T04:00:00.000Z',
     ]);
     expect(result.selected_locations[0]?.planning_facts).toEqual(saved);
-    expect(query).toHaveBeenCalledTimes(4);
+    expect(query).toHaveBeenCalledTimes(5);
+    expect(
+      query.mock.calls.filter(([sql]) => sql.includes('FROM dresscode_v11_decisions')),
+    ).toHaveLength(1);
     expect(
       query.mock.calls.filter(([sql]) => sql.includes('FROM selected_locations')),
     ).toHaveLength(1);

@@ -139,7 +139,21 @@ export class DatabaseProvider implements OnApplicationShutdown {
           this.name === 'automation'
             ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010']
             : this.name === 'trip'
-              ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010', 'V011']
+              ? [
+                  'V001',
+                  'V002',
+                  'V003',
+                  'V004',
+                  'V005',
+                  'V006',
+                  'V007',
+                  'V008',
+                  'V009',
+                  'V010',
+                  'V011',
+                  'V012',
+                  'V013',
+                ]
               : this.name === 'finance'
                 ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
                 : this.name === 'identity'

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Wolfari Dresscode workflow",
-    "version": "1.0.0",
-    "description": "Backend implementation of Bao_cao_Wolfari_Dresscode_hoan_chinh. Manual legacy dress-codes APIs remain available; formal decisions protect their legacy mirrors. SESSION uses Trip-local start hour: MORNING [00,12), AFTERNOON [12,18), EVENING [18,24). Scope precedence ACTIVITY > SESSION > DAY > TRIP. All responses are private/no-store. Sources initially needs_review and AHP weights are experimental. Exact-scope occupancy also protects legacy manual dress-code creation and moves to another scope; edits that retain their existing scope remain allowed. Existing duplicate records are retained; no automatic deduplication is performed."
+    "version": "1.1.0",
+    "description": "Typed Dresscode V1.1 based on business V1.3: one primary color, independent garment rules and per-attribute inheritance/provenance, shared drafts and replacement, owner-only final decisions after deadline or complete participation, current membership while OPEN and frozen cutoff results. All changed attributes of a proposal apply atomically. Legacy multi-color or ambiguous text is preserved read-only; never heuristically converted. Schema version 2 selects the typed workflow on existing endpoints; legacy reads remain available. Private/no-store."
   },
   "servers": [
     {
@@ -21,7 +21,9 @@
         "operationId": "previewClothingNotices",
         "summary": "Preview clothing notices for existing itinerary items without changing Dresscode",
         "description": "Current Trip members may preview ACTIVITY, SESSION, DAY or TRIP scope. No Idempotency-Key is required and no operation receipt is written. Weather failure returns category notices and warnings; a changed Plan returns 409. Responses are private/no-store.",
-        "tags": ["Dresscode"],
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -62,11 +64,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -94,7 +101,9 @@
       "get": {
         "operationId": "getDresscode",
         "summary": "Read proposals, polls, decisions, history and effective activity choices",
-        "tags": ["Dresscode"],
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -104,6 +113,18 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "schema_version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                2
+              ]
+            },
+            "description": "2 selects typed color/garment workflow. Omit for legacy read."
           }
         ],
         "responses": {
@@ -112,25 +133,51 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/WorkflowState"
-                    },
-                    "meta": {
+                  "oneOf": [
+                    {
                       "type": "object",
                       "properties": {
-                        "correlation_id": {
-                          "type": "string",
-                          "format": "uuid"
+                        "data": {
+                          "$ref": "#/components/schemas/WorkflowState"
+                        },
+                        "meta": {
+                          "type": "object",
+                          "properties": {
+                            "correlation_id": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "required": [
+                            "correlation_id"
+                          ],
+                          "additionalProperties": false
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "data",
+                        "meta"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/TypedDresscodeWorkspace"
+                        },
+                        "meta": {
+                          "type": "object",
+                          "additionalProperties": true
+                        }
+                      },
+                      "required": [
+                        "data",
+                        "meta"
+                      ],
                       "additionalProperties": false
                     }
-                  },
-                  "required": ["data", "meta"],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -161,7 +208,9 @@
         "operationId": "recommendDresscode",
         "summary": "Rank one dominant color and up to two independent alternatives",
         "description": "Activities, categories and weather are assembled by the backend. Only a Plan Editor may supply verified constraints with provenance. Missing evidence uses a neutral score; score_index is not a probability.",
-        "tags": ["Dresscode"],
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -212,11 +261,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -247,8 +301,10 @@
       "post": {
         "operationId": "createDresscodeProposal",
         "summary": "Create a manual or edited DSS draft",
-        "description": "An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead.",
-        "tags": ["Dresscode"],
+        "description": "An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.",
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -275,7 +331,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ProposalInput"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedDresscodeProposalInput"
+                  }
+                ]
               }
             }
           }
@@ -299,11 +362,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -334,101 +402,7 @@
       "patch": {
         "operationId": "replaceDresscodeProposal",
         "summary": "Replace a draft in an available exact scope",
-        "description": "Send the complete scope, title and options. Only DRAFT proposals may be replaced. A draft may keep its own scope while its metadata or options are edited; moving it to an occupied exact scope is rejected. A CONFIRMED proposal cannot be cloned into a replacement draft, including when its historical decision is inactive. To replace an active Dresscode, delete it before creating a new proposal. Existing options are immutable after poll opening; additional choices may be appended through the dedicated options endpoint. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead.",
-        "tags": ["Dresscode"],
-        "parameters": [
-          {
-            "name": "tripId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "proposalId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "description": "Replay the identical key and body after an uncertain result."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ProposalReplacement"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/Result"
-                    },
-                    "meta": {
-                      "type": "object",
-                      "properties": {
-                        "correlation_id": {
-                          "type": "string",
-                          "format": "uuid"
-                        }
-                      },
-                      "required": ["correlation_id"],
-                      "additionalProperties": false
-                    }
-                  },
-                  "required": ["data", "meta"],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
-          },
-          "401": {
-            "description": "Authentication required."
-          },
-          "403": {
-            "description": "Current permission or snapshotted electorate forbids the action."
-          },
-          "404": {
-            "description": "Trip or resource unavailable to current member."
-          },
-          "409": {
-            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
-          },
-          "503": {
-            "description": "Dependency unavailable; retry the same key after an uncertain write."
-          }
-        }
-      },
-      "delete": {
-        "operationId": "deleteDresscodeProposal",
-        "summary": "Cancel a Dresscode proposal and remove its effective choice",
-        "description": "Authenticated Plan editors may soft-cancel a proposal. The proposal becomes CANCELLED and its version increases. An OPEN poll is cancelled while its options and votes remain available as history. Active decisions end and their legacy dress-code mirrors are removed with Plan tombstones. Requires the current Plan version. Retrying the identical idempotency key and payload replays the original receipt; a new request for an already cancelled proposal returns 409 with reason PROPOSAL_CANCELLED.",
+        "description": "Send the complete scope, title and options. Only DRAFT proposals may be replaced. A draft may keep its own scope while its metadata or options are edited; moving it to an occupied exact scope is rejected. A CONFIRMED proposal cannot be cloned into a replacement draft, including when its historical decision is inactive. To replace an active Dresscode, delete it before creating a new proposal. Existing options are immutable after poll opening; additional choices may be appended through the dedicated options endpoint. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.",
         "tags": [
           "Dresscode"
         ],
@@ -467,7 +441,122 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DeleteProposalInput"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ProposalReplacement"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedDresscodeUpdateInput"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDresscodeProposal",
+        "summary": "Cancel a Dresscode proposal and remove its effective choice",
+        "description": "Authenticated Plan editors may soft-cancel a proposal. The proposal becomes CANCELLED and its version increases. An OPEN poll is cancelled while its options and votes remain available as history. Active decisions end and their legacy dress-code mirrors are removed with Plan tombstones. Requires the current Plan version. Retrying the identical idempotency key and payload replays the original receipt; a new request for an already cancelled proposal returns 409 with reason PROPOSAL_CANCELLED. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.",
+        "tags": [
+          "Dresscode"
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DeleteProposalInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedDresscodeVersion"
+                  }
+                ]
               }
             }
           }
@@ -569,7 +658,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AddOptionInput"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AddOptionInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedDresscodeAddOption"
+                  }
+                ]
               }
             }
           }
@@ -627,15 +723,17 @@
             "description": "Dependency unavailable; retry the same key after an uncertain write."
           }
         },
-        "description": "Plan editors may append to DRAFT proposals. Active members in the snapshotted electorate may append while the proposal is VOTING and its poll is OPEN before its deadline. At most 10 options are allowed, with case-insensitively unique labels. Colors must satisfy the attached recommendation constraints and preserve palette ID/HEX consistency. Existing options and votes are retained. Requires the current Plan version; an identical idempotency key and body replay the original result."
+        "description": "Plan editors may append to DRAFT proposals. Active members in the snapshotted electorate may append while the proposal is VOTING and its poll is OPEN before its deadline. At most 10 options are allowed, with case-insensitively unique labels. Colors must satisfy the attached recommendation constraints and preserve palette ID/HEX consistency. Existing options and votes are retained. Requires the current Plan version; an identical idempotency key and body replay the original result. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule."
       }
     },
     "/trips/{tripId}/dresscode/polls": {
       "post": {
         "operationId": "openDresscodePoll",
         "summary": "Freeze existing choices and current membership electorate",
-        "description": "An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead.",
-        "tags": ["Dresscode"],
+        "description": "An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.",
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -662,7 +760,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OpenPoll"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/OpenPoll"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedDresscodeOpenPoll"
+                  }
+                ]
               }
             }
           }
@@ -686,11 +791,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -721,7 +831,9 @@
       "put": {
         "operationId": "voteDresscode",
         "summary": "Cast or change one vote before the deadline",
-        "tags": ["Dresscode"],
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -757,7 +869,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Vote"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Vote"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedDresscodeVote"
+                  }
+                ]
               }
             }
           }
@@ -781,11 +900,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -809,14 +933,17 @@
           "503": {
             "description": "Dependency unavailable; retry the same key after an uncertain write."
           }
-        }
+        },
+        "description": " Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule."
       }
     },
     "/trips/{tripId}/dresscode/polls/{pollId}/close": {
       "post": {
         "operationId": "closeDresscodePoll",
         "summary": "Close a poll and tally votes of members still present",
-        "tags": ["Dresscode"],
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -852,7 +979,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ClosePoll"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ClosePoll"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedDresscodeVersion"
+                  }
+                ]
               }
             }
           }
@@ -876,11 +1010,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -904,15 +1043,18 @@
           "503": {
             "description": "Dependency unavailable; retry the same key after an uncertain write."
           }
-        }
+        },
+        "description": " Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule."
       }
     },
     "/trips/{tripId}/dresscode/decisions": {
       "post": {
         "operationId": "decideDresscode",
         "summary": "Confirm an explicit option with optimistic scope version",
-        "description": "Direct draft confirmation is allowed. A closed poll with no valid votes cannot create a decision. Ties require an explicit editor choice. expected_scope_version is 0 for the first decision, otherwise the latest historical version. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead.",
-        "tags": ["Dresscode"],
+        "description": "Direct draft confirmation is allowed. A closed poll with no valid votes cannot create a decision. Ties require an explicit editor choice. expected_scope_version is 0 for the first decision, otherwise the latest historical version. An exact scope is identified by TRIP, DAY plus date, ACTIVITY plus itinerary item ID, or SESSION plus date and session. DRAFT, VOTING and CLOSED proposals occupy their scope; CONFIRMED proposals occupy it only while they have an active decision. CANCELLED proposals and inactive history do not occupy a scope. Existing duplicates are preserved. Delete the existing Dresscode first; for an OPEN poll, append an option to its existing proposal instead. Schema version 2 uses the typed V1.1 workflow: only OWNER confirms, deadline OR 100% completion, highest-vote winners only, one shared pending replacement and atomic application of all required attributes. Legacy confirmed decisions remain read-only; typed operations never require deleting the official rule.",
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -939,7 +1081,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DecisionInput"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DecisionInput"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TypedDresscodeDecision"
+                  }
+                ]
               }
             }
           }
@@ -963,11 +1112,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -998,7 +1152,9 @@
       "post": {
         "operationId": "createDresscodePairwiseChallenge",
         "summary": "Create a randomized pair of colors from a current recommendation",
-        "tags": ["Dresscode"],
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "tripId",
@@ -1049,11 +1205,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -1084,7 +1245,9 @@
       "post": {
         "operationId": "submitDresscodePairwiseFeedback",
         "summary": "Store one pseudonymous choice for a server challenge",
-        "tags": ["Dresscode"],
+        "tags": [
+          "Dresscode"
+        ],
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1126,11 +1289,16 @@
                           "format": "uuid"
                         }
                       },
-                      "required": ["correlation_id"],
+                      "required": [
+                        "correlation_id"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["data", "meta"],
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -1198,6 +1366,910 @@
           }
         }
       }
+    },
+    "/trips/{tripId}/dresscode/preview": {
+      "post": {
+        "operationId": "previewTypedDresscode",
+        "tags": [
+          "Dresscode"
+        ],
+        "summary": "previewTypedDresscode",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypedDresscodeProposalInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/proposals/{proposalId}/cancel": {
+      "post": {
+        "operationId": "cancelTypedDresscodeProposal",
+        "tags": [
+          "Dresscode"
+        ],
+        "summary": "cancelTypedDresscodeProposal",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "proposalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypedDresscodeVersion"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/polls/{pollId}/cancel": {
+      "post": {
+        "operationId": "cancelTypedDresscodePoll",
+        "tags": [
+          "Dresscode"
+        ],
+        "summary": "cancelTypedDresscodePoll",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pollId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypedDresscodeVersion"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/activities/{activityId}/session": {
+      "put": {
+        "operationId": "assignDresscodeActivitySession",
+        "tags": [
+          "Dresscode"
+        ],
+        "summary": "assignDresscodeActivitySession",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "activityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "schema_version": {
+                    "type": "integer",
+                    "enum": [
+                      2
+                    ]
+                  },
+                  "session": {
+                    "type": "string",
+                    "enum": [
+                      "MORNING",
+                      "AFTERNOON",
+                      "EVENING"
+                    ],
+                    "nullable": true
+                  },
+                  "expected_plan_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "session",
+                  "expected_plan_version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/media/{mediaId}/hide": {
+      "post": {
+        "operationId": "hideDresscodeReferenceMedia",
+        "tags": [
+          "Dresscode"
+        ],
+        "summary": "hideDresscodeReferenceMedia",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "schema_version": {
+                    "type": "integer",
+                    "enum": [
+                      2
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "expected_plan_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "reason",
+                  "expected_plan_version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/media/{mediaId}/report": {
+      "post": {
+        "operationId": "reportDresscodeReferenceMedia",
+        "tags": [
+          "Dresscode"
+        ],
+        "summary": "reportDresscodeReferenceMedia",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replay the identical key and body after an uncertain result."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "schema_version": {
+                    "type": "integer",
+                    "enum": [
+                      2
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "expected_plan_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "reason",
+                  "expected_plan_version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/outfit-library": {
+      "get": {
+        "operationId": "getDresscodeOutfitLibrary",
+        "tags": [
+          "Dresscode"
+        ],
+        "summary": "getDresscodeOutfitLibrary",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "schema_version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                2
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Result"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or unknown fields, IDs, scope, HEX or missing idempotency key."
+          },
+          "401": {
+            "description": "Authentication required."
+          },
+          "403": {
+            "description": "Current permission or snapshotted electorate forbids the action."
+          },
+          "404": {
+            "description": "Trip or resource unavailable to current member."
+          },
+          "409": {
+            "description": "Version/idempotency/state conflict; refresh state or retry the original operation. An occupied exact scope returns 409 STATE_CONFLICT with reason DRESSCODE_SCOPE_OCCUPIED and scope_key; existing_proposal_id, existing_dress_code_id, existing_poll_id and existing_status may identify the occupant. Delete the existing Dresscode first or append an option to its OPEN poll."
+          },
+          "503": {
+            "description": "Dependency unavailable; retry the same key after an uncertain write."
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/media": {
+      "post": {
+        "operationId": "uploadTypedDresscodeMedia",
+        "summary": "Upload a private reference photo as a current member",
+        "tags": [
+          "Dresscode"
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "STAGED media, JPEG/PNG input at most 2 MiB; attach within 24 hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "media_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "image_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "mime_type": {
+                          "type": "string",
+                          "enum": [
+                            "image/jpeg"
+                          ]
+                        },
+                        "size_bytes": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 2097152
+                        }
+                      },
+                      "required": [
+                        "media_id",
+                        "image_id",
+                        "mime_type",
+                        "size_bytes"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid image or size"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Trip unavailable"
+          },
+          "409": {
+            "description": "Trip is archived"
+          }
+        }
+      }
+    },
+    "/trips/{tripId}/dresscode/media/{mediaId}": {
+      "get": {
+        "operationId": "getTypedDresscodeMedia",
+        "summary": "Read a private reference photo; staged only for its uploader, hidden unavailable",
+        "tags": [
+          "Dresscode"
+        ],
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "mediaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private normalized JPEG",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "404": {
+            "description": "Media unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1216,7 +2288,9 @@
             "properties": {
               "scope_type": {
                 "type": "string",
-                "enum": ["ACTIVITY"]
+                "enum": [
+                  "ACTIVITY"
+                ]
               },
               "target_id": {
                 "type": "string",
@@ -1225,15 +2299,22 @@
               "plan_date": {
                 "type": "string",
                 "nullable": true,
-                "enum": [null]
+                "enum": [
+                  null
+                ]
               },
               "session": {
                 "type": "string",
                 "nullable": true,
-                "enum": [null]
+                "enum": [
+                  null
+                ]
               }
             },
-            "required": ["scope_type", "target_id"],
+            "required": [
+              "scope_type",
+              "target_id"
+            ],
             "additionalProperties": false
           },
           {
@@ -1241,12 +2322,16 @@
             "properties": {
               "scope_type": {
                 "type": "string",
-                "enum": ["SESSION"]
+                "enum": [
+                  "SESSION"
+                ]
               },
               "target_id": {
                 "type": "string",
                 "nullable": true,
-                "enum": [null]
+                "enum": [
+                  null
+                ]
               },
               "plan_date": {
                 "type": "string",
@@ -1254,7 +2339,11 @@
               },
               "session": {
                 "type": "string",
-                "enum": ["MORNING", "AFTERNOON", "EVENING"]
+                "enum": [
+                  "MORNING",
+                  "AFTERNOON",
+                  "EVENING"
+                ]
               },
               "activity_ids": {
                 "type": "array",
@@ -1267,7 +2356,11 @@
                 }
               }
             },
-            "required": ["scope_type", "plan_date", "session"],
+            "required": [
+              "scope_type",
+              "plan_date",
+              "session"
+            ],
             "additionalProperties": false
           },
           {
@@ -1275,7 +2368,9 @@
             "properties": {
               "scope_type": {
                 "type": "string",
-                "enum": ["DAY"]
+                "enum": [
+                  "DAY"
+                ]
               },
               "target_id": {
                 "type": "string",
@@ -1290,7 +2385,9 @@
               "session": {
                 "type": "string",
                 "nullable": true,
-                "enum": [null]
+                "enum": [
+                  null
+                ]
               },
               "activity_ids": {
                 "type": "array",
@@ -1303,11 +2400,15 @@
                 }
               }
             },
-            "required": ["scope_type"],
+            "required": [
+              "scope_type"
+            ],
             "additionalProperties": false,
             "anyOf": [
               {
-                "required": ["plan_date"],
+                "required": [
+                  "plan_date"
+                ],
                 "properties": {
                   "plan_date": {
                     "type": "string",
@@ -1316,7 +2417,9 @@
                 }
               },
               {
-                "required": ["target_id"],
+                "required": [
+                  "target_id"
+                ],
                 "properties": {
                   "target_id": {
                     "type": "string",
@@ -1331,22 +2434,30 @@
             "properties": {
               "scope_type": {
                 "type": "string",
-                "enum": ["TRIP"]
+                "enum": [
+                  "TRIP"
+                ]
               },
               "target_id": {
                 "type": "string",
                 "nullable": true,
-                "enum": [null]
+                "enum": [
+                  null
+                ]
               },
               "plan_date": {
                 "type": "string",
                 "nullable": true,
-                "enum": [null]
+                "enum": [
+                  null
+                ]
               },
               "session": {
                 "type": "string",
                 "nullable": true,
-                "enum": [null]
+                "enum": [
+                  null
+                ]
               },
               "activity_ids": {
                 "type": "array",
@@ -1359,7 +2470,9 @@
                 }
               }
             },
-            "required": ["scope_type"],
+            "required": [
+              "scope_type"
+            ],
             "additionalProperties": false
           }
         ]
@@ -1369,7 +2482,12 @@
         "properties": {
           "scope_type": {
             "type": "string",
-            "enum": ["ACTIVITY", "SESSION", "DAY", "TRIP"]
+            "enum": [
+              "ACTIVITY",
+              "SESSION",
+              "DAY",
+              "TRIP"
+            ]
           },
           "scope_key": {
             "type": "string"
@@ -1386,10 +2504,21 @@
           "session": {
             "type": "string",
             "nullable": true,
-            "enum": ["MORNING", "AFTERNOON", "EVENING", null]
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING",
+              null
+            ]
           }
         },
-        "required": ["scope_type", "scope_key", "target_id", "plan_date", "session"],
+        "required": [
+          "scope_type",
+          "scope_key",
+          "target_id",
+          "plan_date",
+          "session"
+        ],
         "additionalProperties": false
       },
       "ClothingNoticeWarning": {
@@ -1408,7 +2537,10 @@
             }
           }
         },
-        "required": ["code", "activity_ids"],
+        "required": [
+          "code",
+          "activity_ids"
+        ],
         "additionalProperties": false
       },
       "ClothingNoticeWeatherEvidence": {
@@ -1440,7 +2572,10 @@
                 "maximum": 180
               }
             },
-            "required": ["latitude", "longitude"],
+            "required": [
+              "latitude",
+              "longitude"
+            ],
             "additionalProperties": false
           },
           "intervals": {
@@ -1457,12 +2592,21 @@
                   "format": "date-time"
                 }
               },
-              "required": ["start_at", "end_at"],
+              "required": [
+                "start_at",
+                "end_at"
+              ],
               "additionalProperties": false
             }
           }
         },
-        "required": ["provider", "fetched_at", "forecast_timezone", "point", "intervals"],
+        "required": [
+          "provider",
+          "fetched_at",
+          "forecast_timezone",
+          "point",
+          "intervals"
+        ],
         "additionalProperties": false
       },
       "ClothingNotice": {
@@ -1503,11 +2647,16 @@
           },
           "advice_type": {
             "type": "string",
-            "enum": ["DIRECT", "CONDITIONAL"]
+            "enum": [
+              "DIRECT",
+              "CONDITIONAL"
+            ]
           },
           "requirement": {
             "type": "string",
-            "enum": ["RECOMMENDED"]
+            "enum": [
+              "RECOMMENDED"
+            ]
           },
           "title": {
             "type": "string",
@@ -1528,7 +2677,11 @@
           "weather_scope": {
             "type": "string",
             "nullable": true,
-            "enum": ["DAY", "HOURLY", null]
+            "enum": [
+              "DAY",
+              "HOURLY",
+              null
+            ]
           },
           "source_rule_ids": {
             "type": "array",
@@ -1599,7 +2752,12 @@
           },
           "exposure": {
             "type": "string",
-            "enum": ["OUTDOOR", "INDOOR", "MIXED", "UNKNOWN"]
+            "enum": [
+              "OUTDOOR",
+              "INDOOR",
+              "MIXED",
+              "UNKNOWN"
+            ]
           },
           "all": {
             "type": "array",
@@ -1673,11 +2831,16 @@
           },
           "advice_type": {
             "type": "string",
-            "enum": ["DIRECT", "CONDITIONAL"]
+            "enum": [
+              "DIRECT",
+              "CONDITIONAL"
+            ]
           },
           "requirement": {
             "type": "string",
-            "enum": ["RECOMMENDED"]
+            "enum": [
+              "RECOMMENDED"
+            ]
           },
           "title": {
             "type": "string",
@@ -1698,7 +2861,11 @@
           "weather_scope": {
             "type": "string",
             "nullable": true,
-            "enum": ["DAY", "HOURLY", null]
+            "enum": [
+              "DAY",
+              "HOURLY",
+              null
+            ]
           },
           "source_rule_ids": {
             "type": "array",
@@ -1781,7 +2948,10 @@
                           "maximum": 180
                         }
                       },
-                      "required": ["latitude", "longitude"],
+                      "required": [
+                        "latitude",
+                        "longitude"
+                      ],
                       "additionalProperties": false
                     },
                     "intervals": {
@@ -1798,17 +2968,29 @@
                             "format": "date-time"
                           }
                         },
-                        "required": ["start_at", "end_at"],
+                        "required": [
+                          "start_at",
+                          "end_at"
+                        ],
                         "additionalProperties": false
                       }
                     }
                   },
-                  "required": ["provider", "fetched_at", "forecast_timezone", "point", "intervals"],
+                  "required": [
+                    "provider",
+                    "fetched_at",
+                    "forecast_timezone",
+                    "point",
+                    "intervals"
+                  ],
                   "additionalProperties": false,
                   "nullable": true
                 }
               },
-              "required": ["activity_id", "weather_evidence"],
+              "required": [
+                "activity_id",
+                "weather_evidence"
+              ],
               "additionalProperties": false
             }
           }
@@ -1866,7 +3048,10 @@
             ]
           }
         },
-        "required": ["activity_id", "rule_id"],
+        "required": [
+          "activity_id",
+          "rule_id"
+        ],
         "additionalProperties": false
       },
       "ClothingNoticeAdvisory": {
@@ -1874,15 +3059,21 @@
         "properties": {
           "advisory_type": {
             "type": "string",
-            "enum": ["CHANGE_OF_CLOTHES"]
+            "enum": [
+              "CHANGE_OF_CLOTHES"
+            ]
           },
           "advice_type": {
             "type": "string",
-            "enum": ["CONDITIONAL"]
+            "enum": [
+              "CONDITIONAL"
+            ]
           },
           "requirement": {
             "type": "string",
-            "enum": ["RECOMMENDED"]
+            "enum": [
+              "RECOMMENDED"
+            ]
           },
           "day_key": {
             "type": "string",
@@ -1918,7 +3109,9 @@
         "properties": {
           "rule_version": {
             "type": "string",
-            "enum": ["2.1"]
+            "enum": [
+              "2.1"
+            ]
           },
           "plan_version": {
             "type": "integer",
@@ -1990,7 +3183,10 @@
             "pattern": "^#[0-9A-Fa-f]{6}$"
           }
         },
-        "required": ["name_vi", "hex"],
+        "required": [
+          "name_vi",
+          "hex"
+        ],
         "additionalProperties": false
       },
       "OptionInput": {
@@ -2015,7 +3211,10 @@
             "nullable": true
           }
         },
-        "required": ["label", "colors"],
+        "required": [
+          "label",
+          "colors"
+        ],
         "additionalProperties": false
       },
       "AddOptionInput": {
@@ -2173,7 +3372,11 @@
         "properties": {
           "type": {
             "type": "string",
-            "enum": ["REQUIRED_COLOR", "FORBIDDEN_COLOR", "GARMENT"]
+            "enum": [
+              "REQUIRED_COLOR",
+              "FORBIDDEN_COLOR",
+              "GARMENT"
+            ]
           },
           "color_id": {
             "type": "string",
@@ -2185,7 +3388,9 @@
           },
           "verified": {
             "type": "boolean",
-            "enum": [true]
+            "enum": [
+              true
+            ]
           },
           "source_url": {
             "type": "string",
@@ -2194,7 +3399,11 @@
             "pattern": "^https://"
           }
         },
-        "required": ["type", "verified", "source_url"],
+        "required": [
+          "type",
+          "verified",
+          "source_url"
+        ],
         "additionalProperties": false
       },
       "RecommendationInput": {
@@ -2202,7 +3411,12 @@
         "properties": {
           "scope_type": {
             "type": "string",
-            "enum": ["ACTIVITY", "SESSION", "DAY", "TRIP"]
+            "enum": [
+              "ACTIVITY",
+              "SESSION",
+              "DAY",
+              "TRIP"
+            ]
           },
           "target_id": {
             "type": "string",
@@ -2216,7 +3430,11 @@
           },
           "session": {
             "type": "string",
-            "enum": ["MORNING", "AFTERNOON", "EVENING"],
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING"
+            ],
             "nullable": true
           },
           "constraints": {
@@ -2231,7 +3449,9 @@
             "maxLength": 80
           }
         },
-        "required": ["scope_type"],
+        "required": [
+          "scope_type"
+        ],
         "additionalProperties": false
       },
       "ProposalInput": {
@@ -2239,7 +3459,12 @@
         "properties": {
           "scope_type": {
             "type": "string",
-            "enum": ["ACTIVITY", "SESSION", "DAY", "TRIP"]
+            "enum": [
+              "ACTIVITY",
+              "SESSION",
+              "DAY",
+              "TRIP"
+            ]
           },
           "target_id": {
             "type": "string",
@@ -2253,7 +3478,11 @@
           },
           "session": {
             "type": "string",
-            "enum": ["MORNING", "AFTERNOON", "EVENING"],
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING"
+            ],
             "nullable": true
           },
           "title": {
@@ -2290,7 +3519,12 @@
             "maximum": 2147483647
           }
         },
-        "required": ["scope_type", "title", "options", "expected_plan_version"],
+        "required": [
+          "scope_type",
+          "title",
+          "options",
+          "expected_plan_version"
+        ],
         "additionalProperties": false
       },
       "ProposalReplacement": {
@@ -2298,7 +3532,12 @@
         "properties": {
           "scope_type": {
             "type": "string",
-            "enum": ["ACTIVITY", "SESSION", "DAY", "TRIP"]
+            "enum": [
+              "ACTIVITY",
+              "SESSION",
+              "DAY",
+              "TRIP"
+            ]
           },
           "target_id": {
             "type": "string",
@@ -2312,7 +3551,11 @@
           },
           "session": {
             "type": "string",
-            "enum": ["MORNING", "AFTERNOON", "EVENING"],
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING"
+            ],
             "nullable": true
           },
           "title": {
@@ -2354,7 +3597,13 @@
             "maximum": 2147483647
           }
         },
-        "required": ["scope_type", "title", "options", "expected_plan_version", "expected_version"],
+        "required": [
+          "scope_type",
+          "title",
+          "options",
+          "expected_plan_version",
+          "expected_version"
+        ],
         "additionalProperties": false
       },
       "OpenPoll": {
@@ -2374,7 +3623,11 @@
             "maximum": 2147483647
           }
         },
-        "required": ["proposal_id", "closes_at", "expected_plan_version"],
+        "required": [
+          "proposal_id",
+          "closes_at",
+          "expected_plan_version"
+        ],
         "additionalProperties": false
       },
       "Vote": {
@@ -2385,7 +3638,9 @@
             "format": "uuid"
           }
         },
-        "required": ["option_id"],
+        "required": [
+          "option_id"
+        ],
         "additionalProperties": false
       },
       "ClosePoll": {
@@ -2397,7 +3652,9 @@
             "maximum": 2147483647
           }
         },
-        "required": ["expected_plan_version"],
+        "required": [
+          "expected_plan_version"
+        ],
         "additionalProperties": false
       },
       "DecisionInput": {
@@ -2422,7 +3679,12 @@
             "maximum": 2147483647
           }
         },
-        "required": ["proposal_id", "option_id", "expected_plan_version", "expected_scope_version"],
+        "required": [
+          "proposal_id",
+          "option_id",
+          "expected_plan_version",
+          "expected_scope_version"
+        ],
         "additionalProperties": false
       },
       "ChallengeInput": {
@@ -2433,7 +3695,9 @@
             "format": "uuid"
           }
         },
-        "required": ["recommendation_id"],
+        "required": [
+          "recommendation_id"
+        ],
         "additionalProperties": false
       },
       "FeedbackInput": {
@@ -2452,7 +3716,11 @@
             "maxLength": 80
           }
         },
-        "required": ["trip_id", "challenge_id", "chosen_color_id"],
+        "required": [
+          "trip_id",
+          "challenge_id",
+          "chosen_color_id"
+        ],
         "additionalProperties": false
       },
       "RankedColor": {
@@ -2496,7 +3764,13 @@
             }
           }
         },
-        "required": ["id", "name_vi", "hex", "score_index", "coverage"],
+        "required": [
+          "id",
+          "name_vi",
+          "hex",
+          "score_index",
+          "coverage"
+        ],
         "additionalProperties": true
       },
       "Recommendation": {
@@ -2517,7 +3791,11 @@
           },
           "status": {
             "type": "string",
-            "enum": ["READY", "NEED_ACTIVITIES", "REQUIRE_MANUAL_RESOLUTION"]
+            "enum": [
+              "READY",
+              "NEED_ACTIVITIES",
+              "REQUIRE_MANUAL_RESOLUTION"
+            ]
           },
           "primary_color": {
             "type": "object",
@@ -2560,7 +3838,13 @@
                 }
               }
             },
-            "required": ["id", "name_vi", "hex", "score_index", "coverage"],
+            "required": [
+              "id",
+              "name_vi",
+              "hex",
+              "score_index",
+              "coverage"
+            ],
             "additionalProperties": true,
             "nullable": true
           },
@@ -2687,6 +3971,1398 @@
       "Result": {
         "type": "object",
         "description": "Public result of the validated workflow action. No storage key or member vote list is exposed."
+      },
+      "TypedDresscodeColor": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "FIXED"
+                ]
+              },
+              "primary_color": {
+                "type": "object",
+                "properties": {
+                  "name_vi": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "hex": {
+                    "type": "string",
+                    "pattern": "^#[0-9A-Fa-f]{6}$"
+                  }
+                },
+                "required": [
+                  "name_vi",
+                  "hex"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "mode",
+              "primary_color"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "FREE",
+                  "INHERIT"
+                ]
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "TypedDresscodeGarment": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "REQUIRED",
+                  "RECOMMENDED"
+                ]
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "accepted_variants": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "minItems": 1,
+                "maxItems": 20,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "mode",
+              "name",
+              "accepted_variants"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "FREE",
+                  "INHERIT"
+                ]
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "TypedDresscodeOption": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TypedDresscodeColor"
+              },
+              {
+                "$ref": "#/components/schemas/TypedDresscodeGarment"
+              }
+            ]
+          },
+          "media_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 6,
+            "uniqueItems": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeQuestion": {
+        "type": "object",
+        "properties": {
+          "attribute": {
+            "type": "string",
+            "enum": [
+              "COLOR",
+              "GARMENT"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeOption"
+            },
+            "minItems": 1,
+            "maxItems": 10
+          }
+        },
+        "required": [
+          "attribute",
+          "options"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeProposalInput": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "scope_type": {
+            "type": "string",
+            "enum": [
+              "TRIP",
+              "DAY",
+              "SESSION",
+              "ACTIVITY"
+            ]
+          },
+          "target_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING"
+            ],
+            "nullable": true
+          },
+          "selection_mode": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ],
+            "default": "ALL"
+          },
+          "activity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 200,
+            "uniqueItems": true
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "instruction": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 10000
+          },
+          "required_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeQuestion"
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "base_decision_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "schema_version",
+          "scope_type",
+          "title",
+          "required_attributes",
+          "questions",
+          "expected_plan_version"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeUpdateInput": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "scope_type": {
+            "type": "string",
+            "enum": [
+              "TRIP",
+              "DAY",
+              "SESSION",
+              "ACTIVITY"
+            ]
+          },
+          "target_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING"
+            ],
+            "nullable": true
+          },
+          "selection_mode": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ],
+            "default": "ALL"
+          },
+          "activity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 200,
+            "uniqueItems": true
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "instruction": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 10000
+          },
+          "required_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeQuestion"
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "base_decision_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "schema_version",
+          "scope_type",
+          "title",
+          "required_attributes",
+          "questions",
+          "expected_plan_version",
+          "expected_version"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeTally": {
+        "type": "object",
+        "properties": {
+          "counts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "total_votes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "winning_option_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "tied": {
+            "type": "boolean"
+          },
+          "poll_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cutoff_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eligible_member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "required": [
+          "counts",
+          "total_votes",
+          "winning_option_ids",
+          "tied"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeReadiness": {
+        "type": "object",
+        "properties": {
+          "required_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            }
+          },
+          "ready_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            }
+          },
+          "missing_result_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            }
+          },
+          "can_confirm": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "required_attributes",
+          "ready_attributes",
+          "missing_result_attributes",
+          "can_confirm"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeOpenPoll": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeQuestion"
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "schema_version",
+          "proposal_id",
+          "closes_at",
+          "expected_plan_version"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeVote": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "answers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "attribute": {
+                  "type": "string",
+                  "enum": [
+                    "COLOR",
+                    "GARMENT"
+                  ]
+                },
+                "option_id": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "required": [
+                "attribute",
+                "option_id"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "schema_version",
+          "answers"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeDecision": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "direct": {
+            "type": "boolean",
+            "default": false
+          },
+          "selections": {
+            "type": "object",
+            "properties": {
+              "COLOR": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "GARMENT": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "expected_scope_version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "schema_version",
+          "proposal_id",
+          "selections",
+          "expected_scope_version",
+          "expected_plan_version"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeVersion": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "schema_version",
+          "expected_plan_version"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeAddOption": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "attribute": {
+            "type": "string",
+            "enum": [
+              "COLOR",
+              "GARMENT"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TypedDresscodeColor"
+              },
+              {
+                "$ref": "#/components/schemas/TypedDresscodeGarment"
+              }
+            ]
+          },
+          "media_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 6,
+            "uniqueItems": true
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "schema_version",
+          "attribute",
+          "label",
+          "value",
+          "expected_plan_version"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeWorkspace": {
+        "type": "object",
+        "required": [
+          "schema_version",
+          "trip_id",
+          "plan_version",
+          "export_revision",
+          "permissions",
+          "activities",
+          "proposals",
+          "decisions",
+          "effective_by_activity",
+          "legacy"
+        ],
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "trip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_version": {
+            "type": "integer"
+          },
+          "export_revision": {
+            "type": "integer"
+          },
+          "permissions": {
+            "type": "object",
+            "properties": {
+              "can_edit": {
+                "type": "boolean"
+              },
+              "can_confirm": {
+                "type": "boolean"
+              },
+              "can_vote": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "can_edit",
+              "can_confirm",
+              "can_vote"
+            ],
+            "additionalProperties": false
+          },
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeActivity"
+            }
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeProposal"
+            }
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeDecisionRecord"
+            }
+          },
+          "effective_by_activity": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TypedDresscodeEffective"
+            }
+          },
+          "legacy": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "TypedDresscodeProvenance": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "enum": [
+              "DIRECT",
+              "POLL",
+              "LEGACY_UNKNOWN"
+            ]
+          },
+          "confirmed_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "poll_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "option_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "source_decision_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "origin"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeSource": {
+        "type": "object",
+        "properties": {
+          "scope_type": {
+            "type": "string",
+            "enum": [
+              "TRIP",
+              "DAY",
+              "SESSION",
+              "ACTIVITY"
+            ]
+          },
+          "scope_key": {
+            "type": "string"
+          },
+          "decision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/TypedDresscodeProvenance"
+          }
+        },
+        "required": [
+          "scope_type",
+          "scope_key",
+          "decision_id",
+          "provenance"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeEffectiveAttribute": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "UNSET",
+              "FIXED",
+              "REQUIRED",
+              "RECOMMENDED",
+              "FREE"
+            ]
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TypedDresscodeColor"
+              },
+              {
+                "$ref": "#/components/schemas/TypedDresscodeGarment"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TypedDresscodeSource"
+              },
+              {
+                "type": "object",
+                "nullable": true,
+                "enum": [
+                  null
+                ]
+              }
+            ]
+          },
+          "inheritance_path": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeSource"
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "rule",
+          "source",
+          "inheritance_path"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeEffective": {
+        "type": "object",
+        "properties": {
+          "activity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "color": {
+            "$ref": "#/components/schemas/TypedDresscodeEffectiveAttribute"
+          },
+          "garment": {
+            "$ref": "#/components/schemas/TypedDresscodeEffectiveAttribute"
+          }
+        },
+        "required": [
+          "activity_id",
+          "plan_date",
+          "color",
+          "garment"
+        ],
+        "additionalProperties": false
+      },
+      "TypedDresscodeRound": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "round_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OPEN",
+              "CLOSED",
+              "CANCELLED"
+            ]
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cutoff_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "first_vote_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "eligible_voter_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "completed_member_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "all_voted": {
+            "type": "boolean"
+          },
+          "my_answers": {
+            "type": "object",
+            "properties": {
+              "COLOR": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "GARMENT": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "tally": {
+            "type": "object",
+            "properties": {
+              "COLOR": {
+                "$ref": "#/components/schemas/TypedDresscodeTally"
+              },
+              "GARMENT": {
+                "$ref": "#/components/schemas/TypedDresscodeTally"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeQuestion"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "proposal_id",
+          "round_number",
+          "attributes",
+          "status",
+          "closes_at",
+          "eligible_voter_count",
+          "completed_member_count",
+          "my_answers",
+          "tally"
+        ],
+        "additionalProperties": true
+      },
+      "TypedDresscodeProposal": {
+        "type": "object",
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "enum": [
+              2
+            ]
+          },
+          "scope_type": {
+            "type": "string",
+            "enum": [
+              "TRIP",
+              "DAY",
+              "SESSION",
+              "ACTIVITY"
+            ]
+          },
+          "target_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "session": {
+            "type": "string",
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING"
+            ],
+            "nullable": true
+          },
+          "selection_mode": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ],
+            "default": "ALL"
+          },
+          "activity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 200,
+            "uniqueItems": true
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "instruction": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 10000
+          },
+          "required_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeQuestion"
+            },
+            "minItems": 1,
+            "maxItems": 2
+          },
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "base_decision_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope_key": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "VOTING",
+              "CLOSED",
+              "CONFIRMED",
+              "CANCELLED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypedDresscodeRound"
+            }
+          },
+          "ready_results": {
+            "type": "object",
+            "properties": {
+              "COLOR": {
+                "$ref": "#/components/schemas/TypedDresscodeTally"
+              },
+              "GARMENT": {
+                "$ref": "#/components/schemas/TypedDresscodeTally"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "ready_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            }
+          },
+          "missing_result_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            }
+          },
+          "can_confirm": {
+            "type": "boolean"
+          },
+          "content_locked": {
+            "type": "boolean"
+          },
+          "cannot_confirm_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "requires_revote_attributes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COLOR",
+                "GARMENT"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "scope_type",
+          "scope_key",
+          "title",
+          "required_attributes",
+          "selection_mode",
+          "activity_ids",
+          "questions",
+          "rounds",
+          "ready_results",
+          "status",
+          "version",
+          "can_confirm",
+          "content_locked"
+        ],
+        "additionalProperties": true
+      },
+      "TypedDresscodeDecisionRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proposal_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope_key": {
+            "type": "string"
+          },
+          "scope_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "values": {
+            "type": "object",
+            "properties": {
+              "COLOR": {
+                "$ref": "#/components/schemas/TypedDresscodeColor"
+              },
+              "GARMENT": {
+                "$ref": "#/components/schemas/TypedDresscodeGarment"
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "origins": {
+            "type": "object",
+            "properties": {
+              "COLOR": {
+                "type": "string",
+                "enum": [
+                  "DIRECT",
+                  "POLL",
+                  "LEGACY_UNKNOWN"
+                ]
+              },
+              "GARMENT": {
+                "type": "string",
+                "enum": [
+                  "DIRECT",
+                  "POLL",
+                  "LEGACY_UNKNOWN"
+                ]
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "proposal_id",
+          "scope_key",
+          "scope_version",
+          "active",
+          "values",
+          "origins"
+        ],
+        "additionalProperties": true
+      },
+      "TypedDresscodeActivity": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Activity occurrence with one effective Dresscode session. A manual override takes precedence over the local-hour suggestion; null manual_session restores automatic assignment.",
+        "required": [
+          "id",
+          "title",
+          "plan_date",
+          "local_hour",
+          "session",
+          "manual_session",
+          "session_source"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "local_hour": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 23
+          },
+          "session": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING",
+              null
+            ],
+            "description": "Resolved session used for SESSION coverage; null when no manual override or local-hour suggestion exists."
+          },
+          "manual_session": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "MORNING",
+              "AFTERNOON",
+              "EVENING",
+              null
+            ],
+            "description": "Persisted override, or null for automatic assignment."
+          },
+          "session_source": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ]
+          }
+        }
       }
     }
   }

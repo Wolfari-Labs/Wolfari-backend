@@ -2,6 +2,7 @@ import { TripManagementService } from './trip-management.service';
 import { DresscodeGrpcHandlers } from './dresscode.grpc';
 import { PlanPdfService } from './plan-pdf.service';
 import { DressCodeImageService } from './planning/dress-code-image.service';
+import { fail } from './trip-common';
 import { TripCoverService } from './trip-cover.service';
 import { PlanItemsService } from './planning/plan-items.service';
 import { DssRouteService } from './planning/dss-route.service';
@@ -159,13 +160,25 @@ export class TripGrpcController implements TripV1.TripServiceController {
     private readonly dresscodeHandlers?: DresscodeGrpcHandlers,
   ) {}
 
-  executeDresscode(request: TripV1.ExecuteDresscodeRequest, metadata?: Metadata): Promise<TripV1.ExecuteDresscodeResponse> {
-    if (!this.dresscodeHandlers) return this.execute(async () => { throw new Error('Dresscode service unavailable'); });
+  executeDresscode(
+    request: TripV1.ExecuteDresscodeRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.ExecuteDresscodeResponse> {
+    if (!this.dresscodeHandlers)
+      return this.execute(async () => {
+        throw new Error('Dresscode service unavailable');
+      });
     return this.dresscodeHandlers.execute(request, metadata);
   }
 
-  getDresscodeNotificationContext(request: TripV1.GetDresscodeNotificationContextRequest, metadata?: Metadata): Promise<TripV1.GetDresscodeNotificationContextResponse> {
-    if (!this.dresscodeHandlers) return this.execute(async () => { throw new Error('Dresscode service unavailable'); });
+  getDresscodeNotificationContext(
+    request: TripV1.GetDresscodeNotificationContextRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.GetDresscodeNotificationContextResponse> {
+    if (!this.dresscodeHandlers)
+      return this.execute(async () => {
+        throw new Error('Dresscode service unavailable');
+      });
     return this.dresscodeHandlers.notificationContext(request, metadata);
   }
 
@@ -300,26 +313,51 @@ export class TripGrpcController implements TripV1.TripServiceController {
       };
     });
   }
-  private dssRequest(method:'PreviewRouteOrder'|'ValidateSchedule',request:{actor_user_id?:string;trip_id?:string;request_json?:string},
-    metadata?:Metadata,call?: DeadlineCall & {once?(event:'cancelled',callback:()=>void):unknown;removeListener?(event:'cancelled',callback:()=>void):unknown;cancelled?:boolean}) {
-    const correlation=this.authorize(method,metadata);
-    return this.execute(async ()=>{
+  private dssRequest(
+    method: 'PreviewRouteOrder' | 'ValidateSchedule',
+    request: { actor_user_id?: string; trip_id?: string; request_json?: string },
+    metadata?: Metadata,
+    call?: DeadlineCall & {
+      once?(event: 'cancelled', callback: () => void): unknown;
+      removeListener?(event: 'cancelled', callback: () => void): unknown;
+      cancelled?: boolean;
+    },
+  ) {
+    const correlation = this.authorize(method, metadata);
+    return this.execute(async () => {
       if (!this.dss) throw Error('DSS unavailable');
-      const controller=new AbortController(),cancel=()=>controller.abort();
-      call?.once?.('cancelled',cancel); if(call?.cancelled)cancel();
-      const deadline=Math.min(Date.now()+8000,call?Number(call.getDeadline())-100:Infinity);
+      const controller = new AbortController(),
+        cancel = () => controller.abort();
+      call?.once?.('cancelled', cancel);
+      if (call?.cancelled) cancel();
+      const deadline = Math.min(
+        Date.now() + 8000,
+        call ? Number(call.getDeadline()) - 100 : Infinity,
+      );
       try {
-        const result=method==='PreviewRouteOrder'?await this.dss.preview(request,correlation,deadline,controller.signal):
-          await this.dss.validate(request,correlation,deadline,controller.signal);
-        return {result_json:JSON.stringify(result)};
-      } finally {call?.removeListener?.('cancelled',cancel);}
+        const result =
+          method === 'PreviewRouteOrder'
+            ? await this.dss.preview(request, correlation, deadline, controller.signal)
+            : await this.dss.validate(request, correlation, deadline, controller.signal);
+        return { result_json: JSON.stringify(result) };
+      } finally {
+        call?.removeListener?.('cancelled', cancel);
+      }
     });
   }
-  previewRouteOrder(request:{actor_user_id?:string;trip_id?:string;request_json?:string},metadata?:Metadata,call?:DeadlineCall) {
-    return this.dssRequest('PreviewRouteOrder',request,metadata,call);
+  previewRouteOrder(
+    request: { actor_user_id?: string; trip_id?: string; request_json?: string },
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ) {
+    return this.dssRequest('PreviewRouteOrder', request, metadata, call);
   }
-  validateSchedule(request:{actor_user_id?:string;trip_id?:string;request_json?:string},metadata?:Metadata,call?:DeadlineCall) {
-    return this.dssRequest('ValidateSchedule',request,metadata,call);
+  validateSchedule(
+    request: { actor_user_id?: string; trip_id?: string; request_json?: string },
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ) {
+    return this.dssRequest('ValidateSchedule', request, metadata, call);
   }
   applyRecommendation(
     request: TripV1.ApplyRecommendationRequest,
@@ -642,36 +680,87 @@ export class TripGrpcController implements TripV1.TripServiceController {
     );
   }
 
-  uploadDressCodeImage(request: TripV1.UploadDressCodeImageRequest, metadata?: Metadata): Promise<TripV1.UploadDressCodeImageResponse> {
+  uploadDressCodeImage(
+    request: TripV1.UploadDressCodeImageRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.UploadDressCodeImageResponse> {
     this.authorize('UploadDressCodeImage', metadata);
     return this.execute(async () => {
       if (!this.dressImages) throw Error('Image service unavailable');
-      return this.dressImages.upload(request.trip_id ?? '', request.actor_user_id ?? '', request.content ?? new Uint8Array(), request.mime_type ?? '');
+      if (request.schema_version === 2)
+        return this.dressImages.uploadMedia(
+          request.trip_id ?? '',
+          request.actor_user_id ?? '',
+          request.content ?? new Uint8Array(),
+          request.mime_type ?? '',
+        );
+      if (
+        request.schema_version !== undefined &&
+        request.schema_version !== 0 &&
+        request.schema_version !== 1
+      )
+        return fail('VALIDATION_FAILED', 400);
+      return this.dressImages.upload(
+        request.trip_id ?? '',
+        request.actor_user_id ?? '',
+        request.content ?? new Uint8Array(),
+        request.mime_type ?? '',
+      );
     });
   }
-  getDressCodeImage(request: TripV1.GetDressCodeImageRequest, metadata?: Metadata): Promise<TripV1.GetDressCodeImageResponse> {
+  getDressCodeImage(
+    request: TripV1.GetDressCodeImageRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.GetDressCodeImageResponse> {
     this.authorize('GetDressCodeImage', metadata);
     return this.execute(async () => {
       if (!this.dressImages) throw Error('Image service unavailable');
-      return this.dressImages.download(request.trip_id ?? '', request.actor_user_id ?? '', request.dress_code_id ?? '', request.proposal_id);
+      if (request.media_id) {
+        if (request.dress_code_id || request.proposal_id) return fail('VALIDATION_FAILED', 400);
+        return this.dressImages.downloadMedia(
+          request.trip_id ?? '',
+          request.actor_user_id ?? '',
+          request.media_id,
+        );
+      }
+      return this.dressImages.download(
+        request.trip_id ?? '',
+        request.actor_user_id ?? '',
+        request.dress_code_id ?? '',
+        request.proposal_id,
+      );
     });
   }
-  uploadTripCover(request: TripV1.UploadTripCoverRequest, metadata?: Metadata): Promise<TripV1.UploadTripCoverResponse> {
+  uploadTripCover(
+    request: TripV1.UploadTripCoverRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.UploadTripCoverResponse> {
     this.authorize('UploadTripCover', metadata);
     return this.execute(async () => {
       if (!this.covers) throw Error('Cover service unavailable');
-      await this.covers.upload(request.trip_id ?? '', request.actor_user_id ?? '', request.content ?? new Uint8Array(), request.mime_type ?? '');
+      await this.covers.upload(
+        request.trip_id ?? '',
+        request.actor_user_id ?? '',
+        request.content ?? new Uint8Array(),
+        request.mime_type ?? '',
+      );
       return { trip: protobufTrip(await this.trips.get(request.actor_user_id, request.trip_id)) };
     });
   }
-  getTripCover(request: TripV1.GetTripCoverRequest, metadata?: Metadata): Promise<TripV1.GetTripCoverResponse> {
+  getTripCover(
+    request: TripV1.GetTripCoverRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.GetTripCoverResponse> {
     this.authorize('GetTripCover', metadata);
     return this.execute(async () => {
       if (!this.covers) throw Error('Cover service unavailable');
       return this.covers.download(request.trip_id ?? '', request.actor_user_id ?? '');
     });
   }
-  deleteTripCover(request: TripV1.DeleteTripCoverRequest, metadata?: Metadata): Promise<TripV1.DeleteTripCoverResponse> {
+  deleteTripCover(
+    request: TripV1.DeleteTripCoverRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.DeleteTripCoverResponse> {
     this.authorize('DeleteTripCover', metadata);
     return this.execute(async () => {
       if (!this.covers) throw Error('Cover service unavailable');

@@ -1,11 +1,47 @@
-import { fail, type QueryClient } from '../trip-common';
+import { digest, fail, type QueryClient } from '../trip-common';
+import { readEffectiveDresscode } from './v11-read-model';
+import type { EffectiveDresscode } from './effective-dresscode';
+
+export { readEffectiveDresscode as captureDresscodeContext } from './v11-read-model';
 
 type ActivityContext = {
   tripId: string;
   actorUserId: string;
   correlationId: string;
   planVersion?: number;
+  beforeDresscode?: Record<string, EffectiveDresscode>;
 };
+
+/** Compare effective attributes, not incidental schedule/title changes. */
+export async function syncTypedDresscodeContext(client: QueryClient, input: ActivityContext) {
+  if (!input.beforeDresscode || input.planVersion === undefined) return [];
+  const after = await readEffectiveDresscode(client, input.tripId);
+  const value = (item: EffectiveDresscode | undefined) => ({
+    color: item?.color ?? { mode: 'UNSET', rule: null, source: null, inheritance_path: [] },
+    garment: item?.garment ?? { mode: 'UNSET', rule: null, source: null, inheritance_path: [] },
+  });
+  const affected = [...new Set([...Object.keys(input.beforeDresscode), ...Object.keys(after)])]
+    .filter((id) => digest(value(input.beforeDresscode![id])) !== digest(value(after[id])))
+    .sort();
+  if (!affected.length) return [];
+  await client.query(
+    `INSERT INTO trip_audit_logs(trip_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,details,correlation_id)
+     VALUES($1,$2,'DRESSCODE_V11_CONTEXT_CHANGED','DRESS_CODE',$1,$3,$4,$5::jsonb,$6)`,
+    [
+      input.tripId,
+      input.actorUserId,
+      input.planVersion - 1,
+      input.planVersion,
+      JSON.stringify({
+        schema_version: 2,
+        effective_changed: true,
+        affected_activity_ids: affected,
+      }),
+      input.correlationId,
+    ],
+  );
+  return affected;
+}
 
 async function invalidateRecommendations(client: QueryClient, tripId: string) {
   await client.query(
@@ -30,7 +66,7 @@ export async function assertLegacyDresscodeMutable(
 
 export async function syncDresscodeTripContext(
   client: QueryClient,
-  input: { tripId: string; actorUserId: string; correlationId: string; planVersion: number },
+  input: ActivityContext & { planVersion: number },
 ) {
   await invalidateRecommendations(client, input.tripId);
   const affected = await client.query<{ id: string }>(
@@ -42,7 +78,8 @@ export async function syncDresscodeTripContext(
      RETURNING proposal_id AS id`,
     [input.tripId, input.actorUserId, input.correlationId, input.planVersion],
   );
-  return affected.rows.map((row) => row.id);
+  const typed = await syncTypedDresscodeContext(client, input);
+  return [...affected.rows.map((row) => row.id), ...(typed.length ? [input.tripId] : [])];
 }
 
 /**
@@ -95,6 +132,22 @@ export async function syncDresscodeActivity(
   await client.query(
     `UPDATE dresscode_decisions SET active=false,ended_at=clock_timestamp()
        WHERE trip_id=$1 AND scope_key=$2 AND active`,
+    [input.tripId, `ACTIVITY:${input.activityId}`],
+  );
+  await client.query(
+    `UPDATE dresscode_v11_rounds SET status='CANCELLED',cutoff_at=clock_timestamp(),version=version+1
+     WHERE trip_id=$1 AND status='OPEN' AND proposal_id IN
+       (SELECT id FROM dresscode_v11_proposals WHERE trip_id=$1 AND scope_type='ACTIVITY' AND target_id=$2)`,
+    [input.tripId, input.activityId],
+  );
+  await client.query(
+    `UPDATE dresscode_v11_proposals SET status='CANCELLED',version=version+1,updated_at=clock_timestamp()
+     WHERE trip_id=$1 AND scope_type='ACTIVITY' AND target_id=$2 AND status<>'CANCELLED'`,
+    [input.tripId, input.activityId],
+  );
+  await client.query(
+    `UPDATE dresscode_v11_decisions SET active=false,ended_at=clock_timestamp()
+     WHERE trip_id=$1 AND scope_key=$2 AND active`,
     [input.tripId, `ACTIVITY:${input.activityId}`],
   );
 }

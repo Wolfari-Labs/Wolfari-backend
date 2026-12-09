@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { fail, positiveRevision, uuid } from './trip-common';
+import {
+  typedDresscodeNotifications,
+  typedDresscodeSourceAllowed,
+} from './dresscode/v11-notifications';
 
 export interface DresscodeNotice {
   source_id: string;
@@ -81,7 +85,11 @@ export class DresscodeNotificationContextService {
         source_version: 0,
         notifications: [],
         cancelled_source_ids: [],
-        allowed: row?.allowed === true,
+        allowed:
+          row?.allowed === true ||
+          (await this.database.withTransaction((client) =>
+            typedDresscodeSourceAllowed(client, tripId, sourceId, recipientUserId),
+          )),
       };
     }
     const sourceVersion = positiveRevision(raw.sourceVersion);
@@ -106,16 +114,21 @@ export class DresscodeNotificationContextService {
       };
       if (!trip || trip.archived_at) return result;
       if (trip.plan_version < sourceVersion) return fail('SERVICE_UNAVAILABLE', 503);
-      result.cancelled_source_ids = (
-        await client.query<{ id: string }>(
-          `SELECT a.id FROM dresscode_audit a JOIN dresscode_proposals p
+      const typed = await typedDresscodeNotifications(client, tripId, sourceVersion);
+      result.notifications.push(...typed.notifications);
+      result.cancelled_source_ids.push(...typed.cancelled_source_ids);
+      result.cancelled_source_ids.push(
+        ...(
+          await client.query<{ id: string }>(
+            `SELECT a.id FROM dresscode_audit a JOIN dresscode_proposals p
              ON p.id=a.proposal_id AND p.trip_id=a.trip_id
            WHERE a.trip_id=$1 AND a.plan_version<=$2
              AND a.action IN ('DECISION_CONFIRMED','POLL_OPENED','CONTEXT_CHANGED')
              AND NOT (${CURRENT_SOURCE_SQL}) ORDER BY a.id`,
-          [tripId, sourceVersion],
-        )
-      ).rows.map((row) => row.id);
+            [tripId, sourceVersion],
+          )
+        ).rows.map((row) => row.id),
+      );
       // changedIds is a transport hint; authorization never depends on that caller-provided list.
       const audits = (
         await client.query<AuditRow>(
