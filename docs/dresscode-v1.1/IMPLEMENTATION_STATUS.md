@@ -17,7 +17,7 @@ Hai thuộc tính của một proposal phải có đủ kết quả trước khi
 
 ## Bằng chứng và phạm vi kiểm chứng
 
-Candidate local cuối đã đạt **601/601 Vitest tests, 73/73 files**, **16/16 migration tests**, build Trip/Gateway, scoped ESLint và typecheck. Foundation 17 test nằm trong lần chạy Vitest; không cộng lặp vào tổng. Contract lint/check và REST inventory (190 operations) đã PASS. Các suite chính:
+Suite mở rộng tại mốc runtime `be09999` đã đạt **601/601 Vitest tests, 73/73 files**, **16/16 migration tests**, build Trip/Gateway, scoped ESLint và typecheck. Foundation 17 test nằm trong lần chạy Vitest; không cộng lặp vào tổng. Contract lint/check và REST inventory (190 operations) đã PASS. Bản sửa tiếp theo sắp xếp fingerprint theo occurrence ID để đổi thứ tự lịch trình không làm ballot bị stale; suite workflow PostgreSQL **19/19 PASS**, lint và typecheck PASS cho delta này. Các suite chính:
 
 ```text
 corepack pnpm exec vitest run apps/trip-workspace-service apps/api-gateway packages/contracts apps/automation-service/src/dresscode-notification scripts/foundation.test.ts --maxWorkers=3

@@ -380,7 +380,7 @@ export class DresscodeV11Service {
           session,
         });
     }
-    return points;
+    return points.sort((a, b) => a.id.localeCompare(b.id));
   }
   private assertReplacementSelection(
     state: V11State,

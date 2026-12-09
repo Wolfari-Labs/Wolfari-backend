@@ -980,6 +980,50 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     ).toBe(1);
   }, 30_000);
 
+  it('keeps a ballot valid when only itinerary order changes', async () => {
+    const work = await workspace();
+    await initialOfficial(work);
+    const first = (await state(work)).activities[0]!;
+    const secondId = randomUUID();
+    await pool.query(
+      `INSERT INTO activities(id,trip_id,title,starts_at,ends_at,position,created_by_user_id)
+       SELECT $1,trip_id,'Another occurrence',starts_at+interval '1 day',ends_at+interval '1 day',1,created_by_user_id
+       FROM activities WHERE id=$2`,
+      [secondId, work.activityId],
+    );
+    const child = await proposal(
+      work,
+      ['COLOR'],
+      {},
+      { scope_type: 'DAY', plan_date: first.plan_date },
+    );
+    let snapshot = await state(work);
+    await execute(work, 'DECIDE', {
+      proposal_id: child,
+      direct: true,
+      selections: { COLOR: option(snapshot, child, null, 'COLOR') },
+      expected_scope_version: 0,
+    });
+    const proposed = await proposal(work, ['COLOR']);
+    const roundId = await open(work, proposed);
+    snapshot = await state(work);
+    const color = option(snapshot, proposed, roundId, 'COLOR');
+    await vote(work, roundId, work.owner, { COLOR: color });
+    await vote(work, roundId, work.member, { COLOR: color });
+    await transaction(async (client) => {
+      await client.query('SET CONSTRAINTS uq_activities_2 DEFERRED');
+      await client.query('UPDATE activities SET position=1-position WHERE trip_id=$1', [
+        work.tripId,
+      ]);
+    });
+    const result = await execute(work, 'DECIDE', {
+      proposal_id: proposed,
+      selections: { COLOR: color },
+      expected_scope_version: 1,
+    });
+    expect(result.scope_version).toBe(2);
+  }, 30_000);
+
   it('uses the deadline without a quorum and does not invent a zero-vote winner', async () => {
     for (const validVotes of [0, 1]) {
       const work = await workspace();
