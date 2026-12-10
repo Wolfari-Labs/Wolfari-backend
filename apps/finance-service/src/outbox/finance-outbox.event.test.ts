@@ -55,6 +55,7 @@ describe('Finance outbox envelope validation', () => {
   it.each([
     'ContributionRequested',
     'ContributionUpdated',
+    'HolderHandoverRequested',
     'ClosureRequested',
     'ClosureCancelled',
     'FinanceClosed',
@@ -67,6 +68,13 @@ describe('Finance outbox envelope validation', () => {
         trip_id: id,
         request_id: id,
         contribution_ids: [id],
+        finance_version: 7,
+      };
+    else if (eventType === 'HolderHandoverRequested')
+      original.payload = {
+        fund_id: id,
+        trip_id: id,
+        handover_id: id,
         finance_version: 7,
       };
     else if (eventType.startsWith('Closure') || eventType === 'FinanceClosed')

@@ -1,4 +1,5 @@
 import type { QueryClient } from '../trip-common';
+import { getOutfitReferenceImage } from './outfit-catalog';
 import {
   coversActivity,
   resolveEffectiveDresscode,
@@ -60,6 +61,9 @@ export type TypedStoredOption = {
   media_ids: string[];
   created_by: string;
   description: string | null;
+  outfit_id: string | null;
+  combination_id?: string | null;
+  reference_image?: ReturnType<typeof getOutfitReferenceImage>;
 };
 export type TypedStoredVote = {
   poll_id: string;
@@ -174,8 +178,11 @@ export async function loadV11State(client: QueryClient, tripId: string): Promise
     [tripId],
   );
   const legacy = await client.query<Record<string, unknown>>(
-    `SELECT id,label,description,scope_type,to_char(plan_date,'YYYY-MM-DD') AS plan_date,activity_id,source,
-      (reference_image_key IS NOT NULL) AS reference_image_available FROM dress_codes WHERE trip_id=$1 ORDER BY created_at,id`,
+    `SELECT c.id,c.label,c.description,c.scope_type,to_char(c.plan_date,'YYYY-MM-DD') AS plan_date,c.activity_id,c.source,
+      (c.reference_image_key IS NOT NULL) AS reference_image_available,
+      (NOT EXISTS(SELECT 1 FROM dresscode_decisions d WHERE d.trip_id=c.trip_id AND d.legacy_dress_code_id=c.id)
+        OR EXISTS(SELECT 1 FROM dresscode_decisions d WHERE d.trip_id=c.trip_id AND d.legacy_dress_code_id=c.id AND d.active)) AS reserves_scope
+      FROM dress_codes c WHERE c.trip_id=$1 ORDER BY c.created_at,c.id`,
     [tripId],
   );
   const oldDecisions = await client.query<LegacyDecision>(
@@ -191,7 +198,10 @@ export async function loadV11State(client: QueryClient, tripId: string): Promise
   return {
     proposals: proposals.rows,
     rounds: rounds.rows,
-    options: options.rows,
+    options: options.rows.map((option) => ({
+      ...option,
+      reference_image: getOutfitReferenceImage(option.outfit_id),
+    })),
     votes: votes.rows,
     decisions: decisions.rows,
     activities: activities.rows,

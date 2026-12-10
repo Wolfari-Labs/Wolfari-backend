@@ -107,7 +107,12 @@ describe('Contribution management policy and inputs', () => {
           parse('UPDATE_CONTRIBUTION_REQUEST', { ...versions, due_at: '2026-10-21T00:00:00Z' }),
           { ...state, ...patch },
         ),
-      ).toThrow();
+      ).toThrow(
+        expect.objectContaining({
+          code: 'STATE_CONFLICT',
+          reason: 'CONTRIBUTION_DUE_DATE_LOCKED',
+        }),
+      );
   });
   it.each(commands.slice(1))('blocks unsafe target even for amount no-op: %s', (scope, fields) => {
     for (const patch of [{ pending: false }, { memberActive: false }, { blockedPayment: true }])

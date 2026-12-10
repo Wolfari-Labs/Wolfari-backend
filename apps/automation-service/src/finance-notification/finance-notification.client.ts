@@ -68,16 +68,18 @@ export class FinanceNotificationClient implements OnApplicationShutdown {
           fund_id: event.fundId,
           ...('closureId' in event
             ? { source_type: 'CLOSURE', source_id: event.closureId }
-            : 'contributionId' in event
-              ? {
-                  // A confirmed contribution tells the payer (and an unaware Holder) money arrived.
-                  source_type:
-                    event.contributionStatus === 'CONFIRMED'
-                      ? 'CONTRIBUTION_CONFIRMED'
-                      : 'CONTRIBUTION_REVIEW',
-                  source_id: event.contributionId,
-                }
-              : { source_type: 'CONTRIBUTION_REQUEST', source_id: event.requestId }),
+            : 'handoverId' in event
+              ? { source_type: 'HOLDER_HANDOVER', source_id: event.handoverId }
+              : 'contributionId' in event
+                ? {
+                    // A confirmed contribution tells the payer (and an unaware Holder) money arrived.
+                    source_type:
+                      event.contributionStatus === 'CONFIRMED'
+                        ? 'CONTRIBUTION_CONFIRMED'
+                        : 'CONTRIBUTION_REVIEW',
+                    source_id: event.contributionId,
+                  }
+                : { source_type: 'CONTRIBUTION_REQUEST', source_id: event.requestId }),
         },
         metadata,
         { deadline: Math.min(deadline, Date.now() + 2000) },

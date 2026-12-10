@@ -1934,6 +1934,30 @@ async function main() {
   );
   pass('receipt replay cannot restore revoked Owner or departed membership access');
 
+  const coverTripInput = tripBody('Cover upload');
+  const coverTrip = await request('/api/v1/trips', 'POST', coverTripInput, {
+    ...bearer(owner),
+    'idempotency-key': coverTripInput.client_request_id,
+  });
+  assert.equal(coverTrip.status, 201);
+  const coverTripPath = `/api/v1/trips/${coverTrip.body.data.id}`;
+  const sharp = createRequire(new URL('../apps/trip-workspace-service/package.json', import.meta.url))('sharp');
+  const coverBytes = await sharp(randomBytes(1280 * 1200 * 3), {
+    raw: { width: 1280, height: 1200, channels: 3 },
+  }).png({ compressionLevel: 0 }).toBuffer();
+  assert(coverBytes.length > 4 * 1024 * 1024 && coverBytes.length <= 5 * 1024 * 1024);
+  const coverForm = new FormData();
+  coverForm.append('file', new Blob([coverBytes], { type: 'image/png' }), 'cover.png');
+  const uploaded = await request(coverTripPath + '/cover', 'POST', coverForm, bearer(owner));
+  assert.equal(uploaded.status, 200, uploaded.body.error?.code);
+  assert.equal(uploaded.body.data.cover_image_available, true);
+  const reloaded = await request(coverTripPath, 'GET', undefined, bearer(owner));
+  assert.equal(reloaded.body.data.cover_image_available, true);
+  const coverImage = await request(coverTripPath + '/cover', 'GET', undefined, bearer(owner));
+  assert.equal(coverImage.status, 200);
+  assert.equal((await sharp(coverImage.body).metadata()).format, 'jpeg');
+  pass('Trip cover above 4 MiB persists and downloads through the Gateway');
+
   // Reuse authenticated actors so this suite stays below Identity's registration rate limit.
   await runPlanScenarios({
     request,

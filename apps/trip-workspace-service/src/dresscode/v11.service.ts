@@ -14,15 +14,25 @@ import {
 } from '../trip-common';
 import { ACCESS_SQL, type AccessRow } from '../planning/plan.projection';
 import { isPlanEditor } from '../planning/plan.service';
-import { insertPlanUpdated } from '../planning/plan.events';
+import { insertPlanUpdated, type PlanChange } from '../planning/plan.events';
+import type { TravelClient } from '../planning/travel.client';
 import type { DresscodeInput } from './dresscode.service';
 import { futureDeadline, keys, object, text } from './domain';
+import { outfitCatalogView, type OutfitActivityContext } from './outfit-catalog';
+import { DRESSCODE_V13_PLACE_TYPE_LABELS_VI as PLACE_TYPE_LABELS_VI } from './dresscode-v13-policy';
+import { recommendOutfits } from './dresscode-v13-recommendation';
+import { enrichV13OutfitContext } from './dresscode-v13-weather';
+import { fillMissingOutfitContext } from './outfit-preview';
 import {
   assertAtomicReadiness,
   assertCanFinishRound,
   assertOwner,
   assertWinningOption,
   assertPollRule,
+  assertOptionImagePolicy,
+  assertOptionCombinations,
+  assertCombinationAnswers,
+  combinationKey,
   atomicReadiness,
   normalizeAttribute,
   normalizeAttributes,
@@ -33,6 +43,7 @@ import {
   type Attribute,
   type ScopeSelection,
   type TypedQuestion,
+  type TypedOption,
 } from './v11-domain';
 import {
   coversActivity,
@@ -56,6 +67,7 @@ import {
   type TypedStoredOption,
   type V11State,
 } from './v11-read-model';
+import { assertTypedDresscodeScopeAvailable } from './v11-scope-occupancy';
 
 const SCOPE = ['scope_type', 'target_id', 'plan_date', 'session', 'selection_mode', 'activity_ids'];
 const PROPOSAL = [
@@ -70,7 +82,7 @@ const PROPOSAL = [
   'base_decision_id',
 ];
 const READ_ACTIONS = new Set(['LIST', 'PREVIEW', 'OUTFIT_LIBRARY']);
-const MEMBER_ACTIONS = new Set(['VOTE', 'ADD_OPTION', 'REPORT_MEDIA']);
+const MEMBER_ACTIONS = new Set(['VOTE', 'ADD_OPTION', 'ADD_COMBINATION', 'REPORT_MEDIA']);
 const ACTIONS = new Set([
   ...READ_ACTIONS,
   ...MEMBER_ACTIONS,
@@ -85,22 +97,32 @@ const ACTIONS = new Set([
   'SET_SESSION',
   'HIDE_MEDIA',
 ]);
-type CommandResult = { value: Record<string, unknown>; effective: boolean; notify: boolean };
+type CommandResult = {
+  value: Record<string, unknown>;
+  effective: boolean;
+  notify: boolean;
+  changes?: PlanChange[];
+};
 const command = (
   value: Record<string, unknown>,
   effective = false,
   notify = false,
-): CommandResult => ({ value, effective, notify });
+  changes?: PlanChange[],
+): CommandResult => ({ value, effective, notify, changes });
 
 /** Typed workflow. All writes share the existing operation → Trip lock and receipt boundary. */
 export class DresscodeV11Service {
-  constructor(private readonly database: DatabaseProvider) {}
+  constructor(
+    private readonly database: DatabaseProvider,
+    private readonly travel?: Pick<TravelClient, 'rankDresscode'>,
+  ) {}
 
   async execute(input: DresscodeInput, deadlineRetry = false): Promise<Record<string, unknown>> {
     if (!ACTIONS.has(input.action)) return fail('VALIDATION_FAILED', 400);
     const payload = { ...input.payload };
     delete payload.schema_version;
     input = { ...input, payload };
+    if (input.action === 'OUTFIT_LIBRARY') return this.outfitLibrary(input);
     if (READ_ACTIONS.has(input.action)) {
       return this.database.withTransaction(async (client) => {
         if (input.action !== 'LIST')
@@ -112,14 +134,6 @@ export class DresscodeV11Service {
           state = await loadV11State(client, input.tripId);
           return this.view(client, input, access, state);
         }
-        if (input.action === 'OUTFIT_LIBRARY')
-          return {
-            schema_version: 2,
-            outfits: [],
-            assets: [],
-            reason: 'CATALOG_EMPTY',
-            plan_version: access.plan_version,
-          };
         return this.preview(input, access, state);
       });
     }
@@ -177,7 +191,7 @@ export class DresscodeV11Service {
             ...input,
             operationId,
             planVersion: version,
-            changes: [
+            changes: result.changes ?? [
               {
                 type: 'DRESS_CODE',
                 id: String(result.value.id ?? result.value.proposal_id ?? input.tripId),
@@ -254,6 +268,92 @@ export class DresscodeV11Service {
       (await client.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0]!.now,
     );
   }
+  private async outfitLibrarySnapshot(
+    client: QueryClient,
+    input: DresscodeInput,
+    access: AccessRow,
+    state: V11State,
+  ) {
+    keys(input.payload, [...SCOPE, 'expected_plan_version', 'per_visit_contexts']);
+    if (
+      input.payload.expected_plan_version !== undefined &&
+      positiveRevision(input.payload.expected_plan_version) !== access.plan_version
+    )
+      return fail('VERSION_CONFLICT', 409, { plan_version: access.plan_version });
+    const selected = this.scopeFields({ scope_type: 'TRIP', ...input.payload });
+    this.assertScope(state, selected, access);
+    const ids = coveredIds(state, selected);
+    const context = await client.query<OutfitActivityContext>(
+      `SELECT a.id,a.activity_type,l.provider,l.provider_place_id,l.metadata,
+         l.name,l.address,l.planning_facts,l.latitude,l.longitude,a.starts_at,a.ends_at,a.duration_minutes
+       FROM activities a JOIN trips t ON t.id=a.trip_id
+       LEFT JOIN selected_locations l
+         ON l.trip_id=a.trip_id AND l.id=a.selected_location_id
+       WHERE a.trip_id=$1 AND a.id=ANY($2::uuid[])
+       ORDER BY coalesce((a.starts_at AT TIME ZONE t.timezone)::date,a.scheduled_date) NULLS LAST,
+         a.position,a.starts_at NULLS LAST,a.id`,
+      [input.tripId, ids],
+    );
+    const occurrences = new Map(state.activities.map((activity) => [activity.id, activity]));
+    const savedContext = context.rows.map((activity) => {
+      const occurrence = activity.id ? occurrences.get(activity.id) : undefined;
+      return {
+        ...activity,
+        plan_date: occurrence?.plan_date ?? null,
+        local_hour: occurrence?.local_hour ?? null,
+        visit_time_band: occurrence?.session?.toLowerCase() ?? null,
+      };
+    });
+    const confirmedContext = fillMissingOutfitContext(
+      savedContext,
+      input.payload.per_visit_contexts,
+    );
+    for (const [index, activity] of confirmedContext.entries())
+      if (!savedContext[index]?.plan_date && activity.plan_date)
+        this.assertScope(
+          state,
+          this.scopeFields({ scope_type: 'DAY', plan_date: activity.plan_date }),
+          access,
+        );
+    return { access, selected, activities: confirmedContext };
+  }
+  private async outfitLibrary(input: DresscodeInput) {
+    const snapshot = await this.database.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const access = await this.access(client, input);
+      if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
+      const state = await loadV11State(client, input.tripId);
+      return this.outfitLibrarySnapshot(client, input, access, state);
+    });
+    // End the snapshot transaction before calling Travel/provider.
+    const activities = await enrichV13OutfitContext(
+      snapshot.activities,
+      snapshot.access.timezone,
+      snapshot.selected.scope_type,
+      this.travel,
+      input.correlationId,
+    );
+    await this.database.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const current = await this.access(client, input);
+      if (
+        current.archived_at !== null ||
+        current.plan_version !== snapshot.access.plan_version ||
+        current.membership_id !== snapshot.access.membership_id
+      )
+        return fail('VERSION_CONFLICT', 409, { plan_version: current.plan_version });
+    });
+    const recommendation = recommendOutfits(activities, snapshot.selected.scope_type);
+    return {
+      schema_version: 2,
+      plan_version: snapshot.access.plan_version,
+      scope: snapshot.selected,
+      ...recommendation,
+      catalog: outfitCatalogView(),
+      place_type_labels_vi: PLACE_TYPE_LABELS_VI,
+      assets: [],
+    };
+  }
   private proposal(state: V11State, id: unknown) {
     return state.proposals.find((p) => p.id === uuid(id)) ?? fail('RESOURCE_NOT_FOUND', 404);
   }
@@ -267,28 +367,101 @@ export class DresscodeV11Service {
       ),
     );
   }
-  private questions(raw: unknown) {
+  private enforceOptionImagePolicy(
+    attribute: Attribute,
+    option: TypedOption,
+    saved?: TypedStoredOption,
+  ) {
+    if (attribute !== 'GARMENT') return;
+    const prior =
+      saved &&
+      normalizeOption(attribute, {
+        label: saved.label,
+        rule: saved.value,
+        image_ids: saved.media_ids,
+        description: saved.description,
+        outfit_id: saved.outfit_id,
+        combination_id: saved.combination_id,
+      });
+    if (prior?.outfit_id) {
+      const preserved =
+        prior.rule.mode === 'RECOMMENDED' && option.rule.mode === 'REQUIRED'
+          ? { ...prior, rule: { ...prior.rule, mode: option.rule.mode } }
+          : prior;
+      if (
+        digest({ ...preserved, combination_id: null }) !==
+        digest({ ...option, combination_id: null })
+      )
+        return fail('VALIDATION_FAILED', 400, { reason: 'CATALOG_OUTFIT_READ_ONLY' });
+      return;
+    }
+    if (
+      prior &&
+      digest({ ...prior, combination_id: null }) === digest({ ...option, combination_id: null })
+    )
+      return;
+    assertOptionImagePolicy(attribute, option);
+  }
+  private questions(raw: unknown, savedOptions: TypedStoredOption[] = []) {
     if (!Array.isArray(raw)) return fail('VALIDATION_FAILED', 400);
-    return normalizeQuestions(
+    const sourceIds = new Map<Attribute, (string | null)[]>();
+    const questions = normalizeQuestions(
       raw.map((entry) => {
         const q = object(entry);
         keys(q, ['attribute', 'options']);
         if (!Array.isArray(q.options)) return fail('VALIDATION_FAILED', 400);
+        const attribute = normalizeAttribute(q.attribute);
+        const ids: (string | null)[] = [];
+        sourceIds.set(attribute, ids);
         return {
-          attribute_type: q.attribute,
+          attribute_type: attribute,
           options: q.options.map((entry) => {
             const o = object(entry);
-            keys(o, ['id', 'label', 'value', 'media_ids', 'description']);
-            return {
+            keys(o, [
+              'id',
+              'label',
+              'value',
+              'media_ids',
+              'description',
+              'outfit_id',
+              'combination_id',
+            ]);
+            const id = o.id == null ? null : uuid(o.id);
+            ids.push(id);
+            const candidate = {
               label: o.label,
               rule: o.value,
               image_ids: o.media_ids ?? [],
               description: o.description,
+              outfit_id: o.outfit_id,
+              combination_id: o.combination_id,
             };
+            const saved = savedOptions.find(
+              (option) => option.id === id && option.attribute === attribute,
+            );
+            if (saved?.outfit_id) {
+              let normalized: TypedOption;
+              try {
+                normalized = normalizeOption(attribute, candidate);
+              } catch {
+                return fail('VALIDATION_FAILED', 400, { reason: 'CATALOG_OUTFIT_READ_ONLY' });
+              }
+              this.enforceOptionImagePolicy(attribute, normalized, saved);
+            }
+            return candidate;
           }),
         };
       }),
     );
+    for (const question of questions)
+      for (const [index, option] of question.options.entries()) {
+        const id = sourceIds.get(question.attribute_type)?.[index];
+        const saved = savedOptions.find(
+          (entry) => entry.id === id && entry.attribute === question.attribute_type,
+        );
+        this.enforceOptionImagePolicy(question.attribute_type, option, saved);
+      }
+    return questions;
   }
   private assertScope(state: V11State, selected: ScopeSelection, access: AccessRow) {
     if (
@@ -425,15 +598,20 @@ export class DresscodeV11Service {
     ];
     return attributes.filter((attribute) => {
       const key = attribute === 'COLOR' ? 'color' : 'garment';
+      // Separate scopes can override inherited rules without replacing the voted decision.
       if (own?.attributes[attribute]?.provenance.origin === 'POLL') return true;
       return this.scopePoints(state, selected).some((point) => {
         const before = resolveEffectiveDresscode(point, beforeScopes)[key];
         const after = resolveEffectiveDresscode(point, afterScopes)[key];
         return (
-          (before.source?.provenance.origin === 'POLL' &&
+          (before.source?.scope_key === selected.scope_key &&
+            before.source.provenance.origin === 'POLL' &&
             digest({ rule: before.rule, scope: before.source.scope_key }) !==
               digest({ rule: after.rule, scope: after.source?.scope_key })) ||
-          state.legacy_decisions.some((d) => d.poll_id !== null && coversActivity(point, d))
+          state.legacy_decisions.some(
+            (d) =>
+              d.scope_key === selected.scope_key && d.poll_id !== null && coversActivity(point, d),
+          )
         );
       });
     });
@@ -444,7 +622,7 @@ export class DresscodeV11Service {
     this.assertScope(state, selected, access);
     const required = normalizeAttributes(input.payload.required_attributes);
     this.assertReplacementSelection(state, selected, required);
-    const questions = this.questions(input.payload.questions);
+    const questions = this.questions(input.payload.questions, state.options);
     if (digest(questions.map((q) => q.attribute_type)) !== digest(required))
       return fail('VALIDATION_FAILED', 400);
     const own = state.decisions.find((d) => d.active && d.scope_key === selected.scope_key);
@@ -569,6 +747,8 @@ export class DresscodeV11Service {
     if (input.action === 'CREATE_PROPOSAL' || input.action === 'UPDATE_PROPOSAL')
       return this.saveProposal(client, input, access, state);
     if (input.action === 'ADD_OPTION') return this.addOption(client, input, state);
+    if (input.action === 'ADD_COMBINATION')
+      return this.addCombination(client, input, access, state);
     if (input.action === 'OPEN_POLL') return this.openPoll(client, input, state);
     if (input.action === 'VOTE') return this.vote(client, input, access, state);
     if (input.action === 'CLOSE_POLL') {
@@ -579,7 +759,8 @@ export class DresscodeV11Service {
       return command({ poll_id: round.id, proposal_id: round.proposal_id });
     }
     if (input.action === 'DECIDE') return this.decide(client, input, access, state);
-    if (['DELETE_PROPOSAL', 'CANCEL_PROPOSAL', 'CANCEL_POLL'].includes(input.action))
+    if (input.action === 'DELETE_PROPOSAL') return this.deleteProposal(client, input, state);
+    if (['CANCEL_PROPOSAL', 'CANCEL_POLL'].includes(input.action))
       return this.cancel(client, input, state);
     if (input.action === 'SET_SESSION') return this.setSession(client, input, state);
     if (input.action === 'HIDE_MEDIA' || input.action === 'REPORT_MEDIA')
@@ -618,8 +799,8 @@ export class DresscodeV11Service {
       for (const [position, option] of q.options.entries()) {
         await this.attach(client, input.tripId, input.actorUserId, option.image_ids);
         await client.query(
-          `INSERT INTO dresscode_v11_options(trip_id,proposal_id,round_id,attribute,label,value,position,media_ids,created_by,description)
-        VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10)`,
+          `INSERT INTO dresscode_v11_options(trip_id,proposal_id,round_id,attribute,label,value,position,media_ids,created_by,description,outfit_id,combination_id)
+        VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12)`,
           [
             input.tripId,
             proposalId,
@@ -631,6 +812,8 @@ export class DresscodeV11Service {
             option.image_ids,
             input.actorUserId,
             option.description ?? null,
+            option.outfit_id ?? null,
+            option.combination_id ?? null,
           ],
         );
       }
@@ -646,30 +829,46 @@ export class DresscodeV11Service {
     this.assertScope(state, selected, access);
     const required = normalizeAttributes(input.payload.required_attributes);
     this.assertReplacementSelection(state, selected, required);
-    const questions = this.questions(input.payload.questions);
+    const savedId = input.action === 'UPDATE_PROPOSAL' ? uuid(input.payload.proposal_id) : null;
+    const questions = this.questions(
+      input.payload.questions,
+      state.options.filter((option) => option.proposal_id === savedId && option.round_id === null),
+    );
     if (digest(required) !== digest(questions.map((q) => q.attribute_type)))
       return fail('VALIDATION_FAILED', 400);
     const title = text(input.payload.title, 100)!;
     const instruction = text(input.payload.instruction, 10000, true);
     const fingerprint = this.fingerprint(state, selected, required);
+    const actualBase =
+      state.decisions.find((d) => d.active && d.scope_key === selected.scope_key)?.id ?? null;
+    let permittedBase: string | null = null;
     if (Object.hasOwn(input.payload, 'base_decision_id')) {
-      const actualBase =
-        state.decisions.find((d) => d.active && d.scope_key === selected.scope_key)?.id ?? null;
       const expectedBase =
         input.payload.base_decision_id == null ? null : uuid(input.payload.base_decision_id);
       if (expectedBase !== actualBase)
         return fail('VERSION_CONFLICT', 409, { reason: 'BASE_DECISION_CHANGED' });
+      permittedBase = expectedBase;
     }
+    const prior = savedId ? this.proposal(state, savedId) : null;
+    if (prior) {
+      if (positiveRevision(input.payload.expected_version) !== prior.version)
+        return fail('VERSION_CONFLICT', 409);
+      if (prior.status !== 'DRAFT' || state.rounds.some((r) => r.proposal_id === prior.id))
+        return fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
+      // A replacement draft already records its base in the fingerprint. Editing
+      // that draft can retain its base; moving another draft here cannot acquire it.
+      if (
+        !Object.hasOwn(input.payload, 'base_decision_id') &&
+        prior.scope_key === selected.scope_key &&
+        prior.base_fingerprint === this.fingerprint(state, prior, prior.required_attributes)
+      )
+        permittedBase = actualBase;
+    }
+    assertTypedDresscodeScopeAvailable(state, selected.scope_key, {
+      ...(prior ? { excludeProposalId: prior.id } : {}),
+      baseDecisionId: permittedBase,
+    });
     if (input.action === 'CREATE_PROPOSAL') {
-      const pending = state.proposals.find(
-        (p) =>
-          p.scope_key === selected.scope_key && ['DRAFT', 'VOTING', 'CLOSED'].includes(p.status),
-      );
-      if (pending)
-        return fail('STATE_CONFLICT', 409, {
-          reason: 'REPLACEMENT_PENDING',
-          existing_proposal_id: pending.id,
-        });
       const id = randomUUID();
       await client.query(
         `INSERT INTO dresscode_v11_proposals(id,trip_id,scope_type,scope_key,target_id,plan_date,session,title,instruction,required_attributes,
@@ -694,11 +893,7 @@ export class DresscodeV11Service {
       await this.insertOptions(client, input, id, questions, null);
       return command({ proposal_id: id, version: 1 });
     }
-    const prior = this.proposal(state, input.payload.proposal_id);
-    if (positiveRevision(input.payload.expected_version) !== prior.version)
-      return fail('VERSION_CONFLICT', 409);
-    if (prior.status !== 'DRAFT' || state.rounds.some((r) => r.proposal_id === prior.id))
-      return fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
+    if (!prior) return fail('RESOURCE_NOT_FOUND', 404);
     await client.query(
       `UPDATE dresscode_v11_proposals SET scope_type=$2,scope_key=$3,target_id=$4,plan_date=$5::date,session=$6,
       title=$7,instruction=$8,required_attributes=$9,selection_mode=$10,activity_ids=$11,base_fingerprint=$12,version=version+1,updated_at=clock_timestamp() WHERE id=$1`,
@@ -732,6 +927,7 @@ export class DresscodeV11Service {
       'value',
       'media_ids',
       'description',
+      'outfit_id',
       'expected_plan_version',
     ]);
     const proposal = this.proposal(state, input.payload.proposal_id);
@@ -739,6 +935,13 @@ export class DresscodeV11Service {
       return fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
     const attribute = normalizeAttribute(input.payload.attribute);
     const round = state.rounds.find((r) => r.proposal_id === proposal.id && r.status === 'OPEN');
+    if (
+      state.options.some(
+        (o) =>
+          o.proposal_id === proposal.id && o.round_id === (round?.id ?? null) && o.combination_id,
+      )
+    )
+      return fail('VALIDATION_FAILED', 400, { reason: 'COMPLETE_COMBINATIONS_REQUIRED' });
     if (
       !proposal.required_attributes.includes(attribute) ||
       (round && !round.attributes.includes(attribute))
@@ -750,7 +953,9 @@ export class DresscodeV11Service {
       rule: input.payload.value,
       image_ids: input.payload.media_ids ?? [],
       description: input.payload.description,
+      outfit_id: input.payload.outfit_id,
     });
+    this.enforceOptionImagePolicy(attribute, option);
     if (round) assertPollRule(attribute, option.rule);
     const existing = state.options.filter(
       (o) =>
@@ -769,8 +974,8 @@ export class DresscodeV11Service {
     await this.attach(client, input.tripId, input.actorUserId, option.image_ids);
     const saved = (
       await client.query<{ id: string }>(
-        `INSERT INTO dresscode_v11_options(trip_id,proposal_id,round_id,attribute,label,value,position,media_ids,created_by,description)
-      VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10) RETURNING id`,
+        `INSERT INTO dresscode_v11_options(trip_id,proposal_id,round_id,attribute,label,value,position,media_ids,created_by,description,outfit_id)
+      VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11) RETURNING id`,
         [
           input.tripId,
           proposal.id,
@@ -782,6 +987,7 @@ export class DresscodeV11Service {
           option.image_ids,
           input.actorUserId,
           option.description ?? null,
+          option.outfit_id ?? null,
         ],
       )
     ).rows[0]!;
@@ -790,6 +996,86 @@ export class DresscodeV11Service {
       [proposal.id],
     );
     return command({ proposal_id: proposal.id, option_id: saved.id });
+  }
+  private async addCombination(
+    client: QueryClient,
+    input: DresscodeInput,
+    access: AccessRow,
+    state: V11State,
+  ) {
+    keys(input.payload, ['proposal_id', 'color', 'garment', 'expected_plan_version']);
+    const proposal = this.proposal(state, input.payload.proposal_id);
+    if (
+      proposal.status === 'DRAFT' &&
+      !isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor)
+    )
+      return fail('PERMISSION_DENIED', 403);
+    const round = state.rounds.find((r) => r.proposal_id === proposal.id && r.status === 'OPEN');
+    if (!['DRAFT', 'VOTING'].includes(proposal.status) || round?.first_vote_at)
+      return fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
+    const existing = state.options.filter(
+      (o) => o.proposal_id === proposal.id && o.round_id === (round?.id ?? null),
+    );
+    if (!existing.length || existing.some((o) => !o.combination_id))
+      return fail('VALIDATION_FAILED', 400, { reason: 'PAIRED_POLL_REQUIRED' });
+    if (existing.filter((o) => o.attribute === 'COLOR').length >= 10)
+      return fail('VALIDATION_FAILED', 400, { reason: 'INVALID_OPTION_COUNT' });
+    const combinationId = randomUUID();
+    const questions = this.questions(
+      (
+        [
+          ['COLOR', input.payload.color],
+          ['GARMENT', input.payload.garment],
+        ] as const
+      ).map(([attribute, raw]) => {
+        const option = object(raw);
+        keys(option, ['label', 'value', 'media_ids', 'description', 'outfit_id']);
+        return { attribute, options: [{ ...option, combination_id: combinationId }] };
+      }),
+    );
+    const proposedKey = combinationKey(
+      questions.find((q) => q.attribute_type === 'COLOR')!.options[0]!.rule,
+      questions.find((q) => q.attribute_type === 'GARMENT')!.options[0]!.rule,
+    );
+    if (
+      existing
+        .filter((o) => o.attribute === 'COLOR')
+        .some((color) => {
+          const garment = existing.find(
+            (o) => o.attribute === 'GARMENT' && o.combination_id === color.combination_id,
+          );
+          return garment && combinationKey(color.value, garment.value) === proposedKey;
+        })
+    )
+      return fail('VALIDATION_FAILED', 400, { reason: 'DUPLICATE_COMBINATION' });
+    // Insert both rules under the same Trip lock and transaction; a failure attaches neither.
+    for (const question of questions) {
+      const option = question.options[0]!;
+      await this.attach(client, input.tripId, input.actorUserId, option.image_ids);
+      await client.query(
+        `INSERT INTO dresscode_v11_options(trip_id,proposal_id,round_id,attribute,label,value,position,media_ids,created_by,description,outfit_id,combination_id)
+        VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12)`,
+        [
+          input.tripId,
+          proposal.id,
+          round?.id ?? null,
+          question.attribute_type,
+          option.label,
+          JSON.stringify(option.rule),
+          existing.filter((o) => o.attribute === question.attribute_type).length,
+          option.image_ids,
+          input.actorUserId,
+          option.description ?? null,
+          option.outfit_id ?? null,
+          combinationId,
+        ],
+      );
+    }
+    await client.query(
+      'UPDATE dresscode_v11_proposals SET version=version+1,updated_at=clock_timestamp() WHERE id=$1',
+      [proposal.id],
+    );
+    return command({ proposal_id: proposal.id, combination_id: combinationId });
   }
   private async openPoll(client: QueryClient, input: DresscodeInput, state: V11State) {
     keys(input.payload, [
@@ -827,14 +1113,22 @@ export class DresscodeV11Service {
                 rule: o.value,
                 image_ids: o.media_ids,
                 description: o.description,
+                outfit_id: o.outfit_id,
+                combination_id: o.combination_id,
               })),
             }))
-        : this.questions(input.payload.questions);
+        : this.questions(
+            input.payload.questions,
+            state.options.filter((option) => option.proposal_id === proposal.id),
+          );
     if (
       digest(questions.map((q) => q.attribute_type)) !== digest(attributes) ||
       questions.some((q) => q.options.length < 2)
     )
       return fail('VALIDATION_FAILED', 400, { reason: 'INVALID_OPTION_COUNT' });
+    const paired = assertOptionCombinations(questions);
+    if (old.some((q) => q.options.some((o) => o.combination_id)) && !paired)
+      return fail('VALIDATION_FAILED', 400, { reason: 'COMPLETE_COMBINATIONS_REQUIRED' });
     for (const question of questions)
       for (const option of question.options) assertPollRule(question.attribute_type, option.rule);
     const roundId = randomUUID();
@@ -890,6 +1184,10 @@ export class DresscodeV11Service {
       )
     )
       return fail('VALIDATION_FAILED', 400, { reason: 'INVALID_BALLOT_OPTION' });
+    assertCombinationAnswers(
+      state.options.filter((o) => o.round_id === round.id),
+      answers,
+    );
     for (const answer of answers) {
       await client.query(
         `INSERT INTO dresscode_v11_votes(poll_id,trip_id,proposal_id,attribute,member_id,option_id)
@@ -993,6 +1291,13 @@ export class DresscodeV11Service {
     const selections = object(input.payload.selections);
     keys(selections, proposal.required_attributes);
     const selectedRules: Partial<Record<Attribute, TypedStoredOption['value']>> = {};
+    assertCombinationAnswers(
+      proposalQuestions(state, proposal).flatMap((q) => q.options),
+      proposal.required_attributes.map((attribute) => ({
+        attribute,
+        option_id: uuid(selections[attribute]),
+      })),
+    );
     for (const attribute of proposal.required_attributes) {
       const option = state.options.find(
         (o) =>
@@ -1084,6 +1389,38 @@ export class DresscodeV11Service {
         changed_attributes: proposal.required_attributes,
       },
       true,
+    );
+  }
+  private async deleteProposal(client: QueryClient, input: DresscodeInput, state: V11State) {
+    keys(input.payload, ['proposal_id', 'expected_plan_version']);
+    const proposal = this.proposal(state, input.payload.proposal_id);
+    if (proposal.status === 'CANCELLED')
+      return fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_CANCELLED' });
+    if (proposal.version >= MAX_INT32) return fail('STATE_CONFLICT', 409);
+    const active = state.decisions.filter(
+      (decision) => decision.proposal_id === proposal.id && decision.active,
+    );
+    await client.query(
+      "UPDATE dresscode_v11_rounds SET status='CANCELLED',cutoff_at=clock_timestamp(),version=version+1 WHERE proposal_id=$1 AND trip_id=$2 AND status='OPEN'",
+      [proposal.id, input.tripId],
+    );
+    await client.query(
+      'UPDATE dresscode_v11_decisions SET active=false,ended_at=clock_timestamp() WHERE proposal_id=$1 AND trip_id=$2 AND active',
+      [proposal.id, input.tripId],
+    );
+    await client.query(
+      "UPDATE dresscode_v11_proposals SET status='CANCELLED',version=version+1,updated_at=clock_timestamp() WHERE id=$1",
+      [proposal.id],
+    );
+    return command(
+      { proposal_id: proposal.id, deleted: true },
+      active.length > 0,
+      true,
+      (active.length ? active : [proposal]).map(({ id }) => ({
+        type: 'DRESS_CODE',
+        id,
+        action: 'DELETE',
+      })),
     );
   }
   private async cancel(client: QueryClient, input: DresscodeInput, state: V11State) {

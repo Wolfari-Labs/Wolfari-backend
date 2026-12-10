@@ -36,6 +36,38 @@ const deadline = () => Date.now() + 5000;
 afterEach(() => vi.restoreAllMocks());
 
 describe('Finance Automation source snapshots', () => {
+  it.each([
+    ['NOMINATED', 'OPEN', true, true],
+    ['ACCEPTED', 'OPEN', true, false],
+    ['CANCELLED', 'OPEN', true, false],
+    ['COMPLETED', 'OPEN', false, false],
+    ['NOMINATED', 'CLOSING', true, false],
+    ['NOMINATED', 'OPEN', false, false],
+  ])(
+    'notifies the nominated Holder only for current %s handover in %s Fund',
+    async (sourceStatus, fundStatus, consistent, eligible) => {
+      const s = setup([
+        {
+          ...row(),
+          source_status: sourceStatus,
+          fund_status: fundStatus,
+          source_consistent: consistent,
+          request_status: null,
+          request_version: null,
+          due_at: null,
+        },
+      ]);
+      const result = await s.repository.find(fundId, 'HOLDER_HANDOVER', sourceId, deadline());
+      expect(result).toMatchObject({
+        sourceType: 'HOLDER_HANDOVER',
+        eligible,
+        candidates: eligible ? [{ userId, cutoffMicros: '1792886400123456' }] : [],
+      });
+      expect(s.query.mock.calls[2]?.[0]).toContain('h.new_holder_user_id');
+      expect(s.query.mock.calls[2]?.[0]).toContain('fund_holder_handovers');
+    },
+  );
+
   it('reads a minimal stable source snapshot in a short read-only transaction', async () => {
     const s = setup();
     expect(await s.repository.find(fundId, 'CONTRIBUTION_DUE', sourceId, deadline())).toEqual({

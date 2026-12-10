@@ -59,6 +59,29 @@ function setup() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Finance Automation current audience', () => {
+  it('revalidates the handover nominee membership and excludes a departed or rejoined nominee', async () => {
+    const s = setup();
+    s.current.sourceType = 'HOLDER_HANDOVER';
+    s.current.sourceStatus = 'NOMINATED';
+    s.current.requestStatus = null;
+    s.current.requestVersion = null;
+    s.current.dueAt = null;
+    const handoverInput = { ...input, source_type: 'HOLDER_HANDOVER' };
+    expect(await s.service.get(handoverInput, correlation, deadline())).toMatchObject({
+      authorized_recipients: [{ user_id: userId }],
+      due_at: undefined,
+    });
+    s.context.context!.membership!.left_at = { seconds: '1792886401', nanos: 0 };
+    expect(await s.service.get(handoverInput, correlation, deadline())).toMatchObject({
+      authorized_recipients: [],
+    });
+    delete s.context.context!.membership!.left_at;
+    s.context.context!.membership!.joined_at = { seconds: '1792886401', nanos: 0 };
+    expect(await s.service.get(handoverInput, correlation, deadline())).toMatchObject({
+      authorized_recipients: [],
+    });
+  });
+
   it('returns only the existing minimal response after current access and a matching reread', async () => {
     const s = setup();
     const until = deadline();

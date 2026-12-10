@@ -4,6 +4,7 @@ import { bootstrapApp } from '@wolfari/common';
 import { GRPC_LOADER_OPTIONS, GRPC_PACKAGES, PROTO_PATHS } from '@wolfari/contracts/grpc';
 import { Transport, type MicroserviceOptions } from '@nestjs/microservices';
 import { AppModule } from './app.module';
+import { TRIP_COVER_INPUT_LIMIT } from './trip-cover.service';
 
 void bootstrapApp(AppModule, 'trip-workspace-service', async (app) => {
   if (productionTransportBlocked()) {
@@ -29,6 +30,8 @@ void bootstrapApp(AppModule, 'trip-workspace-service', async (app) => {
         package: GRPC_PACKAGES.trip,
         protoPath: PROTO_PATHS.trip,
         loader: GRPC_LOADER_OPTIONS,
+        // Allow a full-size cover plus its protobuf fields to reach image validation.
+        maxReceiveMessageLength: TRIP_COVER_INPUT_LIMIT + 1024,
       },
     },
     { inheritAppConfig: true },

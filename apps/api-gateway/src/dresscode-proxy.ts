@@ -28,12 +28,14 @@ const rules: [string, RegExp, string, number][] = [
   ['PATCH', /^proposals\/([^/]+)\/?$/, 'UPDATE_PROPOSAL', 200],
   ['DELETE', /^proposals\/([^/]+)\/?$/, 'DELETE_PROPOSAL', 200],
   ['POST', /^proposals\/([^/]+)\/options\/?$/, 'ADD_OPTION', 201],
+  ['POST', /^proposals\/([^/]+)\/combinations\/?$/, 'ADD_COMBINATION', 201],
   ['POST', /^polls\/?$/, 'OPEN_POLL', 201],
   ['PUT', /^polls\/([^/]+)\/vote\/?$/, 'VOTE', 200],
   ['POST', /^polls\/([^/]+)\/close\/?$/, 'CLOSE_POLL', 200],
   ['POST', /^decisions\/?$/, 'DECIDE', 201],
   ['POST', /^preview\/?$/, 'PREVIEW', 200],
   ['GET', /^outfit-library\/?$/, 'OUTFIT_LIBRARY', 200],
+  ['POST', /^outfit-library\/?$/, 'OUTFIT_LIBRARY', 200],
   ['POST', /^proposals\/([^/]+)\/cancel\/?$/, 'CANCEL_PROPOSAL', 200],
   ['POST', /^polls\/([^/]+)\/cancel\/?$/, 'CANCEL_POLL', 200],
   ['PUT', /^activities\/([^/]+)\/session\/?$/, 'SET_SESSION', 200],
@@ -114,12 +116,21 @@ const typedProposal = [
 ];
 const typedFields: Record<string, readonly string[]> = {
   LIST: [],
-  OUTFIT_LIBRARY: [],
+  OUTFIT_LIBRARY: [...typedScope, 'expected_plan_version', 'per_visit_contexts'],
   RECOMMEND: [...typedScope, 'constraints', 'model_version'],
   PREVIEW: typedProposal,
   CREATE_PROPOSAL: typedProposal,
   UPDATE_PROPOSAL: typedProposal,
-  ADD_OPTION: ['attribute', 'label', 'value', 'media_ids', 'description', 'expected_plan_version'],
+  ADD_OPTION: [
+    'attribute',
+    'label',
+    'value',
+    'media_ids',
+    'description',
+    'outfit_id',
+    'expected_plan_version',
+  ],
+  ADD_COMBINATION: ['color', 'garment', 'expected_plan_version'],
   DELETE_PROPOSAL: ['expected_plan_version'],
   CANCEL_PROPOSAL: ['expected_plan_version'],
   OPEN_POLL: ['proposal_id', 'attributes', 'questions', 'closes_at', 'expected_plan_version'],
@@ -174,12 +185,34 @@ export class DresscodeProxy {
       const route = dresscodeRoute(request.method ?? '', url.pathname);
       if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
       // A preview has a POST body but never creates an operation or a receipt.
-      const hasBody = !['LIST', 'OUTFIT_LIBRARY'].includes(route.action);
-      write = hasBody && !['PREVIEW_CLOTHING_NOTICES', 'PREVIEW'].includes(route.action);
+      const hasBody =
+        route.action !== 'LIST' && (route.action !== 'OUTFIT_LIBRARY' || request.method === 'POST');
+      write =
+        hasBody &&
+        !['PREVIEW_CLOTHING_NOTICES', 'PREVIEW', 'OUTFIT_LIBRARY'].includes(route.action);
       const auth = await authenticate(request, response, this.validateSession, write);
       if (!auth) return;
-      ensureQuery(url, hasBody ? [] : ['schema_version']);
-      const body = hasBody ? record(await requestBody(request)) : {};
+      ensureQuery(
+        url,
+        hasBody
+          ? []
+          : route.action === 'OUTFIT_LIBRARY'
+            ? ['schema_version', ...typedScope, 'expected_plan_version']
+            : ['schema_version'],
+      );
+      const body: Record<string, unknown> = hasBody ? record(await requestBody(request)) : {};
+      if (!hasBody && route.action === 'OUTFIT_LIBRARY')
+        for (const [key, value] of url.searchParams) {
+          if (key === 'schema_version') continue;
+          body[key] =
+            key === 'activity_ids'
+              ? value
+                ? value.split(',')
+                : []
+              : key === 'expected_plan_version'
+                ? Number(value)
+                : value;
+        }
       const version = hasBody
         ? body.schema_version
         : url.searchParams.has('schema_version')
@@ -199,9 +232,13 @@ export class DresscodeProxy {
       delete payload.trip_id;
       if (route.resourceId)
         payload[
-          ['UPDATE_PROPOSAL', 'DELETE_PROPOSAL', 'CANCEL_PROPOSAL', 'ADD_OPTION'].includes(
-            route.action,
-          )
+          [
+            'UPDATE_PROPOSAL',
+            'DELETE_PROPOSAL',
+            'CANCEL_PROPOSAL',
+            'ADD_OPTION',
+            'ADD_COMBINATION',
+          ].includes(route.action)
             ? 'proposal_id'
             : route.action === 'SET_SESSION'
               ? 'activity_id'

@@ -6,6 +6,7 @@ import {
   assertPollRule,
   assertRoundUnlocked,
   assertWinningOption,
+  assertCombinationAnswers,
   atomicReadiness,
   lockAfterVote,
   normalizeAttributes,
@@ -52,6 +53,81 @@ function round(overrides: Partial<RoundFinishInput> = {}): RoundFinishInput {
 }
 
 describe('Dresscode typed rules and scope selection', () => {
+  it('accepts repeated rule values only inside complete color and garment combinations', () => {
+    const paired = [
+      {
+        attribute_type: 'COLOR',
+        options: [1, 2].map((n) => ({ label: 'Trắng', rule: white, combination_id: id(n) })),
+      },
+      {
+        attribute_type: 'GARMENT',
+        options: [1, 2].map((n) => ({
+          label: n === 1 ? 'Áo dài' : 'Sơ mi',
+          rule: { mode: 'REQUIRED', name: n === 1 ? 'Áo dài' : 'Sơ mi' },
+          combination_id: id(n),
+        })),
+      },
+    ];
+    const normalized = normalizeQuestions(paired);
+    expect(normalized[0]!.options.map((option) => option.combination_id)).toEqual([id(1), id(2)]);
+    expect(() => normalizeQuestions([paired[0]])).toThrow('VALIDATION_FAILED');
+    expect(() =>
+      normalizeQuestions([paired[0], { ...paired[1], options: paired[1]!.options.slice(0, 1) }]),
+    ).toThrow('VALIDATION_FAILED');
+    expect(() =>
+      normalizeQuestions(
+        paired.map((q) => ({
+          ...q,
+          options: q.options.map((o, n) => ({
+            ...o,
+            combination_id: n === 1 ? null : o.combination_id,
+          })),
+        })),
+      ),
+    ).toThrow('VALIDATION_FAILED');
+    expect(() =>
+      normalizeQuestions(
+        paired.map((q) => ({
+          ...q,
+          options: q.options.map((o) => ({ ...o, combination_id: id(1) })),
+        })),
+      ),
+    ).toThrow('VALIDATION_FAILED');
+    expect(() =>
+      normalizeQuestions(
+        paired.map((q) => ({
+          ...q,
+          options: q.options.map((o) => ({ ...o, combination_id: undefined })),
+        })),
+      ),
+    ).toThrow('VALIDATION_FAILED');
+  });
+
+  it('rejects a partial or cross-combination selection while preserving independent historical ballots', () => {
+    const choices = [
+      { id: id(11), attribute: 'COLOR' as const, combination_id: id(1) },
+      { id: id(12), attribute: 'GARMENT' as const, combination_id: id(1) },
+      { id: id(21), attribute: 'COLOR' as const, combination_id: id(2) },
+      { id: id(22), attribute: 'GARMENT' as const, combination_id: id(2) },
+    ];
+    const complete = [
+      { attribute: 'COLOR' as const, option_id: id(11) },
+      { attribute: 'GARMENT' as const, option_id: id(12) },
+    ];
+    expect(() => assertCombinationAnswers(choices, complete)).not.toThrow();
+    expect(() => assertCombinationAnswers(choices, complete.slice(0, 1))).toThrow(
+      'VALIDATION_FAILED',
+    );
+    expect(() =>
+      assertCombinationAnswers(choices, [complete[0]!, { ...complete[1]!, option_id: id(22) }]),
+    ).toThrow('VALIDATION_FAILED');
+    expect(() =>
+      assertCombinationAnswers(
+        choices.map((o) => ({ ...o, combination_id: null })),
+        [complete[0]!],
+      ),
+    ).not.toThrow();
+  });
   it('normalizes exactly one named HEX without changing FREE into INHERIT', () => {
     expect(normalizeRule('COLOR', white)).toEqual({
       mode: 'FIXED',
@@ -119,11 +195,10 @@ describe('Dresscode typed rules and scope selection', () => {
     expect(() =>
       assertPollRule('GARMENT', normalizeRule('GARMENT', { mode: 'FREE' })),
     ).not.toThrow();
-    for (const mode of ['FREE', 'INHERIT']) {
-      const value = normalizeRule('COLOR', { mode });
-      expect(value).toEqual({ mode });
-      expect(() => assertPollRule('COLOR', value)).toThrow('VALIDATION_FAILED');
-    }
+    expect(() => assertPollRule('COLOR', normalizeRule('COLOR', { mode: 'FREE' }))).not.toThrow();
+    const inheritedColor = normalizeRule('COLOR', { mode: 'INHERIT' });
+    expect(inheritedColor).toEqual({ mode: 'INHERIT' });
+    expect(() => assertPollRule('COLOR', inheritedColor)).toThrow('VALIDATION_FAILED');
     for (const value of [{ mode: 'INHERIT' }, { mode: 'RECOMMENDED', name: 'Sơ mi' }]) {
       const rule = normalizeRule('GARMENT', value);
       expect(() => assertPollRule('GARMENT', rule)).toThrow('VALIDATION_FAILED');

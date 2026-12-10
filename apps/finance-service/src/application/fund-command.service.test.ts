@@ -322,8 +322,37 @@ describe('time-relative validation in the command coordinator', () => {
       prepare = vi.fn();
     await expect(s.service.run(input, id, Date.now() + 2000, prepare)).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
+      reason: undefined,
     });
     expect(prepare).not.toHaveBeenCalled();
+    expect(s.trip.call).not.toHaveBeenCalled();
+    expect(s.repo.execute).not.toHaveBeenCalled();
+  });
+  it('identifies a past deadline on a new contribution request', async () => {
+    const s = setup();
+    await expect(
+      s.service.run(
+        {
+          scope: 'CREATE_CONTRIBUTION_REQUEST',
+          operationId: id,
+          actor: id,
+          tripId: id,
+          fundId: id,
+          body: {
+            title: 'Meals',
+            note: null,
+            dueAt: new Date('2020-01-01T00:00:00Z'),
+            expectedFinanceVersion: 2,
+            contributions: [{ memberUserId: id, destinationId: id, amount: 1n }],
+          },
+        },
+        id,
+        Date.now() + 2000,
+      ),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      reason: 'CONTRIBUTION_DUE_AT_PAST',
+    });
     expect(s.trip.call).not.toHaveBeenCalled();
     expect(s.repo.execute).not.toHaveBeenCalled();
   });
@@ -343,22 +372,25 @@ describe('time-relative validation in the command coordinator', () => {
 });
 
 describe('stored rejection sub-reason', () => {
-  it('replays a REJECTED receipt with its stored conflict reason', async () => {
-    const s = setup();
-    s.repo.find.mockResolvedValue({
-      ...s.row,
-      status: 'REJECTED',
-      response: { version: 1, tripId: id, error: 'STATE_CONFLICT', reason: 'HANDOVER_IN_PROGRESS' },
-    } as never);
-    s.trip.call.mockResolvedValue({ operation: { operation_id: id, trip_id: id, state: 4 } });
-    await expect(
-      s.service.run(
-        { scope: 'ENABLE_FUND', operationId: id, actor: id, tripId: id, body: {} } as never,
-        id,
-        Date.now() + 2000,
-      ),
-    ).rejects.toMatchObject({ code: 'STATE_CONFLICT', reason: 'HANDOVER_IN_PROGRESS' });
-  });
+  it.each(['HANDOVER_IN_PROGRESS', 'CONTRIBUTION_DUE_DATE_LOCKED'])(
+    'replays a REJECTED receipt with its stored conflict reason %s',
+    async (reason) => {
+      const s = setup();
+      s.repo.find.mockResolvedValue({
+        ...s.row,
+        status: 'REJECTED',
+        response: { version: 1, tripId: id, error: 'STATE_CONFLICT', reason },
+      } as never);
+      s.trip.call.mockResolvedValue({ operation: { operation_id: id, trip_id: id, state: 4 } });
+      await expect(
+        s.service.run(
+          { scope: 'ENABLE_FUND', operationId: id, actor: id, tripId: id, body: {} } as never,
+          id,
+          Date.now() + 2000,
+        ),
+      ).rejects.toMatchObject({ code: 'STATE_CONFLICT', reason });
+    },
+  );
   it('drops an unknown stored reason instead of forwarding it', async () => {
     const s = setup();
     s.repo.find.mockResolvedValue({

@@ -14,7 +14,8 @@ test(
   { timeout: 120_000 },
   async (t) => {
     await withIsolatedTripDatabase(
-      async ({ client, connectionString, files }) => {
+      async ({ client, connectionString, files: allFiles }) => {
+        const files = allFiles.slice(0, allFiles.findIndex((file) => file.version === 'V015') + 1);
         assert.equal(files.at(-1).version, 'V015');
         async function workspace(attributes) {
           const tripId = randomUUID(),

@@ -42,6 +42,122 @@ async function fixture() {
 }
 
 describe('dresscode Gateway boundary', () => {
+  it('binds paired contributions to the proposal route and preserves the complete pair and idempotency key', async () => {
+    const f = await fixture();
+    try {
+      const payload = {
+        schema_version: 2,
+        expected_plan_version: 3,
+        color: {
+          label: 'Trắng',
+          value: { mode: 'FIXED', primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' } },
+        },
+        garment: { label: 'Tự do', value: { mode: 'FREE' } },
+      };
+      const response = await fetch(
+        `${f.url}/api/v1/trips/${trip}/dresscode/proposals/${poll}/combinations`,
+        { method: 'POST', headers: f.headers, body: JSON.stringify(payload) },
+      );
+      expect(response.status).toBe(201);
+      expect(f.client.call.mock.calls[0]![1]).toMatchObject({
+        action: 'ADD_COMBINATION',
+        operation_id: f.headers['idempotency-key'],
+      });
+      expect(JSON.parse(f.client.call.mock.calls[0]![1].payload_json)).toEqual({
+        ...payload,
+        proposal_id: poll,
+      });
+    } finally {
+      await f.close();
+    }
+  });
+  it('previews missing visit context with POST without requiring or forwarding an operation ID', async () => {
+    const f = await fixture();
+    try {
+      const { 'idempotency-key': unused, ...headers } = f.headers;
+      void unused;
+      const payload = {
+        schema_version: 2,
+        scope_type: 'ACTIVITY',
+        target_id: poll,
+        expected_plan_version: 4,
+        per_visit_contexts: [{ activity_id: poll, planned_duration_hours: 2 }],
+      };
+      const response = await fetch(`${f.url}/api/v1/trips/${trip}/dresscode/outfit-library`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+      });
+      expect(response.status).toBe(200);
+      const call = f.client.call.mock.calls[0]!;
+      expect(call[1]).toMatchObject({ action: 'OUTFIT_LIBRARY', actor_user_id: actor });
+      expect(call[1]).not.toHaveProperty('operation_id');
+      expect(JSON.parse(call[1].payload_json)).toEqual(payload);
+      f.client.call.mockClear();
+      for (const extra of [{ actor_user_id: actor }, { venue_rules_status: 'OK' }]) {
+        const rejected = await fetch(`${f.url}/api/v1/trips/${trip}/dresscode/outfit-library`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ ...payload, ...extra }),
+        });
+        expect(rejected.status).toBe(400);
+      }
+      expect(f.client.call).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+
+  it('forwards typed outfit scope, CSV subsets and version as a read without an operation ID', async () => {
+    const f = await fixture();
+    try {
+      const query = new URLSearchParams({
+        schema_version: '2',
+        scope_type: 'SESSION',
+        plan_date: '2026-12-09',
+        session: 'MORNING',
+        selection_mode: 'SELECTED',
+        activity_ids: `${poll},${media}`,
+        expected_plan_version: '4',
+      });
+      const response = await fetch(
+        `${f.url}/api/v1/trips/${trip}/dresscode/outfit-library?${query}`,
+        {
+          headers: f.headers,
+        },
+      );
+      expect(response.status).toBe(200);
+      const call = f.client.call.mock.calls[0]!;
+      expect(call[1]).toMatchObject({ action: 'OUTFIT_LIBRARY', actor_user_id: actor });
+      expect(call[1]).not.toHaveProperty('operation_id');
+      expect(JSON.parse(call[1].payload_json)).toEqual({
+        schema_version: 2,
+        scope_type: 'SESSION',
+        plan_date: '2026-12-09',
+        session: 'MORNING',
+        selection_mode: 'SELECTED',
+        activity_ids: [poll, media],
+        expected_plan_version: 4,
+      });
+      f.client.call.mockClear();
+      for (const invalid of [
+        'schema_version=2&scope_type=TRIP&scope_type=DAY',
+        'schema_version=2&actor_user_id=x',
+      ]) {
+        expect(
+          (
+            await fetch(`${f.url}/api/v1/trips/${trip}/dresscode/outfit-library?${invalid}`, {
+              headers: f.headers,
+            })
+          ).status,
+        ).toBe(400);
+      }
+      expect(f.client.call).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+
   it('recognizes the report routes and rejects invalid or unintended routes', () => {
     expect(dresscodeRoute('GET', `/api/v1/trips/${trip}/dresscode`)).toMatchObject({
       action: 'LIST',

@@ -5,6 +5,12 @@ import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import { dresscodeRoute } from '../../../apps/api-gateway/src/dresscode-proxy';
 import { dressImageRoute } from '../../../apps/api-gateway/src/dress-code-image-http';
+import {
+  activeOutfitCatalogView,
+  recommendOutfits,
+} from '../../../apps/trip-workspace-service/src/dresscode/concept-recommendation';
+import { dresscodeV13CatalogView } from '../../../apps/trip-workspace-service/src/dresscode/dresscode-v13-catalog';
+import { recommendOutfits as recommendV13Outfits } from '../../../apps/trip-workspace-service/src/dresscode/dresscode-v13-recommendation';
 
 const spec = JSON.parse(readFileSync(resolve('docs/api/dresscode.openapi.json'), 'utf8'));
 const ajv = new Ajv({ strict: false, allErrors: true });
@@ -16,6 +22,168 @@ const validate = (name: string, value: unknown) => {
 };
 
 describe('typed Dresscode executable REST contract', () => {
+  it('accepts all v13 external image references and its six-choice response', () => {
+    const catalog = dresscodeV13CatalogView();
+    expect(catalog).toHaveLength(77);
+    for (const style of catalog) {
+      validate('TypedOutfitCatalogItem', style);
+      validate('TypedDresscodeOption', {
+        label: style.name,
+        value: { mode: 'REQUIRED', name: style.name },
+        outfit_id: style.id,
+      });
+      expect(style.reference_image?.usage_status).toBe('REFERENCE_ONLY');
+      validate('TypedOutfitReferenceImage', style.reference_image);
+    }
+    const result = recommendV13Outfits(
+      [
+        {
+          id,
+          activity_type: 'PHOTOGRAPHY',
+          provider: 'WOLFARI',
+          provider_place_id: 'dn-pho-co-hoi-an',
+          metadata: { category: 'old_quarter' },
+          plan_date: '2026-12-10',
+        },
+      ],
+      'ACTIVITY',
+      { as_of: '2026-12-10' },
+    );
+    expect(result.outfits.length + result.discovery_outfits.length).toBe(6);
+    validate('TypedOutfitLibrary', {
+      ...result,
+      schema_version: 2,
+      plan_version: 3,
+      scope: {
+        scope_type: 'ACTIVITY',
+        scope_key: `ACTIVITY:${id}`,
+        target_id: id,
+        plan_date: null,
+        session: null,
+        selection_mode: 'ALL',
+        activity_ids: [],
+      },
+      catalog,
+      assets: [],
+    });
+    validate('TypedOutfitVisitContext', {
+      activity_id: id,
+      place_type_tags: ['waterfall', 'trailhead'],
+    });
+  });
+  it('documents shared combination identities and atomic complete-pair contributions', () => {
+    validate('TypedDresscodeOption', {
+      label: 'Tự do',
+      value: { mode: 'FREE' },
+      combination_id: id,
+    });
+    validate('TypedDresscodeAddCombination', {
+      schema_version: 2,
+      expected_plan_version: 1,
+      color: { label: 'Tự do', value: { mode: 'FREE' } },
+      garment: { label: 'Áo dài', value: { mode: 'REQUIRED', name: 'Áo dài' } },
+    });
+    expect(
+      dresscodeRoute('POST', `/api/v1/trips/${id}/dresscode/proposals/${id}/combinations`),
+    ).toMatchObject({ action: 'ADD_COMBINATION', resourceId: id });
+  });
+  it('describes contextual outfit reads, attributed references and cleared catalog identities', () => {
+    const reference_image = {
+      url: 'https://example.com/ao-dai.jpg',
+      source_url: 'https://example.com/source',
+      attribution: 'Example source',
+      usage_status: 'REFERENCE_ONLY',
+    };
+    const item = { id: 'traditional_ao_dai', name: 'Áo dài truyền thống', reference_image };
+    validate('TypedOutfitLibrary', {
+      schema_version: 2,
+      plan_version: 3,
+      scope: {
+        scope_type: 'TRIP',
+        scope_key: 'TRIP',
+        selection_mode: 'ALL',
+        activity_ids: [],
+        target_id: null,
+        plan_date: null,
+        session: null,
+      },
+      outfits: [{ ...item, matched_activity_ids: [id], reason: 'Verified activity context' }],
+      catalog: [item],
+      assets: [],
+      reason: 'READY',
+    });
+    for (const outfit_id of ['ao-dai', null])
+      validate('TypedDresscodeOption', {
+        label: 'Áo dài',
+        value: { mode: 'REQUIRED', name: 'Áo dài' },
+        outfit_id,
+        reference_image: outfit_id ? reference_image : null,
+      });
+    const operation = spec.paths['/trips/{tripId}/dresscode/outfit-library'].get;
+    expect(operation.responses['200'].content['application/json'].schema.properties.data.$ref).toBe(
+      '#/components/schemas/TypedOutfitLibrary',
+    );
+    expect(
+      operation.parameters.find((parameter: { name: string }) => parameter.name === 'activity_ids'),
+    ).toMatchObject({ in: 'query', style: 'form', explode: false });
+    expect(operation.parameters.map((parameter: { name: string }) => parameter.name)).toEqual(
+      expect.arrayContaining(['scope_type', 'plan_date', 'session', 'expected_plan_version']),
+    );
+  });
+
+  it('accepts all 38 imported concepts, top-three results and link-only image references', () => {
+    const catalog = activeOutfitCatalogView();
+    expect(catalog).toHaveLength(38);
+    for (const item of catalog) validate('TypedOutfitCatalogItem', item);
+    const recommendation = recommendOutfits(
+      [
+        {
+          id,
+          activity_type: 'OTHER',
+          provider: null,
+          provider_place_id: null,
+          metadata: {},
+          plan_date: '2026-12-09',
+          place_type_tags: ['old_town'],
+          planned_duration_hours: 1,
+        },
+      ],
+      'ACTIVITY',
+    );
+    expect(recommendation.outfits).toHaveLength(3);
+    expect(recommendation.discovery_outfits.length).toBeGreaterThan(0);
+    for (const item of [...recommendation.outfits, ...recommendation.discovery_outfits])
+      validate('TypedOutfitSuggestion', item);
+    validate('TypedOutfitLibraryInput', {
+      schema_version: 2,
+      scope_type: 'ACTIVITY',
+      target_id: id,
+      expected_plan_version: 1,
+      per_visit_contexts: [{ activity_id: id, planned_duration_hours: 1 }],
+    });
+    expect(recommendation.missing_context.flatMap((item) => item.fields)).not.toContain(
+      'walking_level',
+    );
+    const context = ajv.compile({
+      $ref: '#/components/schemas/TypedOutfitVisitContext',
+      components: spec.components,
+    });
+    expect(context({ activity_id: id, walking_level: 1 })).toBe(false);
+    const reference = catalog.find((item) => item.id === 'ngu_than_hue')!.reference_image!;
+    expect(reference).toMatchObject({ usage_status: 'LINK_ONLY', url: null });
+    validate('TypedOutfitReferenceImage', reference);
+    const check = ajv.compile({
+      $ref: '#/components/schemas/TypedOutfitReferenceImage',
+      components: spec.components,
+    });
+    expect(check({ ...reference, url: 'https://example.com/unlicensed.jpg' })).toBe(false);
+    expect(
+      spec.paths['/trips/{tripId}/dresscode/outfit-library'].post.parameters.some(
+        (parameter: { name: string }) => parameter.name === 'Idempotency-Key',
+      ),
+    ).toBe(false);
+  });
+
   it('resolves every schema and documents only routed operations', () => {
     for (const name of Object.keys(spec.components.schemas))
       ajv.compile({ $ref: `#/components/schemas/${name}`, components: spec.components });
@@ -42,6 +210,40 @@ describe('typed Dresscode executable REST contract', () => {
       { mode: 'RECOMMENDED', name: 'Áo nhóm', accepted_variants: ['Tay ngắn'] },
     ])
       validate('TypedDresscodeOption', { label: 'Phương án', value, media_ids: [] });
+  });
+
+  it('documents and accepts an explicit FREE color in poll creation and contributions', () => {
+    validate('TypedDresscodeOpenPoll', {
+      schema_version: 2,
+      proposal_id: id,
+      closes_at: '2026-12-22T12:00:00Z',
+      expected_plan_version: 1,
+      questions: [
+        {
+          attribute: 'COLOR',
+          options: [
+            {
+              label: 'Trắng',
+              value: { mode: 'FIXED', primary_color: { name_vi: 'Trắng', hex: '#FFFFFF' } },
+            },
+            { label: 'Tự do', value: { mode: 'FREE' } },
+          ],
+        },
+      ],
+    });
+    validate('TypedDresscodeAddOption', {
+      schema_version: 2,
+      attribute: 'COLOR',
+      label: 'Tự do',
+      value: { mode: 'FREE' },
+      expected_plan_version: 1,
+    });
+    expect(spec.components.schemas.TypedDresscodeOpenPoll.description).toContain(
+      'FIXED or FREE color',
+    );
+    expect(spec.components.schemas.TypedDresscodeAddOption.description).toContain(
+      'FIXED or FREE for COLOR',
+    );
   });
 
   it('allows garment choices without accepted variants and preserves historical variants', () => {

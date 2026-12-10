@@ -346,7 +346,7 @@ export class DresscodeService {
     if (input.payload.schema_version === 2 && input.action === 'RECOMMEND')
       return this.previewColors(input);
     if (input.payload.schema_version === 2)
-      return new DresscodeV11Service(this.database).execute(input);
+      return new DresscodeV11Service(this.database, this.travel).execute(input);
     if (!ACTIONS.has(input.action)) return fail('VALIDATION_FAILED', 400);
     if (input.action === 'LIST') return this.list(input);
     if (input.action === 'PREVIEW_CLOTHING_NOTICES') return this.previewClothingNotices(input);

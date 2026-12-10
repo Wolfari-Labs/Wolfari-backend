@@ -1,5 +1,6 @@
 import { fail, instant, uuid } from '../trip-common';
 import { keys, object, scope, text, type Scope } from './domain';
+import { outfitById } from './outfit-catalog';
 
 export const ATTRIBUTES = ['COLOR', 'GARMENT'] as const;
 export type Attribute = (typeof ATTRIBUTES)[number];
@@ -27,6 +28,8 @@ export type TypedOption<A extends Attribute = Attribute> = {
   rule: RuleByAttribute[A];
   image_ids: string[];
   description?: string | null;
+  outfit_id?: string | null;
+  combination_id?: string | null;
 };
 export type TypedQuestion<A extends Attribute = Attribute> = {
   attribute_type: A;
@@ -139,7 +142,8 @@ export function normalizeRule(attribute: Attribute, raw: unknown): TypedRule {
 
 /** Only new published poll options are restricted; direct rules and existing ballots retain their modes. */
 export function assertPollRule(attribute: Attribute, rule: TypedRule): void {
-  if (attribute === 'COLOR' && rule.mode !== 'FIXED') return invalid('POLL_COLOR_MUST_BE_FIXED');
+  if (attribute === 'COLOR' && rule.mode !== 'FIXED' && rule.mode !== 'FREE')
+    return invalid('POLL_COLOR_MUST_BE_FIXED_OR_FREE');
   if (attribute === 'GARMENT' && rule.mode !== 'REQUIRED' && rule.mode !== 'FREE')
     return invalid('POLL_GARMENT_MUST_BE_REQUIRED_OR_FREE');
 }
@@ -191,18 +195,43 @@ export function normalizeSelection(raw: unknown): ScopeSelection {
 
 export function normalizeOption<A extends Attribute>(attribute: A, raw: unknown): TypedOption<A> {
   const value = object(raw);
-  keys(value, ['label', 'rule', 'image_ids', 'description']);
+  keys(value, ['label', 'rule', 'image_ids', 'description', 'outfit_id', 'combination_id']);
   const images = value.image_ids ?? [];
   if (!Array.isArray(images) || images.length > MAX_IMAGES_PER_OPTION)
     return invalid('IMAGE_LIMIT_EXCEEDED');
   const imageIds = images.map(uuid);
   if (new Set(imageIds).size !== imageIds.length) return invalid('DUPLICATE_IMAGE');
+  const rule = normalizeRule(attribute, value.rule) as RuleByAttribute[A];
+  const outfit = typeof value.outfit_id === 'string' ? outfitById(value.outfit_id) : undefined;
+  if (
+    value.outfit_id != null &&
+    (!outfit ||
+      attribute !== 'GARMENT' ||
+      !('name' in rule) ||
+      !['REQUIRED', 'RECOMMENDED'].includes(rule.mode) ||
+      rule.name !== outfit.name)
+  )
+    return invalid('INVALID_OUTFIT_REFERENCE');
   return {
     label: text(value.label, 100)!,
-    rule: normalizeRule(attribute, value.rule) as RuleByAttribute[A],
+    rule,
     image_ids: imageIds,
     description: text(value.description, 1000, true),
+    outfit_id: outfit?.id ?? null,
+    ...(value.combination_id != null ? { combination_id: uuid(value.combination_id) } : {}),
   };
+}
+
+/** Applies to new/changed writes; unchanged historical attachments are handled by the command service. */
+export function assertOptionImagePolicy(attribute: Attribute, option: TypedOption): void {
+  if (attribute !== 'GARMENT') return;
+  if (option.outfit_id) {
+    if (option.image_ids.length) return invalid('CATALOG_OUTFIT_MEDIA_NOT_ALLOWED');
+    if (option.label !== outfitById(option.outfit_id)?.name || option.description)
+      return invalid('CATALOG_OUTFIT_READ_ONLY');
+    return;
+  }
+  if (option.image_ids.length > 1) return invalid('CUSTOM_OUTFIT_SINGLE_IMAGE');
 }
 
 export function normalizeOptions<A extends Attribute>(
@@ -213,7 +242,10 @@ export function normalizeOptions<A extends Attribute>(
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_OPTIONS_PER_QUESTION)
     return invalid('INVALID_OPTION_COUNT');
   const options = raw.map((option) => normalizeOption(attribute, option));
-  if (new Set(options.map((option) => folded(option.label))).size !== options.length)
+  if (
+    !options.some((option) => option.combination_id) &&
+    new Set(options.map((option) => folded(option.label))).size !== options.length
+  )
     return invalid('DUPLICATE_OPTION_LABEL');
   return options;
 }
@@ -228,10 +260,72 @@ export function normalizeQuestions(raw: unknown): TypedQuestion[] {
     return { attribute_type: attribute, options: normalizeOptions(attribute, value.options) };
   });
   normalizeAttributes(questions.map((question) => question.attribute_type));
+  assertOptionCombinations(questions);
   return questions.sort(
     (left, right) =>
       ATTRIBUTES.indexOf(left.attribute_type) - ATTRIBUTES.indexOf(right.attribute_type),
   );
+}
+
+/** A paired ballot stores two typed rules for each complete outfit, with one shared identity. */
+export function assertOptionCombinations(questions: readonly TypedQuestion[]): boolean {
+  if (!questions.some((question) => question.options.some((option) => option.combination_id)))
+    return false;
+  if (
+    questions.length !== 2 ||
+    !ATTRIBUTES.every((attribute) =>
+      questions.some((question) => question.attribute_type === attribute),
+    )
+  )
+    return invalid('COMPLETE_COMBINATIONS_REQUIRED');
+  const colors = questions.find((question) => question.attribute_type === 'COLOR')!.options;
+  const garments = questions.find((question) => question.attribute_type === 'GARMENT')!.options;
+  const ids = colors.map((option) => option.combination_id);
+  if (
+    colors.length !== garments.length ||
+    ids.some((id) => !id) ||
+    new Set(ids).size !== ids.length ||
+    garments.some((option) => !option.combination_id || !ids.includes(option.combination_id)) ||
+    new Set(garments.map((option) => option.combination_id)).size !== garments.length
+  )
+    return invalid('COMPLETE_COMBINATIONS_REQUIRED');
+  for (const question of questions)
+    for (const option of question.options) assertPollRule(question.attribute_type, option.rule);
+  const combinations = colors.map((color) =>
+    combinationKey(
+      color.rule,
+      garments.find((garment) => garment.combination_id === color.combination_id)!.rule,
+    ),
+  );
+  if (new Set(combinations).size !== combinations.length) return invalid('DUPLICATE_COMBINATION');
+  return true;
+}
+
+/** Images, labels and historical variants do not create a different style/color choice. */
+export function combinationKey(color: TypedRule, garment: TypedRule): string {
+  return JSON.stringify([
+    color.mode === 'FIXED' ? color.primary_color.hex.toUpperCase() : color.mode,
+    'name' in garment ? folded(garment.name.trim()) : garment.mode,
+  ]);
+}
+
+export function assertCombinationAnswers(
+  options: readonly { id: string; attribute: Attribute; combination_id?: string | null }[],
+  answers: readonly BallotAnswer[],
+): void {
+  if (!options.some((option) => option.combination_id)) return;
+  const selected = answers.map((answer) =>
+    options.find(
+      (option) => option.id === answer.option_id && option.attribute === answer.attribute,
+    ),
+  );
+  if (
+    answers.length !== 2 ||
+    new Set(answers.map((answer) => answer.attribute)).size !== 2 ||
+    selected.some((option) => !option?.combination_id) ||
+    selected[0]!.combination_id !== selected[1]!.combination_id
+  )
+    return invalid('COMBINATION_SELECTION_REQUIRED');
 }
 
 function members(ids: MemberIds): Set<string> {

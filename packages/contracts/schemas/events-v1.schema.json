@@ -299,6 +299,22 @@
         {
           "properties": {
             "event_type": {
+              "const": "HolderHandoverRequested"
+            },
+            "producer": {
+              "const": "Finance"
+            },
+            "aggregate_type": {
+              "const": "Fund"
+            },
+            "payload": {
+              "$ref": "#/definitions/holderHandoverRequested"
+            }
+          }
+        },
+        {
+          "properties": {
+            "event_type": {
               "const": "ClosureRequested"
             },
             "producer": {
@@ -648,6 +664,25 @@
         },
         "status": {
           "enum": ["PENDING", "TRANSFER_REPORTED", "CONFIRMED", "WAIVED", "CANCELLED", "REVERSED"]
+        },
+        "finance_version": {
+          "$ref": "#/definitions/positiveInt"
+        }
+      }
+    },
+    "holderHandoverRequested": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fund_id", "trip_id", "handover_id", "finance_version"],
+      "properties": {
+        "fund_id": {
+          "$ref": "#/definitions/uuid"
+        },
+        "trip_id": {
+          "$ref": "#/definitions/uuid"
+        },
+        "handover_id": {
+          "$ref": "#/definitions/uuid"
         },
         "finance_version": {
           "$ref": "#/definitions/positiveInt"

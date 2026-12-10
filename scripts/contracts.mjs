@@ -88,13 +88,13 @@ async function validateCatalogs() {
   if (rpc.length !== 161 || new Set(catalogRpcKeys).size !== 161) {
     throw new Error('RPC_CATALOG_INVALID: expected 161 unique RPCs');
   }
-  if (events.length !== 19 || new Set(events.map((item) => item.event_type)).size !== 19) {
-    throw new Error('EVENT_CATALOG_INVALID: expected 19 unique events');
+  if (events.length !== 20 || new Set(events.map((item) => item.event_type)).size !== 20) {
+    throw new Error('EVENT_CATALOG_INVALID: expected 20 unique events');
   }
   const bindings = topology.queues.flatMap((queue) => queue.bindings);
   if (
-    bindings.length !== 19 ||
-    new Set(bindings).size !== 19 ||
+    bindings.length !== 20 ||
+    new Set(bindings).size !== 20 ||
     events.some((item) => !bindings.includes(item.event_type))
   ) {
     throw new Error('TOPOLOGY_INVALID: every event must have exactly one consumer binding');
@@ -105,7 +105,7 @@ async function validateCatalogs() {
         Array.isArray(item.oneOf) &&
         item.oneOf.some((value) => value.properties?.event_type?.const),
     )?.oneOf ?? [];
-  if (variants.length !== 19) throw new Error('EVENT_SCHEMA_INVALID: expected 19 event variants');
+  if (variants.length !== 20) throw new Error('EVENT_SCHEMA_INVALID: expected 20 event variants');
   const protoRpcKeys = [];
   for (const name of (await files(resolve(contracts, 'proto'))).filter((value) =>
     value.endsWith('.proto'),

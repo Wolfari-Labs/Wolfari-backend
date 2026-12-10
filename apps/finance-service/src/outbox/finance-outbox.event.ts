@@ -21,6 +21,7 @@ export interface FinanceOutboxRow {
 const supported = new Set([
   'ContributionRequested',
   'ContributionUpdated',
+  'HolderHandoverRequested',
   'ClosureRequested',
   'ClosureCancelled',
   'FinanceClosed',

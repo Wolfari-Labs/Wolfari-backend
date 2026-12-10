@@ -64,6 +64,13 @@ function payload(eventType: string): Record<string, unknown> {
         status: 'CONFIRMED',
         finance_version: 7,
       };
+    case 'HolderHandoverRequested':
+      return {
+        fund_id: id.fund,
+        trip_id: id.trip,
+        handover_id: id.request,
+        finance_version: 7,
+      };
     case 'ClosureRequested':
       return {
         fund_id: id.fund,
@@ -146,14 +153,14 @@ function errorCode(work: () => void): string | undefined {
 }
 
 describe('event contracts', () => {
-  it('validates fixtures for all 19 catalogued event types', () => {
-    expect(EVENT_CATALOG).toHaveLength(19);
+  it('validates fixtures for all 20 catalogued event types', () => {
+    expect(EVENT_CATALOG).toHaveLength(20);
     for (const entry of EVENT_CATALOG)
       expect(() => validateEventForPublish(event(entry.event_type))).not.toThrow();
   });
 
   it('publishes dedicated invitation, general Automation, Price Watch and export bindings', () => {
-    expect(EVENT_TOPOLOGY.queues.map((queue) => queue.bindings.length)).toEqual([2, 2, 1, 5, 5, 1, 3]);
+    expect(EVENT_TOPOLOGY.queues.map((queue) => queue.bindings.length)).toEqual([2, 2, 1, 6, 5, 1, 3]);
     expect(EVENT_TOPOLOGY.queues.find((queue) =>
       queue.name === 'wolfari.automation.dresscode-notifications.v1')?.bindings).toEqual(['PlanUpdated']);
     expect(
@@ -164,6 +171,7 @@ describe('event contracts', () => {
       'ContributionRequested',
       'ClosureRequested',
       'ContributionUpdated',
+      'HolderHandoverRequested',
       'ClosureCancelled',
       'FinanceClosed',
     ]);
@@ -181,6 +189,23 @@ describe('event contracts', () => {
     const value = event('ContributionUpdated');
     (value.payload as Record<string, unknown>).status = 'REVERSED';
     expect(() => validateEventForPublish(value)).not.toThrow();
+  });
+
+  it('requires the handover identity and consistent Fund, trip and finance version', () => {
+    const original = event('HolderHandoverRequested');
+    for (const patch of [
+      { handover_id: undefined },
+      { handover_id: 'invalid' },
+      { fund_id: id.user },
+      { trip_id: id.user },
+      { finance_version: 8 },
+    ])
+      expect(() =>
+        validateEventForPublish({
+          ...original,
+          payload: { ...(original.payload as Record<string, unknown>), ...patch },
+        }),
+      ).toThrow();
   });
 
   it.each([

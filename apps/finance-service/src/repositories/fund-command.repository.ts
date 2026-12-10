@@ -608,7 +608,7 @@ export class FundCommandRepository {
           version: 1,
           tripId: input.tripId,
           error: mapped.code,
-          ...(mapped.reason ? { reason: mapped.reason } : {}),
+          ...(isFinanceConflictReason(mapped.reason) ? { reason: mapped.reason } : {}),
         });
       }
     });

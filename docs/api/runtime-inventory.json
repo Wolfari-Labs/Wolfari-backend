@@ -109,12 +109,22 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/outfit-library",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/trips/{id}/dresscode/media",
       "document": "dresscode.openapi.json"
     },
     {
       "method": "GET",
       "path": "/api/v1/trips/{id}/dresscode/media/{id}",
+      "document": "dresscode.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/dresscode/proposals/{id}/combinations",
       "document": "dresscode.openapi.json"
     },
     {
@@ -960,7 +970,7 @@
     "contribution-management-http.ts": "6173449cc59358a7a8d40c7e226facd45b2ea2e632cf1503751ed0eaa296a400",
     "contribution-request-http.ts": "7c789e2101b6f82c50f4f11e1cffb1e353d69b94c3645f9747d51b818761b5c5",
     "dress-code-image-http.ts": "8924efa64d894d1b5c8c67910bf830297374e65acea6cf26bb2bda41f2b53024",
-    "dresscode-proxy.ts": "a77f3e82b9a102e8d8988aa1d297f94387642558f907e6d35cc6c4738418ead3",
+    "dresscode-proxy.ts": "dffd476edf3c48de0720c0241dd398d12eff1d383fb829d575b97d8d6ad28870",
     "expense-http.ts": "d85759333839eb195b70960ed8b5d63c56ea5e73c671819e6c89aa312cafdda0",
     "finance-history-http.ts": "0a293735654fcfc3e386137310d7f74af54abc6a197836c12c9d20b8996692a2",
     "finance-proxy.ts": "51207bc829c30f0aa54a3cd46529f951c3949eb39130f1b785ad7a407b7156ab",
@@ -986,7 +996,7 @@
     "travel-places-proxy.ts": "4c30cd91e69a0ccadddeedbda41bb9715251b2ee6c17bd3b004f5de162ff5705",
     "travel-proxy.ts": "1f22a39dca412da1413daeb2b153274787bb630d1d5ea243dc4ba88a1c0b9caf",
     "trip-cover-http.ts": "abfb427c83eb760a7e8a91a5e84b503755fe9b7d8febd300358d71ea22238d96",
-    "trip-http.ts": "d29d5194db3d15604fe32c846becfb339959c1cf7f1a5d6c8dedde03b0941db9",
+    "trip-http.ts": "970b2519ad84844721c303de7af21147c765698fe831a8b22ed45521fea7121b",
     "trip-proxy.ts": "6c56809d0bf0a94c76dce227059767db4c1c50a6cb3fff73943b905f3e752e0e",
     "trip-tools-proxy.ts": "c823930aeefead5755e43adcb6b414879d6bd6d6d1ed1bdbab5124ef888ce18c"
   }

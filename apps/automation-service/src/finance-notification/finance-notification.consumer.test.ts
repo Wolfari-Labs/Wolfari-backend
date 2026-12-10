@@ -105,7 +105,13 @@ function message(headers: Record<string, unknown> = {}): ConsumeMessage {
   } as ConsumeMessage;
 }
 describe('Finance notification broker ownership and acknowledgements', () => {
-  it.each(['ClosureRequested', 'ContributionUpdated', 'ClosureCancelled', 'FinanceClosed'])(
+  it.each([
+    'ClosureRequested',
+    'ContributionUpdated',
+    'ClosureCancelled',
+    'FinanceClosed',
+    'HolderHandoverRequested',
+  ])(
     'dispatches %s through the same commit-before-ACK path',
     async (type) => {
       const h = await start();
@@ -127,13 +133,22 @@ describe('Finance notification broker ownership and acknowledgements', () => {
           status: 'TRANSFER_REPORTED',
           finance_version: body.aggregate_version,
         };
+      if (type === 'HolderHandoverRequested')
+        body.payload = {
+          fund_id: body.aggregate_id,
+          trip_id: body.trip_id,
+          handover_id: randomUUID(),
+          finance_version: body.aggregate_version,
+        };
       value.content = Buffer.from(JSON.stringify(body));
       receive(value);
       await drain();
       expect(h.service.process.mock.calls[0]?.[0]).toMatchObject({
-        ...(type !== 'ContributionUpdated'
-          ? { closureId: body.payload.closure_id }
-          : { contributionId: body.payload.contribution_id }),
+        ...(type === 'HolderHandoverRequested'
+          ? { handoverId: body.payload.handover_id }
+          : type !== 'ContributionUpdated'
+            ? { closureId: body.payload.closure_id }
+            : { contributionId: body.payload.contribution_id }),
       });
       expect(channel.ack).toHaveBeenCalledWith(value);
     },
@@ -148,6 +163,7 @@ describe('Finance notification broker ownership and acknowledgements', () => {
     expect(h.worker.connected).toBe(true);
     expect(channel.bindQueue.mock.calls).toEqual([
       [queue, 'wolfari.events.v1', 'ContributionRequested'],
+      [queue, 'wolfari.events.v1', 'HolderHandoverRequested'],
       [queue, 'wolfari.events.v1', 'ClosureRequested'],
       [queue, 'wolfari.events.v1', 'ContributionUpdated'],
       [queue, 'wolfari.events.v1', 'ClosureCancelled'],

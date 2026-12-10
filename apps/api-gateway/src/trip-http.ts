@@ -204,6 +204,7 @@ export function grpcFailure(
   if (domain?.code === 'VALIDATION_FAILED') {
     const reason = domain.details?.reason;
     const exposeReason =
+      reason === 'CONTRIBUTION_DUE_AT_PAST' ||
       validationContext === 'dss' ||
       (validationContext === 'apply' && reason === 'PARTIAL_DEPENDENCY_GROUP');
     return fail(response, 400, 'VALIDATION_FAILED', {
