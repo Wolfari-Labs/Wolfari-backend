@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Database suites start isolated PostgreSQL containers; bound concurrency with CLI fixtures.
+    maxWorkers: 2,
     include: [
       'packages/*/src/**/*.test.ts',
       'apps/*/src/**/*.test.ts',

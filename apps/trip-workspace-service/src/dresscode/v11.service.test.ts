@@ -538,9 +538,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     const today = new Date().toISOString().slice(0, 10);
     const research = CONCEPT_RANKING_DATA.trend_research;
     const hasTrendBoost = today >= research.published_on && today <= research.valid_through;
-    const expected = hasTrendBoost
-      ? ['clean_fit', 'retro_70s', 'denim_on_denim', 'korean_casual', 'so_mi_du_lich']
-      : ['clean_fit', 'denim_on_denim', 'korean_casual', 'retro_70s', 'so_mi_du_lich'];
+    const expected = ['casual_nang_dong', hasTrendBoost ? 'retro_70s' : 'denim_on_denim'];
     for (const [scope, matchingIds] of [
       [{}, [work.activityId, cultureActivityId]],
       [
@@ -553,9 +551,17 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     ] as [Record<string, unknown>, string[]][]) {
       const result = await execute(work, 'OUTFIT_LIBRARY', scope, work.member);
       expect((result.outfits as { id: string }[]).map((item) => item.id)).toEqual(expected);
-      for (const item of result.outfits as { matched_activity_ids: string[] }[])
+      expect(result.discovery_outfits).toEqual([
+        expect.objectContaining({ id: 'ao_dai', kind: 'special' }),
+      ]);
+      const suggestions = [
+        ...(result.outfits as { matched_activity_ids: string[] }[]),
+        ...(result.discovery_outfits as { matched_activity_ids: string[] }[]),
+      ];
+      expect(suggestions).toHaveLength(3);
+      for (const item of suggestions)
         expect([...item.matched_activity_ids].sort()).toEqual([...matchingIds].sort());
-      expect(result.catalog).toHaveLength(77);
+      expect(result.catalog).toHaveLength(62);
       expect(result).toMatchObject({
         schema_version: 2,
         plan_version: before.versions.plan_version,
@@ -887,7 +893,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
         },
       ],
     });
-    expect(manual.catalog).toHaveLength(77);
+    expect(manual.catalog).toHaveLength(62);
     const preview = await execute(
       work,
       'OUTFIT_LIBRARY',
@@ -904,7 +910,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     expect(preview.reason).toBe('READY');
     // The category fallback omits photo/theme-only Preppy for an ordinary saved visit.
     expect(new Set((preview.outfits as { id: string }[]).map((item) => item.id))).toEqual(
-      new Set(['retro_70s', 'korean_casual', 'clean_fit', 'denim_on_denim']),
+      new Set(['casual_nang_dong', 'retro_70s', 'denim_on_denim']),
     );
     expect(await storedSnapshot(work)).toEqual(before);
     expect((await execute(work, 'OUTFIT_LIBRARY')).reason).toBe('NEED_CONTEXT');
@@ -921,7 +927,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     await pool.query('DELETE FROM activities WHERE id=$1', [work.activityId]);
     const empty = await execute(work, 'OUTFIT_LIBRARY');
     expect(empty).toMatchObject({ outfits: [], reason: 'NEED_ACTIVITIES' });
-    expect(empty.catalog).toHaveLength(77);
+    expect(empty.catalog).toHaveLength(62);
   });
 
   it('persists a new concept identity and keeps its link-only image through a complete poll', async () => {
@@ -1042,7 +1048,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     expect(initial).toMatchObject({
       outfit_id: 'ao-dai',
       media_ids: [privateMediaId],
-      reference_image: { attribution: 'ASTOUD', usage_status: 'REFERENCE_ONLY' },
+      reference_image: { attribution: 'Lavender', usage_status: 'REFERENCE_ONLY' },
     });
     const roundId = await open(work, proposed);
     for (const actor of [work.owner, work.member])
@@ -1085,30 +1091,51 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     });
   });
 
-  it('validates a complete joint ballot before writing any choice, receipt, audit or first-vote lock', async () => {
+  it.each([
+    ['a missing garment answer', 'missingGarment'],
+    ['a missing color answer', 'missingColor'],
+    ['a duplicate color answer', 'duplicateColor'],
+    ['an unknown garment option', 'unknownGarment'],
+    ['a color option submitted as a garment answer', 'wrongAttribute'],
+  ] as const)(
+    'rejects %s before writing any choice, receipt, audit or first-vote lock',
+    async (_label, invalidCase) => {
+      const work = await workspace();
+      const proposed = await proposal(work);
+      const roundId = await open(work, proposed);
+      const snapshot = await state(work);
+      const color = option(snapshot, proposed, roundId, 'COLOR');
+      const garment = option(snapshot, proposed, roundId, 'GARMENT');
+      const colorAnswer = { attribute: 'COLOR', option_id: color };
+      const garmentAnswer = { attribute: 'GARMENT', option_id: garment };
+      const invalidAnswers = {
+        missingGarment: [colorAnswer],
+        missingColor: [garmentAnswer],
+        duplicateColor: [colorAnswer, colorAnswer],
+        unknownGarment: [colorAnswer, { attribute: 'GARMENT', option_id: randomUUID() }],
+        wrongAttribute: [colorAnswer, { attribute: 'GARMENT', option_id: color }],
+      };
+      const before = await storedSnapshot(work);
+      await expect(
+        execute(
+          work,
+          'VOTE',
+          { poll_id: roundId, answers: invalidAnswers[invalidCase] },
+          work.member,
+        ),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+      expect(await storedSnapshot(work)).toEqual(before);
+    },
+  );
+
+  it('records and revises a complete joint ballot without rewriting the first-vote lock', async () => {
     const work = await workspace();
     const proposed = await proposal(work);
     const roundId = await open(work, proposed);
     const snapshot = await state(work);
     const color = option(snapshot, proposed, roundId, 'COLOR');
     const garment = option(snapshot, proposed, roundId, 'GARMENT');
-    const validAnswers = [
-      { attribute: 'COLOR', option_id: color },
-      { attribute: 'GARMENT', option_id: garment },
-    ];
     const before = await storedSnapshot(work);
-    for (const answers of [
-      [validAnswers[0]],
-      [validAnswers[1]],
-      [validAnswers[0], validAnswers[0]],
-      [validAnswers[0], { attribute: 'GARMENT', option_id: randomUUID() }],
-      [validAnswers[0], { attribute: 'GARMENT', option_id: color }],
-    ]) {
-      await expect(
-        execute(work, 'VOTE', { poll_id: roundId, answers }, work.member),
-      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-      expect(await storedSnapshot(work)).toEqual(before);
-    }
     await vote(work, roundId, work.member, { COLOR: color, GARMENT: garment });
     const after = await storedSnapshot(work);
     expect(after.state.votes).toHaveLength(2);

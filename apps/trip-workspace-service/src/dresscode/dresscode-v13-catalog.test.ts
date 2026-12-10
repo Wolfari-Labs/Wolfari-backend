@@ -17,13 +17,26 @@ import {
 } from './dresscode-v13-destinations';
 
 describe('v13 source catalog', () => {
-  it('loads every style and category without a dangling mapping', () => {
-    expect(DRESSCODE_V13_STYLES).toHaveLength(76);
-    expect([...DRESSCODE_V13_OUTFIT_IDS]).toEqual(
-      DRESSCODE_V13_DATA.styles.map((style) => v13StylePersistenceId(style.id)),
+  it('exposes the curated library while preserving every source and added persistence identity', () => {
+    expect(DRESSCODE_V13_DATA.styles).toHaveLength(77);
+    expect(DRESSCODE_V13_STYLES).toHaveLength(62);
+    expect(DRESSCODE_V13_OUTFIT_IDS).toHaveLength(78);
+    expect(new Set(DRESSCODE_V13_OUTFIT_IDS)).toEqual(
+      new Set([
+        ...DRESSCODE_V13_DATA.styles.map((style) => v13StylePersistenceId(style.id)),
+        'do_bo_nhiet_doi',
+      ]),
     );
-    expect(DRESSCODE_V13_STYLES.some((style) => style.id === 'retro_tracksuit_90s')).toBe(false);
+    expect(DRESSCODE_V13_STYLES.filter((style) => /casual/i.test(style.name))).toEqual([
+      expect.objectContaining({ id: 'casual_nang_dong', name: 'Casual' }),
+    ]);
+    for (const id of ['retro_tracksuit_90s', 'clean_fit', 'korean_casual'])
+      expect(DRESSCODE_V13_STYLES.some((style) => style.id === id)).toBe(false);
     expect(v13StyleById('retro_tracksuit_90s')?.name).toBe('Retro Tracksuit 90s');
+    expect(v13StyleById('clean_fit')?.name).toBe('Clean Fit');
+    expect(DRESSCODE_V13_STYLES).toContainEqual(
+      expect.objectContaining({ id: 'do_bo_nhiet_doi', name: 'Đồ bộ nhiệt đới' }),
+    );
     expect(DRESSCODE_V13_DATA.category_candidates).toHaveLength(35);
     expect(DRESSCODE_V13_DATA.destination_candidates).toHaveLength(20);
     expect(() => validateDresscodeV13Dataset(DRESSCODE_V13_DATA)).not.toThrow();
@@ -43,13 +56,19 @@ describe('v13 source catalog', () => {
   });
 
   it('deduplicates display identities without dropping the more specific source conditions', () => {
-    expect(DRESSCODE_V13_MAPPINGS).toHaveLength(236);
+    expect(DRESSCODE_V13_MAPPINGS).toHaveLength(154);
     expect(
       DRESSCODE_V13_MAPPINGS.reduce((total, mapping) => total + mapping.variants.length, 0),
-    ).toBe(239);
+    ).toBe(157);
+    const visibleIds = new Set(DRESSCODE_V13_STYLES.map((style) => style.id));
+    expect(DRESSCODE_V13_MAPPINGS.every((mapping) => visibleIds.has(mapping.outfit_id))).toBe(true);
     expect(
-      DRESSCODE_V13_MAPPINGS.some((mapping) => mapping.style_id === 'retro_tracksuit_90s'),
-    ).toBe(false);
+      new Set(
+        DRESSCODE_V13_MAPPINGS.map((mapping) =>
+          JSON.stringify([mapping.scope, mapping.scope_id, mapping.style_id]),
+        ),
+      ).size,
+    ).toBe(DRESSCODE_V13_MAPPINGS.length);
     for (const [destination, styleId] of [
       ['da_lat_cau_dat', 'preppy_hoc_duong'],
       ['da_lat_cau_dat', 'cottagecore_dong_que'],
@@ -91,8 +110,9 @@ describe('v13 source catalog', () => {
 
   it('keeps unmapped styles searchable while distinguishing them from automatic candidates', () => {
     const libraryOnly = DRESSCODE_V13_STYLES.filter((style) => style.catalog_only);
-    expect(libraryOnly).toHaveLength(24);
-    expect(libraryOnly.some((style) => style.style_id === 'rugby_casual')).toBe(true);
+    expect(libraryOnly).toHaveLength(20);
+    for (const id of ['anime_cosplay', 'do_bo_nhiet_doi'])
+      expect(libraryOnly.some((style) => style.style_id === id)).toBe(true);
     const view = dresscodeV13CatalogView();
     view[0]!.outfit_examples.push('changed on caller');
     expect(dresscodeV13CatalogView()[0]!.outfit_examples).not.toContain('changed on caller');

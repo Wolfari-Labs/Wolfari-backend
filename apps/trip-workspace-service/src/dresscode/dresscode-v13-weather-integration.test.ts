@@ -150,7 +150,10 @@ describe('v13 outfit preview provider boundary', () => {
     const result = await new DresscodeV11Service(f.database, {
       rankDresscode: f.rankDresscode,
     }).execute(f.input);
-    expect(result.catalog).toHaveLength(77);
+    expect(result.catalog).toHaveLength(62);
+    expect(result.outfits).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'casual_nang_dong' })]),
+    );
     expect(f.query.mock.calls.filter(([sql]) => sql === ACCESS_SQL)).toHaveLength(2);
   });
 });

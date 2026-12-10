@@ -46,7 +46,7 @@ const hoiAn = (overrides: Partial<OutfitActivityContext> = {}) =>
 describe('v13 recommendation integration', () => {
   it('keeps colors independent and carries canonical reference images into recommendations', () => {
     const catalog = dresscodeV13CatalogView();
-    expect(catalog).toHaveLength(76);
+    expect(catalog).toHaveLength(62);
     expect(catalog.every((style) => style.recommended_colors.length === 0)).toBe(true);
     expect(catalog.every((style) => style.reference_image?.usage_status === 'REFERENCE_ONLY')).toBe(
       true,
@@ -95,7 +95,8 @@ describe('v13 recommendation integration', () => {
       ]),
     );
     expect(result.outfits.some((item) => item.id === 'ao_dai')).toBe(false);
-    expect(items(result).length).toBeLessThanOrEqual(6);
+    expect(items(result)).toHaveLength(3);
+    expect(result.outfits[0]?.id).toBe('casual_nang_dong');
     expect(new Set(items(result).map((item) => item.id)).size).toBe(items(result).length);
   });
 
@@ -150,10 +151,10 @@ describe('v13 recommendation integration', () => {
       duration_minutes: 60,
     });
     const baseline = recommendOutfits([museum, nature], 'DAY', OPTIONS);
-    expect(items(baseline).some((item) => item.id === 'clean_fit')).toBe(true);
-    expect(v13MappingsForActivity(nature).some((mapping) => mapping.style_id === 'clean_fit')).toBe(
-      false,
-    );
+    expect(items(baseline).some((item) => item.id === 'old_money_co_dien')).toBe(true);
+    expect(
+      v13MappingsForActivity(nature).some((mapping) => mapping.style_id === 'old_money_co_dien'),
+    ).toBe(false);
     const blocked = recommendOutfits(
       [
         museum,
@@ -161,14 +162,14 @@ describe('v13 recommendation integration', () => {
           ...nature,
           metadata: {
             ...nature.metadata,
-            dresscode_rules: { clean_fit: { status: 'BLOCK' } },
+            dresscode_rules: { old_money_co_dien: { status: 'BLOCK' } },
           },
         },
       ],
       'DAY',
       OPTIONS,
     );
-    expect(items(blocked).some((item) => item.id === 'clean_fit')).toBe(false);
+    expect(items(blocked).some((item) => item.id === 'old_money_co_dien')).toBe(false);
   });
 
   it.each(['DAY', 'SESSION', 'TRIP'] as const)(
@@ -212,7 +213,9 @@ describe('v13 recommendation integration', () => {
       resolution: 'DAILY_FORECAST_PROXY',
     });
     const result = recommendOutfits([visit], 'ACTIVITY', OPTIONS);
-    expect(score(result, 'clean_fit')).toBeCloseTo(0.5 * 0.7 + 0.3 * (98 / 209) + 0.2 * 0.5);
+    expect(score(result, 'old_money_co_dien')).toBeCloseTo(
+      0.5 * 0.7 + 0.3 * (98 / 209) + 0.2 * 0.5,
+    );
   });
 
   it.each([
@@ -231,7 +234,7 @@ describe('v13 recommendation integration', () => {
       expect(v13Weather(visit, NOW)).toBeNull();
       const missing = recommendOutfits([activity()], 'ACTIVITY', OPTIONS);
       const invalid = recommendOutfits([visit], 'ACTIVITY', OPTIONS);
-      expect(score(invalid, 'clean_fit')).toBeCloseTo(score(missing, 'clean_fit'));
+      expect(score(invalid, 'old_money_co_dien')).toBeCloseTo(score(missing, 'old_money_co_dien'));
     },
   );
 
@@ -301,16 +304,19 @@ describe('v13 recommendation integration', () => {
   });
 
   it('expires broad-group trend proxies without issuing live-trend labels or treating no evidence as popularity', () => {
-    expect(v13Trend('clean_fit', '2026-12-10')).toMatchObject({
+    expect(v13Trend('old_money_co_dien', '2026-12-10')).toMatchObject({
       status: 'supported_group_proxy',
       live_trend_label_authorized: false,
     });
-    expect(v13Trend('clean_fit', '2028-01-01')).toMatchObject({ score: 0, status: 'expired' });
-    expect(v13Trend('clean_fit', '2026-01-01')).toMatchObject({
+    expect(v13Trend('old_money_co_dien', '2028-01-01')).toMatchObject({
+      score: 0,
+      status: 'expired',
+    });
+    expect(v13Trend('old_money_co_dien', '2026-01-01')).toMatchObject({
       score: 0,
       status: 'not_yet_published',
     });
-    expect(v13Trend('rugby_casual', '2026-12-10')).toMatchObject({
+    expect(v13Trend('anime_cosplay', '2026-12-10')).toMatchObject({
       score: 0,
       status: 'unsupported',
     });
@@ -318,7 +324,7 @@ describe('v13 recommendation integration', () => {
       ...OPTIONS,
       as_of: '2028-01-01',
     });
-    expect(score(expired, 'clean_fit')).toBeCloseTo(0.35 / 0.8);
+    expect(score(expired, 'old_money_co_dien')).toBeCloseTo(0.35 / 0.8);
   });
 
   it('does not add score for duration, group composition, family, or ordinary activity labels', () => {
@@ -355,8 +361,8 @@ describe('v13 recommendation integration', () => {
     const first = recommendOutfits([dayOne], 'ACTIVITY', OPTIONS);
     const second = recommendOutfits([dayTwo], 'ACTIVITY', OPTIONS);
     const trip = recommendOutfits([dayOne, dayTwo], 'TRIP', OPTIONS);
-    expect(score(trip, 'clean_fit')).toBeCloseTo(
-      (score(first, 'clean_fit') + score(second, 'clean_fit')) / 2,
+    expect(score(trip, 'casual_nang_dong')).toBeCloseTo(
+      (score(first, 'casual_nang_dong') + score(second, 'casual_nang_dong')) / 2,
     );
   });
 

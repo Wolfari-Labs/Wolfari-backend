@@ -3,22 +3,28 @@
 Updated: 2026-12-10.
 
 The current outfit-library workflow uses `Wolfari_Dresscode_3_tieu_chi_v13.json`
-through a typed, self-contained source snapshot. It exposes all 77 styles,
-including 24 library-only styles, and ranks candidates from 35 category mappings
+through a typed, self-contained source snapshot. Its curated library exposes 62 styles,
+including 20 library-only styles, and ranks candidates from 35 category mappings
 or a reviewed exact destination identity. The previous v4 engine remains available
 for historical compatibility; new workflow calls use `dresscode-v13-recommendation.ts`.
 
 ## Catalog and persistence
 
 - The source SHA-256 identifies the supplied dataset; the original JSON/XLSX are unchanged.
-- The 244 source candidate rows become 241 unique scope/place/style mappings.
-  Every source variant is retained. Photo/activity restrictions apply after deduplication,
-  so an ordinary duplicate cannot bypass a stricter condition.
+- The original 77-style source snapshot remains unchanged. The current library hides
+  Clean Fit, Retro Tracksuit 90s and redundant Casual names while retaining their
+  persisted identities for previously saved choices. Casual and the added Đồ bộ
+  nhiệt đới remain available under their current display names.
+- Curating the 244 source candidate rows leaves 154 active scope/place/style mappings,
+  retaining all 157 variants for those visible styles. Photo/activity restrictions
+  apply after deduplication, so an ordinary duplicate cannot bypass a stricter condition.
 - `korean_casual` retains its existing exact name. Renamed IDs `normcore` and
   `nautical_casual` use `v13:normcore` and `v13:nautical_casual` for new writes.
   All 58 historical ID/name pairs remain valid and readable.
 - Trip V020 extends the exact outfit-reference validator to 134 accepted pairs.
   It does not rewrite any option, vote, decision or prior migration.
+  V021 accepts the current Casual name alongside its historical name; V022 adds
+  Đồ bộ nhiệt đới without changing historical references.
 - The follow-up image update displays supplied and researched external references.
   Each reference retains its source, attribution and review status; original source
   review fields remain unchanged. See `dresscode-v13-images.md` for coverage and
@@ -66,8 +72,10 @@ Swimwear requires an explicit swimming activity plus an acknowledged venue rule.
 These rules do not certify equipment, materials, cultural appropriateness or venue
 permission; unresolved conditions retain `review_required` and source cautions.
 
-There are at most six unique suggestions in total. Destination-specific choices
-are separate and apply only to a single ACTIVITY, never silently to a whole trip.
+There are at most three unique suggestions in total. ACTIVITY scopes prioritize
+destination-specific choices, then Casual; wider scopes start with Casual.
+Destination-specific choices remain separate and may span a wider scope only when
+they fit every selected occurrence.
 DAY/SESSION require 60% coverage; TRIP requires 70% overall and at least 50% on
 each day. Missing categories/dates do not disappear from the requested scope.
 Duration weights aggregation only, with an explicit 60-minute fallback; TRIP
@@ -90,8 +98,8 @@ color model and its two stored coefficients are unchanged.
 ## Delivery and checks
 
 The Web browser mirror and OpenAPI-generated types use the same catalog, policy
-and recommender. The UI permits all 77 styles in manual search, displays sourced
-external reference images and shows up to six recommendations. Image display
+and recommender. The UI permits the 62 curated styles in manual search, displays sourced
+external reference images and shows up to three recommendations. Image display
 does not change the independent review status in the source dataset.
 
 Validation covers catalog integrity, executable API schemas, contextual ranking,

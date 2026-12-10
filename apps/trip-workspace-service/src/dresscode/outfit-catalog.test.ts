@@ -9,9 +9,13 @@ import {
 import { normalizeOption } from './v11-domain';
 
 describe('v13 outfit catalog integration', () => {
-  it('exposes 76 styles while retaining old saved IDs and exact names', () => {
-    expect(OUTFIT_CATALOG).toHaveLength(76);
-    expect(outfitCatalogView()).toHaveLength(76);
+  it('exposes the 62 curated styles while retaining old saved IDs and exact names', () => {
+    expect(OUTFIT_CATALOG).toHaveLength(62);
+    expect(outfitCatalogView()).toHaveLength(62);
+    expect(outfitCatalogView().some((item) => item.id === 'clean_fit')).toBe(false);
+    expect(outfitById('clean_fit')?.name).toBe('Clean Fit');
+    expect(outfitById('casual_nang_dong')?.name).toBe('Casual');
+    expect(outfitById('do_bo_nhiet_doi')?.name).toBe('Đồ bộ nhiệt đới');
     expect(outfitById('ao-dai')?.name).toBe('Áo dài');
     expect(outfitById('european-debay')?.name).toBe('Quý tộc châu Âu');
     expect(outfitById('traditional_ao_dai')?.name).toBe('Áo dài truyền thống');

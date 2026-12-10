@@ -16,15 +16,24 @@ const spec = JSON.parse(readFileSync(resolve('docs/api/dresscode.openapi.json'),
 const ajv = new Ajv({ strict: false, allErrors: true });
 addFormats(ajv);
 const id = '10000000-0000-4000-8000-000000000001';
+const validators = new Map<string, ReturnType<typeof ajv.compile>>();
+const schema = (name: string) => {
+  let check = validators.get(name);
+  if (!check) {
+    check = ajv.compile({ $ref: `#/components/schemas/${name}`, components: spec.components });
+    validators.set(name, check);
+  }
+  return check;
+};
 const validate = (name: string, value: unknown) => {
-  const check = ajv.compile({ $ref: `#/components/schemas/${name}`, components: spec.components });
+  const check = schema(name);
   expect(check(value), JSON.stringify(check.errors)).toBe(true);
 };
 
 describe('typed Dresscode executable REST contract', () => {
-  it('accepts all v13 external image references and its six-choice response', () => {
+  it('accepts all curated v13 external image references and its three-choice response', () => {
     const catalog = dresscodeV13CatalogView();
-    expect(catalog).toHaveLength(77);
+    expect(catalog).toHaveLength(62);
     for (const style of catalog) {
       validate('TypedOutfitCatalogItem', style);
       validate('TypedDresscodeOption', {
@@ -49,7 +58,9 @@ describe('typed Dresscode executable REST contract', () => {
       'ACTIVITY',
       { as_of: '2026-12-10' },
     );
-    expect(result.outfits.length + result.discovery_outfits.length).toBe(6);
+    expect(result.outfits.length + result.discovery_outfits.length).toBe(3);
+    expect(result.outfits[0]?.id).toBe('casual_nang_dong');
+    expect(result.discovery_outfits.some((outfit) => outfit.id === 'ao_dai')).toBe(true);
     validate('TypedOutfitLibrary', {
       ...result,
       schema_version: 2,
@@ -164,18 +175,12 @@ describe('typed Dresscode executable REST contract', () => {
     expect(recommendation.missing_context.flatMap((item) => item.fields)).not.toContain(
       'walking_level',
     );
-    const context = ajv.compile({
-      $ref: '#/components/schemas/TypedOutfitVisitContext',
-      components: spec.components,
-    });
+    const context = schema('TypedOutfitVisitContext');
     expect(context({ activity_id: id, walking_level: 1 })).toBe(false);
     const reference = catalog.find((item) => item.id === 'ngu_than_hue')!.reference_image!;
     expect(reference).toMatchObject({ usage_status: 'LINK_ONLY', url: null });
     validate('TypedOutfitReferenceImage', reference);
-    const check = ajv.compile({
-      $ref: '#/components/schemas/TypedOutfitReferenceImage',
-      components: spec.components,
-    });
+    const check = schema('TypedOutfitReferenceImage');
     expect(check({ ...reference, url: 'https://example.com/unlicensed.jpg' })).toBe(false);
     expect(
       spec.paths['/trips/{tripId}/dresscode/outfit-library'].post.parameters.some(
@@ -185,8 +190,7 @@ describe('typed Dresscode executable REST contract', () => {
   });
 
   it('resolves every schema and documents only routed operations', () => {
-    for (const name of Object.keys(spec.components.schemas))
-      ajv.compile({ $ref: `#/components/schemas/${name}`, components: spec.components });
+    for (const name of Object.keys(spec.components.schemas)) schema(name);
     for (const [path, item] of Object.entries(spec.paths)) {
       for (const method of Object.keys(item as object).filter((key) =>
         /^(get|post|put|patch|delete)$/.test(key),

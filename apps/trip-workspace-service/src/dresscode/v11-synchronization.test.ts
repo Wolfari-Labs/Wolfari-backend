@@ -429,7 +429,7 @@ describe('typed Dresscode context synchronization on isolated PostgreSQL', () =>
     const activityId = work.activityIds[0]!;
     const scope = { scope_type: 'ACTIVITY', target_id: activityId };
     const official = await confirm(work, scope);
-    const draftId = await proposal(work, scope);
+    const draftId = await proposal(work, { ...scope, base_decision_id: official.decisionId });
     const opened = await execute(work, 'OPEN_POLL', {
       proposal_id: draftId,
       closes_at: new Date(Date.now() + 3_600_000).toISOString(),

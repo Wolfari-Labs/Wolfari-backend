@@ -229,8 +229,14 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
     ).allowed;
   }
 
-  async function openPoll(work: Workspace, seconds = 3600) {
-    const proposalId = await proposal(work, ['COLOR']);
+  async function openPoll(
+    work: Workspace,
+    { seconds = 3600, baseDecisionId }: { seconds?: number; baseDecisionId?: string } = {},
+  ) {
+    const proposalId = await proposal(work, ['COLOR'], {
+      scope_type: 'TRIP',
+      ...(baseDecisionId ? { base_decision_id: baseDecisionId } : {}),
+    });
     const deadline = (
       await pool.query<{ deadline: Date }>(
         "SELECT clock_timestamp()+$1::double precision*interval '1 second' AS deadline",
@@ -253,7 +259,10 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
   it('keeps unchanged attribute sources after aggregate replacement and retires only replaced sources', async () => {
     const work = await workspace();
     const initial = await confirm(work, ['COLOR', 'GARMENT']);
-    const color = await confirm(work, ['COLOR']);
+    const color = await confirm(work, ['COLOR'], {
+      scope_type: 'TRIP',
+      base_decision_id: initial.decisionId,
+    });
     const active = (
       await pool.query<{
         id: string;
@@ -277,7 +286,10 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
     ]);
     expect(delayed.cancelled_source_ids).not.toContain(initial.sourceId);
 
-    const replacement = await confirm(work, ['GARMENT']);
+    const replacement = await confirm(work, ['GARMENT'], {
+      scope_type: 'TRIP',
+      base_decision_id: color.decisionId,
+    });
     expect(await allowed(work, initial.sourceId)).toBe(false);
     expect(await allowed(work, color.sourceId)).toBe(true);
     expect(await allowed(work, replacement.sourceId)).toBe(true);
@@ -299,7 +311,10 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
   it('cancels a replacement draft without retiring the official decision or its notification', async () => {
     const work = await workspace();
     const official = await confirm(work, ['COLOR', 'GARMENT']);
-    const draft = await proposal(work, ['COLOR']);
+    const draft = await proposal(work, ['COLOR'], {
+      scope_type: 'TRIP',
+      base_decision_id: official.decisionId,
+    });
     const cancelled = await execute(work, 'CANCEL_PROPOSAL', { proposal_id: draft });
     expect(await allowed(work, official.sourceId)).toBe(true);
     const active = (
@@ -338,7 +353,7 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
 
   it('suppresses an expired poll before any command materializes its CLOSED state', async () => {
     const work = await workspace();
-    const poll = await openPoll(work, 2);
+    const poll = await openPoll(work, { seconds: 2 });
     expect(await allowed(work, poll.sourceId)).toBe(true);
     expect(
       (await context.get({ tripId: work.tripId, sourceVersion: poll.version })).notifications,
@@ -368,7 +383,7 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
     async (action) => {
       const work = await workspace();
       const official = await confirm(work, ['COLOR', 'GARMENT']);
-      const poll = await openPoll(work);
+      const poll = await openPoll(work, { baseDecisionId: official.decisionId });
       const result = await execute(
         work,
         action,
