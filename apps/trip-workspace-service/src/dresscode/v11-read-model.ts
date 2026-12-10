@@ -33,6 +33,8 @@ export type TypedProposal = ScopeSelection & {
   created_by: string;
   created_at: Date | string;
   updated_at: Date | string;
+  deleted_at?: Date | string | null;
+  deleted_by?: string | null;
 };
 export type TypedRound = {
   id: string;

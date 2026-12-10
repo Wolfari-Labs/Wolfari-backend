@@ -74,6 +74,8 @@ export type ConceptSuggestion = ConceptCatalogItem & {
 export type ConceptRecommendationResult = {
   outfits: ConceptSuggestion[];
   discovery_outfits: ConceptSuggestion[];
+  /** Score-only preview; existing editor recommendations retain their selection priorities. */
+  top_scored_outfits?: ConceptSuggestion[];
   missing_context: { activity_id: string; fields: string[] }[];
   reason: 'READY' | 'NEED_ACTIVITIES' | 'NEED_CONTEXT' | 'NO_CONTEXT_MATCH';
   model_version: string;

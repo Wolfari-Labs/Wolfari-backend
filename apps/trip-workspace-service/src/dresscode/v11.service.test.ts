@@ -260,7 +260,48 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       closes_at: deadline,
       ...(attributes ? { attributes } : {}),
     });
+    const current = await state(work);
+    const proposed = current.proposals.find((entry) => entry.id === proposalId)!;
+    if (
+      current.decisions.some(
+        (decision) => decision.active && decision.scope_key === proposed.scope_key,
+      )
+    ) {
+      // This disposable fixture simulates the published deadline without waiting
+      // 24 hours. Production/API deadline immutability is tested independently.
+      await fixtureDeadline(String(result.poll_id), seconds);
+    }
     return String(result.poll_id);
+  }
+
+  async function fixtureDeadline(roundId: string, seconds: number) {
+    await transaction(async (client) => {
+      await client.query(
+        'ALTER TABLE dresscode_v11_rounds DISABLE TRIGGER dresscode_v11_round_lifecycle',
+      );
+      await client.query(
+        `UPDATE dresscode_v11_rounds SET closes_at=date_trunc('milliseconds',clock_timestamp()+$2::double precision*interval '1 second')
+         WHERE id=$1 AND status='OPEN'`,
+        [roundId, seconds],
+      );
+      await client.query(
+        'ALTER TABLE dresscode_v11_rounds ENABLE TRIGGER dresscode_v11_round_lifecycle',
+      );
+    });
+  }
+
+  async function expireReplacementRound(work: Workspace, roundId: string) {
+    const snapshot = await state(work);
+    const round = snapshot.rounds.find((entry) => entry.id === roundId)!;
+    const proposed = snapshot.proposals.find((entry) => entry.id === round.proposal_id)!;
+    if (
+      snapshot.decisions.some(
+        (decision) => decision.active && decision.scope_key === proposed.scope_key,
+      )
+    ) {
+      await fixtureDeadline(roundId, 0.06);
+      await waitUntilDeadline(roundId);
+    }
   }
 
   function option(
@@ -375,6 +416,21 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     return { proposalId: proposed, decisionId: String(result.id) };
   }
 
+  async function unanimousSelections(work: Workspace, proposalId: string) {
+    const roundId = await open(work, proposalId);
+    const snapshot = await state(work);
+    const attributes = snapshot.proposals.find(
+      (item) => item.id === proposalId,
+    )!.required_attributes;
+    const selections = Object.fromEntries(
+      attributes.map((attribute) => [attribute, option(snapshot, proposalId, roundId, attribute)]),
+    );
+    await vote(work, roundId, work.owner, selections);
+    await vote(work, roundId, work.member, selections);
+    await expireReplacementRound(work, roundId);
+    return selections;
+  }
+
   async function storedSnapshot(work: Workspace) {
     const effects = (
       await pool.query<{
@@ -392,33 +448,352 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     return { state: await state(work), versions: await versions(work), effects };
   }
 
-  it('deletes a confirmed activity dresscode atomically, restores the shared rule and replays its receipt', async () => {
+  it.each([
+    [6, 3, false],
+    [6, 4, true],
+    [6, 6, true],
+    [10, 2, false],
+    [10, 6, true],
+  ] as const)(
+    'requires more than half of all %i current members, not only the %i participating voters',
+    async (size, approvals, accepted) => {
+      const work = await workspace();
+      const official = await initialOfficial(work);
+      const actors = [work.owner, work.member];
+      while (actors.length < size) actors.push(await join(work));
+      const proposed = await proposal(work, ['COLOR']);
+      const roundId = await open(work, proposed);
+      const selected = option(await state(work), proposed, roundId, 'COLOR');
+      for (const actor of actors.slice(0, approvals))
+        await vote(work, roundId, actor, { COLOR: selected });
+      await expect(execute(work, 'CLOSE_POLL', { poll_id: roundId })).rejects.toMatchObject({
+        details: { reason: 'REPLACEMENT_VOTE_OPEN' },
+      });
+      await expect(
+        execute(work, 'DECIDE', {
+          proposal_id: proposed,
+          selections: { COLOR: selected },
+          expected_scope_version: 1,
+        }),
+      ).rejects.toMatchObject({ details: { reason: 'REPLACEMENT_VOTE_OPEN' } });
+      const beforeDeadline = await execute(work, 'LIST');
+      expect(beforeDeadline.proposals).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: proposed,
+            can_confirm: false,
+            cannot_confirm_reason: 'REPLACEMENT_VOTE_OPEN',
+            replacement_vote: expect.objectContaining({
+              eligible_voter_count: size,
+              required_votes: Math.floor(size / 2) + 1,
+              support_count: approvals,
+              deadline_reached: false,
+            }),
+          }),
+        ]),
+      );
+      await expireReplacementRound(work, roundId);
+      const closed = await execute(work, 'LIST');
+      expect(closed.proposals).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: proposed,
+            status: 'CLOSED',
+            can_confirm: accepted,
+            replacement_vote: expect.objectContaining({
+              eligible_voter_count: size,
+              has_majority: accepted,
+              deadline_reached: true,
+            }),
+          }),
+        ]),
+      );
+      const before = await state(work);
+      expect(before.decisions.filter((decision) => decision.active)).toEqual([
+        expect.objectContaining({ id: official.decisionId }),
+      ]);
+      const request = execute(work, 'DECIDE', {
+        proposal_id: proposed,
+        selections: { COLOR: selected },
+        expected_scope_version: 1,
+      });
+      if (!accepted) {
+        await expect(request).rejects.toMatchObject({
+          details: { reason: 'REPLACEMENT_MAJORITY_REQUIRED' },
+        });
+        expect((await state(work)).decisions).toEqual(before.decisions);
+      } else {
+        await request;
+        const applied = await state(work);
+        expect(applied.decisions.filter((decision) => decision.active)).toEqual([
+          expect.objectContaining({ proposal_id: proposed, scope_version: 2 }),
+        ]);
+        expect(applied.decisions).toHaveLength(2);
+      }
+    },
+    30_000,
+  );
+
+  it('uses a server-owned 24 hour replacement deadline and asks every required question', async () => {
     const work = await workspace();
-    const shared = await initialOfficial(work);
-    const own = await proposal(
-      work,
-      ['GARMENT'],
-      { GARMENT: [aoDai] },
-      { scope_type: 'ACTIVITY', target_id: work.activityId },
+    await initialOfficial(work);
+    const proposed = await proposal(work);
+    const before = Date.now();
+    const result = await execute(work, 'OPEN_POLL', {
+      proposal_id: proposed,
+      attributes: ['COLOR'],
+      closes_at: new Date(before + 60_000).toISOString(),
+    });
+    const round = (await state(work)).rounds.find((entry) => entry.id === result.poll_id)!;
+    expect(round.attributes).toEqual(['COLOR', 'GARMENT']);
+    expect(new Date(round.closes_at).getTime() - before).toBeGreaterThanOrEqual(86_400_000);
+    expect(new Date(round.closes_at).getTime() - Date.now()).toBeLessThanOrEqual(86_400_000);
+  });
+
+  it('does not combine different member attribute majorities into one replacement decision', async () => {
+    const work = await workspace();
+    await initialOfficial(work);
+    const actors = [work.owner, work.member, await join(work), await join(work), await join(work)];
+    const proposed = await proposal(work);
+    const roundId = await open(work, proposed);
+    const snapshot = await state(work);
+    const c0 = option(snapshot, proposed, roundId, 'COLOR');
+    const c1 = option(snapshot, proposed, roundId, 'COLOR', 1);
+    const g0 = option(snapshot, proposed, roundId, 'GARMENT');
+    const g1 = option(snapshot, proposed, roundId, 'GARMENT', 1);
+    for (let index = 0; index < actors.length; index++)
+      await vote(work, roundId, actors[index]!, {
+        COLOR: index < 3 ? c0 : c1,
+        GARMENT: index === 0 || index > 2 ? g0 : g1,
+      });
+    await expireReplacementRound(work, roundId);
+    const view = await execute(work, 'LIST');
+    expect(view.proposals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: proposed,
+          can_confirm: false,
+          cannot_confirm_reason: 'REPLACEMENT_MAJORITY_REQUIRED',
+          replacement_vote: expect.objectContaining({
+            required_votes: 3,
+            support_count: 2,
+            has_majority: false,
+          }),
+        }),
+      ]),
     );
-    const prepared = await state(work);
-    const confirmed = await execute(work, 'DECIDE', {
-      proposal_id: own,
-      direct: true,
-      selections: { GARMENT: option(prepared, own, null, 'GARMENT') },
-      expected_scope_version: 0,
+    const before = await state(work);
+    await expect(
+      execute(work, 'DECIDE', {
+        proposal_id: proposed,
+        selections: { COLOR: c0, GARMENT: g0 },
+        expected_scope_version: 1,
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'REPLACEMENT_MAJORITY_REQUIRED' } });
+    expect((await state(work)).decisions).toEqual(before.decisions);
+  });
+
+  it('retains the current decision when the majority chooses the unchanged official rule', async () => {
+    const work = await workspace();
+    await initialOfficial(work);
+    const proposed = await proposal(work, ['COLOR']);
+    const roundId = await open(work, proposed);
+    const selected = option(await state(work), proposed, roundId, 'COLOR', 1);
+    for (const actor of [work.owner, work.member])
+      await vote(work, roundId, actor, { COLOR: selected });
+    await expireReplacementRound(work, roundId);
+    const before = await state(work);
+    expect((await execute(work, 'LIST')).proposals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: proposed,
+          can_confirm: false,
+          cannot_confirm_reason: 'DRESSCODE_UNCHANGED',
+        }),
+      ]),
+    );
+    await expect(
+      execute(work, 'DECIDE', {
+        proposal_id: proposed,
+        selections: { COLOR: selected },
+        expected_scope_version: 1,
+      }),
+    ).rejects.toMatchObject({ details: { reason: 'DRESSCODE_UNCHANGED' } });
+    expect((await state(work)).decisions).toEqual(before.decisions);
+  });
+
+  it('freezes replacement membership at the deadline, counting earlier joiners and excluding earlier leavers', async () => {
+    const work = await workspace();
+    await initialOfficial(work);
+    const third = await join(work);
+    const departed = await join(work);
+    const proposed = await proposal(work, ['COLOR']);
+    const roundId = await open(work, proposed);
+    const selected = option(await state(work), proposed, roundId, 'COLOR');
+    await vote(work, roundId, work.owner, { COLOR: selected });
+    await vote(work, roundId, third, { COLOR: selected });
+    await leave(work, departed);
+    await expireReplacementRound(work, roundId);
+    await join(work);
+    const view = await execute(work, 'LIST');
+    expect(view.proposals).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: proposed,
+          can_confirm: true,
+          replacement_vote: expect.objectContaining({
+            eligible_voter_count: 3,
+            required_votes: 2,
+            support_count: 2,
+            deadline_reached: true,
+          }),
+        }),
+      ]),
+    );
+    await execute(work, 'DECIDE', {
+      proposal_id: proposed,
+      selections: { COLOR: selected },
+      expected_scope_version: 1,
     });
+  });
+
+  it.each(['DIRECT', 'POLL'] as const)(
+    'cancels a confirmed %s activity dresscode atomically, restores the shared rule and replays its receipt',
+    async (origin) => {
+      const work = await workspace();
+      const shared = await initialOfficial(work);
+      const own = await proposal(
+        work,
+        ['GARMENT'],
+        { GARMENT: [aoDai, groupShirt] },
+        { scope_type: 'ACTIVITY', target_id: work.activityId },
+      );
+      const selections =
+        origin === 'POLL'
+          ? await unanimousSelections(work, own)
+          : { GARMENT: option(await state(work), own, null, 'GARMENT') };
+      const confirmed = await execute(work, 'DECIDE', {
+        proposal_id: own,
+        direct: origin === 'DIRECT',
+        selections,
+        expected_scope_version: 0,
+      });
+      const before = await storedSnapshot(work);
+      await expect(execute(work, 'DELETE_PROPOSAL', { proposal_id: own })).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        details: { reason: 'PROPOSAL_NOT_CANCELLED' },
+      });
+      if (origin === 'POLL')
+        await expect(
+          execute(work, 'CANCEL_POLL', {
+            poll_id: before.state.rounds.find((round) => round.proposal_id === own)!.id,
+          }),
+        ).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+      expect(await storedSnapshot(work)).toEqual(before);
+      await pool.query("UPDATE trips SET plan_edit_policy='OWNER_ONLY' WHERE id=$1", [work.tripId]);
+      await expect(
+        execute(work, 'CANCEL_PROPOSAL', { proposal_id: own }, work.member),
+      ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+      await pool.query("UPDATE trips SET plan_edit_policy='ALL_MEMBERS' WHERE id=$1", [
+        work.tripId,
+      ]);
+      const request = await input(work, 'CANCEL_PROPOSAL', { proposal_id: own }, work.member);
+      await expect(
+        service.execute({
+          ...request,
+          operationId: randomUUID(),
+          payload: { ...request.payload, expected_plan_version: before.versions.plan_version - 1 },
+        }),
+      ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+      rejectNextOutbox = true;
+      await expect(service.execute(request)).rejects.toThrow('ISOLATED_TEST_OUTBOX_FAILURE');
+      expect(await storedSnapshot(work)).toEqual(before);
+      const result = await service.execute(request);
+      expect(result).toMatchObject({
+        proposal_id: own,
+        cancelled: true,
+        plan_version: before.versions.plan_version + 1,
+        export_revision: before.versions.export_revision + 1,
+      });
+      const after = await storedSnapshot(work);
+      const deleted = after.state.proposals.find((item) => item.id === own)!;
+      expect(deleted).toMatchObject({
+        status: 'CANCELLED',
+        version: before.state.proposals.find((item) => item.id === own)!.version + 1,
+      });
+      const ended = after.state.decisions.find((item) => item.id === confirmed.id)!;
+      expect(ended.active).toBe(false);
+      expect(ended.ended_at).not.toBeNull();
+      expect(ended.attributes).toEqual(
+        before.state.decisions.find((item) => item.id === confirmed.id)!.attributes,
+      );
+      expect(after.state.options).toEqual(before.state.options);
+      expect(after.state.votes).toEqual(before.state.votes);
+      expect(after.state.decisions.find((item) => item.id === shared.decisionId)!.active).toBe(
+        true,
+      );
+      const view = await execute(work, 'LIST');
+      expect(view.proposals).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: own, status: 'CANCELLED' })]),
+      );
+      expect(
+        (view.effective_by_activity as Record<string, unknown>)[work.activityId],
+      ).toMatchObject({
+        garment: { mode: 'FREE', source: { decision_id: shared.decisionId } },
+      });
+      const event = (
+        await pool.query<{ payload: Record<string, unknown> }>(
+          'SELECT payload FROM outbox_events WHERE operation_id=$1',
+          [request.operationId],
+        )
+      ).rows[0]!;
+      expect(event.payload).toMatchObject({
+        changed_entities: [{ type: 'DRESS_CODE', id: confirmed.id, action: 'DELETE' }],
+        tombstones: [
+          {
+            type: 'DRESS_CODE',
+            id: confirmed.id,
+            source_version: before.versions.plan_version + 1,
+          },
+        ],
+      });
+      expect(await service.execute(request)).toEqual(result);
+      expect(await storedSnapshot(work)).toEqual(after);
+      await expect(execute(work, 'CANCEL_PROPOSAL', { proposal_id: own })).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+      });
+      expect(await storedSnapshot(work)).toEqual(after);
+      const removed = await execute(work, 'DELETE_PROPOSAL', { proposal_id: own });
+      expect(removed).toMatchObject({
+        deleted: true,
+        plan_version: after.versions.plan_version + 1,
+        export_revision: after.versions.export_revision,
+      });
+      expect((await execute(work, 'LIST')).proposals).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: own })]),
+      );
+    },
+    30_000,
+  );
+
+  it('removes a cancelled poll from listings with permission, version and receipt guards while retaining its history', async () => {
+    const work = await workspace();
+    const official = await initialOfficial(work);
+    const proposed = await proposal(work, ['COLOR']);
+    const roundId = await open(work, proposed);
+    const selected = option(await state(work), proposed, roundId, 'COLOR');
+    await vote(work, roundId, work.member, { COLOR: selected });
+    await execute(work, 'CANCEL_PROPOSAL', { proposal_id: proposed });
     const before = await storedSnapshot(work);
-    await expect(execute(work, 'CANCEL_PROPOSAL', { proposal_id: own })).rejects.toMatchObject({
-      code: 'STATE_CONFLICT',
-    });
-    expect(await storedSnapshot(work)).toEqual(before);
+    expect((await execute(work, 'LIST')).proposals).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: proposed, status: 'CANCELLED' })]),
+    );
     await pool.query("UPDATE trips SET plan_edit_policy='OWNER_ONLY' WHERE id=$1", [work.tripId]);
     await expect(
-      execute(work, 'DELETE_PROPOSAL', { proposal_id: own }, work.member),
+      execute(work, 'DELETE_PROPOSAL', { proposal_id: proposed }, work.member),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
     await pool.query("UPDATE trips SET plan_edit_policy='ALL_MEMBERS' WHERE id=$1", [work.tripId]);
-    const request = await input(work, 'DELETE_PROPOSAL', { proposal_id: own }, work.member);
+    const request = await input(work, 'DELETE_PROPOSAL', { proposal_id: proposed }, work.member);
     await expect(
       service.execute({
         ...request,
@@ -426,34 +801,42 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
         payload: { ...request.payload, expected_plan_version: before.versions.plan_version - 1 },
       }),
     ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    const other = await workspace();
+    await expect(
+      execute(other, 'DELETE_PROPOSAL', { proposal_id: proposed }),
+    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
     rejectNextOutbox = true;
     await expect(service.execute(request)).rejects.toThrow('ISOLATED_TEST_OUTBOX_FAILURE');
     expect(await storedSnapshot(work)).toEqual(before);
+
     const result = await service.execute(request);
     expect(result).toMatchObject({
-      proposal_id: own,
+      proposal_id: proposed,
       deleted: true,
       plan_version: before.versions.plan_version + 1,
-      export_revision: before.versions.export_revision + 1,
+      export_revision: before.versions.export_revision,
     });
     const after = await storedSnapshot(work);
-    const deleted = after.state.proposals.find((item) => item.id === own)!;
-    expect(deleted).toMatchObject({
+    expect(after.state.proposals).toHaveLength(before.state.proposals.length);
+    expect(after.state.proposals.find((item) => item.id === proposed)).toMatchObject({
       status: 'CANCELLED',
-      version: before.state.proposals.find((item) => item.id === own)!.version + 1,
+      deleted_at: expect.any(Date),
+      deleted_by: work.member.userId,
+      version: before.state.proposals.find((item) => item.id === proposed)!.version + 1,
     });
-    const ended = after.state.decisions.find((item) => item.id === confirmed.id)!;
-    expect(ended.active).toBe(false);
-    expect(ended.ended_at).not.toBeNull();
-    expect(ended.attributes).toEqual(
-      before.state.decisions.find((item) => item.id === confirmed.id)!.attributes,
-    );
+    expect(after.state.rounds).toEqual(before.state.rounds);
     expect(after.state.options).toEqual(before.state.options);
     expect(after.state.votes).toEqual(before.state.votes);
-    expect(after.state.decisions.find((item) => item.id === shared.decisionId)!.active).toBe(true);
+    expect(after.state.decisions).toEqual(before.state.decisions);
     const view = await execute(work, 'LIST');
+    expect(view.proposals).toHaveLength(1);
+    expect(view.proposals).toEqual([
+      expect.objectContaining({ id: official.proposalId, status: 'CONFIRMED' }),
+    ]);
+    expect((view.proposals as Record<string, unknown>[])[0]).not.toHaveProperty('deleted_at');
+    expect((view.proposals as Record<string, unknown>[])[0]).not.toHaveProperty('deleted_by');
     expect((view.effective_by_activity as Record<string, unknown>)[work.activityId]).toMatchObject({
-      garment: { mode: 'FREE', source: { decision_id: shared.decisionId } },
+      garment: { source: { decision_id: official.decisionId } },
     });
     const event = (
       await pool.query<{ payload: Record<string, unknown> }>(
@@ -462,24 +845,32 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       )
     ).rows[0]!;
     expect(event.payload).toMatchObject({
-      changed_entities: [{ type: 'DRESS_CODE', id: confirmed.id, action: 'DELETE' }],
+      changed_entities: [{ type: 'DRESS_CODE', id: proposed, action: 'DELETE' }],
       tombstones: [
         {
           type: 'DRESS_CODE',
-          id: confirmed.id,
+          id: proposed,
           source_version: before.versions.plan_version + 1,
         },
       ],
     });
     expect(await service.execute(request)).toEqual(result);
     expect(await storedSnapshot(work)).toEqual(after);
-    await expect(execute(work, 'DELETE_PROPOSAL', { proposal_id: own })).rejects.toMatchObject({
-      code: 'STATE_CONFLICT',
-      details: { reason: 'PROPOSAL_CANCELLED' },
+    await expect(execute(work, 'DELETE_PROPOSAL', { proposal_id: proposed })).rejects.toMatchObject(
+      { code: 'RESOURCE_NOT_FOUND' },
+    );
+    await expect(
+      execute(work, 'OPEN_POLL', {
+        proposal_id: proposed,
+        closes_at: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
+    await expect(vote(work, roundId, work.owner, { COLOR: selected })).rejects.toMatchObject({
+      code: 'RESOURCE_NOT_FOUND',
     });
   }, 30_000);
 
-  it('deletes an open poll while keeping its options, votes and existing official decision', async () => {
+  it('cancels an open poll while keeping its options, votes and existing official decision', async () => {
     const work = await workspace();
     const official = await initialOfficial(work);
     const proposed = await proposal(work, ['COLOR']);
@@ -489,11 +880,18 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       COLOR: option(pending, proposed, roundId, 'COLOR'),
     });
     const before = await storedSnapshot(work);
-    const result = await execute(work, 'DELETE_PROPOSAL', { proposal_id: proposed }, work.member);
+    await expect(
+      execute(work, 'DELETE_PROPOSAL', { proposal_id: proposed }, work.member),
+    ).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'PROPOSAL_NOT_CANCELLED' },
+    });
+    expect(await storedSnapshot(work)).toEqual(before);
+    const result = await execute(work, 'CANCEL_PROPOSAL', { proposal_id: proposed }, work.member);
     const after = await state(work);
     expect(result).toMatchObject({
       proposal_id: proposed,
-      deleted: true,
+      cancelled: true,
       plan_version: before.versions.plan_version + 1,
       export_revision: before.versions.export_revision,
     });
@@ -510,6 +908,36 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       vote(work, roundId, work.owner, { COLOR: option(after, proposed, roundId, 'COLOR') }),
     ).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
   }, 30_000);
+
+  it.each(['DRAFT', 'CLOSED'] as const)(
+    'requires cancellation before deleting a %s Dresscode',
+    async (status) => {
+      const work = await workspace();
+      const proposed = await proposal(work, ['COLOR']);
+      if (status === 'CLOSED') {
+        await unanimousSelections(work, proposed);
+        const round = (await state(work)).rounds.find((entry) => entry.proposal_id === proposed)!;
+        await execute(work, 'CLOSE_POLL', { poll_id: round.id });
+      }
+      const before = await storedSnapshot(work);
+      expect(before.state.proposals.find((entry) => entry.id === proposed)!.status).toBe(status);
+      await expect(
+        execute(work, 'DELETE_PROPOSAL', { proposal_id: proposed }),
+      ).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        details: { reason: 'PROPOSAL_NOT_CANCELLED' },
+      });
+      expect(await storedSnapshot(work)).toEqual(before);
+      await execute(work, 'CANCEL_PROPOSAL', { proposal_id: proposed });
+      expect((await execute(work, 'LIST')).proposals).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: proposed, status: 'CANCELLED' })]),
+      );
+      await execute(work, 'DELETE_PROPOSAL', { proposal_id: proposed });
+      expect((await execute(work, 'LIST')).proposals).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: proposed })]),
+      );
+    },
+  );
 
   it('reads contextual outfits from exact scopes/subsets and manual sessions without a receipt or Trip mutation', async () => {
     const work = await workspace();
@@ -661,18 +1089,31 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       COLOR: option(snapshot, proposalId, roundId, 'COLOR', 0),
       GARMENT: option(snapshot, proposalId, roundId, 'GARMENT', 0),
     });
-    await expect(
-      execute(
-        work,
-        'ADD_COMBINATION',
-        {
-          proposal_id: proposalId,
-          color: { label: 'Blue', value: blue },
-          garment: { label: 'Linen', value: linenShirt },
-        },
-        work.member,
+    const beforeLatePair = await state(work);
+    const appendAfterVote = await input(
+      work,
+      'ADD_COMBINATION',
+      {
+        proposal_id: proposalId,
+        color: { label: 'Blue', value: blue },
+        garment: { label: 'Linen', value: linenShirt },
+      },
+      work.member,
+    );
+    const latePair = await service.execute(appendAfterVote);
+    const afterLatePair = await storedSnapshot(work);
+    expect(await service.execute(appendAfterVote)).toEqual(latePair);
+    expect(await storedSnapshot(work)).toEqual(afterLatePair);
+    expect(afterLatePair.state.votes).toEqual(beforeLatePair.votes);
+    expect(afterLatePair.state.rounds).toEqual(beforeLatePair.rounds);
+    expect(
+      afterLatePair.state.options.filter((item) =>
+        beforeLatePair.options.some((original) => original.id === item.id),
       ),
-    ).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+    ).toEqual(beforeLatePair.options);
+    expect(
+      afterLatePair.state.options.filter((item) => item.combination_id === latePair.combination_id),
+    ).toHaveLength(2);
     await vote(work, roundId, work.member, {
       COLOR: option(snapshot, proposalId, roundId, 'COLOR', 1),
       GARMENT: option(snapshot, proposalId, roundId, 'GARMENT', 1),
@@ -1336,7 +1777,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     },
   );
 
-  it('allows a member to add a FREE color option before voting and locks it after a vote', async () => {
+  it('appends member choices after votes without changing old choices or votes and rejects additions once closed', async () => {
     const work = await workspace();
     const proposed = await proposal(work, ['COLOR']);
     const pollId = await open(work, proposed);
@@ -1350,14 +1791,154 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       (await state(work)).options.find((entry) => entry.id === added.option_id)?.value,
     ).toEqual(free);
     await vote(work, pollId, work.member, { COLOR: String(added.option_id) });
+    const beforeAppend = await state(work);
+    const request = await input(
+      work,
+      'ADD_OPTION',
+      { proposal_id: proposed, attribute: 'COLOR', label: 'Another free choice', value: free },
+      work.member,
+    );
+    const late = await service.execute(request);
+    const afterAppend = await storedSnapshot(work);
+    expect(await service.execute(request)).toEqual(late);
+    expect(await storedSnapshot(work)).toEqual(afterAppend);
+    expect(afterAppend.state.votes).toEqual(beforeAppend.votes);
+    expect(afterAppend.state.rounds).toEqual(beforeAppend.rounds);
+    expect(
+      afterAppend.state.options.filter((item) =>
+        beforeAppend.options.some((original) => original.id === item.id),
+      ),
+    ).toEqual(beforeAppend.options);
+    await expect(
+      pool.query('UPDATE dresscode_v11_options SET label=$2 WHERE id=$1', [
+        late.option_id,
+        'Changed appended choice',
+      ]),
+    ).rejects.toMatchObject({ code: '23514' });
+    await expect(
+      pool.query('DELETE FROM dresscode_v11_options WHERE id=$1', [late.option_id]),
+    ).rejects.toMatchObject({ code: '23514' });
+    expect(await storedSnapshot(work)).toEqual(afterAppend);
+    await vote(work, pollId, work.owner, { COLOR: String(late.option_id) });
+    const complete = await state(work);
+    await execute(
+      work,
+      'ADD_OPTION',
+      { proposal_id: proposed, attribute: 'COLOR', label: 'Unvoted addition', value: white },
+      work.member,
+    );
+    const completeView = await execute(work, 'LIST');
+    expect(completeView.proposals).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: proposed, can_confirm: true })]),
+    );
+    expect((await state(work)).votes).toEqual(complete.votes);
+    expect((await state(work)).decisions).toHaveLength(0);
+    await execute(work, 'CLOSE_POLL', { poll_id: pollId });
+    const closed = await storedSnapshot(work);
     await expect(
       execute(
         work,
         'ADD_OPTION',
-        { proposal_id: proposed, attribute: 'COLOR', label: 'Another free choice', value: free },
+        { proposal_id: proposed, attribute: 'COLOR', label: 'Closed choice', value: free },
         work.member,
       ),
     ).rejects.toMatchObject({ code: 'STATE_CONFLICT', details: { reason: 'QUESTION_LOCKED' } });
+    expect(await storedSnapshot(work)).toEqual(closed);
+    const result = closed.state.rounds.find((item) => item.id === pollId)!.results.COLOR!;
+    expect(result.total_votes).toBe(2);
+    expect(result.winning_option_ids.sort()).toEqual(
+      [String(added.option_id), String(late.option_id)].sort(),
+    );
+  });
+
+  it('permits editing unpublished drafts but freezes published choices and metadata with zero votes', async () => {
+    const work = await workspace();
+    const proposed = await proposal(work, ['COLOR']);
+    await pool.query("UPDATE trips SET plan_edit_policy='OWNER_ONLY' WHERE id=$1", [work.tripId]);
+    const restricted = await storedSnapshot(work);
+    await expect(
+      execute(
+        work,
+        'ADD_OPTION',
+        { proposal_id: proposed, attribute: 'COLOR', label: 'Member draft choice', value: free },
+        work.member,
+      ),
+    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(await storedSnapshot(work)).toEqual(restricted);
+    await execute(work, 'UPDATE_PROPOSAL', {
+      proposal_id: proposed,
+      expected_version: 1,
+      scope_type: 'TRIP',
+      title: 'Revised draft',
+      required_attributes: ['COLOR'],
+      questions: questions(['COLOR'], { COLOR: [white, free] }),
+    });
+    const draftView = await execute(work, 'LIST');
+    expect(draftView.proposals).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: proposed, content_locked: false })]),
+    );
+    const pollId = await open(work, proposed);
+    const publishedView = await execute(work, 'LIST');
+    expect(publishedView.proposals).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: proposed, content_locked: true })]),
+    );
+    const published = await storedSnapshot(work);
+    expect(published.state.rounds.find((item) => item.id === pollId)!.first_vote_at).toBeNull();
+    const optionId = option(published.state, proposed, pollId, 'COLOR');
+    const mutations: [string, unknown[]][] = [
+      ['UPDATE dresscode_v11_options SET label=$2 WHERE id=$1', [optionId, 'Changed']],
+      [
+        'UPDATE dresscode_v11_options SET value=$2::jsonb WHERE id=$1',
+        [optionId, JSON.stringify(blue)],
+      ],
+      ['UPDATE dresscode_v11_options SET round_id=NULL WHERE id=$1', [optionId]],
+      ['DELETE FROM dresscode_v11_options WHERE id=$1', [optionId]],
+      ['UPDATE dresscode_v11_proposals SET title=$2 WHERE id=$1', [proposed, 'Changed']],
+    ];
+    for (const [sql, values] of mutations) {
+      await expect(pool.query(sql, values)).rejects.toMatchObject({ code: '23514' });
+      expect(await storedSnapshot(work)).toEqual(published);
+    }
+    await expect(
+      execute(work, 'UPDATE_PROPOSAL', {
+        proposal_id: proposed,
+        expected_version: published.state.proposals[0]!.version,
+        scope_type: 'TRIP',
+        title: 'Replaced published choices',
+        required_attributes: ['COLOR'],
+        questions: questions(['COLOR']),
+      }),
+    ).rejects.toMatchObject({ code: 'STATE_CONFLICT', details: { reason: 'QUESTION_LOCKED' } });
+    expect(await storedSnapshot(work)).toEqual(published);
+  });
+
+  it('rejects appending to an expired poll without changing choices, votes, results or receipts', async () => {
+    const work = await workspace();
+    const proposed = await proposal(work, ['COLOR']);
+    const pollId = await open(work, proposed, undefined, 1.2);
+    const prepared = await state(work);
+    await vote(work, pollId, work.member, {
+      COLOR: option(prepared, proposed, pollId, 'COLOR'),
+    });
+    await waitUntilDeadline(pollId);
+    const expired = await storedSnapshot(work);
+    await expect(
+      execute(
+        work,
+        'ADD_OPTION',
+        { proposal_id: proposed, attribute: 'COLOR', label: 'Too late', value: free },
+        work.member,
+      ),
+    ).rejects.toMatchObject({ code: 'STATE_CONFLICT', details: { reason: 'QUESTION_LOCKED' } });
+    expect(await storedSnapshot(work)).toEqual(expired);
+    await expect(
+      pool.query(
+        `INSERT INTO dresscode_v11_options(trip_id,proposal_id,round_id,attribute,label,value,position,created_by)
+         VALUES($1,$2,$3,'COLOR','Too late',$4::jsonb,2,$5)`,
+        [work.tripId, proposed, pollId, JSON.stringify(free), work.owner.userId],
+      ),
+    ).rejects.toMatchObject({ code: '23514' });
+    expect(await storedSnapshot(work)).toEqual(expired);
   });
 
   it.each(nonConcretePollRules)(
@@ -1655,6 +2236,81 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     });
   });
 
+  it('keeps a DIRECT dresscode official through replacement saves and reads until the replacement vote is confirmed', async () => {
+    const work = await workspace();
+    const official = await initialOfficial(work);
+    const original = await storedSnapshot(work);
+    const preview = await execute(work, 'PREVIEW', {
+      scope_type: 'TRIP',
+      base_decision_id: official.decisionId,
+      title: 'Proposed colour change',
+      required_attributes: ['COLOR'],
+      questions: questions(['COLOR']),
+    });
+    expect(preview.requires_revote_attributes).toEqual(['COLOR']);
+    expect(await storedSnapshot(work)).toEqual(original);
+    const replacement = await proposal(work, ['COLOR']);
+    await execute(work, 'UPDATE_PROPOSAL', {
+      proposal_id: replacement,
+      expected_version: 1,
+      scope_type: 'TRIP',
+      title: 'Proposed colour change',
+      required_attributes: ['COLOR'],
+      questions: questions(['COLOR']),
+    });
+    for (let read = 0; read < 2; read++) {
+      const view = await execute(work, 'LIST');
+      expect(view.decisions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: official.decisionId, active: true }),
+        ]),
+      );
+      expect(view.decisions).toHaveLength(1);
+      expect(view.proposals).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: replacement,
+            status: 'DRAFT',
+            can_confirm: false,
+            cannot_confirm_reason: 'REQUIRES_REVOTE',
+            requires_revote_attributes: ['COLOR'],
+          }),
+        ]),
+      );
+    }
+    const pending = await storedSnapshot(work);
+    expect(pending.state.decisions).toEqual(original.state.decisions);
+    expect(pending.state.legacy).toEqual(original.state.legacy);
+    expect(pending.versions).toEqual(original.versions);
+    expect(pending.effects.outbox).toBe(original.effects.outbox);
+    await expect(
+      execute(work, 'DECIDE', {
+        proposal_id: replacement,
+        direct: true,
+        selections: { COLOR: option(pending.state, replacement, null, 'COLOR') },
+        expected_scope_version: 1,
+      }),
+    ).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'REQUIRES_REVOTE' },
+    });
+    expect(await storedSnapshot(work)).toEqual(pending);
+    const selections = await unanimousSelections(work, replacement);
+    expect((await state(work)).decisions).toEqual(original.state.decisions);
+    await execute(work, 'DECIDE', {
+      proposal_id: replacement,
+      selections,
+      expected_scope_version: 1,
+    });
+    const confirmed = await state(work);
+    expect(confirmed.decisions).toHaveLength(2);
+    expect(confirmed.decisions.filter((item) => item.active)).toEqual([
+      expect.objectContaining({ proposal_id: replacement, scope_version: 2 }),
+    ]);
+    expect(confirmed.decisions.find((item) => item.id === official.decisionId)?.active).toBe(false);
+    expect(confirmed.legacy).toEqual(original.state.legacy);
+  }, 30_000);
+
   it.each(['DRAFT', 'CONFIRMED'] as const)(
     'rejects moving another draft into a scope occupied by a %s dresscode',
     async (status) => {
@@ -1687,7 +2343,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     },
   );
 
-  it('preserves historical partial ballots and both official attributes until the missing question obtains a later result', async () => {
+  it('preserves historical partial ballots and requires a complete replacement reballot', async () => {
     const work = await workspace();
     const official = await initialOfficial(work);
     const proposed = await proposal(work);
@@ -1703,7 +2359,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     await historicalVote(work, firstRound, work.member, { COLOR: color });
     await expect(execute(work, 'CLOSE_POLL', { poll_id: firstRound })).rejects.toMatchObject({
       code: 'STATE_CONFLICT',
-      details: { reason: 'POLL_NOT_FINISHABLE' },
+      details: { reason: 'REPLACEMENT_VOTE_OPEN' },
     });
     await waitUntilDeadline(firstRound);
     await execute(work, 'LIST');
@@ -1735,20 +2391,23 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     const secondRound = await open(work, proposed);
     snapshot = await state(work);
     expect(snapshot.rounds.find((item) => item.id === secondRound)!.attributes).toEqual([
+      'COLOR',
       'GARMENT',
     ]);
     expect(snapshot.votes.filter((item) => item.poll_id === secondRound)).toHaveLength(0);
     const chosenGarment = option(snapshot, proposed, secondRound, 'GARMENT');
     const otherGarment = option(snapshot, proposed, secondRound, 'GARMENT', 1);
-    await vote(work, secondRound, work.owner, { GARMENT: chosenGarment });
-    await vote(work, secondRound, work.member, { GARMENT: chosenGarment });
+    const chosenColor = option(snapshot, proposed, secondRound, 'COLOR');
+    await vote(work, secondRound, work.owner, { COLOR: chosenColor, GARMENT: chosenGarment });
+    await vote(work, secondRound, work.member, { COLOR: chosenColor, GARMENT: chosenGarment });
     expect((await state(work)).rounds.find((item) => item.id === secondRound)!.status).toBe('OPEN');
-    await vote(work, secondRound, work.owner, { GARMENT: otherGarment });
-    await vote(work, secondRound, work.owner, { GARMENT: chosenGarment });
+    await vote(work, secondRound, work.owner, { COLOR: chosenColor, GARMENT: otherGarment });
+    await vote(work, secondRound, work.owner, { COLOR: chosenColor, GARMENT: chosenGarment });
+    await expireReplacementRound(work, secondRound);
     const beforeConfirm = await versions(work);
     const result = await execute(work, 'DECIDE', {
       proposal_id: proposed,
-      selections: { COLOR: color, GARMENT: chosenGarment },
+      selections: { COLOR: chosenColor, GARMENT: chosenGarment },
       expected_scope_version: 1,
     });
     snapshot = await state(work);
@@ -1757,13 +2416,13 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     expect(active[0]!.id).toBe(result.id);
     expect(active[0]!.attributes.COLOR).toMatchObject({
       rule: blue,
-      provenance: { origin: 'POLL', poll_id: firstRound, option_id: color },
+      provenance: { origin: 'POLL', poll_id: secondRound, option_id: chosenColor },
     });
     expect(active[0]!.attributes.GARMENT).toMatchObject({
       rule: aoDai,
       provenance: { origin: 'POLL', poll_id: secondRound, option_id: chosenGarment },
     });
-    expect(snapshot.proposals.find((item) => item.id === proposed)!.ready_results.COLOR).toEqual(
+    expect(snapshot.rounds.find((item) => item.id === firstRound)!.results.COLOR).toEqual(
       readyColor,
     );
     expect(snapshot.decisions.find((item) => item.id === official.decisionId)!.active).toBe(false);
@@ -1874,7 +2533,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     expect((await state(work)).decisions[0]!.attributes.COLOR?.rule).toEqual(blue);
   }, 30_000);
 
-  it('keeps all questions locked after the only voter leaves and valid tallies return to zero', async () => {
+  it('keeps published choices immutable but permits appending after the only voter leaves', async () => {
     const work = await workspace();
     const proposed = await proposal(work);
     const roundId = await open(work, proposed);
@@ -1884,14 +2543,13 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     await vote(work, roundId, work.member, { COLOR: color, GARMENT: garment });
     const firstVote = (await state(work)).rounds[0]!.first_vote_at;
     await leave(work, work.member);
-    await expect(
-      execute(work, 'ADD_OPTION', {
-        proposal_id: proposed,
-        attribute: 'GARMENT',
-        label: 'Late garment',
-        value: linenShirt,
-      }),
-    ).rejects.toMatchObject({ details: { reason: 'QUESTION_LOCKED' } });
+    const afterLeave = await state(work);
+    await execute(work, 'ADD_OPTION', {
+      proposal_id: proposed,
+      attribute: 'GARMENT',
+      label: 'Late garment',
+      value: linenShirt,
+    });
     await expect(
       pool.query('UPDATE dresscode_v11_options SET label=$2 WHERE id=$1', [
         garment,
@@ -1899,6 +2557,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       ]),
     ).rejects.toMatchObject({ code: '23514' });
     snapshot = await state(work);
+    expect(snapshot.votes).toEqual(afterLeave.votes);
     expect(new Date(snapshot.rounds[0]!.first_vote_at!).getTime()).toBe(
       new Date(firstVote!).getTime(),
     );
@@ -1924,26 +2583,20 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       }),
     ]);
     expect(results[0]!.status).toBe('fulfilled');
-    if (results[1]!.status === 'rejected') {
-      expect(results[1]!.reason).toMatchObject({
-        code: 'STATE_CONFLICT',
-        details: { reason: 'QUESTION_LOCKED' },
-      });
-    }
+    expect(results[1]!.status).toBe('fulfilled');
     const current = await state(work);
     const garmentOptions = current.options.filter(
       (item) => item.round_id === roundId && item.attribute === 'GARMENT',
     );
-    expect(garmentOptions).toHaveLength(results[1]!.status === 'fulfilled' ? 3 : 2);
+    expect(garmentOptions).toHaveLength(3);
     expect(current.votes).toHaveLength(2);
-    await expect(
-      execute(work, 'ADD_OPTION', {
-        proposal_id: proposed,
-        attribute: 'GARMENT',
-        label: 'After the race',
-        value: linenShirt,
-      }),
-    ).rejects.toMatchObject({ details: { reason: 'QUESTION_LOCKED' } });
+    await execute(work, 'ADD_OPTION', {
+      proposal_id: proposed,
+      attribute: 'GARMENT',
+      label: 'After the race',
+      value: linenShirt,
+    });
+    expect((await state(work)).votes).toEqual(current.votes);
   }, 30_000);
 
   it('rechecks 100 percent after a concurrent membership transaction commits', async () => {
@@ -1991,12 +2644,11 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     const work = await workspace();
     const official = await initialOfficial(work);
     const proposed = await proposal(work, ['COLOR']);
+    const selections = await unanimousSelections(work, proposed);
     const snapshot = await state(work);
-    const selected = option(snapshot, proposed, null, 'COLOR');
     const request = await input(work, 'DECIDE', {
       proposal_id: proposed,
-      direct: true,
-      selections: { COLOR: selected },
+      selections,
       expected_scope_version: 1,
     });
     rejectNextOutbox = true;
@@ -2005,8 +2657,8 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     expect(current.decisions).toHaveLength(1);
     expect(current.decisions[0]!.id).toBe(official.decisionId);
     expect(current.decisions[0]!.active).toBe(true);
-    expect(current.proposals.find((item) => item.id === proposed)!.status).toBe('DRAFT');
-    expect((await versions(work)).plan_version).toBe(2);
+    expect(current.proposals.find((item) => item.id === proposed)!.status).toBe('VOTING');
+    expect((await versions(work)).plan_version).toBe(3);
     expect(
       (
         await pool.query('SELECT operation_id FROM trip_operations WHERE operation_id=$1', [
@@ -2021,10 +2673,10 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     expect(current.decisions.filter((item) => item.active)[0]!.attributes.GARMENT).toEqual(
       snapshot.decisions[0]!.attributes.GARMENT,
     );
-    expect((await versions(work)).plan_version).toBe(3);
+    expect((await versions(work)).plan_version).toBe(4);
   }, 30_000);
 
-  it('preserves mixed confirmation origins and requires a new vote only for the voted attribute', async () => {
+  it('preserves the unchanged attribute evidence and requires a vote for every replacement', async () => {
     const work = await workspace();
     await initialOfficial(work);
     const colorProposal = await proposal(work, ['COLOR']);
@@ -2033,6 +2685,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     const color = option(snapshot, colorProposal, colorRound, 'COLOR');
     await vote(work, colorRound, work.owner, { COLOR: color });
     await vote(work, colorRound, work.member, { COLOR: color });
+    await expireReplacementRound(work, colorRound);
     await execute(work, 'DECIDE', {
       proposal_id: colorProposal,
       selections: { COLOR: color },
@@ -2044,17 +2697,28 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     );
     const garmentProposal = await proposal(work, ['GARMENT']);
     snapshot = await state(work);
+    await expect(
+      execute(work, 'DECIDE', {
+        proposal_id: garmentProposal,
+        direct: true,
+        selections: { GARMENT: option(snapshot, garmentProposal, null, 'GARMENT') },
+        expected_scope_version: 2,
+      }),
+    ).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'REQUIRES_REVOTE' },
+    });
+    const garmentSelections = await unanimousSelections(work, garmentProposal);
     await execute(work, 'DECIDE', {
       proposal_id: garmentProposal,
-      direct: true,
-      selections: { GARMENT: option(snapshot, garmentProposal, null, 'GARMENT') },
+      selections: garmentSelections,
       expected_scope_version: 2,
     });
     snapshot = await state(work);
     expect(snapshot.decisions.find((item) => item.active)!.attributes.COLOR).toEqual(colorEvidence);
     expect(snapshot.decisions.find((item) => item.active)!.attributes.GARMENT).toMatchObject({
       rule: aoDai,
-      provenance: { origin: 'DIRECT' },
+      provenance: { origin: 'POLL' },
     });
 
     const forbidden = await proposal(work, ['COLOR'], { COLOR: [free, white] });
@@ -2085,6 +2749,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     const color = option(snapshot, parent, roundId, 'COLOR');
     await vote(work, roundId, work.owner, { COLOR: color });
     await vote(work, roundId, work.member, { COLOR: color });
+    await expireReplacementRound(work, roundId);
     await execute(work, 'DECIDE', {
       proposal_id: parent,
       selections: { COLOR: color },
@@ -2132,11 +2797,10 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     await execute(work, 'CLOSE_POLL', { poll_id: roundId });
 
     const parent = await proposal(work, ['GARMENT']);
-    snapshot = await state(work);
+    const parentSelections = await unanimousSelections(work, parent);
     await execute(work, 'DECIDE', {
       proposal_id: parent,
-      direct: true,
-      selections: { GARMENT: option(snapshot, parent, null, 'GARMENT') },
+      selections: parentSelections,
       expected_scope_version: 1,
     });
     await execute(work, 'DECIDE', {
@@ -2152,7 +2816,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     ).toMatchObject({ rule: blue, provenance: { origin: 'POLL', poll_id: roundId } });
   }, 30_000);
 
-  it('allows a parent DIRECT change that leaves a more-specific POLL rule untouched', async () => {
+  it('allows a parent replacement vote that leaves a more-specific POLL rule untouched', async () => {
     const work = await workspace();
     await initialOfficial(work);
     const child = await proposal(
@@ -2177,17 +2841,16 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       )!.attributes.COLOR,
     );
     const parent = await proposal(work, ['COLOR'], { COLOR: [free, white] });
-    snapshot = await state(work);
+    const parentSelections = await unanimousSelections(work, parent);
     await execute(work, 'DECIDE', {
       proposal_id: parent,
-      direct: true,
-      selections: { COLOR: option(snapshot, parent, null, 'COLOR') },
+      selections: parentSelections,
       expected_scope_version: 1,
     });
     snapshot = await state(work);
     expect(
       snapshot.decisions.find((item) => item.active && item.scope_key === 'TRIP')!.attributes.COLOR,
-    ).toMatchObject({ rule: free, provenance: { origin: 'DIRECT' } });
+    ).toMatchObject({ rule: free, provenance: { origin: 'POLL' } });
     expect(
       snapshot.decisions.find(
         (item) => item.active && item.scope_key === `ACTIVITY:${work.activityId}`,
@@ -2254,16 +2917,15 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     ).rows[0]!.date;
     const child = await proposal(work, ['COLOR'], {}, { scope_type: 'DAY', plan_date: date });
     const roundId = await open(work, child);
-    let snapshot = await state(work);
+    const snapshot = await state(work);
     const color = option(snapshot, child, roundId, 'COLOR');
     await vote(work, roundId, work.owner, { COLOR: color });
     await vote(work, roundId, work.member, { COLOR: color });
     const parent = await proposal(work, ['COLOR']);
-    snapshot = await state(work);
+    const parentSelections = await unanimousSelections(work, parent);
     await execute(work, 'DECIDE', {
       proposal_id: parent,
-      direct: true,
-      selections: { COLOR: option(snapshot, parent, null, 'COLOR') },
+      selections: parentSelections,
       expected_scope_version: 1,
     });
     await expect(
@@ -2339,6 +3001,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
         work.tripId,
       ]);
     });
+    await expireReplacementRound(work, roundId);
     const result = await execute(work, 'DECIDE', {
       proposal_id: proposed,
       selections: { COLOR: color },

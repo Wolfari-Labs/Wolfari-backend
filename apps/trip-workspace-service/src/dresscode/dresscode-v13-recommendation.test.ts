@@ -100,6 +100,55 @@ describe('v13 recommendation integration', () => {
     expect(new Set(items(result).map((item) => item.id)).size).toBe(items(result).length);
   });
 
+  it('provides a score-only top three before the existing distinctive/editor selection', () => {
+    const result = recommendOutfits([hoiAn()], 'ACTIVITY', OPTIONS);
+    expect(items(result).map((item) => item.id)).toEqual([
+      'casual_nang_dong',
+      'ao_dai',
+      'coquette_lang_man',
+    ]);
+    expect(result.top_scored_outfits?.map((item) => item.id)).toEqual([
+      'casual_nang_dong',
+      'retro_70s',
+      'ao_dai',
+    ]);
+    const [first, second, third] = result.top_scored_outfits!;
+    expect(first!.score).toBeGreaterThan(second!.score);
+    expect(second!.score).toBeGreaterThan(third!.score);
+    expect(third).toEqual(result.discovery_outfits.find((item) => item.id === 'ao_dai'));
+    expect(result.top_scored_outfits!.every((item) => Number.isFinite(item.score))).toBe(true);
+    expect(recommendOutfits([hoiAn(), hoiAn()], 'ACTIVITY', OPTIONS).top_scored_outfits).toEqual(
+      result.top_scored_outfits,
+    );
+  });
+
+  it('does not invent preview choices when fewer than three styles are eligible', () => {
+    const result = recommendOutfits(
+      [activity({ metadata: { category: 'market' } })],
+      'ACTIVITY',
+      OPTIONS,
+    );
+    expect(result.top_scored_outfits?.map((item) => item.id)).toEqual([
+      'casual_nang_dong',
+      'streetwear_phom_rong',
+    ]);
+    expect(result.top_scored_outfits?.[0]?.score).toBe(result.top_scored_outfits?.[1]?.score);
+    expect(recommendOutfits([], 'TRIP', OPTIONS).top_scored_outfits).toEqual([]);
+    const blocked = recommendOutfits(
+      [
+        hoiAn({
+          metadata: {
+            category: 'old_quarter',
+            dresscode_rules: { retro_70s: { status: 'BLOCK' } },
+          },
+        }),
+      ],
+      'ACTIVITY',
+      OPTIONS,
+    );
+    expect(blocked.top_scored_outfits?.some((item) => item.id === 'retro_70s')).toBe(false);
+  });
+
   it('never promotes Bà Nà as a whole to a French Village or an arbitrary cultural outfit', () => {
     const visit = activity({
       provider: 'WOLFARI',

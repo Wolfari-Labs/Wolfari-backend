@@ -31,6 +31,58 @@ const validate = (name: string, value: unknown) => {
 };
 
 describe('typed Dresscode executable REST contract', () => {
+  it('requires cancellation before deletion and releases the scope without deleting history', () => {
+    const proposalPath = '/trips/{tripId}/dresscode/proposals/{proposalId}';
+    const cancellation = spec.paths[`${proposalPath}/cancel`].post;
+    const deletion = spec.paths[proposalPath].delete;
+    expect(cancellation.description).toContain('DRAFT, VOTING, CLOSED and CONFIRMED');
+    expect(cancellation.description).toContain('active decisions end atomically');
+    expect(cancellation.description).toContain('until an explicit delete operation');
+    expect(deletion.description).toContain('only a CANCELLED proposal');
+    expect(deletion.description).toContain('PROPOSAL_NOT_CANCELLED');
+    expect(deletion.description).toContain('including when it is already CONFIRMED');
+    expect(spec.paths['/trips/{tripId}/dresscode/proposals'].post.description).toContain(
+      'Cancel the existing Dresscode first to release its scope',
+    );
+    expect(spec.paths[proposalPath].patch.description).toContain(
+      'deleting the resulting CANCELLED entry is optional',
+    );
+    expect(JSON.stringify(spec.paths)).not.toMatch(
+      /Delete the existing Dresscode first|delete it before creating a new proposal/,
+    );
+    expect(
+      dresscodeRoute('POST', `/api/v1/trips/${id}/dresscode/proposals/${id}/cancel`),
+    ).toMatchObject({ action: 'CANCEL_PROPOSAL', resourceId: id });
+    expect(dresscodeRoute('DELETE', `/api/v1/trips/${id}/dresscode/proposals/${id}`)).toMatchObject(
+      { action: 'DELETE_PROPOSAL', resourceId: id },
+    );
+  });
+
+  it('documents an absolute majority of complete replacement ballots at the published deadline', () => {
+    validate('TypedDresscodeReplacementVote', {
+      eligible_voter_count: 6,
+      required_votes: 4,
+      deadline_at: '2026-12-12T12:00:00.000Z',
+      deadline_reached: true,
+      majority_option_ids: { COLOR: [id], GARMENT: [id] },
+      has_majority: true,
+      support_count: 4,
+    });
+    expect(spec.components.schemas.TypedDresscodeProposal.properties.replacement_vote).toEqual({
+      $ref: '#/components/schemas/TypedDresscodeReplacementVote',
+    });
+    expect(
+      schema('TypedDresscodeReplacementVote')({
+        eligible_voter_count: 6,
+        required_votes: 0,
+        deadline_at: null,
+        deadline_reached: false,
+        majority_option_ids: {},
+        has_majority: false,
+        support_count: 0,
+      }),
+    ).toBe(false);
+  });
   it('accepts all curated v13 external image references and its three-choice response', () => {
     const catalog = dresscodeV13CatalogView();
     expect(catalog).toHaveLength(62);
@@ -59,6 +111,7 @@ describe('typed Dresscode executable REST contract', () => {
       { as_of: '2026-12-10' },
     );
     expect(result.outfits.length + result.discovery_outfits.length).toBe(3);
+    expect(result.top_scored_outfits).toHaveLength(3);
     expect(result.outfits[0]?.id).toBe('casual_nang_dong');
     expect(result.discovery_outfits.some((outfit) => outfit.id === 'ao_dai')).toBe(true);
     validate('TypedOutfitLibrary', {
@@ -80,6 +133,11 @@ describe('typed Dresscode executable REST contract', () => {
     validate('TypedOutfitVisitContext', {
       activity_id: id,
       place_type_tags: ['waterfall', 'trailhead'],
+    });
+    expect(spec.components.schemas.TypedOutfitLibrary.properties.top_scored_outfits).toMatchObject({
+      type: 'array',
+      maxItems: 3,
+      items: { $ref: '#/components/schemas/TypedOutfitSuggestion' },
     });
   });
   it('documents shared combination identities and atomic complete-pair contributions', () => {

@@ -337,6 +337,28 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
     expect(cancellation.cancelled_source_ids).not.toContain(official.sourceId);
   });
 
+  it('retires a confirmed source after cancelling its Dresscode without publishing a new confirmation', async () => {
+    const work = await workspace();
+    const official = await confirm(work, ['COLOR', 'GARMENT']);
+    const proposalId = (
+      await pool.query<{ proposal_id: string }>(
+        'SELECT proposal_id FROM dresscode_v11_decisions WHERE id=$1',
+        [official.decisionId],
+      )
+    ).rows[0]!.proposal_id;
+    const cancelled = await execute(work, 'CANCEL_PROPOSAL', { proposal_id: proposalId });
+    expect(await allowed(work, official.sourceId)).toBe(false);
+    const cancellation = await context.get({
+      tripId: work.tripId,
+      sourceVersion: Number(cancelled.plan_version),
+    });
+    expect(cancellation.cancelled_source_ids).toContain(official.sourceId);
+    expect(cancellation.notifications).toEqual([]);
+    expect(
+      (await context.get({ tripId: work.tripId, sourceVersion: official.version })).notifications,
+    ).toEqual([]);
+  });
+
   it('authorizes a newly joined current member for a still-open poll', async () => {
     const work = await workspace();
     const poll = await openPoll(work);

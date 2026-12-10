@@ -279,7 +279,12 @@ export function recommendOutfits(
       if (result) (result.kind === 'special' ? special : normal).push(result);
     }
   }
-  const selectedOutfits = [...normal, ...special]
+  const candidates = [...normal, ...special];
+  const topScoredOutfits = candidates
+    .filter((outfit) => Number.isFinite(outfit.score))
+    .sort((a, b) => b.score - a.score || compareId(a.id, b.id))
+    .slice(0, 3);
+  const selectedOutfits = [...candidates]
     .sort(
       (a, b) =>
         (scopeType === 'ACTIVITY'
@@ -292,6 +297,7 @@ export function recommendOutfits(
   return {
     outfits: selectedOutfits.filter((outfit) => outfit.kind !== 'special'),
     discovery_outfits: selectedOutfits.filter((outfit) => outfit.kind === 'special'),
+    top_scored_outfits: topScoredOutfits,
     missing_context: missing,
     reason:
       normal.length || special.length

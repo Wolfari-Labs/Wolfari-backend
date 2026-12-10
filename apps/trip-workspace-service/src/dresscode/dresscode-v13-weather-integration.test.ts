@@ -113,6 +113,11 @@ describe('v13 outfit preview provider boundary', () => {
     expect(f.providerTransactionStates).toEqual([false]);
     expect(f.query.mock.calls.filter(([sql]) => sql === ACCESS_SQL)).toHaveLength(2);
     expect(result.plan_version).toBe(1);
+    expect(result.top_scored_outfits).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'casual_nang_dong', score: expect.any(Number) }),
+      ]),
+    );
     expect(f.query.mock.calls.every(([sql]) => !/^\s*(INSERT|UPDATE|DELETE)\b/i.test(sql))).toBe(
       true,
     );

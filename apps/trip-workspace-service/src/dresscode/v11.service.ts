@@ -68,6 +68,7 @@ import {
   type V11State,
 } from './v11-read-model';
 import { assertTypedDresscodeScopeAvailable } from './v11-scope-occupancy';
+import { replacementVote } from './v11-replacement-vote';
 
 const SCOPE = ['scope_type', 'target_id', 'plan_date', 'session', 'selection_mode', 'activity_ids'];
 const PROPOSAL = [
@@ -355,10 +356,15 @@ export class DresscodeV11Service {
     };
   }
   private proposal(state: V11State, id: unknown) {
-    return state.proposals.find((p) => p.id === uuid(id)) ?? fail('RESOURCE_NOT_FOUND', 404);
+    return (
+      state.proposals.find((p) => p.id === uuid(id) && !p.deleted_at) ??
+      fail('RESOURCE_NOT_FOUND', 404)
+    );
   }
   private round(state: V11State, id: unknown) {
-    return state.rounds.find((p) => p.id === uuid(id)) ?? fail('RESOURCE_NOT_FOUND', 404);
+    const round = state.rounds.find((p) => p.id === uuid(id)) ?? fail('RESOURCE_NOT_FOUND', 404);
+    this.proposal(state, round.proposal_id);
+    return round;
   }
   private scopeFields(payload: Record<string, unknown>) {
     return normalizeSelection(
@@ -586,7 +592,10 @@ export class DresscodeV11Service {
   ) {
     const beforeScopes = scopesOf(state);
     const own = state.decisions.find((d) => d.active && d.scope_key === selected.scope_key);
-    const candidate: ConfirmedScope['attributes'] = { ...own?.attributes };
+    // Replacing an official dresscode is a group proposal, including when its
+    // original rules were confirmed directly. Only a new scope can skip voting.
+    if (own) return [...attributes];
+    const candidate: ConfirmedScope['attributes'] = {};
     for (const attribute of attributes)
       candidate[attribute] = {
         rule: rules[attribute] ?? { mode: 'FREE' },
@@ -599,7 +608,6 @@ export class DresscodeV11Service {
     return attributes.filter((attribute) => {
       const key = attribute === 'COLOR' ? 'color' : 'garment';
       // Separate scopes can override inherited rules without replacing the voted decision.
-      if (own?.attributes[attribute]?.provenance.origin === 'POLL') return true;
       return this.scopePoints(state, selected).some((point) => {
         const before = resolveEffectiveDresscode(point, beforeScopes)[key];
         const after = resolveEffectiveDresscode(point, afterScopes)[key];
@@ -679,53 +687,74 @@ export class DresscodeV11Service {
         session_source: activity.session == null ? 'AUTO' : 'MANUAL',
       })),
       effective_by_activity: effectiveMap(state),
-      proposals: state.proposals.map((p) => {
-        const rounds = state.rounds.filter((r) => r.proposal_id === p.id);
-        const readiness = atomicReadiness(p.required_attributes, p.ready_results);
-        const roundViews = rounds.map((r) => roundView(state, r, access.membership_id, now));
-        const live = roundViews.find((r) => r.status === 'OPEN' && r.all_voted);
-        const provisional = atomicReadiness(p.required_attributes, {
-          ...p.ready_results,
-          ...(live?.tally ?? {}),
-        });
-        const baseChanged =
-          p.base_fingerprint !== this.fingerprint(state, p, p.required_attributes);
-        const questions = proposalQuestions(state, p);
-        const needsRevote = this.protection(
-          state,
-          p,
-          p.required_attributes,
-          Object.fromEntries(questions.map((q) => [q.attribute, q.options[0]?.value])),
-        );
-        return {
-          ...p,
-          created_at: stamp(p.created_at),
-          updated_at: stamp(p.updated_at),
-          questions,
-          content_locked: rounds.some((r) => r.first_vote_at !== null),
-          rounds: roundViews,
-          base_decision_id:
-            state.decisions.find((d) => d.active && d.scope_key === p.scope_key)?.id ?? null,
-          ...readiness,
-          can_confirm:
-            !baseChanged &&
-            !['CONFIRMED', 'CANCELLED'].includes(p.status) &&
-            access.role === 'OWNER' &&
-            access.archived_at === null &&
-            (rounds.length === 0 ? needsRevote.length === 0 : provisional.can_confirm),
-          requires_revote_attributes: needsRevote,
-          cannot_confirm_reason:
-            access.role !== 'OWNER'
-              ? 'OWNER_REQUIRED'
-              : baseChanged
-                ? 'BASE_DECISION_CHANGED'
-                : rounds.length === 0 && needsRevote.length
-                  ? 'REQUIRES_REVOTE'
-                  : rounds.length > 0 && !provisional.can_confirm
-                    ? 'MISSING_QUESTION_RESULT'
-                    : null,
-        };
-      }),
+      proposals: state.proposals
+        .filter((p) => !p.deleted_at)
+        .map((p) => {
+          const visible = { ...p };
+          delete visible.deleted_at;
+          delete visible.deleted_by;
+          const rounds = state.rounds.filter((r) => r.proposal_id === p.id);
+          const readiness = atomicReadiness(p.required_attributes, p.ready_results);
+          const roundViews = rounds.map((r) => roundView(state, r, access.membership_id, now));
+          const live = roundViews.find((r) => r.status === 'OPEN' && r.all_voted);
+          const provisional = atomicReadiness(p.required_attributes, {
+            ...p.ready_results,
+            ...(live?.tally ?? {}),
+          });
+          const baseChanged =
+            p.base_fingerprint !== this.fingerprint(state, p, p.required_attributes);
+          const questions = proposalQuestions(state, p);
+          const needsRevote = this.protection(
+            state,
+            p,
+            p.required_attributes,
+            Object.fromEntries(questions.map((q) => [q.attribute, q.options[0]?.value])),
+          );
+          const replacement = replacementVote(state, p, now);
+          const replacementReason = replacement
+            ? !replacement.summary.deadline_reached
+              ? 'REPLACEMENT_VOTE_OPEN'
+              : !replacement.completeBallot
+                ? 'REPLACEMENT_FULL_BALLOT_REQUIRED'
+                : !replacement.summary.has_majority
+                  ? 'REPLACEMENT_MAJORITY_REQUIRED'
+                  : replacement.unchanged
+                    ? 'DRESSCODE_UNCHANGED'
+                    : null
+            : null;
+          return {
+            ...visible,
+            created_at: stamp(p.created_at),
+            updated_at: stamp(p.updated_at),
+            questions,
+            content_locked: rounds.length > 0,
+            rounds: roundViews,
+            base_decision_id:
+              state.decisions.find((d) => d.active && d.scope_key === p.scope_key)?.id ?? null,
+            ...(replacement ? { replacement_vote: replacement.summary } : {}),
+            ...readiness,
+            can_confirm:
+              !baseChanged &&
+              !['CONFIRMED', 'CANCELLED'].includes(p.status) &&
+              access.role === 'OWNER' &&
+              access.archived_at === null &&
+              !replacementReason &&
+              (rounds.length === 0 ? needsRevote.length === 0 : provisional.can_confirm),
+            requires_revote_attributes: needsRevote,
+            cannot_confirm_reason:
+              access.role !== 'OWNER'
+                ? 'OWNER_REQUIRED'
+                : baseChanged
+                  ? 'BASE_DECISION_CHANGED'
+                  : rounds.length === 0 && needsRevote.length
+                    ? 'REQUIRES_REVOTE'
+                    : replacementReason
+                      ? replacementReason
+                      : rounds.length > 0 && !provisional.can_confirm
+                        ? 'MISSING_QUESTION_RESULT'
+                        : null,
+          };
+        }),
       decisions: state.decisions.map((d) => ({
         ...d,
         effective_at: stamp(d.effective_at),
@@ -746,7 +775,7 @@ export class DresscodeV11Service {
   ): Promise<CommandResult> {
     if (input.action === 'CREATE_PROPOSAL' || input.action === 'UPDATE_PROPOSAL')
       return this.saveProposal(client, input, access, state);
-    if (input.action === 'ADD_OPTION') return this.addOption(client, input, state);
+    if (input.action === 'ADD_OPTION') return this.addOption(client, input, access, state);
     if (input.action === 'ADD_COMBINATION')
       return this.addCombination(client, input, access, state);
     if (input.action === 'OPEN_POLL') return this.openPoll(client, input, state);
@@ -919,7 +948,12 @@ export class DresscodeV11Service {
     await this.insertOptions(client, input, prior.id, questions, null);
     return command({ proposal_id: prior.id, version: prior.version + 1 });
   }
-  private async addOption(client: QueryClient, input: DresscodeInput, state: V11State) {
+  private async addOption(
+    client: QueryClient,
+    input: DresscodeInput,
+    access: AccessRow,
+    state: V11State,
+  ) {
     keys(input.payload, [
       'proposal_id',
       'attribute',
@@ -933,8 +967,18 @@ export class DresscodeV11Service {
     const proposal = this.proposal(state, input.payload.proposal_id);
     if (!['DRAFT', 'VOTING'].includes(proposal.status))
       return fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
+    if (
+      proposal.status === 'DRAFT' &&
+      !isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor)
+    )
+      return fail('PERMISSION_DENIED', 403);
     const attribute = normalizeAttribute(input.payload.attribute);
     const round = state.rounds.find((r) => r.proposal_id === proposal.id && r.status === 'OPEN');
+    if (
+      (proposal.status === 'VOTING' && !round) ||
+      (proposal.status === 'DRAFT' && state.rounds.some((r) => r.proposal_id === proposal.id))
+    )
+      return fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
     if (
       state.options.some(
         (o) =>
@@ -947,7 +991,6 @@ export class DresscodeV11Service {
       (round && !round.attributes.includes(attribute))
     )
       return fail('VALIDATION_FAILED', 400);
-    if (round?.first_vote_at) return fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
     const option = normalizeOption(attribute, {
       label: input.payload.label,
       rule: input.payload.value,
@@ -1011,7 +1054,11 @@ export class DresscodeV11Service {
     )
       return fail('PERMISSION_DENIED', 403);
     const round = state.rounds.find((r) => r.proposal_id === proposal.id && r.status === 'OPEN');
-    if (!['DRAFT', 'VOTING'].includes(proposal.status) || round?.first_vote_at)
+    if (
+      !['DRAFT', 'VOTING'].includes(proposal.status) ||
+      (proposal.status === 'VOTING' && !round) ||
+      (proposal.status === 'DRAFT' && state.rounds.some((r) => r.proposal_id === proposal.id))
+    )
       return fail('STATE_CONFLICT', 409, { reason: 'QUESTION_LOCKED' });
     const existing = state.options.filter(
       (o) => o.proposal_id === proposal.id && o.round_id === (round?.id ?? null),
@@ -1091,16 +1138,19 @@ export class DresscodeV11Service {
       state.rounds.some((r) => r.proposal_id === proposal.id && r.status === 'OPEN')
     )
       return fail('STATE_CONFLICT', 409);
-    const attributes = normalizeAttributes(
-      input.payload.attributes ??
-        proposal.required_attributes.filter((a) => !proposal.ready_results[a]),
-    );
+    const openingReplacement = replacementVote(state, proposal, await this.now(client));
+    const attributes = openingReplacement
+      ? [...proposal.required_attributes]
+      : normalizeAttributes(
+          input.payload.attributes ??
+            proposal.required_attributes.filter((a) => !proposal.ready_results[a]),
+        );
     if (attributes.some((a) => !proposal.required_attributes.includes(a)))
       return fail('VALIDATION_FAILED', 400);
-    const closes = futureDeadline(
-      input.payload.closes_at,
-      new Date(await this.now(client)).getTime(),
-    );
+    const openedAt = await this.now(client);
+    const closes = openingReplacement
+      ? new Date(Date.parse(openedAt) + 24 * 60 * 60 * 1000).toISOString()
+      : futureDeadline(input.payload.closes_at, Date.parse(openedAt));
     const old = proposalQuestions(state, proposal);
     const questions =
       input.payload.questions === undefined
@@ -1220,6 +1270,12 @@ export class DresscodeV11Service {
   ) {
     if (round.status === 'CLOSED') return;
     const now = timestamp ?? (await this.now(client));
+    const proposal = this.proposal(state, round.proposal_id);
+    if (
+      replacementVote(state, proposal, now) &&
+      new Date(round.closes_at).getTime() > Date.parse(now)
+    )
+      return fail('STATE_CONFLICT', 409, { reason: 'REPLACEMENT_VOTE_OPEN' });
     const cutoff =
       new Date(round.closes_at).getTime() <= new Date(now).getTime() ? stamp(round.closes_at) : now;
     const eligible = eligibleAt(state.members, cutoff);
@@ -1237,7 +1293,6 @@ export class DresscodeV11Service {
     });
     const view = roundView(state, round, '', cutoff);
     const results: Partial<Record<Attribute, FrozenResult>> = {};
-    const proposal = this.proposal(state, round.proposal_id);
     const ready = { ...proposal.ready_results };
     for (const a of round.attributes) {
       results[a] = {
@@ -1319,6 +1374,25 @@ export class DresscodeV11Service {
       for (const r of rounds.filter((r) => r.status === 'OPEN'))
         await this.finish(client, state, r);
       assertAtomicReadiness(proposal.required_attributes, proposal.ready_results);
+      const replacement = replacementVote(state, proposal, await this.now(client));
+      if (replacement) {
+        if (!replacement.summary.deadline_reached)
+          return fail('STATE_CONFLICT', 409, { reason: 'REPLACEMENT_VOTE_OPEN' });
+        if (!replacement.completeBallot)
+          return fail('STATE_CONFLICT', 409, { reason: 'REPLACEMENT_FULL_BALLOT_REQUIRED' });
+        if (
+          !replacement.summary.has_majority ||
+          proposal.required_attributes.some(
+            (attribute) =>
+              !replacement.summary.majority_option_ids[attribute]?.includes(
+                uuid(selections[attribute]),
+              ),
+          )
+        )
+          return fail('STATE_CONFLICT', 409, { reason: 'REPLACEMENT_MAJORITY_REQUIRED' });
+        if (replacement.unchanged)
+          return fail('STATE_CONFLICT', 409, { reason: 'DRESSCODE_UNCHANGED' });
+      }
     }
     const prior = state.decisions.filter((d) => d.scope_key === proposal.scope_key).at(-1);
     if (
@@ -1394,41 +1468,39 @@ export class DresscodeV11Service {
   private async deleteProposal(client: QueryClient, input: DresscodeInput, state: V11State) {
     keys(input.payload, ['proposal_id', 'expected_plan_version']);
     const proposal = this.proposal(state, input.payload.proposal_id);
-    if (proposal.status === 'CANCELLED')
-      return fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_CANCELLED' });
+    if (proposal.status !== 'CANCELLED')
+      return fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_NOT_CANCELLED' });
     if (proposal.version >= MAX_INT32) return fail('STATE_CONFLICT', 409);
     const active = state.decisions.filter(
       (decision) => decision.proposal_id === proposal.id && decision.active,
     );
+    if (
+      active.length ||
+      state.rounds.some((round) => round.proposal_id === proposal.id && round.status === 'OPEN')
+    )
+      return fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_STILL_ACTIVE' });
     await client.query(
-      "UPDATE dresscode_v11_rounds SET status='CANCELLED',cutoff_at=clock_timestamp(),version=version+1 WHERE proposal_id=$1 AND trip_id=$2 AND status='OPEN'",
-      [proposal.id, input.tripId],
+      `UPDATE dresscode_v11_proposals SET deleted_at=clock_timestamp(),deleted_by=$2,
+       version=version+1,updated_at=clock_timestamp() WHERE id=$1`,
+      [proposal.id, input.actorUserId],
     );
-    await client.query(
-      'UPDATE dresscode_v11_decisions SET active=false,ended_at=clock_timestamp() WHERE proposal_id=$1 AND trip_id=$2 AND active',
-      [proposal.id, input.tripId],
-    );
-    await client.query(
-      "UPDATE dresscode_v11_proposals SET status='CANCELLED',version=version+1,updated_at=clock_timestamp() WHERE id=$1",
-      [proposal.id],
-    );
-    return command(
-      { proposal_id: proposal.id, deleted: true },
-      active.length > 0,
-      true,
-      (active.length ? active : [proposal]).map(({ id }) => ({
-        type: 'DRESS_CODE',
-        id,
-        action: 'DELETE',
-      })),
-    );
+    return command({ proposal_id: proposal.id, deleted: true }, false, true, [
+      { type: 'DRESS_CODE', id: proposal.id, action: 'DELETE' },
+    ]);
   }
   private async cancel(client: QueryClient, input: DresscodeInput, state: V11State) {
     keys(input.payload, ['proposal_id', 'poll_id', 'expected_plan_version']);
     const round =
       input.action === 'CANCEL_POLL' ? this.round(state, input.payload.poll_id) : undefined;
     const proposal = this.proposal(state, round?.proposal_id ?? input.payload.proposal_id);
-    if (['CONFIRMED', 'CANCELLED'].includes(proposal.status)) return fail('STATE_CONFLICT', 409);
+    if (proposal.status === 'CANCELLED' || (round && proposal.status === 'CONFIRMED'))
+      return fail('STATE_CONFLICT', 409);
+    if (proposal.version >= MAX_INT32) return fail('STATE_CONFLICT', 409);
+    const active = round
+      ? []
+      : state.decisions.filter(
+          (decision) => decision.proposal_id === proposal.id && decision.active,
+        );
     if (round) {
       if (round.status !== 'OPEN') return fail('STATE_CONFLICT', 409);
       await client.query(
@@ -1445,14 +1517,21 @@ export class DresscodeV11Service {
         [proposal.id],
       );
       await client.query(
+        'UPDATE dresscode_v11_decisions SET active=false,ended_at=clock_timestamp() WHERE proposal_id=$1 AND trip_id=$2 AND active',
+        [proposal.id, input.tripId],
+      );
+      await client.query(
         "UPDATE dresscode_v11_proposals SET status='CANCELLED',version=version+1,updated_at=clock_timestamp() WHERE id=$1",
         [proposal.id],
       );
     }
     return command(
       { proposal_id: proposal.id, ...(round ? { poll_id: round.id } : {}), cancelled: true },
-      false,
+      active.length > 0,
       true,
+      active.length
+        ? active.map(({ id }) => ({ type: 'DRESS_CODE', id, action: 'DELETE' }))
+        : undefined,
     );
   }
   private async setSession(client: QueryClient, input: DresscodeInput, state: V11State) {
