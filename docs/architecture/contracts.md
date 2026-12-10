@@ -122,6 +122,16 @@ Publisher phải qua schema chặt và kiểm tra bất biến producer, aggrega
 
 Consumer chấp nhận field optional bổ sung trong cùng version, nhưng vẫn từ chối thiếu field bắt buộc, sai kiểu, event lạ hoặc version lạ. Hai trường hợp lạ có mã lỗi riêng để runtime chuyển DLQ; package không tự thao tác queue.
 
+`HolderHandoverRequested` dùng `schema_version=2`, schema và catalog riêng trong
+`events-v2.schema.json` / `events-v2.json`. Union v1 giữ nguyên 19 event đã phát hành;
+các producer cũ tiếp tục phát version 1. Validator chọn đúng cặp event/version,
+không chấp nhận handover version 1 hoặc tự nâng các event cũ lên version 2.
+`WolfariEventV1` giữ nguyên; `WolfariEvent` bao gồm cả v1 và event handover v2.
+Exchange `wolfari.events.v1` là version của topology, tiếp tục định tuyến theo
+event type; queue Finance hiện có nhận handover v2. Triển khai contracts và
+Automation hỗ trợ v2 trước khi bật producer handover; consumer cũ phải từ chối
+event/version chưa biết vào DLQ.
+
 Topology metadata dùng exchange topic durable `wolfari.events.v1`, message persistent, mandatory và publisher confirm. Automation nhận 15 event: 2 event invitation ở queue riêng, 8 binding ở general queue và 5 lifecycle binding ở queue Price Watch chuyên biệt. Export Worker nhận `GenerateExport`, Trip nhận ba kết quả export. Retry metadata là 10 giây, 30 giây, 2 phút, 5 phút và 15 phút.
 
 Consumer Price Watch chỉ nhận `MemberLeft`, `MemberRemoved`, `TripArchived`, `TripDeleted`, `TripReopened`. Việc tách queue ngăn consumer nghiệp vụ khác lấy và ACK nhầm lifecycle event. Consumer vẫn validate envelope v1, ghi inbox cùng effect, xử lý revision cũ/duplicate và chỉ ACK sau commit.
@@ -133,6 +143,8 @@ The terminal inbox extension moves ClosureCancelled/FinanceClosed to that same d
 ## Tương thích và bàn giao runtime
 
 Buf kiểm tra breaking Protobuf ở mức `FILE`. Event v1 chỉ cho phép thêm field payload optional; xóa field/event, thêm required, đổi kiểu/required hoặc thu hẹp enum đều thất bại. Mã sinh được commit và `contracts:check` xác minh tái lập trong thư mục tạm.
+Gate tương thích kiểm tra từng schema version đã có trong nhánh gốc; thêm event
+vào closed union hiện có vẫn thất bại. Event mới dùng schema version mới.
 
 Identity đợt 1 có service secret local, deadline, publisher confirm/mandatory,
 inbox/outbox, retry và DLQ cho AccountEmailRequested. Trip có core, Plan,

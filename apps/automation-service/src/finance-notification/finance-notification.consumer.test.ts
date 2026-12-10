@@ -118,6 +118,7 @@ describe('Finance notification broker ownership and acknowledgements', () => {
       const value = message();
       const body = JSON.parse(value.content.toString());
       body.event_type = type;
+      body.schema_version = type === 'HolderHandoverRequested' ? 2 : 1;
       body.payload = {
         fund_id: body.aggregate_id,
         trip_id: body.trip_id,

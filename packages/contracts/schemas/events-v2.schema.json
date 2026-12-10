@@ -1,0 +1,201 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://wolfari.local/contracts/events/v2/event.schema.json",
+  "title": "WolfariEventV2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "occurred_at",
+    "producer",
+    "aggregate_type",
+    "aggregate_id",
+    "aggregate_version",
+    "correlation_id",
+    "causation_id",
+    "operation_id",
+    "trip_id",
+    "actor_user_id",
+    "system_actor",
+    "payload"
+  ],
+  "properties": {
+    "event_id": {
+      "$ref": "#/definitions/uuid"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 2
+    },
+    "occurred_at": {
+      "$ref": "#/definitions/instant"
+    },
+    "producer": {
+      "enum": [
+        "Identity",
+        "Trip",
+        "Finance",
+        "ExportWorker"
+      ]
+    },
+    "aggregate_type": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "aggregate_id": {
+      "$ref": "#/definitions/uuid"
+    },
+    "aggregate_version": {
+      "$ref": "#/definitions/positiveInt"
+    },
+    "correlation_id": {
+      "$ref": "#/definitions/uuid"
+    },
+    "causation_id": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "operation_id": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "trip_id": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "actor_user_id": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "system_actor": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "actor_user_id": {
+              "$ref": "#/definitions/uuid"
+            },
+            "system_actor": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "actor_user_id": {
+              "type": "null"
+            },
+            "system_actor": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          }
+        }
+      ]
+    },
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "event_type": {
+              "const": "HolderHandoverRequested"
+            },
+            "producer": {
+              "const": "Finance"
+            },
+            "aggregate_type": {
+              "const": "Fund"
+            },
+            "payload": {
+              "$ref": "#/definitions/holderHandoverRequested"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "definitions": {
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "instant": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "positiveInt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "holderHandoverRequested": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fund_id",
+        "trip_id",
+        "handover_id",
+        "finance_version"
+      ],
+      "properties": {
+        "fund_id": {
+          "$ref": "#/definitions/uuid"
+        },
+        "trip_id": {
+          "$ref": "#/definitions/uuid"
+        },
+        "handover_id": {
+          "$ref": "#/definitions/uuid"
+        },
+        "finance_version": {
+          "$ref": "#/definitions/positiveInt"
+        }
+      }
+    }
+  }
+}

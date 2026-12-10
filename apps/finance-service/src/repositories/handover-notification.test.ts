@@ -68,7 +68,7 @@ describe('handover nomination notification outbox', () => {
     const outbox = calls.filter((call) => call.sql.includes('INSERT INTO outbox_events'));
     expect(outbox).toHaveLength(1);
     const values = outbox[0]!.values!;
-    expect(outbox[0]!.sql).toContain("'HolderHandoverRequested'");
+    expect(outbox[0]!.sql).toContain("'HolderHandoverRequested',2");
     expect(values.slice(1)).toEqual([
       fundId,
       7,
@@ -87,7 +87,7 @@ describe('handover nomination notification outbox', () => {
       storedFinanceEvent({
         event_id: values[0] as string,
         event_type: 'HolderHandoverRequested',
-        schema_version: 1,
+        schema_version: 2,
         occurred_at: row.created_at,
         producer: 'Finance',
         aggregate_type: 'Fund',

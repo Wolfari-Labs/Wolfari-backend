@@ -90,15 +90,6 @@
     "source": "DDL/API/Event v1.0 7 ContributionUpdated"
   },
   {
-    "event_type": "HolderHandoverRequested",
-    "producer": "Finance",
-    "consumers": ["Automation"],
-    "aggregate_type": "Fund",
-    "aggregate_id_field": "fund_id",
-    "version_field": "finance_version",
-    "source": "Finance Holder handover notification"
-  },
-  {
     "event_type": "ClosureRequested",
     "producer": "Finance",
     "consumers": ["Automation"],

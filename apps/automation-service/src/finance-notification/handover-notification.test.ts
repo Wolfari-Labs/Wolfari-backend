@@ -11,7 +11,7 @@ function envelope() {
   return {
     event_id: randomUUID(),
     event_type: 'HolderHandoverRequested',
-    schema_version: 1,
+    schema_version: 2,
     occurred_at: '2026-11-30T10:00:00Z',
     producer: 'Finance',
     aggregate_type: 'Fund',
@@ -64,6 +64,12 @@ function setup() {
 }
 
 describe('Holder handover inbox notification', () => {
+  it.each([1, 3])('rejects handover notification schema version %s', (schemaVersion) => {
+    expect(() =>
+      financeNotificationEvent({ ...envelope(), schema_version: schemaVersion }),
+    ).toThrow('INVALID_FINANCE_NOTIFICATION_EVENT');
+  });
+
   it('processes the handover event for the currently authorized nominee', async () => {
     const s = setup();
     await s.service.process(s.event);

@@ -52,9 +52,20 @@ export async function runPlanItemScenarios({
   };
   const get = async () =>
     (await request(`${root}/plan`, 'GET', undefined, bearer(owner))).body.data;
+  const counts = async () =>
+    (
+      await query(
+        'trip',
+        `SELECT
+      (SELECT count(*)::int FROM trip_audit_logs WHERE trip_id=$1) AS audit,
+      (SELECT count(*)::int FROM outbox_events WHERE trip_id=$1) AS outbox,
+      (SELECT count(*)::int FROM trip_operations WHERE trip_id=$1) AS receipts`,
+        [trip.id],
+      )
+    )[0];
   const before = await get();
   assert.equal(before.capabilities.packing_write, true);
-  assert.equal(before.capabilities.dress_codes_write, true);
+  assert.equal(before.capabilities.dress_codes_write, false);
   assert.equal(before.capabilities.locations_write, true);
   const locationFields = { name: 'Bãi biển Mỹ Khê', address: 'Đà Nẵng', latitude: '16.050000', longitude: '108.240000', attribution: [{ text: 'Geoapify', url: 'https://www.geoapify.com/' }] };
   assert.equal((await send('POST', 'selected-locations', locationFields, member)).status, 403);
@@ -120,23 +131,35 @@ export async function runPlanItemScenarios({
     200,
   );
   assert.equal((await get()).packing_items[0].status, 'COMPLETED');
-  const dress = await send('POST', 'dress-codes', {
-    scope_type: 'TRIP',
-    label: 'Trắng',
-    description: 'Trang phục chung',
-  });
-  assert.equal(dress.status, 201);
-  assert.equal(
-    (await send('PATCH', `dress-codes/${dress.body.data.id}`, { label: 'Xanh' })).status,
-    200,
-  );
-  assert.equal((await get()).dress_codes[0].label, 'Xanh');
+  // Existing untyped rows remain readable, but all new writes must use the typed workflow.
+  const dress = (
+    await query(
+      'trip',
+      `INSERT INTO dress_codes(trip_id,scope_type,label,description,created_by_user_id)
+       VALUES($1,'TRIP','Trắng','Trang phục chung',$2) RETURNING id`,
+      [trip.id, owner.id],
+    )
+  )[0];
+  const legacySnapshot = await get(), legacyCounts = await counts();
+  assert.equal(legacySnapshot.dress_codes[0].id, dress.id);
+  assert.equal(legacySnapshot.dress_codes[0].label, 'Trắng');
+  for (const [method, suffix, fields, reason] of [
+    ['POST', 'dress-codes', { scope_type: 'TRIP', label: 'Xanh' }, 'TYPED_DRESSCODE_REQUIRED'],
+    ['PATCH', `dress-codes/${dress.id}`, { label: 'Xanh' }, 'LEGACY_REVIEW_REQUIRED'],
+    ['DELETE', `dress-codes/${dress.id}`, {}, 'LEGACY_REVIEW_REQUIRED'],
+  ]) {
+    const rejected = await send(method, suffix, fields);
+    assert.equal(rejected.status, 409, JSON.stringify(rejected.body));
+    assert.equal(rejected.body.error.details.reason, reason);
+    assert.deepEqual(await get(), legacySnapshot);
+    assert.deepEqual(await counts(), legacyCounts);
+  }
   assert.equal(
     (
       await send('POST', 'dress-codes', {
         scope_type: 'DAY',
-        plan_date: '1900-01-01',
-        label: 'Invalid day',
+        plan_date: '2026-02-30',
+        label: 'Invalid date',
       })
     ).status,
     400,
@@ -150,21 +173,10 @@ export async function runPlanItemScenarios({
     ).status,
     400,
   );
-  const counts = async () =>
-    (
-      await query(
-        'trip',
-        `SELECT
-      (SELECT count(*)::int FROM trip_audit_logs WHERE trip_id=$1) AS audit,
-      (SELECT count(*)::int FROM outbox_events WHERE trip_id=$1) AS outbox,
-      (SELECT count(*)::int FROM trip_operations WHERE trip_id=$1) AS receipts`,
-        [trip.id],
-      )
-    )[0];
+  pass('Legacy dress codes remain readable and reject create/update/delete without Plan, audit, outbox or receipt changes');
   for (const [suffix, field] of [
     [`selected-locations/${savedLocation.id}`, 'name'],
     [`packing-items/${item.id}`, 'name'],
-    [`dress-codes/${dress.body.data.id}`, 'label'],
   ]) {
     for (const table of ['trip_audit_logs', 'outbox_events', 'trip_operations']) {
       const snapshot = await get(),
@@ -193,7 +205,7 @@ export async function runPlanItemScenarios({
     }
   }
   pass(
-    'Location, packing and dress code writes roll back on audit/outbox/receipt failure and recover with the same key',
+    'Location and packing writes roll back on audit/outbox/receipt failure and recover with the same key',
   );
   const events = await query(
     'trip',
@@ -205,19 +217,21 @@ export async function runPlanItemScenarios({
       row.payload.changed_entities.some((entity) => entity.type === 'PACKING_ITEM'),
     ),
   );
-  assert.ok(
+  assert.equal(
     events.some((row) =>
       row.payload.changed_entities.some((entity) => entity.type === 'DRESS_CODE'),
     ),
+    false,
   );
   assert.equal((await send('DELETE', `selected-locations/${savedLocation.id}`, {})).status, 200);
   assert.equal((await get()).selected_locations.length, 0);
   assert.equal((await send('DELETE', `packing-items/${item.id}`, {})).status, 200);
-  assert.equal((await send('DELETE', `dress-codes/${dress.body.data.id}`, {})).status, 200);
   const final = await get();
   assert.equal(final.packing_items.length, 0);
-  assert.equal(final.dress_codes.length, 0);
+  assert.equal(final.dress_codes.length, 1);
+  assert.equal(final.dress_codes[0].id, dress.id);
+  assert.equal(final.dress_codes[0].label, 'Trắng');
   pass(
-    'Shared Plan collections: CRUD, assignment/completion, idempotency, stale versions, access, audit/outbox and persisted reload',
+    'Shared Plan collections: location/packing CRUD, completion, idempotency, stale versions, access and persisted legacy dress code reads',
   );
 }

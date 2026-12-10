@@ -84,13 +84,6 @@ export type WolfariEventV1 = (
         [k: string]: unknown;
       }
     | {
-        event_type?: 'HolderHandoverRequested';
-        producer?: 'Finance';
-        aggregate_type?: 'Fund';
-        payload?: HolderHandoverRequested;
-        [k: string]: unknown;
-      }
-    | {
         event_type?: 'ClosureRequested';
         producer?: 'Finance';
         aggregate_type?: 'Fund';
@@ -234,12 +227,6 @@ export interface ContributionUpdated {
   trip_id: Uuid;
   contribution_id: Uuid;
   status: 'PENDING' | 'TRANSFER_REPORTED' | 'CONFIRMED' | 'WAIVED' | 'CANCELLED' | 'REVERSED';
-  finance_version: PositiveInt;
-}
-export interface HolderHandoverRequested {
-  fund_id: Uuid;
-  trip_id: Uuid;
-  handover_id: Uuid;
   finance_version: PositiveInt;
 }
 export interface ClosureRequested {

@@ -119,7 +119,12 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
     return { tripId, owner, member, memberId, activityId };
   }
 
-  async function execute(work: Workspace, action: string, payload: Record<string, unknown> = {}) {
+  async function execute(
+    work: Workspace,
+    action: string,
+    payload: Record<string, unknown> = {},
+    actorUserId = work.owner,
+  ) {
     const version = (
       await pool.query<{ plan_version: number }>('SELECT plan_version FROM trips WHERE id=$1', [
         work.tripId,
@@ -127,7 +132,7 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
     ).rows[0]!.plan_version;
     const input: DresscodeInput = {
       action,
-      actorUserId: work.owner,
+      actorUserId,
       tripId: work.tripId,
       operationId: randomUUID(),
       correlationId: randomUUID(),
@@ -173,13 +178,6 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
     scope: Record<string, unknown> = { scope_type: 'TRIP' },
   ) {
     const proposalId = await proposal(work, attributes, scope);
-    const choices = (
-      await pool.query<{ id: string; attribute: Attribute }>(
-        `SELECT id,attribute FROM dresscode_v11_options
-         WHERE proposal_id=$1 AND round_id IS NULL AND position=0`,
-        [proposalId],
-      )
-    ).rows;
     const current = (
       await pool.query<{ scope_version: number }>(
         `SELECT d.scope_version FROM dresscode_v11_decisions d
@@ -188,9 +186,40 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
         [work.tripId, proposalId],
       )
     ).rows[0];
+    const choices = (
+      await pool.query<{ id: string; attribute: Attribute }>(
+        `SELECT id,attribute FROM dresscode_v11_options
+         WHERE proposal_id=$1 AND round_id IS NULL AND position=$2`,
+        [proposalId, current ? 1 : 0],
+      )
+    ).rows;
+    if (current) {
+      const opened = await execute(work, 'OPEN_POLL', { proposal_id: proposalId });
+      const pollId = String(opened.poll_id);
+      const answers = choices.map((choice) => ({
+        attribute: choice.attribute,
+        option_id: choice.id,
+      }));
+      await execute(work, 'VOTE', { poll_id: pollId, answers });
+      await execute(work, 'VOTE', { poll_id: pollId, answers }, work.member);
+      // Expire this disposable fixture's poll; production deadline immutability is tested separately.
+      await transaction(async (client) => {
+        await client.query(
+          'ALTER TABLE dresscode_v11_rounds DISABLE TRIGGER dresscode_v11_round_lifecycle',
+        );
+        await client.query(
+          `UPDATE dresscode_v11_rounds SET closes_at=date_trunc('milliseconds',clock_timestamp())
+           WHERE id=$1`,
+          [pollId],
+        );
+        await client.query(
+          'ALTER TABLE dresscode_v11_rounds ENABLE TRIGGER dresscode_v11_round_lifecycle',
+        );
+      });
+    }
     const result = await execute(work, 'DECIDE', {
       proposal_id: proposalId,
-      direct: true,
+      direct: !current,
       expected_scope_version: current?.scope_version ?? 0,
       selections: Object.fromEntries(choices.map((choice) => [choice.attribute, choice.id])),
     });

@@ -500,34 +500,7 @@ async function main() {
       ).rows[0].n;
       assert.deepEqual(
         await history(client, files[service]),
-        service === 'automation'
-          ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010']
-          : service === 'trip'
-            ? [
-                'V001',
-                'V002',
-                'V003',
-                'V004',
-                'V005',
-                'V006',
-                'V007',
-                'V008',
-                'V009',
-                'V010',
-                'V011',
-                'V012',
-                'V013',
-                'V014',
-                'V015',
-                'V016',
-              ]
-            : service === 'finance'
-              ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
-              : service === 'identity'
-                ? ['V001', 'V002']
-                : service === 'travel'
-                  ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
-                  : ['V001'],
+        files[service].map((file) => file.version),
       );
     });
   assert.equal(fks, 101);
