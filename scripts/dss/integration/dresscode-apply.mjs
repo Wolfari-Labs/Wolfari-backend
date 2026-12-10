@@ -19,19 +19,44 @@ export async function exerciseDresscodeApply({
     return response.body.data;
   };
   const selected = { scope_type: 'ACTIVITY', target_id: activity };
-  const proposal = await post('proposals', {
-    ...selected,
-    expected_plan_version: t.plan_version,
-    title: 'Activity outfit',
-    options: [{ label: 'White', colors: [{ id: 'white', name_vi: 'Trắng', hex: '#FFFFFF' }] }],
+  const proposal = { id: randomUUID() };
+  const decision = { id: randomUUID() };
+  // Legacy writes are retired. Seed a persisted historical decision to exercise its
+  // read/synchronization compatibility when current DSS commands change the activity.
+  await transaction('trip', async (client) => {
+    const optionId = randomUUID(), legacyId = randomUUID();
+    const scopeKey = `ACTIVITY:${activity}`;
+    await client.query(
+      `INSERT INTO dresscode_proposals(id,trip_id,scope_type,scope_key,target_id,title,created_by)
+       VALUES($1,$2,'ACTIVITY',$3,$4,'Activity outfit',$5)`,
+      [proposal.id, t.id, scopeKey, activity, owner.id],
+    );
+    await client.query(
+      `INSERT INTO dresscode_options(id,proposal_id,label,colors,position)
+       VALUES($1,$2,'White',$3::jsonb,0)`,
+      [optionId, proposal.id, JSON.stringify([{ id: 'white', name_vi: 'Trắng', hex: '#FFFFFF' }])],
+    );
+    await client.query(
+      `INSERT INTO dress_codes(id,trip_id,scope_type,activity_id,label,created_by_user_id)
+       VALUES($1,$2,'ACTIVITY',$3,'White',$4)`,
+      [legacyId, t.id, activity, owner.id],
+    );
+    await client.query(
+      "UPDATE dresscode_proposals SET status='CONFIRMED',version=version+1 WHERE id=$1",
+      [proposal.id],
+    );
+    await client.query(
+      `INSERT INTO dresscode_decisions(id,trip_id,proposal_id,option_id,scope_key,scope_version,
+        legacy_dress_code_id,decided_by) VALUES($1,$2,$3,$4,$5,1,$6,$7)`,
+      [decision.id, t.id, proposal.id, optionId, scopeKey, legacyId, owner.id],
+    );
+    await client.query(
+      `INSERT INTO dresscode_audit(trip_id,proposal_id,action,actor_user_id,correlation_id,
+        plan_version,details) VALUES($1,$2,'DECISION_CONFIRMED',$3,$4,$5,$6::jsonb)`,
+      [t.id, proposal.id, owner.id, randomUUID(), t.plan_version,
+        JSON.stringify({ decision_id: decision.id })],
+    );
   });
-  const decision = await post('decisions', {
-    expected_plan_version: proposal.plan_version,
-    expected_scope_version: 0,
-    proposal_id: proposal.id,
-    option_id: proposal.options[0].id,
-  });
-  t.plan_version = decision.plan_version;
   const suggestion = await post('recommendations', selected);
   const read = async () => {
     const response = await request(path, 'GET', undefined, bearer(owner));
