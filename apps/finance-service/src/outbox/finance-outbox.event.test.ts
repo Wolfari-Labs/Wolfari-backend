@@ -55,18 +55,27 @@ describe('Finance outbox envelope validation', () => {
   it.each([
     'ContributionRequested',
     'ContributionUpdated',
+    'HolderHandoverRequested',
     'ClosureRequested',
     'ClosureCancelled',
     'FinanceClosed',
   ])('accepts existing Finance type %s', (eventType) => {
     const original = row();
     original.event_type = eventType;
+    original.schema_version = eventType === 'HolderHandoverRequested' ? 2 : 1;
     if (eventType === 'ContributionRequested')
       original.payload = {
         fund_id: id,
         trip_id: id,
         request_id: id,
         contribution_ids: [id],
+        finance_version: 7,
+      };
+    else if (eventType === 'HolderHandoverRequested')
+      original.payload = {
+        fund_id: id,
+        trip_id: id,
+        handover_id: id,
         finance_version: 7,
       };
     else if (eventType.startsWith('Closure') || eventType === 'FinanceClosed')
@@ -78,6 +87,22 @@ describe('Finance outbox envelope validation', () => {
         ...(eventType === 'ClosureRequested' ? { snapshot_hash: 'a'.repeat(64) } : {}),
       };
     expect(storedFinanceEvent(original).event_type).toBe(eventType);
+  });
+
+  it.each([1, 3])('rejects HolderHandoverRequested schema version %s', (schemaVersion) => {
+    expect(() =>
+      storedFinanceEvent({
+        ...row(),
+        event_type: 'HolderHandoverRequested',
+        schema_version: schemaVersion,
+        payload: {
+          fund_id: id,
+          trip_id: id,
+          handover_id: id,
+          finance_version: 7,
+        },
+      }),
+    ).toThrow();
   });
 
   it.each([

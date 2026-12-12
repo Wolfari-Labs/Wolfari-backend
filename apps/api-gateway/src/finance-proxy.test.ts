@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { status } from '@grpc/grpc-js';
 import { buildVietQrPayload, CorrelationMiddleware } from '@wolfari/common';
 import { FinanceProxy, projectDestination, projectFund } from './finance-proxy';
 import { projectLedgerPage } from './ledger-projection';
@@ -95,6 +96,27 @@ describe('Contribution request Gateway', () => {
       { ...body, fund_id: id, actor_user_id: actor, operation_id: id },
       expect.any(String),
     );
+  });
+  it.each([
+    ['CONTRIBUTION_DUE_AT_PAST', { reason: 'CONTRIBUTION_DUE_AT_PAST' }],
+    ['OTHER_REASON', null],
+  ])('filters validation details for %s', async (reason, details) => {
+    const s = setup();
+    s.client.call.mockRejectedValue({
+      code: status.INVALID_ARGUMENT,
+      details: JSON.stringify({
+        code: 'VALIDATION_FAILED',
+        details: { reason, current_version: 7, private: 'not public' },
+      }),
+    });
+    const result = await s.invoke(path, {
+      method: 'POST',
+      body: { ...body, due_at: '2020-01-01T00:00:00Z' },
+      headers: { 'content-type': 'application/json', 'idempotency-key': id },
+    });
+    expect(result.code).toBe(400);
+    expect(result.body).toHaveProperty('error.code', 'VALIDATION_FAILED');
+    expect(result.body).toHaveProperty('error.details', details);
   });
   it.each([
     { actor_user_id: actor },
@@ -542,6 +564,21 @@ describe('Contribution management Gateway', () => {
   };
   const headers = { 'idempotency-key': id, 'content-type': 'application/json' };
   const versions = { expected_version: 1, expected_finance_version: 4 };
+  it('preserves the deadline lock reason for an edit conflict', async () => {
+    const s = setup();
+    const details = { reason: 'CONTRIBUTION_DUE_DATE_LOCKED' };
+    s.client.call.mockRejectedValue({
+      code: status.FAILED_PRECONDITION,
+      details: JSON.stringify({ code: 'STATE_CONFLICT', details }),
+    });
+    const result = await s.invoke(`/api/v1/funds/${id}/contribution-requests/${id}`, {
+      method: 'PATCH',
+      headers,
+      body: { ...versions, due_at: '2026-12-15T00:00:00Z' },
+    });
+    expect(result.code).toBe(409);
+    expect(result.body).toMatchObject({ error: { code: 'STATE_CONFLICT', details } });
+  });
   it.each([
     ['PATCH', '', 'UpdateContributionAmount', { amount: '300000' }, 'PENDING'],
     ['POST', '/waive', 'WaiveContribution', { reason: 'Paid by group' }, 'WAIVED'],

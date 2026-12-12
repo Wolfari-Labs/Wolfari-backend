@@ -336,7 +336,11 @@ export class FundCommandService {
       try {
         assertCommandTiming(input);
       } catch (error) {
-        if (error instanceof CommandTimingError) throw new FinanceReadError('VALIDATION_FAILED');
+        if (error instanceof CommandTimingError)
+          throw new FinanceReadError(
+            'VALIDATION_FAILED',
+            error.field === 'due_at' ? 'CONTRIBUTION_DUE_AT_PAST' : undefined,
+          );
         throw error;
       }
       // External storage verification happens before the guard/SQL write and is skipped on replay.

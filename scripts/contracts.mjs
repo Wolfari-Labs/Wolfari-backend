@@ -78,34 +78,50 @@ async function compareGenerated(expectedRoot) {
 }
 
 async function validateCatalogs() {
-  const [rpc, events, topology, schema] = await Promise.all([
+  const [rpc, eventsV1, eventsV2, topology, schemaV1, schemaV2] = await Promise.all([
     readJson('catalog/rpc-v1.json'),
     readJson('catalog/events-v1.json'),
+    readJson('catalog/events-v2.json'),
     readJson('catalog/topology-v1.json'),
     readJson('schemas/events-v1.schema.json'),
+    readJson('schemas/events-v2.schema.json'),
   ]);
+  const events = [...eventsV1, ...eventsV2];
   const catalogRpcKeys = rpc.map((item) => `${item.package}.${item.service}/${item.method}`).sort();
   if (rpc.length !== 161 || new Set(catalogRpcKeys).size !== 161) {
     throw new Error('RPC_CATALOG_INVALID: expected 161 unique RPCs');
   }
-  if (events.length !== 19 || new Set(events.map((item) => item.event_type)).size !== 19) {
-    throw new Error('EVENT_CATALOG_INVALID: expected 19 unique events');
+  if (events.length !== 20 || new Set(events.map((item) => item.event_type)).size !== 20) {
+    throw new Error('EVENT_CATALOG_INVALID: expected 20 unique events');
   }
   const bindings = topology.queues.flatMap((queue) => queue.bindings);
   if (
-    bindings.length !== 19 ||
-    new Set(bindings).size !== 19 ||
+    bindings.length !== 20 ||
+    new Set(bindings).size !== 20 ||
     events.some((item) => !bindings.includes(item.event_type))
   ) {
     throw new Error('TOPOLOGY_INVALID: every event must have exactly one consumer binding');
   }
-  const variants =
-    schema.allOf.find(
-      (item) =>
-        Array.isArray(item.oneOf) &&
-        item.oneOf.some((value) => value.properties?.event_type?.const),
-    )?.oneOf ?? [];
-  if (variants.length !== 19) throw new Error('EVENT_SCHEMA_INVALID: expected 19 event variants');
+  for (const [version, catalog, schema, expectedCount] of [
+    [1, eventsV1, schemaV1, 19],
+    [2, eventsV2, schemaV2, 1],
+  ]) {
+    const variants =
+      schema.allOf.find(
+        (item) =>
+          Array.isArray(item.oneOf) &&
+          item.oneOf.some((value) => value.properties?.event_type?.const),
+      )?.oneOf ?? [];
+    if (
+      catalog.length !== expectedCount ||
+      variants.length !== expectedCount ||
+      schema.properties.schema_version.const !== version ||
+      catalog.some((entry) => (entry.schema_version ?? 1) !== version) ||
+      JSON.stringify(catalog.map((entry) => entry.event_type).sort()) !==
+        JSON.stringify(variants.map((entry) => entry.properties.event_type.const).sort())
+    )
+      throw new Error(`EVENT_SCHEMA_INVALID: catalog and schema v${version} must agree`);
+  }
   const protoRpcKeys = [];
   for (const name of (await files(resolve(contracts, 'proto'))).filter((value) =>
     value.endsWith('.proto'),
@@ -160,14 +176,10 @@ async function breaking(reference) {
   )
     .split(/\r?\n/)
     .filter((path) => path.endsWith('.proto'));
-  let previousSchema;
-  try {
-    previousSchema = JSON.parse(
-      await git(['show', `${reference}:packages/contracts/schemas/events-v1.schema.json`]),
-    );
-  } catch {
-    throw new Error(`NO_BASELINE: ${reference} has no event schema`);
-  }
+  const schemaPaths = (
+    await git(['ls-tree', '-r', '--name-only', reference, '--', 'packages/contracts/schemas'])
+  ).split(/\r?\n/).filter((path) => /\/events-v\d+\.schema\.json$/.test(path));
+  if (!schemaPaths.length) throw new Error(`NO_BASELINE: ${reference} has no event schema`);
   if (!paths.length) throw new Error(`NO_BASELINE: ${reference} has no Protobuf contracts`);
   await mkdir(resolve(root, '.cache'), { recursive: true });
   const temporary = await mkdtemp(
@@ -181,8 +193,13 @@ async function breaking(reference) {
       await writeFile(destination, await git(['show', `${reference}:${path}`]), 'utf8');
     }
     await runBuf(['breaking', 'proto', '--against', baselineProto]);
-    const currentSchema = await readJson('schemas/events-v1.schema.json');
-    const errors = eventCompatibilityErrors(previousSchema, currentSchema);
+    const errors = [];
+    for (const path of schemaPaths) {
+      const previousSchema = JSON.parse(await git(['show', `${reference}:${path}`]));
+      const currentSchema = await readJson(path.replace(/^packages\/contracts\//, ''));
+      errors.push(...eventCompatibilityErrors(previousSchema, currentSchema)
+        .map((error) => `${path}: ${error}`));
+    }
     if (errors.length)
       throw new Error(`EVENT_BREAKING_CHANGE:\n${errors.map((error) => `- ${error}`).join('\n')}`);
   } finally {

@@ -21,6 +21,10 @@ import { isPlanEditor } from '../planning/plan.service';
 import { insertPlanUpdated, type PlanChange } from '../planning/plan.events';
 import { DressCodeImageService } from '../planning/dress-code-image.service';
 import { TravelClient } from '../planning/travel.client';
+import { assertDresscodeScopeAvailable } from './scope-occupancy';
+import { DresscodeV11Service } from './v11.service';
+import { normalizeSelection } from './v11-domain';
+import { effectiveSession } from './effective-dresscode';
 import {
   ACTIONS,
   EDITOR_ACTIONS,
@@ -31,7 +35,6 @@ import {
   keys,
   object,
   scope,
-  sessionForHour,
   tallyVotes,
   text,
   type Constraint,
@@ -89,6 +92,7 @@ type Activity = {
   ends_at: Date | string | null;
   plan_date: string | null;
   local_hour: number | null;
+  session?: Scope['session'];
   latitude: string | null;
   longitude: string | null;
   metadata: Record<string, unknown> | null;
@@ -197,16 +201,13 @@ export function categoryForActivity(
     : (TYPE_CATEGORY[normalized.toUpperCase()] ?? 'other');
 }
 export function activityInsideScope(
-  activity: Pick<Activity, 'id' | 'plan_date' | 'local_hour'>,
+  activity: Pick<Activity, 'id' | 'plan_date' | 'local_hour' | 'session'>,
   selected: Scope,
 ) {
   if (selected.scope_type === 'TRIP') return true;
   if (selected.scope_type === 'ACTIVITY') return activity.id === selected.target_id;
   if (activity.plan_date !== selected.plan_date) return false;
-  return (
-    selected.scope_type === 'DAY' ||
-    (activity.local_hour !== null && sessionForHour(activity.local_hour) === selected.session)
-  );
+  return selected.scope_type === 'DAY' || effectiveSession(activity) === selected.session;
 }
 function viewProposal(row: Proposal) {
   const { reference_image_key, ...value } = row;
@@ -342,6 +343,10 @@ export class DresscodeService {
       correlationId: uuid(raw.correlationId),
       payload: object(raw.payload),
     };
+    if (input.payload.schema_version === 2 && input.action === 'RECOMMEND')
+      return this.previewColors(input);
+    if (input.payload.schema_version === 2)
+      return new DresscodeV11Service(this.database, this.travel).execute(input);
     if (!ACTIONS.has(input.action)) return fail('VALIDATION_FAILED', 400);
     if (input.action === 'LIST') return this.list(input);
     if (input.action === 'PREVIEW_CLOTHING_NOTICES') return this.previewClothingNotices(input);
@@ -390,6 +395,10 @@ export class DresscodeService {
             tripId: input.tripId,
           }),
         );
+      // Legacy free-text/color-array writes cannot be translated into typed rules safely.
+      // Exact historical receipt replay above remains available; new writes use schema 2.
+      if (input.payload.schema_version !== 2)
+        return fail('STATE_CONFLICT', 409, { reason: 'TYPED_DRESSCODE_REQUIRED' });
       if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
       if (
         input.action !== 'VOTE' &&
@@ -403,6 +412,9 @@ export class DresscodeService {
       let result: Record<string, unknown>;
       if (input.action === 'CREATE_PROPOSAL' || input.action === 'UPDATE_PROPOSAL')
         result = await this.saveProposal(client, input, access, imageKey);
+      else if (input.action === 'DELETE_PROPOSAL')
+        result = await this.deleteProposal(client, input);
+      else if (input.action === 'ADD_OPTION') result = await this.addOption(client, input, access);
       else if (input.action === 'OPEN_POLL') result = await this.openPoll(client, input);
       else if (input.action === 'VOTE') result = await this.vote(client, input, access);
       else if (input.action === 'CLOSE_POLL') result = await this.closePoll(client, input);
@@ -509,10 +521,11 @@ export class DresscodeService {
       await client.query<Activity>(
         `SELECT a.id,a.title,a.activity_type,a.starts_at,a.ends_at,
        coalesce(to_char(a.starts_at AT TIME ZONE t.timezone,'YYYY-MM-DD'),to_char(a.scheduled_date,'YYYY-MM-DD')) AS plan_date,
-       extract(hour FROM a.starts_at AT TIME ZONE t.timezone)::integer AS local_hour,
+       extract(hour FROM a.starts_at AT TIME ZONE t.timezone)::integer AS local_hour,s.session,
        l.latitude::text,l.longitude::text,l.metadata,l.provider,l.provider_place_id
        FROM activities a JOIN trips t ON t.id=a.trip_id
        LEFT JOIN selected_locations l ON l.id=a.selected_location_id AND l.trip_id=a.trip_id
+       LEFT JOIN dresscode_v11_session_assignments s ON s.trip_id=a.trip_id AND s.activity_id=a.id
        WHERE a.trip_id=$1 ORDER BY a.position,a.id`,
         [tripId],
       )
@@ -891,6 +904,17 @@ export class DresscodeService {
           )
         ).rows.map((row) => row.poll_id),
       );
+      const electorateCounts = new Map(
+        (
+          await client.query<{ poll_id: string; eligible_voter_count: number }>(
+            `SELECT e.poll_id,count(*)::integer AS eligible_voter_count
+             FROM dresscode_poll_electorate e
+             JOIN trip_members m ON m.id=e.member_id AND m.trip_id=e.trip_id AND m.left_at IS NULL
+             WHERE e.trip_id=$1 GROUP BY e.poll_id`,
+            [input.tripId],
+          )
+        ).rows.map((row) => [row.poll_id, row.eligible_voter_count]),
+      );
       const decisions = (
         await client.query<Decision>(
           `SELECT id,proposal_id,option_id,scope_key,scope_version,active,legacy_dress_code_id,effective_at,ended_at,decided_by
@@ -941,6 +965,7 @@ export class DresscodeService {
           closed_at: poll.closed_at ? ISO(poll.closed_at) : null,
           tally,
           eligible: eligible.has(poll.id),
+          eligible_voter_count: electorateCounts.get(poll.id) ?? 0,
           my_option_id: votes.find((vote) => vote.poll_id === poll.id)?.option_id ?? null,
         });
       }
@@ -979,34 +1004,17 @@ export class DresscodeService {
     });
   }
 
-  private async recommend(input: DresscodeInput) {
-    keys(input.payload, [...SCOPE_FIELDS, 'constraints', 'model_version']);
-    const command = this.auxiliaryCommand(input);
-    const selected = scope(input.payload);
-    const restrictions = constraints(input.payload.constraints);
-    const snapshot = await this.database.withTransaction(async (client) => {
-      await lockOperation(client, command.operationId);
-      const access = await this.access(client, input);
-      if (
-        restrictions.length &&
-        !isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor)
-      )
-        return fail('PERMISSION_DENIED', 403);
-      const replay = await this.auxiliaryReplay(client, input, command);
-      if (replay) return { replay };
-      if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
-      await this.assertScope(client, selected, access);
-      const activities = (await this.activities(client, input.tripId)).filter((activity) =>
-        activityInsideScope(activity, selected),
-      );
-      if (activities.length > 200) return fail('VALIDATION_FAILED', 400);
-      return { access, activities };
-    });
-    if ('replay' in snapshot) return snapshot.replay!;
-    const context = {
+  private rankingContext(
+    selected: Scope,
+    timezone: string,
+    activities: Activity[],
+    restrictions: Constraint[],
+    modelVersion: unknown,
+  ) {
+    return {
       ...selected,
-      timezone: snapshot.access.timezone,
-      activities: snapshot.activities.map((activity) => {
+      timezone,
+      activities: activities.map((activity) => {
         const category = categoryForActivity(activity);
         const explicitEnvironment = activity.metadata?.environment;
         const environment = ['INDOOR', 'OUTDOOR'].includes(String(explicitEnvironment))
@@ -1032,10 +1040,138 @@ export class DresscodeService {
         };
       }),
       constraints: restrictions,
-      ...(input.payload.model_version !== undefined
-        ? { model_version: text(input.payload.model_version, 80) }
-        : {}),
+      ...(modelVersion !== undefined ? { model_version: text(modelVersion, 80) } : {}),
     };
+  }
+
+  /** A scope-aware swatch preview never persists recommendations, receipts, votes or Plan changes. */
+  private async previewColors(input: DresscodeInput) {
+    const scopeFields = [...SCOPE_FIELDS, 'selection_mode', 'activity_ids'];
+    keys(input.payload, [...scopeFields, 'schema_version', 'constraints', 'model_version']);
+    const selected = normalizeSelection(
+      Object.fromEntries(
+        scopeFields
+          .filter((key) => Object.hasOwn(input.payload, key))
+          .map((key) => [key, input.payload[key]]),
+      ),
+    );
+    const restrictions = constraints(input.payload.constraints);
+    const snapshot = await this.database.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const access = await this.access(client, input);
+      if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
+      if (
+        restrictions.length &&
+        !isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor)
+      )
+        return fail('PERMISSION_DENIED', 403);
+      await this.assertScope(client, selected, access);
+      const inScope = (await this.activities(client, input.tripId)).filter((activity) =>
+        activityInsideScope(activity, selected),
+      );
+      if (selected.activity_ids.some((id) => !inScope.some((activity) => activity.id === id)))
+        return fail('VALIDATION_FAILED', 400, { reason: 'ACTIVITY_OUTSIDE_SCOPE' });
+      const activities =
+        selected.selection_mode === 'SELECTED'
+          ? inScope.filter((activity) => selected.activity_ids.includes(activity.id))
+          : inScope;
+      if (activities.length > 200)
+        return fail('VALIDATION_FAILED', 400, { reason: 'ACTIVITY_LIMIT_EXCEEDED' });
+      return { access, activities };
+    });
+    const context = this.rankingContext(
+      selected,
+      snapshot.access.timezone,
+      snapshot.activities,
+      restrictions,
+      input.payload.model_version,
+    );
+    let result: Record<string, unknown>;
+    try {
+      result = object(
+        JSON.parse(
+          (
+            await this.travel.rankDresscode(
+              { context_json: JSON.stringify(context) },
+              input.correlationId,
+            )
+          ).result_json,
+        ),
+      );
+      if (
+        !['READY', 'NEED_ACTIVITIES', 'REQUIRE_MANUAL_RESOLUTION'].includes(
+          String(result.status),
+        ) ||
+        !Array.isArray(result.ranking) ||
+        !Array.isArray(result.alternatives)
+      )
+        throw new Error('Invalid color suggestion result');
+      const candidates = [
+        ...result.ranking,
+        ...result.alternatives,
+        ...(result.primary_color == null ? [] : [result.primary_color]),
+      ];
+      for (const candidate of candidates) {
+        const value = object(candidate);
+        colors([{ id: value.id, name_vi: value.name_vi, hex: value.hex }]);
+      }
+      if (result.status === 'READY' && (!result.primary_color || !result.ranking.length))
+        throw new Error('Missing color suggestions');
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code === grpcStatus.INVALID_ARGUMENT)
+        return fail('VALIDATION_FAILED', 400);
+      return fail('SERVICE_UNAVAILABLE', 503);
+    }
+    await this.database.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const current = await this.access(client, input);
+      if (current.archived_at !== null || current.plan_version !== snapshot.access.plan_version)
+        return fail('VERSION_CONFLICT', 409, { plan_version: current.plan_version });
+      if (
+        restrictions.length &&
+        !isPlanEditor(current.role, current.plan_edit_policy, current.selected_editor)
+      )
+        return fail('PERMISSION_DENIED', 403);
+    });
+    return {
+      ...result,
+      schema_version: 2,
+      scope: selected,
+      plan_version: snapshot.access.plan_version,
+    };
+  }
+
+  private async recommend(input: DresscodeInput) {
+    keys(input.payload, [...SCOPE_FIELDS, 'constraints', 'model_version']);
+    const command = this.auxiliaryCommand(input);
+    const selected = scope(input.payload);
+    const restrictions = constraints(input.payload.constraints);
+    const snapshot = await this.database.withTransaction(async (client) => {
+      await lockOperation(client, command.operationId);
+      const access = await this.access(client, input);
+      if (
+        restrictions.length &&
+        !isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor)
+      )
+        return fail('PERMISSION_DENIED', 403);
+      const replay = await this.auxiliaryReplay(client, input, command);
+      if (replay) return { replay };
+      if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
+      await this.assertScope(client, selected, access);
+      const activities = (await this.activities(client, input.tripId)).filter((activity) =>
+        activityInsideScope(activity, selected),
+      );
+      if (activities.length > 200) return fail('VALIDATION_FAILED', 400);
+      return { access, activities };
+    });
+    if ('replay' in snapshot) return snapshot.replay!;
+    const context = this.rankingContext(
+      selected,
+      snapshot.access.timezone,
+      snapshot.activities,
+      restrictions,
+      input.payload.model_version,
+    );
     let result: Record<string, unknown>;
     try {
       result = object(
@@ -1121,11 +1257,20 @@ export class DresscodeService {
       return fail('STATE_CONFLICT', 409, { reason: previous.status });
     if (previous && positiveRevision(input.payload.expected_version) !== previous.version)
       return fail('VERSION_CONFLICT', 409, { reason: 'PROPOSAL_VERSION_CONFLICT' });
+    if (previous?.status === 'CONFIRMED')
+      return fail('STATE_CONFLICT', 409, {
+        reason: 'DRESSCODE_SCOPE_OCCUPIED',
+        scope_key: previous.scope_key,
+        existing_proposal_id: previous.id,
+        existing_status: previous.status,
+      });
     // Update is a complete draft replacement, so no hidden stale scope/option fields survive.
     const selected = scope(input.payload);
-    if (previous?.status === 'CONFIRMED' && selected.scope_key !== previous.scope_key)
-      return fail('VALIDATION_FAILED', 400);
     await this.assertScope(client, selected, access);
+    if (!previous || previous.scope_key !== selected.scope_key)
+      await assertDresscodeScopeAvailable(client, input.tripId, selected.scope_key, {
+        proposalId: previous?.id,
+      });
     const title = text(input.payload.title, 100)!;
     const instruction = text(input.payload.instruction, 10000, true);
     const rawOptions = input.payload.options;
@@ -1180,7 +1325,7 @@ export class DresscodeService {
       imageKey ??
       (input.payload.reference_image_id === null ? null : (previous?.reference_image_key ?? null));
     let saved: Proposal;
-    if (previous?.status === 'DRAFT') {
+    if (previous) {
       saved = (
         await client.query<Proposal>(
           `UPDATE dresscode_proposals p SET scope_type=$3,scope_key=$4,target_id=$5,plan_date=$6::date,session=$7,
@@ -1230,32 +1375,161 @@ export class DresscodeService {
         'INSERT INTO dresscode_options(proposal_id,label,colors,instruction,position) VALUES($1,$2,$3::jsonb,$4,$5)',
         [saved.id, option.label, JSON.stringify(option.colors), option.instruction, position],
       );
-    await this.audit(
-      client,
-      input,
-      saved.id,
-      previous?.status === 'CONFIRMED'
-        ? 'REPLACEMENT_PROPOSED'
-        : updating
-          ? 'PROPOSAL_UPDATED'
-          : 'PROPOSAL_CREATED',
-      {
-        scope_key: saved.scope_key,
-        version: saved.version,
-        replaces_proposal_id: previous?.status === 'CONFIRMED' ? previous.id : null,
-      },
-    );
+    await this.audit(client, input, saved.id, updating ? 'PROPOSAL_UPDATED' : 'PROPOSAL_CREATED', {
+      scope_key: saved.scope_key,
+      version: saved.version,
+      replaces_proposal_id: null,
+    });
     return {
       ...viewProposal(saved),
       options: await this.options(client, saved.id),
       proposal_id: saved.id,
     };
   }
+  private async deleteProposal(client: QueryClient, input: DresscodeInput) {
+    keys(input.payload, ['proposal_id', 'expected_plan_version']);
+    const proposal = await this.proposal(client, input.tripId, input.payload.proposal_id);
+    if (proposal.status === 'CANCELLED')
+      return fail('STATE_CONFLICT', 409, { reason: 'PROPOSAL_CANCELLED' });
+    if (proposal.version >= MAX_INT32) return fail('STATE_CONFLICT', 409);
+    const polls = (
+      await client.query<{ id: string }>(
+        `UPDATE dresscode_polls SET status='CANCELLED',closed_at=clock_timestamp()
+         WHERE proposal_id=$1 AND trip_id=$2 AND status='OPEN' RETURNING id`,
+        [proposal.id, input.tripId],
+      )
+    ).rows;
+    const decisions = (
+      await client.query<Decision>(
+        `UPDATE dresscode_decisions SET active=false,ended_at=clock_timestamp()
+         WHERE proposal_id=$1 AND trip_id=$2 AND active RETURNING *`,
+        [proposal.id, input.tripId],
+      )
+    ).rows;
+    const changes: PlanChange[] = [];
+    for (const decision of decisions) {
+      if (decision.legacy_dress_code_id) {
+        await client.query('DELETE FROM dress_codes WHERE id=$1 AND trip_id=$2', [
+          decision.legacy_dress_code_id,
+          input.tripId,
+        ]);
+        changes.push({ type: 'DRESS_CODE', id: decision.legacy_dress_code_id, action: 'DELETE' });
+      } else changes.push({ type: 'DRESS_CODE', id: decision.id, action: 'DELETE' });
+    }
+    await client.query(
+      `UPDATE dresscode_proposals SET status='CANCELLED',version=version+1,updated_at=clock_timestamp()
+       WHERE id=$1`,
+      [proposal.id],
+    );
+    await this.audit(client, input, proposal.id, 'PROPOSAL_DELETED', {
+      scope_key: proposal.scope_key,
+      version: proposal.version + 1,
+      cancelled_poll_ids: polls.map((poll) => poll.id),
+      ended_decision_ids: decisions.map((decision) => decision.id),
+    });
+    return {
+      proposal_id: proposal.id,
+      deleted: true,
+      plan_changes: changes.length
+        ? changes
+        : [{ type: 'DRESS_CODE', id: proposal.id, action: 'DELETE' }],
+    };
+  }
+  private async addOption(client: QueryClient, input: DresscodeInput, access: AccessRow) {
+    keys(input.payload, ['proposal_id', 'label', 'colors', 'instruction', 'expected_plan_version']);
+    const proposal = await this.proposal(client, input.tripId, input.payload.proposal_id);
+    if (proposal.status === 'DRAFT') {
+      if (!isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor))
+        return fail('PERMISSION_DENIED', 403);
+    } else if (proposal.status === 'VOTING') {
+      const poll = (
+        await client.query<Poll>(
+          'SELECT * FROM dresscode_polls WHERE proposal_id=$1 AND trip_id=$2 FOR UPDATE',
+          [proposal.id, input.tripId],
+        )
+      ).rows[0];
+      if (!poll || poll.status !== 'OPEN' || new Date(poll.closes_at).getTime() <= Date.now())
+        return fail('STATE_CONFLICT', 409, { reason: 'POLL_CLOSED' });
+      if (
+        !(
+          await client.query(
+            'SELECT member_id FROM dresscode_poll_electorate WHERE poll_id=$1 AND member_id=$2',
+            [poll.id, access.membership_id],
+          )
+        ).rows.length
+      )
+        return fail('PERMISSION_DENIED', 403);
+    } else return fail('STATE_CONFLICT', 409, { reason: proposal.status });
+    const option = {
+      label: text(input.payload.label, 100)!,
+      colors: colors(input.payload.colors),
+      instruction: text(input.payload.instruction, 10000, true),
+    };
+    const existing = (
+      await client.query<ProposalOption & { position: number }>(
+        'SELECT id,label,colors,instruction,position FROM dresscode_options WHERE proposal_id=$1 ORDER BY position,id',
+        [proposal.id],
+      )
+    ).rows;
+    const position = Math.max(-1, ...existing.map((value) => value.position)) + 1;
+    if (existing.length >= 10 || position > 9)
+      return fail('VALIDATION_FAILED', 400, { reason: 'OPTION_LIMIT_REACHED' });
+    if (existing.some((value) => value.label.toLowerCase() === option.label.toLowerCase()))
+      return fail('VALIDATION_FAILED', 400, { reason: 'DUPLICATE_OPTION_LABEL' });
+    if (proposal.version >= MAX_INT32) return fail('STATE_CONFLICT', 409);
+    if (proposal.recommendation_id) {
+      // The original recommendation is a saved constraint snapshot, even after its TTL expires.
+      const recommendation =
+        (
+          await client.query<Recommendation>(
+            'SELECT * FROM dresscode_recommendations WHERE id=$1 AND trip_id=$2',
+            [proposal.recommendation_id, input.tripId],
+          )
+        ).rows[0] ?? fail('STATE_CONFLICT', 409);
+      const palette = Array.isArray(recommendation.result.colors)
+        ? (recommendation.result.colors as Record<string, unknown>[])
+        : [];
+      for (const color of option.colors)
+        if (
+          color.id &&
+          !palette.some(
+            (entry) => entry.id === color.id && String(entry.hex).toUpperCase() === color.hex,
+          )
+        )
+          return fail('VALIDATION_FAILED', 400);
+      assertOptionConstraints(
+        [option],
+        constraints(recommendation.context_snapshot.constraints),
+        palette,
+        proposal.instruction,
+      );
+    }
+    const saved = (
+      await client.query<ProposalOption>(
+        `INSERT INTO dresscode_options(proposal_id,label,colors,instruction,position)
+         VALUES($1,$2,$3::jsonb,$4,$5) RETURNING id,label,colors,instruction`,
+        [proposal.id, option.label, JSON.stringify(option.colors), option.instruction, position],
+      )
+    ).rows[0]!;
+    await client.query(
+      'UPDATE dresscode_proposals SET version=version+1,updated_at=clock_timestamp() WHERE id=$1',
+      [proposal.id],
+    );
+    await this.audit(client, input, proposal.id, 'OPTION_ADDED', {
+      option_id: saved.id,
+      scope_key: proposal.scope_key,
+      version: proposal.version + 1,
+    });
+    return { proposal_id: proposal.id, option_id: saved.id, option: saved };
+  }
   private async openPoll(client: QueryClient, input: DresscodeInput) {
     keys(input.payload, ['proposal_id', 'closes_at', 'expected_plan_version']);
     const proposal = await this.proposal(client, input.tripId, input.payload.proposal_id);
     if (proposal.status !== 'DRAFT')
       return fail('STATE_CONFLICT', 409, { reason: proposal.status });
+    await assertDresscodeScopeAvailable(client, input.tripId, proposal.scope_key, {
+      proposalId: proposal.id,
+    });
     const options = await this.options(client, proposal.id);
     if (options.length < 2) return fail('VALIDATION_FAILED', 400);
     const closesAt = futureDeadline(input.payload.closes_at);
@@ -1342,6 +1616,9 @@ export class DresscodeService {
     if (!['DRAFT', 'CLOSED'].includes(proposal.status))
       return fail('STATE_CONFLICT', 409, { reason: proposal.status });
     await this.assertScope(client, proposal, access);
+    await assertDresscodeScopeAvailable(client, input.tripId, proposal.scope_key, {
+      proposalId: proposal.id,
+    });
     const optionId = uuid(input.payload.option_id);
     const option = (await this.options(client, proposal.id)).find(
       (option) => option.id === optionId,
@@ -1387,20 +1664,18 @@ export class DresscodeService {
         plan_version: access.plan_version,
       });
     if ((prior?.scope_version ?? 0) >= MAX_INT32) return fail('STATE_CONFLICT', 409);
-    const changes: PlanChange[] = [];
     if (prior?.active) {
-      await client.query(
-        'UPDATE dresscode_decisions SET active=false,ended_at=clock_timestamp() WHERE id=$1',
-        [prior.id],
-      );
-      if (prior.legacy_dress_code_id) {
-        await client.query('DELETE FROM dress_codes WHERE id=$1 AND trip_id=$2', [
-          prior.legacy_dress_code_id,
-          input.tripId,
-        ]);
-        changes.push({ type: 'DRESS_CODE', id: prior.legacy_dress_code_id, action: 'DELETE' });
-      }
+      return fail('STATE_CONFLICT', 409, {
+        reason: 'DRESSCODE_SCOPE_OCCUPIED',
+        scope_key: proposal.scope_key,
+        existing_proposal_id: prior.proposal_id,
+        existing_status: 'CONFIRMED',
+        ...(prior.legacy_dress_code_id
+          ? { existing_dress_code_id: prior.legacy_dress_code_id }
+          : {}),
+      });
     }
+    const changes: PlanChange[] = [];
     let legacyId: string | null = null;
     if (proposal.scope_type !== 'SESSION') {
       const description = [

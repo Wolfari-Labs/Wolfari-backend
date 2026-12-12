@@ -726,7 +726,11 @@ export interface Plan {
   dress_codes_write?: boolean | undefined;
   packing_write?: boolean | undefined;
   locations_write?: boolean | undefined;
-  dress_code_images_write?: boolean | undefined;
+  dress_code_images_write?:
+    | boolean
+    | undefined;
+  /** Canonical, read-only per-activity color/garment projection from typed Dresscode. */
+  effective_dresscode_json?: string | undefined;
 }
 
 export interface PlanVersion {
@@ -983,6 +987,7 @@ export interface UploadDressCodeImageRequest {
   trip_id?: string | undefined;
   content?: Uint8Array | undefined;
   mime_type?: string | undefined;
+  schema_version?: number | undefined;
 }
 
 export interface UploadDressCodeImageResponse {
@@ -996,6 +1001,7 @@ export interface GetDressCodeImageRequest {
   trip_id?: string | undefined;
   dress_code_id?: string | undefined;
   proposal_id?: string | undefined;
+  media_id?: string | undefined;
 }
 
 export interface GetDressCodeImageResponse {

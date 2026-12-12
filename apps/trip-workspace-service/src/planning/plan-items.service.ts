@@ -238,6 +238,10 @@ export class PlanItemsService {
       if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
       if (access.plan_version !== expected)
         return fail('VERSION_CONFLICT', 409, { plan_version: access.plan_version });
+      if (['DRESS_CODE'].includes(kind))
+        return fail('STATE_CONFLICT', 409, {
+          reason: action === 'CREATE' ? 'TYPED_DRESSCODE_REQUIRED' : 'LEGACY_REVIEW_REQUIRED',
+        });
       const existing = itemId
         ? ((
             await client.query<DressCodeRow & PackingRow & LocationRow>(

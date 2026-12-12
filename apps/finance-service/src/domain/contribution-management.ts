@@ -50,7 +50,8 @@ export function planContributionManagement(
   let changed: boolean;
   if (scope === 'UPDATE_CONTRIBUTION_REQUEST') {
     const dateChanged = body.dueAt !== undefined && body.dueAt.getTime() !== state.dueAt?.getTime();
-    if (dateChanged && (!state.allPending || state.blockedPayment)) fail('STATE_CONFLICT');
+    if (dateChanged && (!state.allPending || state.blockedPayment))
+      fail('STATE_CONFLICT', 'CONTRIBUTION_DUE_DATE_LOCKED');
     changed =
       dateChanged ||
       (body.title !== undefined && body.title !== state.title) ||

@@ -15,6 +15,7 @@ const sourceTypes: readonly AutomationSourceType[] = [
   'CONTRIBUTION_DUE',
   'CONTRIBUTION_REVIEW',
   'CONTRIBUTION_CONFIRMED',
+  'HOLDER_HANDOVER',
   'CLOSURE',
 ];
 function unavailable(): never {

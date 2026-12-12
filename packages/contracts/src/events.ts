@@ -4,12 +4,14 @@ import { resolve } from 'node:path';
 import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import addFormats from 'ajv-formats';
 import type { WolfariEventV1 } from './generated/events';
+import type { WolfariEventV2 } from './generated/events-v2';
 import { assertUuid } from './validation';
 
 const assetRoot = existsSync(resolve(__dirname, 'schemas')) ? __dirname : resolve(__dirname, '..');
-const eventSchema = JSON.parse(readFileSync(resolve(assetRoot, 'schemas/events-v1.schema.json'), 'utf8')) as JsonObject;
+export type WolfariEvent = WolfariEventV1 | WolfariEventV2;
 
 export interface EventCatalogEntry {
+  schema_version: 1 | 2;
   event_type: string;
   producer: string;
   consumers: string[];
@@ -48,15 +50,24 @@ export class ContractValidationError extends Error {
 }
 
 export const EVENT_CATALOG = Object.freeze(
-  JSON.parse(readFileSync(resolve(assetRoot, 'catalog/events-v1.json'), 'utf8')) as EventCatalogEntry[],
+  [
+    ...(JSON.parse(readFileSync(resolve(assetRoot, 'catalog/events-v1.json'), 'utf8')) as Omit<EventCatalogEntry, 'schema_version'>[])
+      .map(entry => ({ ...entry, schema_version: 1 as const })),
+    ...JSON.parse(readFileSync(resolve(assetRoot, 'catalog/events-v2.json'), 'utf8')) as EventCatalogEntry[],
+  ],
 );
 export const EVENT_TOPOLOGY = Object.freeze(
   JSON.parse(readFileSync(resolve(assetRoot, 'catalog/topology-v1.json'), 'utf8')) as EventTopology,
 );
 
 const catalogByType = new Map(EVENT_CATALOG.map(entry => [entry.event_type, entry]));
-const publishValidator = createValidator(eventSchema);
-const consumeValidator = createValidator(consumerCompatibleSchema(eventSchema));
+const validators = new Map([1, 2].map(version => {
+  const schema = JSON.parse(readFileSync(resolve(assetRoot, `schemas/events-v${version}.schema.json`), 'utf8')) as JsonObject;
+  return [version, {
+    publish: createValidator(schema),
+    consume: createValidator(consumerCompatibleSchema(schema)),
+  }] as const;
+}));
 const sensitiveKeys = new Set(['password', 'access_token', 'refresh_token', 'secret', 'signature', 'raw_callback', 'one_time_link']);
 
 function createValidator(schema: JsonObject): ValidateFunction {
@@ -94,10 +105,11 @@ function precheck(value: unknown): { event: JsonObject; catalog: EventCatalogEnt
   if (typeof eventType !== 'string' || !catalogByType.has(eventType)) {
     throw new ContractValidationError('UNKNOWN_EVENT', `Unknown event type: ${String(eventType)}`);
   }
-  if (event.schema_version !== 1) {
+  const catalog = catalogByType.get(eventType)!;
+  if (event.schema_version !== catalog.schema_version) {
     throw new ContractValidationError('UNKNOWN_SCHEMA_VERSION', `Unsupported schema version for ${eventType}: ${String(event.schema_version)}`);
   }
-  return { event, catalog: catalogByType.get(eventType)! };
+  return { event, catalog };
 }
 
 function rejectSensitiveKeys(value: unknown, path = '$'): void {
@@ -129,8 +141,9 @@ function assertCrossFieldInvariants(event: JsonObject, catalog: EventCatalogEntr
   }
 }
 
-function validate(value: unknown, validator: ValidateFunction, publish: boolean): asserts value is WolfariEventV1 {
+function validate(value: unknown, publish: boolean): asserts value is WolfariEvent {
   const { event, catalog } = precheck(value);
+  const validator = validators.get(catalog.schema_version)![publish ? 'publish' : 'consume'];
   if (publish) rejectSensitiveKeys(event);
   const eventType = String(event.event_type);
   const valid = validator(event);
@@ -140,20 +153,20 @@ function validate(value: unknown, validator: ValidateFunction, publish: boolean)
   assertCrossFieldInvariants(event, catalog);
 }
 
-export function validateEventForPublish(value: unknown): asserts value is WolfariEventV1 {
-  validate(value, publishValidator, true);
+export function validateEventForPublish(value: unknown): asserts value is WolfariEvent {
+  validate(value, true);
 }
 
-export function validateEventForConsume(value: unknown): asserts value is WolfariEventV1 {
-  validate(value, consumeValidator, false);
+export function validateEventForConsume(value: unknown): asserts value is WolfariEvent {
+  validate(value, false);
 }
 
-export function parseEventForPublish(value: unknown): WolfariEventV1 {
+export function parseEventForPublish(value: unknown): WolfariEvent {
   validateEventForPublish(value);
   return value;
 }
 
-export function parseEventForConsume(value: unknown): WolfariEventV1 {
+export function parseEventForConsume(value: unknown): WolfariEvent {
   validateEventForConsume(value);
   return value;
 }

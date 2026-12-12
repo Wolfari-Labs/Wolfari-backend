@@ -484,7 +484,7 @@ async function main() {
   }
   pass('cài mới và chạy lại cả 5 migration');
   stage = 'schema-and-constraints';
-  const counts = [8, 30, 21, 20, 16];
+  const counts = [8, 37, 21, 20, 16];
   let fks = 0;
   for (const [index, service] of services.entries())
     await db(service, async (client) => {
@@ -500,21 +500,11 @@ async function main() {
       ).rows[0].n;
       assert.deepEqual(
         await history(client, files[service]),
-        service === 'automation'
-          ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010']
-          : service === 'trip'
-            ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
-            : service === 'finance'
-              ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
-              : service === 'identity'
-                ? ['V001', 'V002']
-                : service === 'travel'
-                  ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
-                  : ['V001'],
+        files[service].map((file) => file.version),
       );
     });
-  assert.equal(fks, 90);
-  pass('90 bảng mô hình + 5 lịch sử, 90 FK');
+  assert.equal(fks, 101);
+  pass('97 bảng mô hình + 5 lịch sử, 101 FK');
   await db('finance', async (client) => {
     await client.query(
       await readFile(

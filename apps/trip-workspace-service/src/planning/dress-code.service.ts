@@ -24,6 +24,10 @@ import {
 } from './plan.projection';
 import { isPlanEditor, type PlanCommandInput } from './plan.service';
 import { assertLegacyDresscodeMutable } from '../dresscode/synchronization';
+import {
+  assertDresscodeScopeAvailable,
+  legacyDresscodeScopeKey,
+} from '../dresscode/scope-occupancy';
 
 /** FR-PL03 / API051-053: manual dress code writes for Plan Editors. */
 export type DressScope = DressCodeRow['scope_type'];
@@ -281,6 +285,13 @@ export class DressCodeService {
           plan_version: trip.plan_version,
           export_revision: trip.export_revision,
         });
+      if (['CREATE_DRESS_CODE', 'UPDATE_DRESS_CODE', 'DELETE_DRESS_CODE'].includes(input.command))
+        return fail('STATE_CONFLICT', 409, {
+          reason:
+            input.command === 'CREATE_DRESS_CODE'
+              ? 'TYPED_DRESSCODE_REQUIRED'
+              : 'LEGACY_REVIEW_REQUIRED',
+        });
       const existing = input.dressCodeId
         ? await dressCodeById(client, input.tripId, input.dressCodeId)
         : undefined;
@@ -295,6 +306,11 @@ export class DressCodeService {
         const referenceKey =
           imageKey === undefined ? (existing?.reference_image_key ?? null) : imageKey;
         assertDressScope(merged);
+        const scopeKey = legacyDresscodeScopeKey(merged);
+        if (!existing || scopeKey !== legacyDresscodeScopeKey(existing))
+          await assertDresscodeScopeAvailable(client, input.tripId, scopeKey, {
+            dressCodeId: existing?.id,
+          });
         // Re-check references only when the write sets them; stored rows are already valid.
         if (merged.scope_type === 'DAY' && (!existing || fields.plan_date !== undefined))
           await assertDayInsideTrip(client, merged.plan_date!, trip);

@@ -98,6 +98,7 @@ describe('Trip dresscode notification authorization context', () => {
     const query = vi.fn().mockResolvedValue({ rows: [{ allowed: false }] });
     const service = new DresscodeNotificationContextService({
       query,
+      withTransaction: async (work: (client: unknown) => unknown) => work({ query }),
     } as unknown as DatabaseProvider);
     expect(
       (await service.get({ tripId: trip, sourceId: audit, recipientUserId: user })).allowed,
@@ -110,5 +111,37 @@ describe('Trip dresscode notification authorization context', () => {
     expect(
       (await service.get({ tripId: trip, sourceId: audit, recipientUserId: user })).allowed,
     ).toBe(true);
+  });
+  it('checks typed sources after a legacy miss and keeps the legacy authorization shortcut', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [{ allowed: false }] });
+    const typedQuery = vi.fn().mockResolvedValue({ rows: [{ allowed: true }] });
+    const withTransaction = vi.fn(async (work: (client: unknown) => unknown) =>
+      work({ query: typedQuery }),
+    );
+    const service = new DresscodeNotificationContextService({
+      query,
+      withTransaction,
+    } as unknown as DatabaseProvider);
+    expect(
+      (await service.get({ tripId: trip, sourceId: audit, recipientUserId: user })).allowed,
+    ).toBe(true);
+    expect(withTransaction).toHaveBeenCalledTimes(1);
+    expect(typedQuery.mock.calls[0]?.[1]).toEqual([
+      trip,
+      audit,
+      user,
+      [
+        'DRESSCODE_V11_DECIDE',
+        'DRESSCODE_V11_OPEN_POLL',
+        'DRESSCODE_V11_SET_SESSION',
+        'DRESSCODE_V11_CONTEXT_CHANGED',
+      ],
+    ]);
+
+    query.mockResolvedValue({ rows: [{ allowed: true }] });
+    expect(
+      (await service.get({ tripId: trip, sourceId: audit, recipientUserId: user })).allowed,
+    ).toBe(true);
+    expect(withTransaction).toHaveBeenCalledTimes(1);
   });
 });

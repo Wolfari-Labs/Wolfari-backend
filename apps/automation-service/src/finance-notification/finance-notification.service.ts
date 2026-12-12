@@ -42,16 +42,20 @@ function context(value: FinanceV1.GetAutomationContextResponse, event: FinanceNo
     return unavailable();
   const closure = 'closureId' in event;
   const review = 'contributionId' in event;
+  const handover = 'handoverId' in event;
   // A confirmation notice may reach the member and the Holder; a review notice only the Holder.
   const limit = review ? (event.contributionStatus === 'CONFIRMED' ? 2 : 1) : 0;
   const raw = value.authorized_recipients === undefined ? [] : value.authorized_recipients;
-  if (!Array.isArray(raw) || (!closure && raw.length > (review ? limit : event.contributionCount)))
+  if (
+    !Array.isArray(raw) ||
+    (!closure && raw.length > (handover ? 1 : review ? limit : event.contributionCount))
+  )
     return unavailable();
   const users = raw.map((item) => recipientUuid(item?.user_id)).sort();
   if (new Set(users).size !== users.length || (value.status !== (closure ? 2 : 1) && users.length))
     return unavailable();
   const due = value.due_at;
-  if ((closure || review) && due !== undefined) return unavailable();
+  if ((closure || review || handover) && due !== undefined) return unavailable();
   if (
     review &&
     (!Number.isInteger(value.source_revision) ||

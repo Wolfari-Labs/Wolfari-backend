@@ -23,6 +23,7 @@ export const FINANCE_CONFLICT_REASONS = [
   'INSUFFICIENT_AVAILABLE_BALANCE',
   'HANDOVER_IN_PROGRESS',
   'INVALID_TRANSITION',
+  'CONTRIBUTION_DUE_DATE_LOCKED',
   /** payOS would pay into an account other than this contribution's destination. */
   'PAYMENT_PROVIDER_ACCOUNT_MISMATCH',
 ] as const;
@@ -37,7 +38,7 @@ export function fundNotOpenReason(status: string): FinanceConflictReason {
 export class FinanceReadError extends Error {
   constructor(
     public readonly code: FinanceReadErrorCode,
-    public readonly reason?: FinanceConflictReason,
+    public readonly reason?: FinanceConflictReason | 'CONTRIBUTION_DUE_AT_PAST',
   ) {
     super(code);
     this.name = 'FinanceReadError';

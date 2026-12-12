@@ -3,6 +3,7 @@ import type { DatabaseProvider } from '@wolfari/database';
 import type { ConfigService } from '@nestjs/config';
 import type { TravelClient } from '../planning/travel.client';
 import { DresscodeService, type DresscodeInput } from './dresscode.service';
+import { digest } from '../trip-common';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const tripId = id(1),
@@ -127,36 +128,65 @@ describe('dresscode service permission, voting and receipt boundaries', () => {
       false,
     );
   });
-  it('does not allow a late-joining membership to vote in an existing electorate', async () => {
+  it('requires the typed workflow for fresh legacy votes, including late joiners', async () => {
     const h = harness({ role: 'MEMBER' }, false);
     await expect(
       h.service.execute(h.input('VOTE', { poll_id: pollId, option_id: optionId })),
-    ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    ).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'TYPED_DRESSCODE_REQUIRED' },
+    });
     expect(h.query.mock.calls.some(([sql]) => sql.startsWith('INSERT INTO dresscode_votes'))).toBe(
       false,
     );
   });
-  it('accepts one vote and returns its stored outcome on an idempotent replay without a second write', async () => {
+  it('replays a historical legacy vote receipt without allowing a new vote write', async () => {
     const h = harness({ role: 'MEMBER' });
     const input = h.input('VOTE', { poll_id: pollId, option_id: optionId });
-    const first = await h.service.execute(input);
+    const first = { tally: { total_votes: 1, counts: { [optionId]: 1 } } };
+    h.receipts.set(input.operationId!, {
+      operation_type: 'DRESSCODE_VOTE',
+      actor_user_id: actor,
+      trip_id: tripId,
+      request_hash: digest({
+        operationType: 'DRESSCODE_VOTE',
+        tripId,
+        actor,
+        payload: input.payload,
+      }),
+      state: 'SUCCEEDED',
+      outcome: first,
+    });
     expect(first.tally).toMatchObject({ total_votes: 1, counts: { [optionId]: 1 } });
     expect(await h.service.execute(input)).toEqual(first);
     expect(
       h.query.mock.calls.filter(([sql]) => sql.startsWith('INSERT INTO dresscode_votes')),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(
       h.query.mock.calls.some(([sql]) => sql.startsWith('UPDATE trips SET plan_version')),
     ).toBe(false);
   });
   it('rejects an idempotency key reused for a different choice', async () => {
     const h = harness();
-    await h.service.execute(h.input('VOTE', { poll_id: pollId, option_id: optionId }));
+    const original = h.input('VOTE', { poll_id: pollId, option_id: optionId });
+    h.receipts.set(original.operationId!, {
+      operation_type: 'DRESSCODE_VOTE',
+      actor_user_id: actor,
+      trip_id: tripId,
+      request_hash: digest({
+        operationType: 'DRESSCODE_VOTE',
+        tripId,
+        actor,
+        payload: original.payload,
+      }),
+      state: 'SUCCEEDED',
+      outcome: {},
+    });
     await expect(
       h.service.execute(h.input('VOTE', { poll_id: pollId, option_id: id(7) })),
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
   });
-  it('rejects closed polls, unknown choices, archive writes and stale plan versions', async () => {
+  it('does not reopen legacy writes through poll state, option or version changes', async () => {
     const closed = harness({}, true, 'CLOSED');
     await expect(
       closed.service.execute(closed.input('VOTE', { poll_id: pollId, option_id: optionId })),
@@ -164,7 +194,10 @@ describe('dresscode service permission, voting and receipt boundaries', () => {
     const unknown = harness();
     await expect(
       unknown.service.execute(unknown.input('VOTE', { poll_id: pollId, option_id: id(77) })),
-    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    ).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'TYPED_DRESSCODE_REQUIRED' },
+    });
     const archived = harness({ archived_at: new Date() });
     await expect(
       archived.service.execute(archived.input('VOTE', { poll_id: pollId, option_id: optionId })),
@@ -172,7 +205,10 @@ describe('dresscode service permission, voting and receipt boundaries', () => {
     const stale = harness();
     await expect(
       stale.service.execute(stale.input('DECIDE', { expected_plan_version: 3 })),
-    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT', details: { plan_version: 4 } });
+    ).rejects.toMatchObject({
+      code: 'STATE_CONFLICT',
+      details: { reason: 'TYPED_DRESSCODE_REQUIRED' },
+    });
   });
   it('rejects client activity or weather injection at the recommendation boundary', async () => {
     const h = harness();
@@ -306,6 +342,19 @@ function previewHarness(
 }
 
 describe('read-only clothing notices preview', () => {
+  it('uses the manual session override rather than the original start hour for notices', async () => {
+    const h = previewHarness([plannedActivity(101, { session: 'EVENING' }), plannedActivity(102)]);
+    await h.service.execute(
+      h.input({
+        scope_type: 'SESSION',
+        plan_date: '2026-12-08',
+        session: 'EVENING',
+      }),
+    );
+    const context = JSON.parse(h.travel.evaluateClothingNotices.mock.calls[0]![0].context_json);
+    expect(context.activities.map((activity: { id: string }) => activity.id)).toEqual([id(101)]);
+  });
+
   it('lets a current member preview without an operation ID and never calls the color workflow', async () => {
     const h = previewHarness([
       plannedActivity(101),

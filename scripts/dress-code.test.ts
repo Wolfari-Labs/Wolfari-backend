@@ -48,55 +48,13 @@ const stored = {
 type Options = {
   row?: AccessRow | null;
   receipt?: unknown;
-  existing?: unknown;
-  dayValid?: boolean;
-  activityFound?: boolean;
-  managed?: boolean;
 };
 function mock(options: Options = {}) {
   const row = options.row === undefined ? access : options.row;
-  const query = vi.fn(async (sql: string, params?: unknown[]) => {
+  const query = vi.fn(async (sql: string) => {
     if (sql.includes('FROM trips t JOIN trip_members')) return { rows: row ? [row] : [] };
     if (sql.includes('FROM trip_operations'))
       return { rows: options.receipt ? [options.receipt] : [] };
-    if (sql.includes('FROM dresscode_decisions'))
-      return { rows: options.managed ? [{ id: dress }] : [] };
-    if (sql.includes('FROM dress_codes') && sql.includes('FOR UPDATE'))
-      return { rows: options.existing ? [options.existing] : [] };
-    if (sql.includes('day_start')) return { rows: [{ valid: options.dayValid ?? true }] };
-    if (sql.includes('FROM activities'))
-      return { rows: (options.activityFound ?? true) ? [{ id: activity }] : [] };
-    if (sql.includes('INSERT INTO dress_codes'))
-      return {
-        rows: [
-          {
-            ...stored,
-            source: 'MANUAL',
-            scope_type: params![1],
-            plan_date: params![2],
-            activity_id: params![3],
-            label: params![4],
-            description: params![5],
-            public_description: params![6],
-          },
-        ],
-      };
-    if (sql.includes('UPDATE dress_codes'))
-      return {
-        rows: [
-          {
-            ...stored,
-            scope_type: params![2],
-            plan_date: params![3],
-            activity_id: params![4],
-            label: params![5],
-            description: params![6],
-            public_description: params![7],
-          },
-        ],
-      };
-    if (sql.includes('UPDATE trips'))
-      return { rows: [{ trip_id: trip, plan_version: 5, export_revision: 8 }] };
     return { rows: [] };
   });
   const db = {
@@ -178,57 +136,46 @@ describe('Dress code validation', () => {
   });
 });
 
-describe('Dress code writes', () => {
-  it('protects active workflow mirrors from both legacy update and delete', async () => {
-    for (const action of ['UPDATE', 'DELETE']) {
-      const managed = mock({ existing: stored, managed: true });
-      await expect(
-        action === 'UPDATE'
-          ? managed.service.updateDressCode({
-              ...base,
-              dressCodeId: dress,
-              fields: { label: 'Other' },
-            })
-          : managed.service.deleteDressCode({ ...base, dressCodeId: dress }),
-      ).rejects.toMatchObject({
+describe('Retired legacy Dress code writes', () => {
+  const commands = [
+    {
+      command: 'CREATE_DRESS_CODE' as const,
+      reason: 'TYPED_DRESSCODE_REQUIRED',
+      fields: normalizeDressCodeFields(day, true),
+    },
+    {
+      command: 'UPDATE_DRESS_CODE' as const,
+      reason: 'LEGACY_REVIEW_REQUIRED',
+      dressCodeId: dress,
+      fields: { label: 'Other' },
+    },
+    {
+      command: 'DELETE_DRESS_CODE' as const,
+      reason: 'LEGACY_REVIEW_REQUIRED',
+      dressCodeId: dress,
+    },
+  ];
+  const execute = (service: DressCodeService, command: (typeof commands)[number]) => {
+    if (command.command === 'CREATE_DRESS_CODE')
+      return service.createDressCode({ ...base, fields: command.fields });
+    if (command.command === 'UPDATE_DRESS_CODE')
+      return service.updateDressCode({ ...base, dressCodeId: dress, fields: command.fields });
+    return service.deleteDressCode({ ...base, dressCodeId: dress });
+  };
+  it.each(commands)(
+    'rejects $command without mutating or reading legacy content',
+    async (command) => {
+      const { service, query } = mock();
+      await expect(execute(service, command)).rejects.toMatchObject({
         code: 'STATE_CONFLICT',
-        details: { reason: 'DRESSCODE_DECISION_MANAGED' },
+        details: { reason: command.reason },
       });
-      expect(wrote(managed.query)).toBe(false);
-    }
-  });
-  it('creates a MANUAL DAY dress code with one revision, audit, event and receipt', async () => {
-    const { service, query } = mock();
-    const result = await service.createDressCode({ ...base, fields: day });
-    expect(result.version).toEqual({ trip_id: trip, plan_version: 5, export_revision: 8 });
-    expect(result.dress_code).toMatchObject({
-      scope_type: 'DAY',
-      plan_date: '2026-10-02',
-      source: 'MANUAL',
-      plan_version: 5,
-    });
-    const statements = query.mock.calls.map(([sql]) => sql);
-    for (const table of ['trip_audit_logs', 'outbox_events', 'trip_operations'])
-      expect(statements.filter((sql) => sql.includes(`INSERT INTO ${table}`))).toHaveLength(1);
-    const event = query.mock.calls.find(([sql]) => sql.includes('INSERT INTO outbox_events'))!;
-    expect(JSON.parse(String(event[1]![5])).changed_entities).toEqual([
-      { type: 'DRESS_CODE', id: dress, action: 'UPSERT' },
-    ]);
-  });
-  it('rejects a day outside the Trip and an activity of another Trip without writing', async () => {
-    const outside = mock({ dayValid: false });
-    await expect(outside.service.createDressCode({ ...base, fields: day })).rejects.toMatchObject({
-      code: 'VALIDATION_FAILED',
-    });
-    const foreign = mock({ activityFound: false });
-    await expect(
-      foreign.service.createDressCode({
-        ...base,
-        fields: { scope_type: 'ACTIVITY', activity_id: activity, label: 'Formal' },
-      }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-    for (const m of [outside, foreign]) expect(wrote(m.query)).toBe(false);
-  });
+      expect(wrote(query)).toBe(false);
+      expect(
+        query.mock.calls.some(([sql]) => /FROM dress_codes|FROM dresscode_decisions/.test(sql)),
+      ).toBe(false);
+    },
+  );
   it('denies non-editors before reading receipts, and reports stale or archived Plans', async () => {
     const member = mock({ row: { ...access, role: 'MEMBER' }, receipt: {} });
     await expect(member.service.createDressCode({ ...base, fields: day })).rejects.toMatchObject({
@@ -252,69 +199,27 @@ describe('Dress code writes', () => {
     });
     for (const m of [member, outsider, stale, archived]) expect(wrote(m.query)).toBe(false);
   });
-  it('validates the merged scope on PATCH and keeps the source of an edited suggestion', async () => {
-    const toTrip = mock({ existing: stored });
-    await expect(
-      toTrip.service.updateDressCode({
-        ...base,
-        dressCodeId: dress,
-        fields: { scope_type: 'TRIP' },
-      }),
-    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
-    expect(wrote(toTrip.query)).toBe(false);
-    const { service } = mock({ existing: stored });
-    const result = await service.updateDressCode({
-      ...base,
-      dressCodeId: dress,
-      fields: { scope_type: 'TRIP', plan_date: null, label: 'All trip' },
-    });
-    expect(result.dress_code).toMatchObject({
-      scope_type: 'TRIP',
-      plan_date: null,
-      label: 'All trip',
-      source: 'DSS',
-      plan_version: 5,
-    });
-  });
-  it('does not revise the Plan for an unchanged PATCH or a missing dress code', async () => {
-    const same = mock({ existing: stored });
-    const result = await same.service.updateDressCode({
-      ...base,
-      dressCodeId: dress,
-      fields: { label: 'Beachwear' },
-    });
-    expect(result.version.plan_version).toBe(4);
-    expect(same.query.mock.calls.some(([sql]) => sql.includes('UPDATE trips'))).toBe(false);
-    const missing = mock();
-    await expect(
-      missing.service.deleteDressCode({ ...base, dressCodeId: dress }),
-    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
-  });
-  it('deletes with a tombstone and replays the saved outcome after deletion', async () => {
-    const { service, query } = mock({ existing: stored });
-    const result = await service.deleteDressCode({ ...base, dressCodeId: dress });
-    expect(result).toEqual({ version: { trip_id: trip, plan_version: 5, export_revision: 8 } });
-    const event = query.mock.calls.find(([sql]) => sql.includes('INSERT INTO outbox_events'))!;
-    expect(JSON.parse(String(event[1]![5])).tombstones).toEqual([
-      { type: 'DRESS_CODE', id: dress, source_version: 5 },
-    ]);
-    const command = { ...base, command: 'DELETE_DRESS_CODE' as const, dressCodeId: dress };
+  it.each(commands)('replays an existing $command receipt without a new write', async (command) => {
+    const result = {
+      version: { trip_id: trip, plan_version: 5, export_revision: 8 },
+      ...(command.command === 'DELETE_DRESS_CODE'
+        ? {}
+        : { dress_code: { ...stored, plan_version: 5 } }),
+    };
     const replay = mock({
       row: { ...access, plan_version: 9 },
       receipt: {
-        operation_type: 'DELETE_DRESS_CODE',
+        operation_type: command.command,
         actor_user_id: actor,
         trip_id: trip,
-        request_hash: dressCodeRequestHash(command),
+        request_hash: dressCodeRequestHash({ ...base, ...command }),
         state: 'SUCCEEDED',
         outcome: result,
       },
     });
-    expect(await replay.service.deleteDressCode({ ...base, dressCodeId: dress })).toEqual(result);
+    expect(await execute(replay.service, command)).toEqual(result);
     expect(wrote(replay.query)).toBe(false);
-    expect(replay.query.mock.calls.some(([sql]) => sql.includes('FROM dresscode_decisions'))).toBe(
-      false,
-    );
+    expect(replay.query.mock.calls.some(([sql]) => sql.includes('FROM dress_codes'))).toBe(false);
   });
 });
 
@@ -409,7 +314,7 @@ describe('Dress code Gateway contract', () => {
       ),
     ).toThrow();
   });
-  it('rejects extra fields on DELETE and advertises the write capability on the Plan', () => {
+  it('rejects extra fields on DELETE and hides legacy writes on the Plan', () => {
     expect(() =>
       dressCodeRequest(
         { kind: 'dress-delete', tripId: trip, dressCodeId: dress },
@@ -421,6 +326,6 @@ describe('Dress code Gateway contract', () => {
     expect(
       projectPlan({ trip_id: trip, plan_version: 4, export_revision: 7, permissions: {} })
         .capabilities,
-    ).toEqual({ dress_codes_write: true, packing_write: true, locations_write: true });
+    ).toEqual({ dress_codes_write: false, packing_write: true, locations_write: true });
   });
 });

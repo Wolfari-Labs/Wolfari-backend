@@ -7,6 +7,7 @@ export type AutomationSourceType =
   | 'CONTRIBUTION_DUE'
   | 'CONTRIBUTION_REVIEW'
   | 'CONTRIBUTION_CONFIRMED'
+  | 'HOLDER_HANDOVER'
   | 'CLOSURE';
 export interface AutomationCandidate {
   userId: string;
@@ -89,11 +90,20 @@ const closureSql = `SELECT ${fundColumns},
     '[]'::jsonb) AS candidates
   FROM funds f JOIN finance_closures c ON c.fund_id=f.id
   WHERE f.id=$1 AND c.id=$2`;
+const handoverSql = `SELECT ${fundColumns},
+  h.id AS source_id,h.status AS source_status,h.version AS source_version,
+  NULL::text AS request_status,NULL::integer AS request_version,NULL::timestamptz AS due_at,
+  h.old_holder_user_id=f.holder_user_id AS source_consistent,
+  jsonb_build_array(jsonb_build_object('user_id',h.new_holder_user_id,'cutoff_micros',
+    (EXTRACT(EPOCH FROM h.created_at)*1000000)::bigint::text)) AS candidates
+  FROM funds f JOIN fund_holder_handovers h ON h.fund_id=f.id
+  WHERE f.id=$1 AND h.id=$2`;
 const queries: Record<AutomationSourceType, string> = {
   CONTRIBUTION_REQUEST: requestSql,
   CONTRIBUTION_DUE: contributionSql(false),
   CONTRIBUTION_REVIEW: contributionSql(true),
   CONTRIBUTION_CONFIRMED: confirmedSql,
+  HOLDER_HANDOVER: handoverSql,
   CLOSURE: closureSql,
 };
 function unavailable(): never {
@@ -111,20 +121,25 @@ function project(row: SnapshotRow, type: AutomationSourceType): AutomationContex
     !['OPEN', 'CLOSING', 'CLOSED'].includes(row.fund_status) ||
     !version(row.finance_version) ||
     !version(row.source_version) ||
-    row.source_consistent !== true ||
+    (type === 'HOLDER_HANDOVER'
+      ? typeof row.source_consistent !== 'boolean'
+      : row.source_consistent !== true) ||
     !Array.isArray(row.candidates)
   )
     return unavailable();
   const closure = type === 'CLOSURE';
+  const handover = type === 'HOLDER_HANDOVER';
   const request = type === 'CONTRIBUTION_REQUEST';
-  const statuses = closure
-    ? ['PENDING_CONFIRMATIONS', 'CANCELLED', 'COMPLETED']
-    : request
-      ? ['OPEN', 'CLOSED', 'CANCELLED']
-      : ['PENDING', 'TRANSFER_REPORTED', 'CONFIRMED', 'WAIVED', 'CANCELLED', 'REVERSED'];
+  const statuses = handover
+    ? ['NOMINATED', 'ACCEPTED', 'CANCELLED', 'COMPLETED']
+    : closure
+      ? ['PENDING_CONFIRMATIONS', 'CANCELLED', 'COMPLETED']
+      : request
+        ? ['OPEN', 'CLOSED', 'CANCELLED']
+        : ['PENDING', 'TRANSFER_REPORTED', 'CONFIRMED', 'WAIVED', 'CANCELLED', 'REVERSED'];
   if (
     !statuses.includes(row.source_status) ||
-    (closure
+    (closure || handover
       ? row.request_status !== null || row.request_version !== null || row.due_at !== null
       : !['OPEN', 'CLOSED', 'CANCELLED'].includes(row.request_status ?? '') ||
         !version(row.request_version))
@@ -134,15 +149,19 @@ function project(row: SnapshotRow, type: AutomationSourceType): AutomationContex
   if (due && !Number.isFinite(due.getTime())) return unavailable();
   const confirmed = type === 'CONTRIBUTION_CONFIRMED';
   // A confirmation may close its request, so only the Fund has to stay OPEN for the notice.
-  const eligible = closure
-    ? row.fund_status === 'CLOSING' && row.source_status === 'PENDING_CONFIRMATIONS'
-    : confirmed
-      ? row.fund_status === 'OPEN' && row.source_status === 'CONFIRMED'
-      : row.fund_status === 'OPEN' &&
-        row.request_status === 'OPEN' &&
-        (request ||
-          row.source_status ===
-            (type === 'CONTRIBUTION_REVIEW' ? 'TRANSFER_REPORTED' : 'PENDING'));
+  const eligible = handover
+    ? row.fund_status === 'OPEN' &&
+      row.source_status === 'NOMINATED' &&
+      row.source_consistent === true
+    : closure
+      ? row.fund_status === 'CLOSING' && row.source_status === 'PENDING_CONFIRMATIONS'
+      : confirmed
+        ? row.fund_status === 'OPEN' && row.source_status === 'CONFIRMED'
+        : row.fund_status === 'OPEN' &&
+          row.request_status === 'OPEN' &&
+          (request ||
+            row.source_status ===
+              (type === 'CONTRIBUTION_REVIEW' ? 'TRANSFER_REPORTED' : 'PENDING'));
   const candidates = row.candidates
     .map((candidate) => {
       if (!candidate || typeof candidate !== 'object') return unavailable();

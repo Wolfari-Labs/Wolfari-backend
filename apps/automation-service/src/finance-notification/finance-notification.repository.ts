@@ -57,7 +57,8 @@ export class FinanceNotificationRepository {
    * reminders) later. Idempotent: replays and retries keep the first schedule.
    */
   schedule(event: FinanceNotificationEvent): Promise<void> {
-    if ('terminalType' in event || 'contributionId' in event) return Promise.resolve();
+    if ('terminalType' in event || 'contributionId' in event || 'handoverId' in event)
+      return Promise.resolve();
     const [type, id] =
       'closureId' in event
         ? ['CLOSURE', event.closureId]
@@ -84,12 +85,21 @@ export class FinanceNotificationRepository {
     const terminal = 'terminalType' in event;
     const closure = 'closureId' in event;
     const review = 'contributionId' in event;
+    const handover = 'handoverId' in event;
     const confirmed = review && event.contributionStatus === 'CONFIRMED';
-    const sourceId = closure ? event.closureId : review ? event.contributionId : event.requestId;
+    const sourceId = closure
+      ? event.closureId
+      : handover
+        ? event.handoverId
+        : review
+          ? event.contributionId
+          : event.requestId;
     if (
       new Set(recipients).size !== recipients.length ||
       (terminal && (recipients.length > 0 || sourceRevision !== undefined)) ||
-      (!closure && recipients.length > (review ? (confirmed ? 2 : 1) : event.contributionCount)) ||
+      (!closure &&
+        recipients.length >
+          (handover ? 1 : review ? (confirmed ? 2 : 1) : event.contributionCount)) ||
       (review &&
         (recipients.length > 0 || sourceRevision !== undefined) &&
         (!Number.isInteger(sourceRevision) || sourceRevision! < 1 || sourceRevision! > 2147483647))
@@ -113,9 +123,11 @@ export class FinanceNotificationRepository {
             ? event.terminalType
             : closure
               ? 'ClosureRequested'
-              : review
-                ? 'ContributionUpdated'
-                : 'ContributionRequested',
+              : handover
+                ? 'HolderHandoverRequested'
+                : review
+                  ? 'ContributionUpdated'
+                  : 'ContributionRequested',
           event.fundId,
           event.version,
           JSON.stringify({
@@ -160,43 +172,51 @@ export class FinanceNotificationRepository {
            SELECT 1 FROM notifications n WHERE n.user_id=recipient
              AND n.type='CLOSURE_REQUESTED' AND n.source_id=$5::varchar
              AND n.created_at > statement_timestamp()-interval '24 hours'
-         ) ${review ? 'ON CONFLICT(dedupe_key) DO NOTHING' : ''} RETURNING id`,
+         ) ${review || handover ? 'ON CONFLICT(dedupe_key) DO NOTHING' : ''} RETURNING id`,
             [
               recipients,
               event.tripId,
-              closure
-                ? 'Yêu cầu xác nhận đóng quỹ'
-                : confirmed
-                  ? 'Quỹ đã nhận tiền góp'
-                  : review
-                    ? 'Báo chuyển chờ xác nhận'
-                    : 'Yêu cầu đóng góp',
+              handover
+                ? 'Yêu cầu nhận bàn giao quỹ'
+                : closure
+                  ? 'Yêu cầu xác nhận đóng quỹ'
+                  : confirmed
+                    ? 'Quỹ đã nhận tiền góp'
+                    : review
+                      ? 'Báo chuyển chờ xác nhận'
+                      : 'Yêu cầu đóng góp',
               // Lock-screen text stays generic: no amount, account or member name (AC-AU01).
-              closure
-                ? 'Có yêu cầu xác nhận đóng quỹ. Mở chuyến đi để xem thông tin hiện tại.'
-                : confirmed
-                  ? 'Một khoản góp đã được xác nhận. Mở chuyến đi để xem thông tin hiện tại.'
-                  : review
-                    ? 'Có báo chuyển cần kiểm tra. Mở chuyến đi để xem thông tin hiện tại.'
-                    : 'Một yêu cầu đóng góp đã được tạo. Mở chuyến đi để xem thông tin hiện tại.',
+              handover
+                ? 'Bạn được đề cử nhận bàn giao quỹ chuyến đi. Mở thông báo để xem chi tiết và phản hồi.'
+                : closure
+                  ? 'Có yêu cầu xác nhận đóng quỹ. Mở chuyến đi để xem thông tin hiện tại.'
+                  : confirmed
+                    ? 'Một khoản góp đã được xác nhận. Mở chuyến đi để xem thông tin hiện tại.'
+                    : review
+                      ? 'Có báo chuyển cần kiểm tra. Mở chuyến đi để xem thông tin hiện tại.'
+                      : 'Một yêu cầu đóng góp đã được tạo. Mở chuyến đi để xem thông tin hiện tại.',
               sourceId,
               event.eventId,
-              closure
-                ? 'CLOSURE_REQUESTED'
-                : confirmed
-                  ? 'CONTRIBUTION_CONFIRMED'
-                  : review
-                    ? 'CONTRIBUTION_REVIEW'
-                    : 'CONTRIBUTION_REQUESTED',
-              closure
-                ? 'finance-closure:'
-                : confirmed
-                  ? 'finance-confirmed:'
-                  : review
-                    ? 'finance-review:'
-                    : 'finance-request:',
+              handover
+                ? 'HOLDER_HANDOVER_REQUESTED'
+                : closure
+                  ? 'CLOSURE_REQUESTED'
+                  : confirmed
+                    ? 'CONTRIBUTION_CONFIRMED'
+                    : review
+                      ? 'CONTRIBUTION_REVIEW'
+                      : 'CONTRIBUTION_REQUESTED',
+              handover
+                ? 'finance-handover:'
+                : closure
+                  ? 'finance-closure:'
+                  : confirmed
+                    ? 'finance-confirmed:'
+                    : review
+                      ? 'finance-review:'
+                      : 'finance-request:',
               closure,
-              review ? `${sourceId}:${sourceRevision}` : event.eventId,
+              handover ? sourceId : review ? `${sourceId}:${sourceRevision}` : event.eventId,
             ],
           )
         : undefined;
@@ -211,13 +231,15 @@ export class FinanceNotificationRepository {
             terminal_suppressed: terminalSuppressed,
             ...(closure
               ? { closure_id: sourceId, cooldown_suppressed: recipients.length - count }
-              : review
-                ? {
-                    contribution_id: sourceId,
-                    source_revision: sourceRevision,
-                    duplicate_suppressed: recipients.length - count,
-                  }
-                : { request_id: sourceId }),
+              : handover
+                ? { handover_id: sourceId, duplicate_suppressed: recipients.length - count }
+                : review
+                  ? {
+                      contribution_id: sourceId,
+                      source_revision: sourceRevision,
+                      duplicate_suppressed: recipients.length - count,
+                    }
+                  : { request_id: sourceId }),
             outcome: count ? 'CREATED' : 'SUPPRESSED',
             count,
           }),

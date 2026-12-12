@@ -37,7 +37,7 @@ type Route = {
 };
 /** Server features a client may rely on; absent keys mean the write is not offered yet. */
 export const PLAN_CAPABILITIES = {
-  dress_codes_write: true,
+  dress_codes_write: false,
   packing_write: true,
   locations_write: true,
 } as const;
@@ -152,7 +152,9 @@ export function projectLocation(value: unknown) {
     source: enumValue(row.source, sources),
     fetched_at: optionalTime(row.fetched_at),
     metadata: responseRecord(JSON.parse(requiredString(row.metadata_json))),
-    ...(row.planning_facts_json ? { planning_facts: responseRecord(JSON.parse(requiredString(row.planning_facts_json))) } : {}),
+    ...(row.planning_facts_json
+      ? { planning_facts: responseRecord(JSON.parse(requiredString(row.planning_facts_json))) }
+      : {}),
     opening_hours:
       row.opening_hours_json === undefined
         ? null
@@ -217,7 +219,14 @@ export function projectPlan(value: unknown) {
       can_edit: bool(permissions.can_edit),
       can_complete: bool(permissions.can_complete),
     },
-    capabilities: { ...PLAN_CAPABILITIES, ...(row.dress_code_images_write === true ? { dress_code_images_write: true } : {}) },
+    capabilities: {
+      ...PLAN_CAPABILITIES,
+      dress_codes_write: row.dress_codes_write === true,
+      ...(row.dress_code_images_write === true ? { dress_code_images_write: true } : {}),
+    },
+    ...(typeof row.effective_dresscode_json === 'string' && row.effective_dresscode_json
+      ? { effective_dresscode: responseRecord(JSON.parse(row.effective_dresscode_json)) }
+      : {}),
   };
 }
 function revision(value: unknown): number {
@@ -361,7 +370,13 @@ export function dressCodeRequest(
       throw new RequestError('Invalid label');
     request.label = body.label.trim();
   }
-  for (const key of ['description', 'public_description', 'plan_date', 'activity_id', 'reference_image_id'] as const) {
+  for (const key of [
+    'description',
+    'public_description',
+    'plan_date',
+    'activity_id',
+    'reference_image_id',
+  ] as const) {
     if (!Object.hasOwn(body, key)) continue;
     const value = body[key];
     if (value === null) {
@@ -370,13 +385,15 @@ export function dressCodeRequest(
     }
     if (typeof value !== 'string') throw new RequestError(`Invalid ${key}`);
     if (key === 'plan_date' && !isCalendarDate(value)) throw new RequestError('Invalid plan_date');
-    if ((key === 'activity_id' || key === 'reference_image_id') && !uuid.test(value)) throw new RequestError('Invalid activity id');
+    if ((key === 'activity_id' || key === 'reference_image_id') && !uuid.test(value))
+      throw new RequestError('Invalid activity id');
     if (
       (key === 'description' || key === 'public_description') &&
       [...value].length > DRESS_TEXT_MAX
     )
       throw new RequestError(`Invalid ${key}`);
-    const normalized = key === 'activity_id' || key === 'reference_image_id' ? value.toLowerCase() : value;
+    const normalized =
+      key === 'activity_id' || key === 'reference_image_id' ? value.toLowerCase() : value;
     request[key] = create ? normalized : { value: normalized };
   }
   return request;

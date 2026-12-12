@@ -64,6 +64,13 @@ function payload(eventType: string): Record<string, unknown> {
         status: 'CONFIRMED',
         finance_version: 7,
       };
+    case 'HolderHandoverRequested':
+      return {
+        fund_id: id.fund,
+        trip_id: id.trip,
+        handover_id: id.request,
+        finance_version: 7,
+      };
     case 'ClosureRequested':
       return {
         fund_id: id.fund,
@@ -120,7 +127,7 @@ function event(eventType: string): Record<string, unknown> {
   return {
     event_id: id.event,
     event_type: eventType,
-    schema_version: 1,
+    schema_version: catalog.schema_version,
     occurred_at: '2026-09-23T10:00:00.000Z',
     producer: catalog.producer,
     aggregate_type: catalog.aggregate_type,
@@ -146,14 +153,17 @@ function errorCode(work: () => void): string | undefined {
 }
 
 describe('event contracts', () => {
-  it('validates fixtures for all 19 catalogued event types', () => {
-    expect(EVENT_CATALOG).toHaveLength(19);
+  it('validates fixtures for all 20 catalogued event types', () => {
+    expect(EVENT_CATALOG).toHaveLength(20);
+    expect(EVENT_CATALOG.filter(entry => entry.schema_version === 1)).toHaveLength(19);
+    expect(EVENT_CATALOG.filter(entry => entry.schema_version === 2).map(entry => entry.event_type))
+      .toEqual(['HolderHandoverRequested']);
     for (const entry of EVENT_CATALOG)
       expect(() => validateEventForPublish(event(entry.event_type))).not.toThrow();
   });
 
   it('publishes dedicated invitation, general Automation, Price Watch and export bindings', () => {
-    expect(EVENT_TOPOLOGY.queues.map((queue) => queue.bindings.length)).toEqual([2, 2, 1, 5, 5, 1, 3]);
+    expect(EVENT_TOPOLOGY.queues.map((queue) => queue.bindings.length)).toEqual([2, 2, 1, 6, 5, 1, 3]);
     expect(EVENT_TOPOLOGY.queues.find((queue) =>
       queue.name === 'wolfari.automation.dresscode-notifications.v1')?.bindings).toEqual(['PlanUpdated']);
     expect(
@@ -164,14 +174,15 @@ describe('event contracts', () => {
       'ContributionRequested',
       'ClosureRequested',
       'ContributionUpdated',
+      'HolderHandoverRequested',
       'ClosureCancelled',
       'FinanceClosed',
     ]);
     expect(EVENT_TOPOLOGY.retry_delays_ms).toEqual([10_000, 30_000, 120_000, 300_000, 900_000]);
   });
 
-  it('accepts added optional fields for consumers but not publishers', () => {
-    const value = event('AccountStatusChanged');
+  it.each(['AccountStatusChanged', 'HolderHandoverRequested'])('accepts added optional %s fields for consumers but not publishers', (eventType) => {
+    const value = event(eventType);
     (value.payload as Record<string, unknown>).future_optional = 'supported';
     expect(() => validateEventForConsume(value)).not.toThrow();
     expect(errorCode(() => validateEventForPublish(value))).toBe('INVALID_EVENT');
@@ -183,6 +194,23 @@ describe('event contracts', () => {
     expect(() => validateEventForPublish(value)).not.toThrow();
   });
 
+  it('requires the handover identity and consistent Fund, trip and finance version', () => {
+    const original = event('HolderHandoverRequested');
+    for (const patch of [
+      { handover_id: undefined },
+      { handover_id: 'invalid' },
+      { fund_id: id.user },
+      { trip_id: id.user },
+      { finance_version: 8 },
+    ])
+      expect(() =>
+        validateEventForPublish({
+          ...original,
+          payload: { ...(original.payload as Record<string, unknown>), ...patch },
+        }),
+      ).toThrow();
+  });
+
   it.each([
     [
       'unknown event',
@@ -192,6 +220,16 @@ describe('event contracts', () => {
     [
       'unknown version',
       () => ({ ...event('AccountStatusChanged'), schema_version: 2 }),
+      'UNKNOWN_SCHEMA_VERSION',
+    ],
+    [
+      'handover in the closed v1 contract',
+      () => ({ ...event('HolderHandoverRequested'), schema_version: 1 }),
+      'UNKNOWN_SCHEMA_VERSION',
+    ],
+    [
+      'unknown handover version',
+      () => ({ ...event('HolderHandoverRequested'), schema_version: 3 }),
       'UNKNOWN_SCHEMA_VERSION',
     ],
     [

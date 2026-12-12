@@ -159,9 +159,31 @@ export function domainFailure(
         )
       )
         revisions.split_by = details.split_by;
-      // Machine-readable conflict sub-reason (Finance); anything else is dropped, never echoed.
+      // Machine-readable reason; each HTTP response decides whether to expose it.
       if (typeof details.reason === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(details.reason))
         revisions.reason = details.reason;
+      if (details.reason === 'DRESSCODE_SCOPE_OCCUPIED') {
+        if (
+          typeof details.scope_key === 'string' &&
+          /^(TRIP|DAY:\d{4}-\d{2}-\d{2}|ACTIVITY:[0-9a-f-]{36}|SESSION:\d{4}-\d{2}-\d{2}:(MORNING|AFTERNOON|EVENING))$/.test(
+            details.scope_key,
+          )
+        )
+          revisions.scope_key = details.scope_key;
+        for (const key of [
+          'existing_proposal_id',
+          'existing_dress_code_id',
+          'existing_poll_id',
+        ] as const) {
+          if (typeof details[key] === 'string' && uuid.test(details[key]))
+            revisions[key] = details[key];
+        }
+        if (
+          typeof details.existing_status === 'string' &&
+          ['DRAFT', 'VOTING', 'CLOSED', 'CONFIRMED', 'CANCELLED'].includes(details.existing_status)
+        )
+          revisions.existing_status = details.existing_status;
+      }
     }
     return { code: parsed.code, details: Object.keys(revisions).length ? revisions : null };
   } catch {
@@ -182,6 +204,7 @@ export function grpcFailure(
   if (domain?.code === 'VALIDATION_FAILED') {
     const reason = domain.details?.reason;
     const exposeReason =
+      reason === 'CONTRIBUTION_DUE_AT_PAST' ||
       validationContext === 'dss' ||
       (validationContext === 'apply' && reason === 'PARTIAL_DEPENDENCY_GROUP');
     return fail(response, 400, 'VALIDATION_FAILED', {

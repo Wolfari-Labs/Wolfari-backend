@@ -35,6 +35,7 @@
         "ContributionRequested",
         "ClosureRequested",
         "ContributionUpdated",
+        "HolderHandoverRequested",
         "ClosureCancelled",
         "FinanceClosed"
       ]

@@ -27,7 +27,14 @@ jobs:
       - run: corepack pnpm contracts:lint
       - run: corepack pnpm contracts:check
       - run: corepack pnpm contracts:test
-      - run: corepack pnpm test
+      # Hosted Windows runners cannot run the Linux PostgreSQL image used by these suites.
+      # Keep all PostgreSQL suites required on Ubuntu, and run portable tests on both systems.
+      - name: Unit and PostgreSQL tests
+        if: runner.os == 'Linux'
+        run: corepack pnpm test
+      - name: Unit tests
+        if: runner.os == 'Windows'
+        run: corepack pnpm test --project unit
       - run: corepack pnpm lint
       - run: corepack pnpm dev:test
       - run: corepack pnpm dss:test

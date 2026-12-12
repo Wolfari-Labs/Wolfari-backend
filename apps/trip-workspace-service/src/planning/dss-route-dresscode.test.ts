@@ -176,7 +176,11 @@ describe('DSS Apply and dresscode context', () => {
     const saved = await run.apply();
     expect(saved?.applied?.outcome).toBe('NO_CHANGE');
     expect(
-      run.transactions.flat().some(({ sql }) => /dresscode_|outbox_events|UPDATE trips/.test(sql)),
+      run.transactions
+        .flat()
+        .some(({ sql }) =>
+          /(?:INSERT INTO|UPDATE|DELETE FROM)\s+(?:dresscode_|outbox_events|trips)/i.test(sql),
+        ),
     ).toBe(false);
   });
 });

@@ -6,7 +6,14 @@ import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 // JavaScript CLI modules are exercised directly, without a second implementation.
 // @ts-expect-error CLI is native ESM JavaScript.
-import { root, apps, initEnvironment, initLocalEnvironment, appEnvironment, configureLocalFlightPriceWatch } from './config.mjs';
+import {
+  root,
+  apps,
+  initEnvironment,
+  initLocalEnvironment,
+  appEnvironment,
+  configureLocalFlightPriceWatch,
+} from './config.mjs';
 // @ts-expect-error CLI is native ESM JavaScript.
 import { migrationFiles } from './migrations.mjs';
 
@@ -56,14 +63,22 @@ describe('development configuration', () => {
       });
       expect(await readFile(resolve(target, '.env'), 'utf8')).not.toContain(key);
       for (const app of apps.filter((app) => app.name !== 'automation-service')) {
-        expect(await readFile(resolve(target, 'apps', app.name, '.env'), 'utf8')).not.toContain(key);
+        expect(await readFile(resolve(target, 'apps', app.name, '.env'), 'utf8')).not.toContain(
+          key,
+        );
       }
-      const paused = configured.replace('PRICE_WATCH_WORKER_ENABLED=true', 'PRICE_WATCH_WORKER_ENABLED=false');
+      const paused = configured.replace(
+        'PRICE_WATCH_WORKER_ENABLED=true',
+        'PRICE_WATCH_WORKER_ENABLED=false',
+      );
       await writeFile(path, paused);
       expect(await initLocalEnvironment({ target })).toBe(false);
       expect(await readFile(path, 'utf8')).toBe(paused);
 
-      const mock = paused.replace('PRICE_WATCH_PROVIDER=SEARCHAPI_GOOGLE_FLIGHTS', 'PRICE_WATCH_PROVIDER=MOCK_FLIGHT');
+      const mock = paused.replace(
+        'PRICE_WATCH_PROVIDER=SEARCHAPI_GOOGLE_FLIGHTS',
+        'PRICE_WATCH_PROVIDER=MOCK_FLIGHT',
+      );
       await writeFile(path, mock);
       expect(await initLocalEnvironment({ target })).toBe(false);
       expect(await readFile(path, 'utf8')).toBe(mock);
@@ -76,8 +91,9 @@ describe('development configuration', () => {
   it('keeps shell input out of dotenv assignments when the token is malformed', async () => {
     const target = await mkdtemp(resolve(tmpdir(), 'wolfari-flight-key-'));
     try {
-      await expect(initLocalEnvironment({ target, searchApiKey: 'test\nOTHER_FLAG=true' }))
-        .rejects.toThrow('bearer token');
+      await expect(
+        initLocalEnvironment({ target, searchApiKey: 'test\nOTHER_FLAG=true' }),
+      ).rejects.toThrow('bearer token');
       const env = parseEnv(await readFile(resolve(target, 'apps/automation-service/.env'), 'utf8'));
       expect(env).toMatchObject({ SEARCHAPI_API_KEY: '', PRICE_WATCH_WORKER_ENABLED: 'false' });
       expect(env).not.toHaveProperty('OTHER_FLAG');
@@ -124,7 +140,12 @@ describe('development configuration', () => {
       const result = appEnvironment(app, values, {});
       for (const key of Object.keys(values))
         expect(result[key]).toBe(
-          ['identity-service', 'trip-workspace-service', 'finance-service', 'travel-intelligence-service'].includes(app.name)
+          [
+            'identity-service',
+            'trip-workspace-service',
+            'finance-service',
+            'travel-intelligence-service',
+          ].includes(app.name)
             ? values[key as keyof typeof values]
             : undefined,
         );
@@ -322,7 +343,32 @@ describe('development configuration', () => {
         service === 'automation'
           ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010']
           : service === 'trip'
-            ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
+            ? [
+                'V001',
+                'V002',
+                'V003',
+                'V004',
+                'V005',
+                'V006',
+                'V007',
+                'V008',
+                'V009',
+                'V010',
+                'V011',
+                'V012',
+                'V013',
+                'V014',
+                'V015',
+                'V016',
+                'V017',
+                'V018',
+                'V019',
+                'V020',
+                'V021',
+                'V022',
+                'V023',
+                'V024',
+              ]
             : service === 'finance'
               ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
               : service === 'identity'

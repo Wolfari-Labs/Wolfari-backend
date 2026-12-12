@@ -50,14 +50,51 @@ export interface ContributionReviewNotificationEvent extends Omit<
 export interface FinanceTerminalEvent extends Omit<ClosureNotificationEvent, 'snapshotHash'> {
   terminalType: 'ClosureCancelled' | 'FinanceClosed';
 }
+export interface HandoverNotificationEvent extends Omit<
+  ContributionNotificationEvent,
+  'requestId' | 'contributionCount'
+> {
+  handoverId: string;
+}
 export type FinanceNoticeEvent =
-  ContributionNotificationEvent | ClosureNotificationEvent | ContributionReviewNotificationEvent;
+  | ContributionNotificationEvent
+  | ClosureNotificationEvent
+  | ContributionReviewNotificationEvent
+  | HandoverNotificationEvent;
 export type FinanceNotificationEvent = FinanceNoticeEvent | FinanceTerminalEvent;
 
 /** Preserve the original contribution projection/hash so processed events survive upgrades. */
 export function financeNotificationEvent(value: unknown): FinanceNotificationEvent {
   try {
     const event = parseEventForConsume(value);
+    if (event.event_type === 'HolderHandoverRequested') {
+      if (event.producer !== 'Finance' || event.aggregate_type !== 'Fund')
+        throw new InvalidFinanceNotificationEvent();
+      const result = {
+        eventId: recipientUuid(event.event_id),
+        fundId: recipientUuid(event.aggregate_id),
+        tripId: recipientUuid(event.trip_id),
+        handoverId: recipientUuid(event.payload.handover_id),
+        version: event.aggregate_version!,
+        correlationId: recipientUuid(event.correlation_id),
+      };
+      return {
+        ...result,
+        fingerprint: createHash('sha256')
+          .update(
+            JSON.stringify([
+              'HolderHandoverRequested',
+              result,
+              event.occurred_at,
+              event.operation_id ?? null,
+              event.causation_id ?? null,
+              event.actor_user_id ?? null,
+              event.system_actor ?? null,
+            ]),
+          )
+          .digest('hex'),
+      };
+    }
     if (event.event_type === 'ClosureCancelled' || event.event_type === 'FinanceClosed') {
       if (event.producer !== 'Finance' || event.aggregate_type !== 'Fund')
         throw new InvalidFinanceNotificationEvent();

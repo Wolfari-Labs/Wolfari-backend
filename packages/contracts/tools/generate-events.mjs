@@ -8,11 +8,15 @@ const outputFlag = process.argv.indexOf('--out');
 const output = outputFlag >= 0 && process.argv[outputFlag + 1]
   ? resolve(process.argv[outputFlag + 1])
   : resolve(contractRoot, 'src/generated/events.ts');
-const schema = JSON.parse(await readFile(resolve(contractRoot, 'schemas/events-v1.schema.json'), 'utf8'));
-const source = await compile(schema, 'WolfariEventV1', {
-  bannerComment: '/* Generated from schemas/events-v1.schema.json. Do not edit by hand. */',
-  style: { singleQuote: true, semi: true, tabWidth: 2 },
-  unknownAny: true,
-});
 await mkdir(dirname(output), { recursive: true });
-await writeFile(output, source, 'utf8');
+for (const version of [1, 2]) {
+  const schemaPath = `schemas/events-v${version}.schema.json`;
+  const schema = JSON.parse(await readFile(resolve(contractRoot, schemaPath), 'utf8'));
+  const source = await compile(schema, `WolfariEventV${version}`, {
+    bannerComment: `/* Generated from ${schemaPath}. Do not edit by hand. */`,
+    style: { singleQuote: true, semi: true, tabWidth: 2 },
+    unknownAny: true,
+  });
+  const destination = version === 1 ? output : resolve(dirname(output), `events-v${version}.ts`);
+  await writeFile(destination, source, 'utf8');
+}

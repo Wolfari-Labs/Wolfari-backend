@@ -129,9 +129,11 @@ export class DresscodeRankingService {
         ).rows
       : [];
     const byKey = new Map(pois.map((p) => [p.wolfari_key, p]));
+    const resolvedPoiIds = new Set<string>();
     for (const a of activities) {
       const poi = a.provider === 'WOLFARI' ? byKey.get(String(a.provider_place_id)) : undefined;
       if (poi) {
+        resolvedPoiIds.add(String(a.id));
         a.category = poi.category;
         if (poi.indoor !== null) a.environment = poi.indoor ? 'INDOOR' : 'OUTDOOR';
       }
@@ -223,6 +225,16 @@ export class DresscodeRankingService {
     const result = rankDresscode(context, catalogue, now);
     return {
       ...result,
+      // Additive server-grounded facts for the style recommender. Color scoring remains independent.
+      outfit_context: context.activities.map((activity) => ({
+        activity_id: activity.id,
+        category: activity.category,
+        category_source: resolvedPoiIds.has(activity.id)
+          ? 'POI'
+          : activity.category === 'other' ? 'UNKNOWN' : 'SAVED',
+        environment: activity.environment,
+        weather: activity.weather ?? null,
+      })),
       weather_policy: {
         provider: 'OPEN_METEO',
         freshness_max_hours: 3,

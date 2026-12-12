@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseProvider } from '@wolfari/database';
 import type { FinanceV1 } from '@wolfari/contracts/grpc';
 import { FinanceReadError } from '../finance.errors';
@@ -130,6 +130,25 @@ export class HandoverRepository {
           [input.fundId, fund.holder_user_id, input.body.newHolderUserId, input.actor],
         )
       ).rows[0]!;
+      await client.query(
+        `INSERT INTO outbox_events(event_id,event_type,schema_version,aggregate_id,aggregate_version,correlation_id,payload,aggregate_type,producer,operation_id,trip_id,actor_user_id)
+         VALUES($1,'HolderHandoverRequested',2,$2,$3,$4,$5::jsonb,'Fund','Finance',$6,$7,$8)`,
+        [
+          randomUUID(),
+          input.fundId,
+          financeVersion,
+          correlation,
+          JSON.stringify({
+            fund_id: input.fundId,
+            trip_id: input.tripId,
+            handover_id: row.id,
+            finance_version: financeVersion,
+          }),
+          input.operationId,
+          input.tripId,
+          input.actor,
+        ],
+      );
     } else {
       row = (
         await client.query<HandoverRow>(

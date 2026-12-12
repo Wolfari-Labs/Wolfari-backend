@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import type { ApplyGroup } from '@wolfari/dss-core';
-import { syncUpdatedDresscodeActivities } from '../dresscode/synchronization';
+import {
+  captureDresscodeContext,
+  syncTypedDresscodeContext,
+  syncUpdatedDresscodeActivities,
+} from '../dresscode/synchronization';
 import {
   fail,
   insertReceipt,
@@ -350,6 +354,7 @@ export class DssRouteService {
       );
       if (canonicalHash(lockedSnapshot) !== canonicalHash(row.proposal.snapshot))
         return fail('STATE_CONFLICT', 409, { reason: 'NEW_PREVIEW_REQUIRED' });
+      const beforeDresscode = await captureDresscodeContext(client, row.trip_id);
       const changes = await mutate(client, row, actor, prepared.groups, prepared.projected);
       let version = access.plan_version;
       if (changes.length) {
@@ -370,6 +375,13 @@ export class DssRouteService {
           },
           changes.map((activity) => activity.id),
         );
+        await syncTypedDresscodeContext(client, {
+          tripId: row.trip_id,
+          actorUserId: actor,
+          correlationId: correlation,
+          planVersion: version,
+          beforeDresscode,
+        });
         await client.query(
           `INSERT INTO trip_audit_logs(trip_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,details,correlation_id)
           VALUES($1,$2,$3,'RECOMMENDATION',$4,$5,$6,$7::jsonb,$8)`,
@@ -401,14 +413,15 @@ export class DssRouteService {
           activity_id: id,
         })),
       };
-      const saved = (
-        await client.query<RouteRow>(
-          `UPDATE recommendation_receipts SET status='APPLIED',apply_request_id=$2,apply_fingerprint=$3,
+      const saved =
+        (
+          await client.query<RouteRow>(
+            `UPDATE recommendation_receipts SET status='APPLIED',apply_request_id=$2,apply_fingerprint=$3,
         applied_plan_version=$4,applied_at=clock_timestamp(),apply_outcome=$5::jsonb
         WHERE id=$1 AND expires_at > clock_timestamp() RETURNING ${routeColumns}`,
-          [recommendation, operation, hash, version, JSON.stringify(applied)],
-        )
-      ).rows[0] ?? fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
+            [recommendation, operation, hash, version, JSON.stringify(applied)],
+          )
+        ).rows[0] ?? fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
       const result = publicRoute(saved, false);
       await insertReceipt(client, {
         operationId: operation,
