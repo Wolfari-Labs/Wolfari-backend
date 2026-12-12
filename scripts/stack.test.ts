@@ -40,6 +40,38 @@ const serviceBlocks = (text: string) => {
   }
   return blocks;
 };
+/** Body of the x-app anchor and of every service that merges it, all indented by four spaces. */
+const appBlocks = (text: string) => {
+  const anchor = /\nx-app: &app\n((?: {2}.*\n)+)/.exec(text)?.[1] ?? '';
+  const blocks: Record<string, string> = { 'x-app': anchor.replace(/^/gm, '  ') };
+  for (const [name, block] of Object.entries(serviceBlocks(text)))
+    if (/^ {4}<<: \*app\n/.test(block)) blocks[name] = block;
+  return blocks;
+};
+/** Keys set directly on each app (or on the anchor every app merges), with unquoted values. */
+const appSettings = (text: string) =>
+  Object.entries(appBlocks(text)).flatMap(([app, block]) =>
+    [...block.matchAll(/^ {4}(["']?)([a-z_]+)\1[ \t]*:(.*)$/gm)].map((match) => ({
+      app,
+      key: match[2]!,
+      value: match[3]!
+        .replace(/\s+#.*$/, '')
+        .trim()
+        .replace(/^(["'])(.*)\1$/, '$2'),
+    })),
+  );
+/** Argument of the last USER instruction in a Dockerfile stage. */
+const lastUserOf = (dockerfile: string, stage: string) => {
+  let current: string | undefined;
+  let user: string | undefined;
+  for (const line of dockerfile.split('\n')) {
+    const from = /^\s*FROM\s+(?:--\S+\s+)*\S+(?:\s+AS\s+(\S+))?\s*$/i.exec(line);
+    if (from) current = from[1]?.toLowerCase();
+    const set = /^\s*USER\s+(\S+)\s*$/i.exec(line);
+    if (set && current === stage) user = set[1];
+  }
+  return user;
+};
 const infrastructure = ['postgres', 'rabbitmq', 'minio', 'mailpit'];
 const businessServices = apps
   .filter((app: { service?: string }) => app.service)
@@ -326,5 +358,32 @@ describe('compose.stack.yml', () => {
       expect(isInternalGrpcTarget(`${name}:3201`, 'container'), name).toBe(internal);
       expect(isInternalHttpUrl(`http://${name}:3101`, 'container'), name).toBe(internal);
     }
+  });
+
+  it('F1: runs every app as the unprivileged node user', async () => {
+    const dockerfile = await readText(resolve(root, 'infrastructure/stack/Dockerfile'));
+    // Every app image comes from the service stage; its last USER is the one the app runs as.
+    expect(lastUserOf(dockerfile, 'service')).toBe('node');
+    const text = await composeText();
+    expect(Object.keys(appBlocks(text))).toEqual(
+      expect.arrayContaining(['x-app', ...apps.map((app: { name: string }) => app.name)]),
+    );
+    // Compose `user:` would override the image user.
+    expect(appSettings(text).filter(({ key }) => key === 'user')).toEqual([]);
+  });
+
+  it('F2: gives no app extra privileges or a host or shared namespace', async () => {
+    const forbidden = ['privileged', 'cap_add', 'pid', 'ipc', 'userns_mode'];
+    const text = await composeText();
+    expect(Object.keys(appBlocks(text))).toEqual(
+      expect.arrayContaining(['x-app', ...apps.map((app: { name: string }) => app.name)]),
+    );
+    // cap_drop, security_opt and network_mode: none only take privileges away, so they stay allowed.
+    const granted = appSettings(text).filter(
+      ({ key, value }) =>
+        forbidden.includes(key) ||
+        (key === 'network_mode' && /^(?:host$|container:|service:)/.test(value)),
+    );
+    expect(granted).toEqual([]);
   });
 });

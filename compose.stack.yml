@@ -10,7 +10,10 @@
 # 0.0.0.0 and accept those names. Internal gRPC/HTTP stay plaintext, authenticated with a shared
 # secret per caller, so production refuses this mode until internal traffic has TLS.
 #   services: API Gateway <-> business services (and the Export Worker)
-#   data:     business services <-> PostgreSQL, RabbitMQ, MinIO, Mailpit (the Gateway is not on it)
+#   data:     business services <-> PostgreSQL, RabbitMQ, MinIO, Mailpit (the Gateway is not on it),
+#             and business service <-> business service gRPC: a container on both networks gets
+#             the peer's data address from Docker DNS (measured, see V1 in
+#             docs/architecture/docker-compose-stack.md)
 # Only the Gateway and the infrastructure consoles are published, and only on 127.0.0.1. Docker
 # lets every container reach a published port, so PostgreSQL is published only on request:
 # STACK_POSTGRES_PORT adds compose.stack.postgres-port.yml.
