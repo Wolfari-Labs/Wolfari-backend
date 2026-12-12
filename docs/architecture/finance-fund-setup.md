@@ -349,8 +349,10 @@ Không gửi secret trong chat hoặc commit file .env. Runtime dùng:
 - Finance: `FINANCE_GRPC_PORT=3204`, cùng `GATEWAY_FINANCE_SECRET`,
   `TRIP_GRPC_TARGET` và `FINANCE_TRIP_SECRET` khớp Trip; thêm `TRIP_FINANCE_SECRET`
   khớp Trip cho receipt/cancel. Trip cần `FINANCE_GRPC_TARGET` trỏ Finance để recovery.
-- Finance gRPC bind loopback; production chưa hỗ trợ transport TLS, app từ chối
-  chạy gRPC production theo giới hạn transport hiện tại của repo.
+- Finance gRPC bind loopback, trừ Docker Compose stack (chế độ `container`, xem
+  [docker-compose-stack.md](docker-compose-stack.md)); production chưa hỗ trợ
+  transport TLS, app từ chối chạy gRPC production theo giới hạn transport hiện tại
+  của repo.
 
 Sau khi dev services và migration sẵn sàng, gọi GET với Bearer token của session
 hợp lệ. Quỹ chưa bật trả 404; tạo bằng API070 rồi Holder xác nhận API075. Để kiểm

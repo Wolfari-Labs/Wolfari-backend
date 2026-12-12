@@ -1,8 +1,8 @@
-import { productionTransportBlocked } from '@wolfari/common';
+import { isInternalGrpcTarget, productionTransportBlocked } from '@wolfari/common';
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
-import { isLoopbackGrpcTarget, type RpcMessage } from './trip-http';
+import { GRPC_CLIENT_OPTIONS, GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
+import type { RpcMessage } from './trip-http';
 
 const definition = loadSync(PROTO_PATHS.finance, GRPC_LOADER_OPTIONS);
 const service = definition['wolfari.finance.v1.FinanceService'] as ServiceDefinition;
@@ -89,12 +89,12 @@ export class FinanceClient {
     correlation: string,
   ): Promise<RpcMessage> {
     if (
-      !isLoopbackGrpcTarget(this.target) ||
+      !isInternalGrpcTarget(this.target) ||
       this.secret.length < 32 ||
       productionTransportBlocked()
     )
       return Promise.reject(new Error('Finance transport unavailable'));
-    this.client ??= new Client(this.target, credentials.createInsecure());
+    this.client ??= new Client(this.target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     const method = service[methodName] as MethodDefinition<RpcMessage, RpcMessage>;
     const metadata = new Metadata();
     metadata.set('x-caller-service', 'ApiGateway');
@@ -120,13 +120,14 @@ export class FinanceClient {
     signal: AbortSignal,
   ): Promise<RpcMessage> {
     if (
-      !isLoopbackGrpcTarget(this.target) ||
+      !isInternalGrpcTarget(this.target) ||
       this.secret.length < 32 ||
       productionTransportBlocked() ||
       signal.aborted
     )
       return Promise.reject(new Error('Finance transport unavailable'));
     this.fileClient ??= new Client(this.target, credentials.createInsecure(), {
+      ...GRPC_CLIENT_OPTIONS,
       'grpc.max_receive_message_length': 12 * 1024 * 1024,
       'grpc.max_send_message_length': 12 * 1024 * 1024,
     });

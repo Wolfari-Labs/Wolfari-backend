@@ -1,9 +1,14 @@
-import { productionTransportBlockedFor } from '@wolfari/common';
+import {
+  internalNetworkModeFor,
+  isInternalGrpcTarget,
+  productionTransportBlockedFor,
+} from '@wolfari/common';
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client, credentials, Metadata } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
 import {
+  GRPC_CLIENT_OPTIONS,
   GRPC_LOADER_OPTIONS,
   CommonV1,
   PROTO_PATHS,
@@ -31,7 +36,6 @@ import {
 } from '../inputs/payment-destination.input';
 import {
   FinanceReadError,
-  loopbackTarget,
   readUuid,
   isFinanceConflictReason,
   type FinanceReadErrorCode,
@@ -95,13 +99,13 @@ export class FundTripClient implements OnApplicationShutdown {
     const target = this.config.get<string>('TRIP_GRPC_TARGET') ?? '';
     const secret = this.config.get<string>('FINANCE_TRIP_SECRET') ?? '';
     if (
-      !loopbackTarget(target) ||
+      !isInternalGrpcTarget(target, internalNetworkModeFor(this.config)) ||
       secret.length < 32 ||
       Date.now() >= deadline ||
       productionTransportBlockedFor(this.config)
     )
       return Promise.reject(new FinanceReadError('SERVICE_UNAVAILABLE'));
-    this.client ??= new Client(target, credentials.createInsecure());
+    this.client ??= new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     const method = service[name] as unknown as MethodDefinition<object, T>;
     // A shared subchannel may still be reconnecting after Trip restarts.
     // Wait only within the original request deadline; never extend its budget.

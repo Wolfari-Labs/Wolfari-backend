@@ -37,6 +37,14 @@ export {
   trialSmtpSender,
   gatewayClientIp,
 } from './deployment';
+export {
+  internalBindHost,
+  internalNetworkMode,
+  internalNetworkModeFor,
+  isInternalGrpcTarget,
+  isInternalHttpUrl,
+  type InternalNetworkMode,
+} from './internal-network';
 export { VIETQR_BANKS, findVietQrBank, type VietQrBank } from './vietqr-banks';
 export {
   buildVietQrPayload,

@@ -1,4 +1,8 @@
-import { productionTransportBlockedFor } from '@wolfari/common';
+import {
+  internalNetworkModeFor,
+  isInternalGrpcTarget,
+  productionTransportBlockedFor,
+} from '@wolfari/common';
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { status, type ServiceError } from '@grpc/grpc-js';
@@ -20,7 +24,7 @@ export class PriceWatchAccessService implements OnApplicationShutdown {
   constructor(config: ConfigService) {
     const target = config.get<string>('TRIP_GRPC_TARGET') ?? '127.0.0.1:3202';
     const secret = config.get<string>('AUTOMATION_TRIP_SECRET') ?? '';
-    if (!/^127\.0\.0\.1:\d+$/.test(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target, internalNetworkModeFor(config)) || secret.length < 32)
       throw new Error('Automation Trip configuration invalid');
     if (productionTransportBlockedFor(config))
       throw new Error('Automation Trip transport requires TLS in production');

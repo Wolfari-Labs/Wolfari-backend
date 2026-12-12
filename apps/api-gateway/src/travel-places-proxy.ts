@@ -1,6 +1,12 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS, TravelV1 } from '@wolfari/contracts/grpc';
+import {
+  GRPC_CLIENT_OPTIONS,
+  GRPC_LOADER_OPTIONS,
+  PROTO_PATHS,
+  TravelV1,
+} from '@wolfari/contracts/grpc';
+import { isInternalGrpcTarget } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TripClient } from './trip-client';
 import {
@@ -8,7 +14,6 @@ import {
   ensureQuery,
   fail,
   grpcFailure,
-  isLoopbackGrpcTarget,
   json,
   RequestError,
   timestampToIso,
@@ -29,11 +34,11 @@ export class TravelPlacesProxy {
     const target = process.env.TRAVEL_GRPC_TARGET;
     this.secret = process.env.GATEWAY_TRAVEL_SECRET ?? '';
     // Existing installations still start before env:init supplies this optional integration.
-    if (target && isLoopbackGrpcTarget(target) && this.secret.length >= 32)
-      this.client = new Client(target, credentials.createInsecure());
+    if (target && isInternalGrpcTarget(target) && this.secret.length >= 32)
+      this.client = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     const tripTarget = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202',
       tripSecret = process.env.GATEWAY_TRIP_SECRET ?? '';
-    if (isLoopbackGrpcTarget(tripTarget) && tripSecret.length >= 32)
+    if (isInternalGrpcTarget(tripTarget) && tripSecret.length >= 32)
       this.trip = new TripClient(tripTarget, tripSecret);
   }
   matches(request: IncomingMessage & { originalUrl?: string }) {

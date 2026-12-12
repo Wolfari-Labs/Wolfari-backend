@@ -1,6 +1,11 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS, RPC_CATALOG } from '@wolfari/contracts/grpc';
+import {
+  GRPC_CLIENT_OPTIONS,
+  GRPC_LOADER_OPTIONS,
+  PROTO_PATHS,
+  RPC_CATALOG,
+} from '@wolfari/contracts/grpc';
 
 type RpcMessage = Record<string, unknown>;
 
@@ -15,6 +20,7 @@ export class TripClient {
     private readonly secret: string,
   ) {
     this.client = new Client(target, credentials.createInsecure(), {
+      ...GRPC_CLIENT_OPTIONS,
       'grpc.max_receive_message_length': 12 * 1024 * 1024,
     });
   }

@@ -2,7 +2,13 @@ import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client, credentials, Metadata, status } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS, TravelV1 } from '@wolfari/contracts/grpc';
+import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
+import {
+  GRPC_CLIENT_OPTIONS,
+  GRPC_LOADER_OPTIONS,
+  PROTO_PATHS,
+  TravelV1,
+} from '@wolfari/contracts/grpc';
 
 import { fail, TripError } from '../trip-common';
 import { DSS_POLICY } from '@wolfari/dss-core';
@@ -23,9 +29,9 @@ export class TravelClient implements OnApplicationShutdown {
     const target = config.get<string>('TRAVEL_GRPC_TARGET') ?? '';
     this.secret = config.get<string>('TRIP_TRAVEL_SECRET') ?? '';
     if (target || this.secret) {
-      if (!/^127\.0\.0\.1:\d+$/.test(target) || this.secret.length < 32)
+      if (!isInternalGrpcTarget(target, internalNetworkModeFor(config)) || this.secret.length < 32)
         throw new Error('Invalid Trip Travel configuration');
-      this.client = new Client(target, credentials.createInsecure());
+      this.client = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     }
   }
   get configured() {

@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { Client, credentials, Metadata } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
+import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
 import {
+  GRPC_CLIENT_OPTIONS,
   GRPC_LOADER_OPTIONS,
   PROTO_PATHS,
   type TripV1,
@@ -30,17 +32,16 @@ export class DresscodeNotificationClient implements OnApplicationShutdown {
     const target = config.get<string>('TRIP_GRPC_TARGET') ?? '127.0.0.1:3202';
     const identityTarget = config.get<string>('IDENTITY_GRPC_TARGET') ?? '127.0.0.1:3201';
     const identitySecret = config.get<string>('AUTOMATION_IDENTITY_SECRET') ?? '';
+    const mode = internalNetworkModeFor(config);
     if (
-      ![target, identityTarget].every(
-        (v) => /^127\.0\.0\.1:\d+$/.test(v) && Number(v.split(':')[1]) <= 65535,
-      ) ||
+      ![target, identityTarget].every((v) => isInternalGrpcTarget(v, mode)) ||
       this.secret.length < 32 ||
       identitySecret.length < 32
     )
       throw new Error('Dresscode notification RPC configuration invalid');
     if ((config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) === 'production')
       throw new Error('Dresscode notification transport requires TLS in production');
-    this.trip = new Client(target, credentials.createInsecure());
+    this.trip = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     this.identity = new IdentityClient(identityTarget, 'Automation', identitySecret);
   }
   async getContext(event: DresscodeNotificationEvent, deadline: number): Promise<unknown> {

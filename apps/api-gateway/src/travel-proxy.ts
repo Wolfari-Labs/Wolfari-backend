@@ -1,13 +1,13 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
+import { GRPC_CLIENT_OPTIONS, GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
+import { isInternalGrpcTarget } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   authenticate,
   ensureQuery,
   fail,
   grpcFailure,
-  isLoopbackGrpcTarget,
   json,
   onlyKeys,
   record,
@@ -100,9 +100,9 @@ export class TravelProxy {
   ): Promise<Record<string, unknown>> {
     const target = process.env.TRAVEL_GRPC_TARGET ?? '127.0.0.1:3203';
     const secret = process.env.GATEWAY_TRAVEL_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target) || secret.length < 32)
       return Promise.reject(new Error('Travel unavailable'));
-    this.travel ??= new Client(target, credentials.createInsecure());
+    this.travel ??= new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     const method = service[name] as MethodDefinition<
       Record<string, unknown>,
       Record<string, unknown>

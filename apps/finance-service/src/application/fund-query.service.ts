@@ -1,4 +1,8 @@
-import { productionTransportBlockedFor } from '@wolfari/common';
+import {
+  internalNetworkModeFor,
+  isInternalGrpcTarget,
+  productionTransportBlockedFor,
+} from '@wolfari/common';
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CommonV1, type FinanceV1, type TripV1 } from '@wolfari/contracts/grpc';
@@ -6,7 +10,7 @@ import { TripAccessClient } from '@wolfari/contracts/trip-client';
 import { FundRepository } from '../repositories/fund.repository';
 import { PaymentDestinationQueryRepository } from '../repositories/payment-destination-query.repository';
 import { destinationResponse, fundResponse } from '../projections/fund-response';
-import { FinanceReadError, loopbackTarget, readUuid } from '../finance.errors';
+import { FinanceReadError, readUuid } from '../finance.errors';
 import {
   LedgerRepository,
   LedgerCursorInputError,
@@ -23,7 +27,7 @@ export class FinanceTripAccess implements OnApplicationShutdown {
       const target = this.config.get<string>('TRIP_GRPC_TARGET') ?? '';
       const secret = this.config.get<string>('FINANCE_TRIP_SECRET') ?? '';
       if (
-        !loopbackTarget(target) ||
+        !isInternalGrpcTarget(target, internalNetworkModeFor(this.config)) ||
         secret.length < 32 ||
         productionTransportBlockedFor(this.config)
       )

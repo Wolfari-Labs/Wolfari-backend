@@ -8,7 +8,7 @@ API133–139 quản lý lượt theo dõi và lịch sử giá. Worker hỗ tr�
 
 API138 nhận `DELETE /api/v1/price-watches/{id}` với body `{"expected_version": ...}`. Gateway cũng nhận `POST /api/v1/price-watches/{id}/stop` cho các client hiện có. Cả hai gọi cùng lệnh StopPriceWatch, dùng cùng kiểm tra quyền và phiên bản, chuyển watch sang STOPPED và giữ lịch sử giá.
 
-1. Gateway xác thực bearer session rồi gọi `AutomationService` qua loopback gRPC bằng secret riêng và correlation ID.
+1. Gateway xác thực bearer session rồi gọi `AutomationService` qua gRPC nội bộ bằng secret riêng và correlation ID.
 2. Automation gọi `Trip.GetAccessContext` trước mỗi thao tác. Member hiện tại được tạo, list và đọc lịch sử. Chỉ membership đã tạo watch được sửa, pause hoặc resume. Creator hoặc current Owner được stop.
 3. Read vẫn hợp lệ với Trip archived nếu caller còn membership. Mọi write bị chặn khi Trip archived, deleted, caller đã rời Trip hoặc dependency không xác định được quyền.
 4. `owner_membership_id` giữ danh tính membership lúc tạo. Một user rời rồi rejoin không tiếp quản watch cũ chỉ vì có cùng `user_id`.
@@ -36,7 +36,7 @@ Automation V002 thêm `owner_membership_id uuid NOT NULL` và index `(trip_id, o
 
 Automation V003 thêm `price_query_attempts.next_attempt_at` và index claim cho attempt `PENDING/RUNNING`. `next_attempt_at` là thời điểm đủ điều kiện retry; `claim_until` chỉ là hạn lease. V004 thêm `price_alert_candidates` và `price_watch_trip_lifecycle`. Price Watch dùng schema đến V004; runtime Automation hiện yêu cầu thêm Notification V005. Các migration/checksum cũ không bị sửa.
 
-Gateway và Automation dùng `GATEWAY_AUTOMATION_SECRET`; cursor dùng `AUTOMATION_CURSOR_SECRET`. Cả hai secret tối thiểu 32 byte và được `env:init` phân phối đúng endpoint. gRPC chỉ bind loopback ở local/test; production hiện fail closed cho đến khi có TLS.
+Gateway và Automation dùng `GATEWAY_AUTOMATION_SECRET`; cursor dùng `AUTOMATION_CURSOR_SECRET`. Cả hai secret tối thiểu 32 byte và được `env:init` phân phối đúng endpoint. gRPC bind loopback ở local/test, trừ Docker Compose stack: ở đó các app chạy chế độ `container` và gọi nhau bằng tên service (xem [docker-compose-stack.md](docker-compose-stack.md)). Production hiện fail closed cho đến khi có TLS.
 
 ## Scheduler, attempt và lease H2
 

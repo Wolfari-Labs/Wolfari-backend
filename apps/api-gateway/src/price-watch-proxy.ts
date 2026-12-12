@@ -1,4 +1,4 @@
-import { productionTransportBlocked } from '@wolfari/common';
+import { isInternalGrpcTarget, productionTransportBlocked } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { AutomationClient } from '@wolfari/contracts/automation-client';
 import {
@@ -8,7 +8,6 @@ import {
   fail,
   grpcFailure,
   idempotencyKey,
-  isLoopbackGrpcTarget,
   json,
   onlyKeys,
   optionalString,
@@ -272,7 +271,7 @@ export class PriceWatchProxy {
   constructor(private readonly validateSession: SessionValidator) {
     const target = process.env.AUTOMATION_GRPC_TARGET ?? '127.0.0.1:3205';
     const secret = process.env.GATEWAY_AUTOMATION_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target) || secret.length < 32)
       throw new Error('Gateway Automation configuration invalid');
     if (productionTransportBlocked())
       throw new Error('Gateway Automation transport requires TLS in production');

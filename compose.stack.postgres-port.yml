@@ -1,0 +1,10 @@
+# Optional: publishes PostgreSQL on 127.0.0.1 so a database client can browse the five databases
+# during a demo. scripts/stack.mjs adds this file only when STACK_POSTGRES_PORT is set:
+#   STACK_POSTGRES_PORT=35432 node scripts/stack.mjs up
+# Docker lets every container reach a published port (by container IP, or through
+# host.docker.internal on Docker Desktop), so while this file is in use the database is not
+# isolated on the data network. Leave it off otherwise.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${STACK_POSTGRES_PORT:?set STACK_POSTGRES_PORT}:5432"

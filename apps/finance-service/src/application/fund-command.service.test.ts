@@ -1,8 +1,10 @@
 import 'reflect-metadata';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { Client, type ClientUnaryCall } from '@grpc/grpc-js';
 import { loadSync, type ServiceDefinition, type MethodDefinition } from '@grpc/proto-loader';
+import { ConfigService } from '@nestjs/config';
 import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
-import { FundCommandService, type FundTripClient } from './fund-command.service';
+import { FundCommandService, FundTripClient } from './fund-command.service';
 import {
   fundCommandHash,
   type FundCommandRepository,
@@ -407,5 +409,52 @@ describe('stored rejection sub-reason', () => {
       )
       .catch((e: unknown) => e);
     expect(error).toMatchObject({ code: 'STATE_CONFLICT', reason: undefined });
+  });
+});
+
+describe('Trip guard target', () => {
+  // Answers in-process, so a target that passes validation never reaches the network.
+  const answer = () =>
+    vi.spyOn(Client.prototype, 'makeUnaryRequest').mockImplementation((...args: unknown[]) => {
+      (args.at(-1) as (error: null, response: object) => void)(null, {});
+      return {} as ClientUnaryCall;
+    });
+  const guard = (target: string, network?: string) =>
+    new FundTripClient(
+      new ConfigService({
+        TRIP_GRPC_TARGET: target,
+        FINANCE_TRIP_SECRET: 's'.repeat(32),
+        WOLFARI_INTERNAL_NETWORK: network,
+      }),
+    );
+  const complete = (trip: FundTripClient) =>
+    trip.call('CompleteOperation', {}, id, Date.now() + 2000);
+  beforeEach(() => {
+    vi.stubEnv('WOLFARI_INTERNAL_NETWORK', undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+  it.each([undefined, 'loopback', 'container'])(
+    'keeps the loopback Trip target with WOLFARI_INTERNAL_NETWORK=%s',
+    async (network) => {
+      const unary = answer();
+      const trip = guard('127.0.0.1:3202', network);
+      await expect(complete(trip)).resolves.toEqual({});
+      expect(unary).toHaveBeenCalledTimes(1);
+      trip.onApplicationShutdown();
+    },
+  );
+  it('accepts the Trip service name only in container network mode', async () => {
+    const unary = answer();
+    await expect(complete(guard('trip-workspace-service:3202'))).rejects.toMatchObject({
+      code: 'SERVICE_UNAVAILABLE',
+    });
+    expect(unary).not.toHaveBeenCalled();
+    const trip = guard('trip-workspace-service:3202', 'container');
+    await expect(complete(trip)).resolves.toEqual({});
+    expect(unary).toHaveBeenCalledTimes(1);
+    trip.onApplicationShutdown();
   });
 });

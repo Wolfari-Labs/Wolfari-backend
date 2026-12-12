@@ -1,7 +1,7 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
 import { randomUUID } from 'node:crypto';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from './grpc';
+import { GRPC_CLIENT_OPTIONS, GRPC_LOADER_OPTIONS, PROTO_PATHS } from './grpc';
 import type { TripV1 } from './grpc';
 
 const packageDefinition = loadSync(PROTO_PATHS.trip, GRPC_LOADER_OPTIONS);
@@ -17,7 +17,7 @@ export class TripAccessClient {
     private readonly caller: TripAccessCaller,
     private readonly secret: string,
   ) {
-    this.client = new Client(target, credentials.createInsecure());
+    this.client = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
   }
 
   getAccessContext(
@@ -59,7 +59,7 @@ export class TripInvitationClient {
     target: string,
     private readonly secret: string,
   ) {
-    this.client = new Client(target, credentials.createInsecure());
+    this.client = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
   }
   private call<Request extends object, Response extends object>(
     name: string,

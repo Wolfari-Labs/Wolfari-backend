@@ -2,8 +2,13 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IdentityClient } from '@wolfari/contracts/identity-client';
 import type { IdentityV1 } from '@wolfari/contracts/grpc';
-import { currentCorrelationId, gatewayClientIp, productionTransportBlocked } from '@wolfari/common';
-import { isLoopbackGrpcTarget } from './trip-http';
+import {
+  currentCorrelationId,
+  gatewayClientIp,
+  isInternalGrpcTarget,
+  isInternalHttpUrl,
+  productionTransportBlocked,
+} from '@wolfari/common';
 
 const cookieName = 'wolfari_refresh';
 const allowed: Array<[string, RegExp]> = [
@@ -83,8 +88,8 @@ export class IdentityProxy {
     this.limitMultiplier = Number(multiplier);
     const grpcTarget = process.env.IDENTITY_GRPC_TARGET ?? '127.0.0.1:3201';
     if (
-      !/^http:\/\/127\.0\.0\.1:\d+$/.test(this.target) ||
-      !isLoopbackGrpcTarget(grpcTarget) ||
+      !isInternalHttpUrl(this.target) ||
+      !isInternalGrpcTarget(grpcTarget) ||
       this.secret.length < 32 ||
       !this.csrfKey ||
       !this.origin

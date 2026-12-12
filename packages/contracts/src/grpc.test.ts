@@ -1,6 +1,16 @@
+import { promises as dnsPromises } from 'node:dns';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { Client, credentials } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { describe, expect, it } from 'vitest';
-import { GRPC_LOADER_OPTIONS, GRPC_PACKAGES, PROTO_PATHS, RPC_CATALOG } from './grpc';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  GRPC_CLIENT_OPTIONS,
+  GRPC_LOADER_OPTIONS,
+  GRPC_PACKAGES,
+  PROTO_PATHS,
+  RPC_CATALOG,
+} from './grpc';
 
 function methods(path: string, packageName: string, serviceName: string): ServiceDefinition {
   const definition = loadSync(path, GRPC_LOADER_OPTIONS);
@@ -432,5 +442,86 @@ describe('gRPC contracts', () => {
       method.responseSerialize(response),
     ) as typeof response;
     expect(withEmpty.snapshot.expenses[0]!.description).toBe('');
+  });
+});
+
+// The Compose stack names targets by Docker service name, and Docker forwards TXT queries to the
+// host's DNS, so internal channels must not ask DNS for a service config.
+describe('internal gRPC clients', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ['without', 'ask', undefined, 1],
+    ['with', 'do not ask', GRPC_CLIENT_OPTIONS, 0],
+  ] as const)(
+    'built %s GRPC_CLIENT_OPTIONS %s DNS for a TXT service config',
+    async (_built, _asks, options, txtQueries) => {
+      // Answered in-process: no real DNS query and no address to connect to.
+      const lookup = vi.spyOn(dnsPromises, 'lookup').mockResolvedValue([] as never);
+      const txt = vi.spyOn(dnsPromises, 'resolveTxt').mockResolvedValue([]);
+      // With grpc_proxy, https_proxy or http_proxy set, the channel would look up the proxy instead.
+      const client = new Client('finance-service:3204', credentials.createInsecure(), {
+        ...options,
+        'grpc.enable_http_proxy': 0,
+      });
+      try {
+        client.getChannel().getConnectivityState(true);
+        // grpc-js starts the TXT query, if any, in the same step as the address lookup.
+        await vi.waitFor(() =>
+          expect(lookup).toHaveBeenCalledWith('finance-service', { all: true }),
+        );
+        expect(txt).toHaveBeenCalledTimes(txtQueries);
+      } finally {
+        client.close();
+      }
+    },
+  );
+
+  it('are all built with GRPC_CLIENT_OPTIONS', () => {
+    // Run from the repository root, like the other tests of this package.
+    const root = process.cwd();
+    const sources = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) return sources(path);
+        return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [path] : [];
+      });
+    // Each `new Client(...)` or `new grpc.Client(...)` call, its parentheses balanced.
+    const calls = (text: string) =>
+      [...text.matchAll(/new\s+(?:\w+\.)?Client\s*\(/g)].map(({ 0: start, index = 0 }) => {
+        let end = index + start.length - 1;
+        for (let depth = 0; end < text.length; end++) {
+          if (text[end] === '(') depth++;
+          else if (text[end] === ')' && --depth === 0) break;
+        }
+        return text.slice(index, end + 1);
+      });
+    const files = ['apps', 'packages']
+      .flatMap((group) =>
+        readdirSync(join(root, group)).map((name) => join(root, group, name, 'src')),
+      )
+      .filter((dir) => existsSync(dir))
+      .flatMap(sources)
+      .map((file) => ({
+        file: relative(root, file).replace(/\\/g, '/'),
+        text: readFileSync(file, 'utf8'),
+      }));
+    // MinIO's Client has the same name; a file that builds gRPC clients imports @grpc/grpc-js.
+    const clients = files
+      .filter(({ text }) => /from ['"]@grpc\/grpc-js['"]/.test(text))
+      .flatMap(({ file, text }) => calls(text).map((call) => ({ file, call })));
+    expect(clients.map(({ file }) => file)).toEqual(
+      expect.arrayContaining([
+        'apps/api-gateway/src/finance-client.ts',
+        'packages/contracts/src/trip-client.ts',
+      ]),
+    );
+    for (const { file, call } of clients) expect(call, file).toContain('GRPC_CLIENT_OPTIONS');
+    // Clients built any other way would escape the check above: extend it before using one.
+    const otherBuilders =
+      /\b(?:make(?:Generic)?ClientConstructor|loadPackageDefinition|ClientsModule|ClientProxyFactory|ClientGrpcProxy)\b|@Client\(/;
+    expect(files.filter(({ text }) => otherBuilders.test(text)).map(({ file }) => file)).toEqual(
+      [],
+    );
   });
 });

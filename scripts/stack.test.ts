@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
+import { isInternalGrpcTarget, isInternalHttpUrl } from '../packages/common/src/internal-network';
 import { apps, readEnv, root, services } from './config.mjs';
 import { appOverrides as demoOverrides } from './demo-config.mjs';
 import {
+  composeArgs,
   composeFile,
+  containerEnv,
+  downArgs,
   initStack,
   infrastructureEnvFiles,
+  postgresPortFile,
   stackAppOverrides,
+  upArgs,
   webOriginFrom,
 } from './stack.mjs';
 
@@ -25,18 +28,22 @@ const imagesOf = (text: string, names: string[]) =>
       new RegExp(`\\n  ${name}:\\n(?:    .*\\n)*?    image: (\\S+)`).exec(text)?.[1],
     ]),
   );
-/** Body text of each two-space-indented key (services and volumes), by name. */
+/** Body text of each two-space-indented key (services, networks and volumes), by name. */
 const serviceBlocks = (text: string) => {
   const blocks: Record<string, string> = {};
   let current: string | undefined;
   for (const line of text.split('\n')) {
-    const start = /^ {2}([a-z-]+):$/.exec(line);
+    const start = /^ {2}([a-z0-9_-]+):$/.exec(line);
     if (start) blocks[(current = start[1]!)] = '';
     else if (current && (/^ {4}/.test(line) || !line.trim())) blocks[current] += `${line}\n`;
     else current = undefined;
   }
   return blocks;
 };
+const infrastructure = ['postgres', 'rabbitmq', 'minio', 'mailpit'];
+const businessServices = apps
+  .filter((app: { service?: string }) => app.service)
+  .map((app: { name: string }) => app.name);
 
 describe('stack app configuration', () => {
   const flags = [
@@ -100,6 +107,37 @@ describe('stack app configuration', () => {
     expect(JSON.stringify(files)).not.toContain('never-shared');
   });
 
+  it('moves every internal address to the container that serves it, and nothing else', () => {
+    expect(
+      containerEnv({
+        DATABASE_URL: 'postgresql://trip_app:pw@127.0.0.1:5432/trip_db',
+        RABBITMQ_URL: 'amqp://broker:secret@127.0.0.1:5672',
+        MINIO_ENDPOINT: '127.0.0.1:9000',
+        SMTP_HOST: '127.0.0.1',
+        IDENTITY_GRPC_TARGET: '127.0.0.1:3201',
+        TRAVEL_GRPC_TARGET: '127.0.0.1:3203',
+        FINANCE_HTTP_URL: 'http://127.0.0.1:3104',
+        // Browser-facing origins, external services and non-loopback values stay as they are.
+        WEB_ORIGIN: 'http://127.0.0.1:5173',
+        IDENTITY_LINK_BASE_URL: 'http://127.0.0.1:5173',
+        TRIP_INVITATION_LINK_BASE_URL: 'http://127.0.0.1:5173',
+        OSRM_URL: 'http://127.0.0.1:5001',
+        TRIP_GRPC_TARGET: '10.0.0.7:3202',
+        AUTOMATION_HTTP_URL: 'http://automation.example.test:3105',
+      }),
+    ).toEqual({
+      WOLFARI_INTERNAL_NETWORK: 'container',
+      DATABASE_URL: 'postgresql://trip_app:pw@postgres:5432/trip_db',
+      RABBITMQ_URL: 'amqp://broker:secret@rabbitmq:5672',
+      MINIO_ENDPOINT: 'minio:9000',
+      SMTP_HOST: 'mailpit',
+      IDENTITY_GRPC_TARGET: 'identity-service:3201',
+      TRAVEL_GRPC_TARGET: 'travel-intelligence-service:3203',
+      FINANCE_HTTP_URL: 'http://finance-service:3104',
+    });
+    expect(containerEnv({})).toEqual({ WOLFARI_INTERNAL_NETWORK: 'container' });
+  });
+
   it('writes app, infrastructure and migration env files that agree with each other', async () => {
     const target = await mkdtemp(resolve(tmpdir(), 'wolfari-stack-'));
     try {
@@ -107,20 +145,47 @@ describe('stack app configuration', () => {
       const rootEnv = await readEnv(resolve(target, '.env'));
       const postgres = await readEnv(resolve(target, 'postgres.env'));
       const migrate = await readEnv(resolve(target, 'migrate.env'));
+      const blocks = serviceBlocks(await composeText());
       expect(postgres.POSTGRES_PASSWORD).toBe(rootEnv.POSTGRES_PASSWORD);
-      for (const service of services) {
-        const app = await readEnv(
-          resolve(
-            target,
-            'apps',
-            apps.find((a: { service?: string }) => a.service === service)!.name,
-            '.env',
-          ),
-        );
-        expect(migrate[`${service.toUpperCase()}_DATABASE_URL`]).toBe(app.DATABASE_URL);
-        expect(new URL(app.DATABASE_URL).host).toBe('127.0.0.1:5432');
-        expect(app.WOLFARI_ISOLATED_ENV).toBe('1');
+      for (const app of apps) {
+        const dir = resolve(target, 'apps', app.name);
+        const values = await readEnv(resolve(dir, '.env'));
+        const overlay = await readEnv(resolve(dir, 'container.env'));
+        expect(values.WOLFARI_ISOLATED_ENV).toBe('1');
+        expect(overlay.WOLFARI_INTERNAL_NETWORK).toBe('container');
+        for (const [key, value] of Object.entries(overlay)) {
+          // Every moved address names a compose service, which is what Docker DNS resolves.
+          if (key.endsWith('_GRPC_TARGET') || key === 'MINIO_ENDPOINT')
+            expect(blocks[value.split(':')[0]!], `${app.name} ${key}`).toBeDefined();
+          // The apps accept these addresses in container mode only.
+          if (key.endsWith('_GRPC_TARGET')) {
+            expect(isInternalGrpcTarget(value, 'container'), `${app.name} ${key}`).toBe(true);
+            expect(isInternalGrpcTarget(value, 'loopback'), `${app.name} ${key}`).toBe(false);
+          }
+          if (key.endsWith('_HTTP_URL')) {
+            expect(isInternalHttpUrl(value, 'container'), `${app.name} ${key}`).toBe(true);
+            expect(isInternalHttpUrl(value, 'loopback'), `${app.name} ${key}`).toBe(false);
+          }
+        }
+        if (!app.service) continue;
+        // .env keeps the loopback address that `pnpm env:init` checks on every rerun.
+        const local = new URL(values.DATABASE_URL);
+        const container = new URL(overlay.DATABASE_URL);
+        expect(local.host).toBe('127.0.0.1:5432');
+        expect(container.host).toBe('postgres:5432');
+        expect([container.username, container.password, container.pathname]).toEqual([
+          local.username,
+          local.password,
+          local.pathname,
+        ]);
+        expect(migrate[`${app.service.toUpperCase()}_DATABASE_URL`]).toBe(overlay.DATABASE_URL);
       }
+      const gateway = await readEnv(resolve(target, 'apps/api-gateway/container.env'));
+      expect(gateway.TRIP_GRPC_TARGET).toBe('trip-workspace-service:3202');
+      expect(gateway.IDENTITY_HTTP_URL).toBe('http://identity-service:3101');
+      expect(gateway.WEB_ORIGIN).toBeUndefined();
+      const automation = await readEnv(resolve(target, 'apps/automation-service/container.env'));
+      expect(automation.SMTP_HOST).toBe('mailpit');
       const finance = await readEnv(resolve(target, 'apps/finance-service/.env'));
       expect(finance.FINANCE_OUTBOX_ENABLED).toBe('true');
       // A rerun keeps the generated secrets.
@@ -135,82 +200,131 @@ describe('stack app configuration', () => {
 });
 
 describe('compose.stack.yml', () => {
-  it('runs every backend app in its own container with its own env file and image', async () => {
+  it('runs every backend app in its own container with its own env files and image', async () => {
     const blocks = serviceBlocks(await composeText());
     for (const app of apps) {
       const block = blocks[app.name];
       expect(block, app.name).toBeDefined();
+      // The x-app anchor carries the networks, DNS, restart and health settings.
+      expect(block).toMatch(/^ {4}<<: \*app\n/);
       expect(block).toContain(`args: { APP: ${app.name} }`);
-      expect(block).toContain(`env_file: .local/stack/apps/${app.name}/.env`);
+      // container.env comes last, so its container addresses override the loopback ones.
+      expect(block).toContain(
+        `env_file:\n      - .local/stack/apps/${app.name}/.env\n      - .local/stack/apps/${app.name}/container.env\n`,
+      );
       expect(block).toContain(`image: wolfari-stack/${app.name}:local`);
     }
   });
 
   it('keeps infrastructure images identical to the development compose file', async () => {
-    const infra = ['postgres', 'rabbitmq', 'minio', 'mailpit'];
     const development = await readText(resolve(root, 'infrastructure/docker-compose.yml'));
-    const stack = imagesOf(await composeText(), infra);
-    expect(stack).toEqual(imagesOf(development, infra));
-    for (const name of infra) expect(stack[name]).toBeTruthy();
+    const stack = imagesOf(await composeText(), infrastructure);
+    expect(stack).toEqual(imagesOf(development, infrastructure));
+    for (const name of infrastructure) expect(stack[name]).toBeTruthy();
   });
 
-  it('publishes ports only from the network owner and only on 127.0.0.1', async () => {
-    const blocks = serviceBlocks(await composeText());
-    for (const [name, block] of Object.entries(blocks)) {
-      if (name === 'net') {
-        const ports = [...block.matchAll(/- "([^"]+)"/g)].map((match) => match[1]);
-        expect(ports.length).toBeGreaterThan(0);
-        for (const port of ports) expect(port).toMatch(/^127\.0\.0\.1:/);
-      } else if (!name.startsWith('x-') && block.includes('image:')) {
-        expect(block, name).not.toMatch(/\n {4}ports:/);
-      }
+  it('gives every container its own network address instead of a shared namespace', async () => {
+    const text = await composeText();
+    expect(text).not.toMatch(/^\s*network_mode:/m);
+    expect(serviceBlocks(text).net).toBeUndefined();
+    expect(text).toMatch(/\nnetworks:\n {2}services:\n {2}data:\n/);
+  });
+
+  it('keeps the Gateway off the data network', async () => {
+    const text = await composeText();
+    const blocks = serviceBlocks(text);
+    const networksOf = (name: string) =>
+      /\n {4}networks: \[([a-z, ]+)\]\n/.exec(`\n${blocks[name]}`)?.[1];
+    // Business services inherit both networks from the x-app anchor.
+    expect(text).toMatch(/\nx-app: &app\n(?: {2}.*\n)*? {2}networks: \[services, data\]\n/);
+    for (const name of businessServices) expect(networksOf(name), name).toBeUndefined();
+    expect(networksOf('api-gateway')).toBe('services');
+    expect(networksOf('export-worker')).toBe('services');
+    for (const name of [...infrastructure, 'migrate']) expect(networksOf(name), name).toBe('data');
+  });
+
+  it('publishes only the Gateway and infrastructure consoles, only on 127.0.0.1', async () => {
+    const text = await composeText();
+    const blocks = serviceBlocks(text);
+    // Any `ports` key counts, quoted or not, whatever the syntax of its entries.
+    const published = Object.keys(blocks).filter((name) =>
+      /\n {4}(["']?)ports\1:/.test(`\n${blocks[name]}`),
+    );
+    expect(published.sort()).toEqual(['api-gateway', 'mailpit', 'minio', 'rabbitmq']);
+    // No other `ports` key anywhere, e.g. in the x-app anchor that every app merges.
+    expect(text.match(/^[ \t]*(["']?)ports\1[ \t]*:/gm)).toHaveLength(published.length);
+    // Exactly one entry each, the console port: AMQP, the MinIO API and SMTP stay unpublished.
+    const entries: Record<string, string> = {
+      'api-gateway': '"127.0.0.1:${STACK_GATEWAY_PORT:-3000}:3000"',
+      mailpit: '"127.0.0.1:${STACK_MAILPIT_UI_PORT:-38025}:8025"',
+      minio: '"127.0.0.1:${STACK_MINIO_CONSOLE_PORT:-39001}:9001"',
+      rabbitmq: '"127.0.0.1:${STACK_RABBITMQ_UI_PORT:-35672}:15672"',
+    };
+    for (const name of published) {
+      const block = /\n {4}ports:\n((?: {6}.*\n)+)/.exec(`\n${blocks[name]}`)?.[1];
+      expect(block, name).toBe(`      - ${entries[name]}\n`);
     }
   });
 
-  it('publishes the gateway through the ingress, since apps only bind loopback', async () => {
-    const net = serviceBlocks(await composeText()).net!;
-    expect(net).toContain('"127.0.0.1:${STACK_GATEWAY_PORT:-3000}:3080"');
-    expect(net).toContain('command: ["node", "/stack/ingress.mjs"]');
-    expect(net).toContain('./infrastructure/stack/ingress.mjs:/stack/ingress.mjs:ro');
+  it('publishes PostgreSQL only when STACK_POSTGRES_PORT asks for it', async () => {
+    // Docker lets every container reach a published port, the Gateway included.
+    expect(await readText(postgresPortFile)).toMatch(
+      /\nservices:\n {2}postgres:\n {4}ports:\n {6}- "127\.0\.0\.1:\$\{STACK_POSTGRES_PORT:\?[^}]+\}:5432"\n$/,
+    );
+    expect(composeArgs(['ps'], {})).toEqual([
+      'compose',
+      '--project-name',
+      'wolfari-stack',
+      '-f',
+      composeFile,
+      'ps',
+    ]);
+    expect(composeArgs(['ps'], { STACK_POSTGRES_PORT: '35432' })).toEqual([
+      'compose',
+      '--project-name',
+      'wolfari-stack',
+      '-f',
+      composeFile,
+      '-f',
+      postgresPortFile,
+      'ps',
+    ]);
   });
-});
 
-describe('infrastructure/stack/ingress.mjs', () => {
-  it('forwards connections to the gateway port on 127.0.0.1', async () => {
-    // Stopping the ingress may reset either side of the proxied connection; ignore those resets.
-    const gateway = createServer((socket) => {
-      socket.on('error', () => {});
-      socket.end('from-gateway');
-    }).listen(0, '127.0.0.1');
-    await once(gateway, 'listening');
-    const child = spawn(process.execPath, [resolve(root, 'infrastructure/stack/ingress.mjs')], {
-      env: {
-        ...process.env,
-        INGRESS_HOST: '127.0.0.1',
-        INGRESS_PORT: '0',
-        GATEWAY_PORT: String((gateway.address() as AddressInfo).port),
-      },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    let client: Socket | undefined;
-    try {
-      const [line] = await once(child.stdout!, 'data');
-      const port = Number(/:(\d+) ->/.exec(String(line))?.[1]);
-      expect(port).toBeGreaterThan(0);
-      client = connect(port, '127.0.0.1');
-      client.on('error', () => {});
-      let received = '';
-      client.on('data', (chunk) => (received += chunk));
-      await once(client, 'end');
-      expect(received).toBe('from-gateway');
-    } finally {
-      client?.destroy();
-      if (child.exitCode === null) {
-        const exited = once(child, 'exit');
-        child.kill();
-        await exited;
-      }
-      gateway.close();
+  it('removes containers of earlier stack layouts on up and down', () => {
+    expect(upArgs).toContain('--remove-orphans');
+    expect(downArgs).toEqual(['down', '--remove-orphans']);
+  });
+
+  it('keeps the RabbitMQ node, and its queued messages, when the container is recreated', async () => {
+    expect(serviceBlocks(await composeText()).rabbitmq).toMatch(
+      /(?:^|\n) {4}hostname: wolfari-stack\n/,
+    );
+  });
+
+  it('keeps missing service names from being looked up off the machine', async () => {
+    // Docker DNS forwards names it does not know, so a stopped service must not resolve elsewhere.
+    const text = await composeText();
+    const dns = ['dns_search: "."', 'dns_opt: ["ndots:1"]'];
+    const anchor = /\nx-app: &app\n((?: {2}.*\n)+)/.exec(text)?.[1] ?? '';
+    for (const line of dns) expect(anchor).toContain(`\n  ${line}\n`);
+    for (const line of dns) expect(serviceBlocks(text).migrate).toContain(`\n    ${line}\n`);
+    // No app overrides what it merges from the anchor.
+    expect(text.match(/^[ \t]*(["']?)dns_(?:search|opt)\1[ \t]*:/gm)).toHaveLength(4);
+  });
+
+  it('accepts exactly the business services as internal targets in container mode', async () => {
+    const blocks = serviceBlocks(await composeText());
+    const containers = Object.keys(blocks).filter((name) =>
+      /(?:^|\n) {4}image: /.test(blocks[name]!),
+    );
+    expect(containers).toEqual(
+      expect.arrayContaining([...infrastructure, 'migrate', 'api-gateway']),
+    );
+    for (const name of containers) {
+      const internal = businessServices.includes(name);
+      expect(isInternalGrpcTarget(`${name}:3201`, 'container'), name).toBe(internal);
+      expect(isInternalHttpUrl(`http://${name}:3101`, 'container'), name).toBe(internal);
     }
   });
 });
