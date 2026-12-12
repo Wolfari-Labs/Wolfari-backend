@@ -1,6 +1,6 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS, RPC_CATALOG } from './grpc';
+import { GRPC_CLIENT_OPTIONS, GRPC_LOADER_OPTIONS, PROTO_PATHS, RPC_CATALOG } from './grpc';
 
 type RpcMessage = Record<string, unknown>;
 
@@ -14,7 +14,7 @@ export class AutomationClient {
     target: string,
     private readonly secret: string,
   ) {
-    this.client = new Client(target, credentials.createInsecure());
+    this.client = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
   }
 
   call<Request extends RpcMessage, Response extends RpcMessage>(

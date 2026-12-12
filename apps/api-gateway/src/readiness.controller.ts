@@ -1,9 +1,9 @@
 import { Controller, Get, Header, ServiceUnavailableException } from '@nestjs/common';
-import { currentCorrelationId } from '@wolfari/common';
+import { currentCorrelationId, isInternalHttpUrl } from '@wolfari/common';
 
 export async function checkDependency(target: string | undefined): Promise<'up' | 'down'> {
   try {
-    if (!target || !/^http:\/\/127\.0\.0\.1:\d+$/.test(target)) return 'down';
+    if (!target || !isInternalHttpUrl(target)) return 'down';
     const response = await fetch(`${target}/health/ready`, {
       signal: AbortSignal.timeout(2000),
     });

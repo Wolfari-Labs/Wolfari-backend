@@ -2,7 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client, credentials, Metadata } from '@grpc/grpc-js';
 import { loadSync, type ServiceDefinition, type MethodDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS, type TripV1 } from '@wolfari/contracts/grpc';
+import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
+import {
+  GRPC_CLIENT_OPTIONS,
+  GRPC_LOADER_OPTIONS,
+  PROTO_PATHS,
+  type TripV1,
+} from '@wolfari/contracts/grpc';
 import { IdentityClient } from '@wolfari/contracts/identity-client';
 import { randomUUID } from 'node:crypto';
 import { PriceWatchAccessService } from '../price-watch/price-watch-access.service';
@@ -23,13 +29,14 @@ export class DeliveryContextClient {
     this.secret = config.get<string>('AUTOMATION_TRIP_SECRET') ?? '';
     const identityTarget = config.get<string>('IDENTITY_GRPC_TARGET') ?? '127.0.0.1:3201',
       identitySecret = config.get<string>('AUTOMATION_IDENTITY_SECRET') ?? '';
+    const mode = internalNetworkModeFor(config);
     if (
-      ![target, identityTarget].every((t) => /^127\.0\.0\.1:\d+$/.test(t)) ||
+      ![target, identityTarget].every((t) => isInternalGrpcTarget(t, mode)) ||
       this.secret.length < 32 ||
       identitySecret.length < 32
     )
       throw Error('Notification context configuration invalid');
-    this.trip = new Client(target, credentials.createInsecure());
+    this.trip = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     this.identity = new IdentityClient(identityTarget, 'Automation', identitySecret);
   }
   async source(request: TripV1.GetAutomationContextRequest, correlation: string = randomUUID()) {

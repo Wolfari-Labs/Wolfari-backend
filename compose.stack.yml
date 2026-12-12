@@ -4,10 +4,16 @@
 #   node scripts/stack.mjs up      # generates .local/stack once, builds, starts, waits for health
 #   node scripts/stack.mjs down    # stops; data volumes are kept
 #
-# Network model: every container joins the network namespace of `net` (like one Kubernetes Pod).
-# Internal gRPC is plaintext and every service only accepts 127.0.0.1 targets on purpose, so the
-# services keep talking over a shared loopback here. Giving each container its own network
-# address first needs TLS on internal gRPC (see docs/architecture/docker-compose-stack.md).
+# Network model: every container has its own address and services find each other by service
+# name through Docker DNS, e.g. trip-workspace-service:3202. Apps run with
+# WOLFARI_INTERNAL_NETWORK=container (from .local/stack/apps/<app>/container.env): they bind
+# 0.0.0.0 and accept those names. Internal gRPC/HTTP stay plaintext, authenticated with a shared
+# secret per caller, so production refuses this mode until internal traffic has TLS.
+#   services: API Gateway <-> business services (and the Export Worker)
+#   data:     business services <-> PostgreSQL, RabbitMQ, MinIO, Mailpit (the Gateway is not on it)
+# Only the Gateway and the infrastructure consoles are published, and only on 127.0.0.1. Docker
+# lets every container reach a published port, so PostgreSQL is published only on request:
+# STACK_POSTGRES_PORT adds compose.stack.postgres-port.yml.
 # Infrastructure images must stay identical to infrastructure/docker-compose.yml.
 name: wolfari-stack
 
@@ -17,9 +23,15 @@ x-service-build: &service-build
   target: service
 
 x-app: &app
-  network_mode: service:net
   init: true
   restart: unless-stopped
+  networks: [services, data]
+  # Docker DNS passes names it does not know to the host's DNS. With no search domains and an
+  # explicit ndots it answers address lookups (A/AAAA) of a missing single-label name itself, so a
+  # service name that is absent for a moment (say, while its container restarts) is not looked up
+  # off this machine. gRPC clients skip their TXT lookup (GRPC_CLIENT_OPTIONS, @wolfari/contracts).
+  dns_search: "."
+  dns_opt: ["ndots:1"]
   depends_on: &app-dependencies
     migrate:
       condition: service_completed_successfully
@@ -37,32 +49,10 @@ x-app: &app
     start_period: 20s
 
 services:
-  # Owns the shared network namespace and the only published ports (all bound to 127.0.0.1).
-  # Docker publishes to the namespace's network address, not its loopback, so the gateway
-  # (bound to 127.0.0.1:3000) is reached through ingress.mjs listening on port 3080.
-  net:
-    image: node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
-    hostname: wolfari-stack
-    init: true
-    restart: unless-stopped
-    user: node
-    command: ["node", "/stack/ingress.mjs"]
-    volumes:
-      - ./infrastructure/stack/ingress.mjs:/stack/ingress.mjs:ro
-    ports:
-      - "127.0.0.1:${STACK_GATEWAY_PORT:-3000}:3080"
-      - "127.0.0.1:${STACK_MAILPIT_UI_PORT:-38025}:8025"
-      - "127.0.0.1:${STACK_RABBITMQ_UI_PORT:-35672}:15672"
-      - "127.0.0.1:${STACK_MINIO_CONSOLE_PORT:-39001}:9001"
-      - "127.0.0.1:${STACK_POSTGRES_PORT:-35432}:5432"
-
   postgres:
     image: postgres:17.11-alpine3.24@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
-    network_mode: service:net
     restart: unless-stopped
-    depends_on:
-      net:
-        condition: service_started
+    networks: [data]
     env_file: .local/stack/postgres.env
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -75,11 +65,13 @@ services:
 
   rabbitmq:
     image: rabbitmq:4.3.5-management-alpine@sha256:b3b8b7f95f5382a19f9ea33540e604f30aad081d37ad9aba72255135765373a1
-    network_mode: service:net
+    # RabbitMQ names its node and data directory after the hostname. A fixed name keeps queued
+    # messages when the container is recreated (and reuses the data of earlier stacks).
+    hostname: wolfari-stack
     restart: unless-stopped
-    depends_on:
-      net:
-        condition: service_started
+    networks: [data]
+    ports:
+      - "127.0.0.1:${STACK_RABBITMQ_UI_PORT:-35672}:15672"
     env_file: .local/stack/rabbitmq.env
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
@@ -93,11 +85,10 @@ services:
     image: wolfari-minio:local
     build:
       context: ./infrastructure/minio
-    network_mode: service:net
     restart: unless-stopped
-    depends_on:
-      net:
-        condition: service_started
+    networks: [data]
+    ports:
+      - "127.0.0.1:${STACK_MINIO_CONSOLE_PORT:-39001}:9001"
     command: server /data --console-address ":9001"
     env_file: .local/stack/minio.env
     volumes:
@@ -110,11 +101,10 @@ services:
 
   mailpit:
     image: axllent/mailpit:latest@sha256:74d609a42ec279aa63c6b4622a6fa9b5408d1ad5b1d76a1c4be40a265ce0863d
-    network_mode: service:net
     restart: unless-stopped
-    depends_on:
-      net:
-        condition: service_started
+    networks: [data]
+    ports:
+      - "127.0.0.1:${STACK_MAILPIT_UI_PORT:-38025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 10s
@@ -128,8 +118,11 @@ services:
       context: .
       dockerfile: infrastructure/stack/Dockerfile
       target: build
-    network_mode: service:net
     restart: "no"
+    networks: [data]
+    # Same DNS settings as the apps (see x-app).
+    dns_search: "."
+    dns_opt: ["ndots:1"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -142,7 +135,9 @@ services:
     build:
       <<: *service-build
       args: { APP: identity-service }
-    env_file: .local/stack/apps/identity-service/.env
+    env_file:
+      - .local/stack/apps/identity-service/.env
+      - .local/stack/apps/identity-service/container.env
 
   trip-workspace-service:
     <<: *app
@@ -150,7 +145,9 @@ services:
     build:
       <<: *service-build
       args: { APP: trip-workspace-service }
-    env_file: .local/stack/apps/trip-workspace-service/.env
+    env_file:
+      - .local/stack/apps/trip-workspace-service/.env
+      - .local/stack/apps/trip-workspace-service/container.env
 
   travel-intelligence-service:
     <<: *app
@@ -158,7 +155,9 @@ services:
     build:
       <<: *service-build
       args: { APP: travel-intelligence-service }
-    env_file: .local/stack/apps/travel-intelligence-service/.env
+    env_file:
+      - .local/stack/apps/travel-intelligence-service/.env
+      - .local/stack/apps/travel-intelligence-service/container.env
 
   finance-service:
     <<: *app
@@ -166,7 +165,9 @@ services:
     build:
       <<: *service-build
       args: { APP: finance-service }
-    env_file: .local/stack/apps/finance-service/.env
+    env_file:
+      - .local/stack/apps/finance-service/.env
+      - .local/stack/apps/finance-service/container.env
 
   automation-service:
     <<: *app
@@ -174,24 +175,35 @@ services:
     build:
       <<: *service-build
       args: { APP: automation-service }
-    env_file: .local/stack/apps/automation-service/.env
+    env_file:
+      - .local/stack/apps/automation-service/.env
+      - .local/stack/apps/automation-service/container.env
 
+  # Runs no business logic yet and touches no data store, so it stays off the data network.
   export-worker:
     <<: *app
     image: wolfari-stack/export-worker:local
     build:
       <<: *service-build
       args: { APP: export-worker }
-    env_file: .local/stack/apps/export-worker/.env
+    networks: [services]
+    env_file:
+      - .local/stack/apps/export-worker/.env
+      - .local/stack/apps/export-worker/container.env
 
-  # The only entry point for Web and Mobile, published on 127.0.0.1:${STACK_GATEWAY_PORT:-3000}.
+  # The only entry point for Web and Mobile, and the only app published to the host.
   api-gateway:
     <<: *app
     image: wolfari-stack/api-gateway:local
     build:
       <<: *service-build
       args: { APP: api-gateway }
-    env_file: .local/stack/apps/api-gateway/.env
+    networks: [services]
+    ports:
+      - "127.0.0.1:${STACK_GATEWAY_PORT:-3000}:3000"
+    env_file:
+      - .local/stack/apps/api-gateway/.env
+      - .local/stack/apps/api-gateway/container.env
     depends_on:
       <<: *app-dependencies
       identity-service:
@@ -204,6 +216,10 @@ services:
         condition: service_healthy
       automation-service:
         condition: service_healthy
+
+networks:
+  services:
+  data:
 
 volumes:
   postgres_data:

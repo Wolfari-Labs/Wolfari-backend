@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import type { IncomingMessage } from 'node:http';
 import type { AppName } from './environment';
+import { internalNetworkMode } from './internal-network';
 
 type Values = Record<string, unknown>;
 type Config = { get(key: string): unknown };
@@ -118,6 +119,8 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
   const profile = values.WOLFARI_DEPLOYMENT_PROFILE;
   if (profile !== undefined && profile !== TRIAL_PROFILE) invalid('WOLFARI_DEPLOYMENT_PROFILE');
   if (profile && values.NODE_ENV !== 'production') invalid('NODE_ENV');
+  // Fails fast on an unknown mode, and on container mode in production (no internal TLS).
+  internalNetworkMode(values);
   if (values.NODE_ENV !== 'production') return;
   if (productionTransportBlocked(values)) invalid('WOLFARI_DEPLOYMENT_PROFILE');
   if (values.WOLFARI_ISOLATED_ENV !== '1') invalid('WOLFARI_ISOLATED_ENV');

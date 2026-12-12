@@ -1,10 +1,9 @@
-import { productionTransportBlocked } from '@wolfari/common';
+import { isInternalGrpcTarget, productionTransportBlocked } from '@wolfari/common';
 import {
   type RpcMessage,
   type SessionValidator,
   uuid,
   RequestError,
-  isLoopbackGrpcTarget,
   responseRecord,
   onlyKeys,
   requiredString,
@@ -130,7 +129,6 @@ export { projectMembership };
 export {
   RequestError,
   uuid,
-  isLoopbackGrpcTarget,
   record,
   responseRecord,
   onlyKeys,
@@ -341,7 +339,7 @@ export class TripProxy {
   constructor(private readonly validateSession: SessionValidator) {
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202';
     const secret = process.env.GATEWAY_TRIP_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target) || secret.length < 32)
       throw new Error('Gateway Trip configuration invalid');
     if (productionTransportBlocked())
       throw new Error('Gateway Trip transport requires TLS in production');

@@ -1,5 +1,6 @@
 import { Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { CommonV1, type TripV1, type IdentityV1 } from '@wolfari/contracts/grpc';
 import { IdentityClient } from '@wolfari/contracts/identity-client';
@@ -136,7 +137,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
     this.crypto = new InvitationCrypto(config.getOrThrow<string>('TRIP_INVITATION_TOKEN_KEY'));
     const target = config.getOrThrow<string>('IDENTITY_GRPC_TARGET');
     const secret = config.getOrThrow<string>('TRIP_IDENTITY_SECRET');
-    if (!/^127\.0\.0\.1:\d+$/.test(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target, internalNetworkModeFor(config)) || secret.length < 32)
       throw new Error('Invalid Trip Identity configuration');
     this.identity = new IdentityClient(target, 'Trip', secret);
     const base = new URL(config.getOrThrow<string>('TRIP_INVITATION_LINK_BASE_URL'));

@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { CorrelationMiddleware } from './correlation';
 import { appPorts, type AppName } from './environment';
+import { internalBindHost, internalNetworkModeFor } from './internal-network';
 import { StructuredLogger } from './structured-logger';
 
 export async function bootstrapApp(module: Type<unknown>, appName: AppName, configure?: (app: INestApplication) => Promise<void> | void): Promise<void> {
@@ -14,8 +15,9 @@ export async function bootstrapApp(module: Type<unknown>, appName: AppName, conf
   app.enableShutdownHooks();
   await configure?.(app);
 
-  const port = app.get(ConfigService).getOrThrow<number>(appPorts[appName]);
-  await app.listen(port, '127.0.0.1');
+  const config = app.get(ConfigService);
+  const port = config.getOrThrow<number>(appPorts[appName]);
+  await app.listen(port, internalBindHost(internalNetworkModeFor(config)));
   process.on('message', (message) => {
     if (message === 'shutdown') void app.close().then(() => process.exit(0));
   });

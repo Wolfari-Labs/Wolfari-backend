@@ -1,7 +1,7 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type ServiceDefinition, type MethodDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
-import { DSS_SCOPE, productionTransportBlocked } from '@wolfari/common';
+import { GRPC_CLIENT_OPTIONS, GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
+import { DSS_SCOPE, isInternalGrpcTarget, productionTransportBlocked } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TripClient } from './trip-client';
 import { publicPlaceImage } from './poi-image-http';
@@ -10,7 +10,6 @@ import {
   ensureQuery,
   fail,
   grpcFailure,
-  isLoopbackGrpcTarget,
   json,
   RequestError,
   responseRecord,
@@ -122,7 +121,7 @@ export class PlacesProxy {
   constructor(private readonly validate: SessionValidator) {
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202';
     const secret = process.env.GATEWAY_TRIP_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32 || productionTransportBlocked())
+    if (!isInternalGrpcTarget(target) || secret.length < 32 || productionTransportBlocked())
       throw new Error('Places Trip transport invalid');
     this.trip = new TripClient(target, secret);
   }
@@ -141,9 +140,9 @@ export class PlacesProxy {
   ): Promise<Record<string, unknown>> {
     const target = process.env.TRAVEL_GRPC_TARGET ?? '127.0.0.1:3203';
     const secret = process.env.GATEWAY_TRAVEL_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target) || secret.length < 32)
       return Promise.reject(new Error('Travel unavailable'));
-    this.travel ??= new Client(target, credentials.createInsecure());
+    this.travel ??= new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     const method = service.SearchPlaces as MethodDefinition<
       Record<string, unknown>,
       Record<string, unknown>

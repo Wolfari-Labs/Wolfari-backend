@@ -1,5 +1,6 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { IdentityClient } from '@wolfari/contracts/identity-client';
 import { CommonV1, type TripV1 } from '@wolfari/contracts/grpc';
@@ -17,7 +18,7 @@ export class MemberProfilesService implements OnApplicationShutdown {
   ) {
     const target = config.getOrThrow<string>('IDENTITY_GRPC_TARGET');
     const secret = config.getOrThrow<string>('TRIP_IDENTITY_SECRET');
-    if (!/^127\.0\.0\.1:\d+$/.test(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target, internalNetworkModeFor(config)) || secret.length < 32)
       throw new Error('Invalid Trip Identity configuration');
     this.identity = new IdentityClient(target, 'Trip', secret);
   }

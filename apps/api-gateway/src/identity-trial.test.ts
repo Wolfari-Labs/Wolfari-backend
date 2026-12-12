@@ -32,6 +32,8 @@ describe('production trial Identity proxy with socket HTTP upstream (not real Id
     for (const [key, value] of Object.entries({
       NODE_ENV: 'production',
       WOLFARI_DEPLOYMENT_PROFILE: 'single-host-trial',
+      // The only mode production allows; ignore a WOLFARI_INTERNAL_NETWORK exported by the shell.
+      WOLFARI_INTERNAL_NETWORK: 'loopback',
       IDENTITY_HTTP_URL: upstream,
       IDENTITY_GRPC_TARGET: '127.0.0.1:3201',
       GATEWAY_IDENTITY_SECRET: 'x'.repeat(64),

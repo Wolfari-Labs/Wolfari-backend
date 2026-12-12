@@ -15,13 +15,6 @@ export const rfc3339 =
 
 export class RequestError extends Error {}
 
-export function isLoopbackGrpcTarget(value: string): boolean {
-  const match = /^127\.0\.0\.1:(\d+)$/.exec(value);
-  if (!match) return false;
-  const port = Number(match[1]);
-  return Number.isInteger(port) && port >= 1024 && port <= 65535;
-}
-
 export function record(value: unknown): RpcMessage {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw new RequestError('Expected an object');

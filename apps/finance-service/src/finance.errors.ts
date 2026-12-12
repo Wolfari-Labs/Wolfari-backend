@@ -50,7 +50,3 @@ export function readUuid(value: unknown): string {
     throw new FinanceReadError('VALIDATION_FAILED');
   return value.toLowerCase();
 }
-export function loopbackTarget(value: string): boolean {
-  const match = /^127\.0\.0\.1:(\d+)$/.exec(value);
-  return Boolean(match && Number(match[1]) >= 1024 && Number(match[1]) <= 65535);
-}

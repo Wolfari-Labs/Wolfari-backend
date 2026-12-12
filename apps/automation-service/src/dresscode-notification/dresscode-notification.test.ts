@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import type { DatabaseProvider } from '@wolfari/database';
@@ -51,6 +51,9 @@ const notice: DresscodeNotice = {
 const ctx = (notices = [notice]) => ({ trip_id: trip, source_version: 8, notifications: notices });
 
 describe('dresscode notification validation', () => {
+  // Ignore a WOLFARI_INTERNAL_NETWORK exported by the shell; tests set the mode via ConfigService.
+  beforeEach(() => vi.stubEnv('WOLFARI_INTERNAL_NETWORK', undefined));
+  afterEach(() => vi.unstubAllEnvs());
   it('starts with legacy trial configuration and preserves the production transport restriction', () => {
     const trial = {
       NODE_ENV: 'production',
@@ -67,6 +70,33 @@ describe('dresscode notification validation', () => {
     });
     expect(() => new DresscodeNotificationClient(enabled)).toThrow('requires TLS');
     expect(notificationEnabled(new ConfigService({ NODE_ENV: 'development' }))).toBe(true);
+  });
+  it('accepts Docker service targets only in container network mode', () => {
+    const enabled = {
+      NODE_ENV: 'development',
+      AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED: 'true',
+      AUTOMATION_TRIP_SECRET: 'a'.repeat(32),
+      AUTOMATION_IDENTITY_SECRET: 'b'.repeat(32),
+    };
+    const container = { ...enabled, WOLFARI_INTERNAL_NETWORK: 'container' };
+    const loopback = {
+      TRIP_GRPC_TARGET: '127.0.0.1:3202',
+      IDENTITY_GRPC_TARGET: '127.0.0.1:3201',
+    };
+    const services = {
+      TRIP_GRPC_TARGET: 'trip-workspace-service:3202',
+      IDENTITY_GRPC_TARGET: 'identity-service:3201',
+    };
+    expect(
+      () => new DresscodeNotificationClient(new ConfigService({ ...enabled, ...services })),
+    ).toThrow('Dresscode notification RPC configuration invalid');
+    // Each accepted configuration constructs without throwing; close its gRPC channels again.
+    for (const values of [
+      { ...enabled, ...loopback },
+      { ...container, ...loopback },
+      { ...container, ...services },
+    ])
+      new DresscodeNotificationClient(new ConfigService(values)).onApplicationShutdown();
   });
   it('accepts only schema-validated Trip PlanUpdated facts and derives bounded IDs', () => {
     const body = envelope();

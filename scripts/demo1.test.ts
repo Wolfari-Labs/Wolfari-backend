@@ -166,9 +166,10 @@ describe('Member names are enrichment, not authorization', () => {
       { list } as unknown as LifecycleService,
       { query } as unknown as DatabaseProvider,
       {
+        get: () => undefined,
         getOrThrow: (key: string) =>
           key === 'IDENTITY_GRPC_TARGET' ? '127.0.0.1:13201' : 's'.repeat(32),
-      } as ConfigService,
+      } as unknown as ConfigService,
     );
     const internal = api as unknown as { identity: { getProfiles: typeof names } };
     vi.spyOn(internal.identity, 'getProfiles').mockImplementation(names);

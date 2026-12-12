@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { AutomationClient } from '@wolfari/contracts/automation-client';
+import { isInternalGrpcTarget } from '@wolfari/common';
 import { TripClient } from './trip-client';
 import {
   authenticate,
@@ -7,7 +8,6 @@ import {
   fail,
   grpcFailure,
   idempotencyKey,
-  isLoopbackGrpcTarget,
   json,
   onlyKeys,
   record,
@@ -55,12 +55,12 @@ export class TripToolsProxy {
   constructor(private readonly validateSession: SessionValidator) {
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202',
       secret = process.env.GATEWAY_TRIP_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target) || secret.length < 32)
       throw Error('Trip tools transport invalid');
     this.trip = new TripClient(target, secret);
     const automation = process.env.AUTOMATION_GRPC_TARGET,
       token = process.env.GATEWAY_AUTOMATION_SECRET ?? '';
-    if (automation && isLoopbackGrpcTarget(automation) && token.length >= 32)
+    if (automation && isInternalGrpcTarget(automation) && token.length >= 32)
       this.automation = new AutomationClient(automation, token);
   }
   matches(request: IncomingMessage & { originalUrl?: string }) {

@@ -2,7 +2,14 @@ import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client, credentials, Metadata } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { CommonV1, FinanceV1, GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
+import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
+import {
+  CommonV1,
+  FinanceV1,
+  GRPC_CLIENT_OPTIONS,
+  GRPC_LOADER_OPTIONS,
+  PROTO_PATHS,
+} from '@wolfari/contracts/grpc';
 import type { LifecycleRow } from '../membership/membership.domain';
 
 const service = loadSync(PROTO_PATHS.finance, GRPC_LOADER_OPTIONS)[
@@ -16,9 +23,9 @@ export class LifecycleFinanceClient implements OnApplicationShutdown {
     const target = config.get<string>('FINANCE_GRPC_TARGET') ?? '';
     this.secret = config.get<string>('TRIP_FINANCE_SECRET') ?? '';
     if (target || this.secret) {
-      if (!/^127\.0\.0\.1:\d+$/.test(target) || this.secret.length < 32)
+      if (!isInternalGrpcTarget(target, internalNetworkModeFor(config)) || this.secret.length < 32)
         throw new Error('Invalid Trip Finance configuration');
-      this.client = new Client(target, credentials.createInsecure());
+      this.client = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     }
     if (config.get<string>('TRIP_MEMBERSHIP_LIFECYCLE_ENABLED') === 'true' && !this.client)
       throw new Error('Lifecycle requires Finance configuration');

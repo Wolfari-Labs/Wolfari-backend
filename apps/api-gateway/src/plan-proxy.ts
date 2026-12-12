@@ -1,4 +1,4 @@
-import { productionTransportBlocked } from '@wolfari/common';
+import { isInternalGrpcTarget, productionTransportBlocked } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TripClient } from './trip-client';
 import { DressCodeImageHttp, dressImageRoute } from './dress-code-image-http';
@@ -12,7 +12,6 @@ import {
   fail,
   grpcFailure,
   idempotencyKey,
-  isLoopbackGrpcTarget,
   json,
   onlyKeys,
   optionalString,
@@ -405,7 +404,7 @@ export class PlanProxy {
   constructor(private readonly validateSession: SessionValidator) {
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202',
       secret = process.env.GATEWAY_TRIP_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target) || secret.length < 32)
       throw new Error('Gateway Trip configuration invalid');
     if (productionTransportBlocked())
       throw new Error('Gateway Trip transport requires TLS in production');

@@ -1,4 +1,4 @@
-import { productionTransportBlocked } from '@wolfari/common';
+import { isInternalGrpcTarget, productionTransportBlocked } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TripClient } from './trip-client';
 import {
@@ -18,7 +18,6 @@ import {
   optionalString,
   enumValue,
   timestampToIso,
-  isLoopbackGrpcTarget,
 } from './trip-http';
 import { projectMembership } from './trip-proxy';
 
@@ -63,7 +62,7 @@ export class MembershipProxy {
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202';
     const secret = process.env.GATEWAY_TRIP_SECRET ?? '';
     if (
-      !isLoopbackGrpcTarget(target) ||
+      !isInternalGrpcTarget(target) ||
       secret.length < 32 ||
       productionTransportBlocked()
     )

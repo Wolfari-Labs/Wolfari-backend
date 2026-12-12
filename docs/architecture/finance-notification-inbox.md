@@ -69,7 +69,7 @@ For operator recovery, inspect the retained DLQ entry and its generic reason, fi
 
 ## Configuration and acceptance
 
-`AUTOMATION_FINANCE_NOTIFICATION_ENABLED=false` is the default; only literal `true` enables the consumer. Enabled mode needs the existing RabbitMQ URL, Finance/Identity loopback gRPC targets and Automation's own service credentials. Production startup remains blocked until TLS is implemented. Automation V006 adds a partial index for terminal inbox lookup; readiness requires V001–V006. No new credential, REST endpoint, protobuf method, table or event payload is added.
+`AUTOMATION_FINANCE_NOTIFICATION_ENABLED=false` is the default; only literal `true` enables the consumer. Enabled mode needs the existing RabbitMQ URL, Finance/Identity internal gRPC targets (loopback, or service names in the Docker Compose stack, see [docker-compose-stack.md](docker-compose-stack.md)) and Automation's own service credentials. Production startup remains blocked until TLS is implemented. Automation V006 adds a partial index for terminal inbox lookup; readiness requires V001–V006. No new credential, REST endpoint, protobuf method, table or event payload is added.
 
 Keep shared `FINANCE_OUTBOX_ENABLED` disabled until **all intended Finance event bindings and consumers** are accepted. All five Finance types are consumed for this in-app slice. Reminder scheduling/cancellation and external delivery remain incomplete. Existing general bindings, if manually provisioned elsewhere, need an explicit deployment review. No development environment is activated by this change.
 

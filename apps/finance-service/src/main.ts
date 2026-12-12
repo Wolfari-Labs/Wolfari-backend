@@ -1,10 +1,9 @@
 import { productionTransportBlocked } from '@wolfari/common';
 import 'reflect-metadata';
-import { bootstrapApp } from '@wolfari/common';
+import { bootstrapApp, internalBindHost, isInternalGrpcTarget } from '@wolfari/common';
 import { AppModule } from './app.module';
 import { GRPC_LOADER_OPTIONS, GRPC_PACKAGES, PROTO_PATHS } from '@wolfari/contracts/grpc';
 import { Transport, type MicroserviceOptions } from '@nestjs/microservices';
-import { loopbackTarget } from './finance.errors';
 
 void bootstrapApp(AppModule, 'finance-service', async (app) => {
   if (productionTransportBlocked())
@@ -12,7 +11,7 @@ void bootstrapApp(AppModule, 'finance-service', async (app) => {
   for (const key of ['GATEWAY_FINANCE_SECRET', 'FINANCE_TRIP_SECRET', 'TRIP_FINANCE_SECRET']) {
     if ((process.env[key]?.length ?? 0) < 32) throw new Error(`${key} missing`);
   }
-  if (!loopbackTarget(process.env.TRIP_GRPC_TARGET ?? ''))
+  if (!isInternalGrpcTarget(process.env.TRIP_GRPC_TARGET ?? ''))
     throw new Error('Invalid TRIP_GRPC_TARGET');
   const port = Number(process.env.FINANCE_GRPC_PORT ?? 3204);
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
@@ -21,7 +20,7 @@ void bootstrapApp(AppModule, 'finance-service', async (app) => {
     {
       transport: Transport.GRPC,
       options: {
-        url: `127.0.0.1:${port}`,
+        url: `${internalBindHost()}:${port}`,
         package: GRPC_PACKAGES.finance,
         protoPath: PROTO_PATHS.finance,
         loader: GRPC_LOADER_OPTIONS,

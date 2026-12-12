@@ -1,9 +1,10 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
+import { GRPC_CLIENT_OPTIONS, GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
+import { isInternalGrpcTarget } from '@wolfari/common';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { fail, grpcFailure, isLoopbackGrpcTarget, responseRecord } from './trip-http';
+import { fail, grpcFailure, responseRecord } from './trip-http';
 
 const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)['wolfari.travel.v1.TravelService'] as ServiceDefinition;
 const ROUTE = /^\/api\/v1\/travel\/poi-images\/([0-9a-f]{64})\/(320|640|1280)\.webp$/;
@@ -90,8 +91,8 @@ export class PoiImageHttp {
   private grpc(input: { sha256: string; width: number }): Promise<Record<string, unknown>> {
     const target = process.env.TRAVEL_GRPC_TARGET ?? '127.0.0.1:3203';
     const secret = process.env.GATEWAY_TRAVEL_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32) return Promise.reject(new Error('Travel unavailable'));
-    this.client ??= new Client(target, credentials.createInsecure());
+    if (!isInternalGrpcTarget(target) || secret.length < 32) return Promise.reject(new Error('Travel unavailable'));
+    this.client ??= new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     const method = service.GetPoiImage as MethodDefinition<Record<string, unknown>, Record<string, unknown>>;
     const metadata = new Metadata();
     metadata.set('x-caller-service', 'ApiGateway');

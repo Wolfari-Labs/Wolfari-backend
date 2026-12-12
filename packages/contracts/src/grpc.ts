@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { ChannelOptions } from '@grpc/grpc-js';
 import type { Options as ProtoLoaderOptions } from '@grpc/proto-loader';
 
 export * as CommonV1 from './generated/wolfari/common/v1/types';
@@ -37,6 +38,16 @@ export const GRPC_LOADER_OPTIONS: Readonly<ProtoLoaderOptions> = Object.freeze({
   objects: false,
   oneofs: true,
   includeDirs: [protoRoot],
+});
+
+/**
+ * Channel options for every internal gRPC client. For a target named by host, such as a Docker
+ * service name in the Compose stack, @grpc/grpc-js would otherwise also ask DNS for a TXT record
+ * holding a service config (retries, hedging, timeouts). Docker passes TXT queries to the host's
+ * DNS, so internal channels never take their config from DNS.
+ */
+export const GRPC_CLIENT_OPTIONS: Readonly<ChannelOptions> = Object.freeze({
+  'grpc.service_config_disable_resolution': 1,
 });
 
 export interface RpcCatalogEntry {

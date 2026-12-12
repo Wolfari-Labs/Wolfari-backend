@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { bootstrapApp, productionTransportBlocked } from '@wolfari/common';
+import { bootstrapApp, internalBindHost, productionTransportBlocked } from '@wolfari/common';
 import { GRPC_LOADER_OPTIONS, GRPC_PACKAGES, PROTO_PATHS } from '@wolfari/contracts/grpc';
 import { Transport, type MicroserviceOptions } from '@nestjs/microservices';
 import { AppModule } from './app.module';
@@ -16,7 +16,7 @@ void bootstrapApp(AppModule, 'travel-intelligence-service', async (app) => {
     {
       transport: Transport.GRPC,
       options: {
-        url: `127.0.0.1:${port}`,
+        url: `${internalBindHost()}:${port}`,
         package: GRPC_PACKAGES.travel,
         protoPath: PROTO_PATHS.travel,
         loader: GRPC_LOADER_OPTIONS,

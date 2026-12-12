@@ -6,6 +6,7 @@
 //   node scripts/stack.mjs check     gateway readiness and container status
 //   node scripts/stack.mjs down      stop containers; volumes (data) are kept
 //   node scripts/stack.mjs compose … any other `docker compose` command for this stack
+// STACK_POSTGRES_PORT=35432 also publishes PostgreSQL for a database client (off by default).
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -15,6 +16,8 @@ import { apps, appNames, initEnvironment, readEnv, root, services } from './conf
 export const stackRoot = resolve(root, '.local/stack');
 export const project = 'wolfari-stack';
 export const composeFile = resolve(root, 'compose.stack.yml');
+/** Publishes PostgreSQL on the host; added only when STACK_POSTGRES_PORT is set. */
+export const postgresPortFile = resolve(root, 'compose.stack.postgres-port.yml');
 export const defaultWebOrigin = 'http://127.0.0.1:5173';
 
 /** Same feature flags as the demo profile, so Saga recovery, outbox and notices are all on. */
@@ -57,6 +60,47 @@ export function webOriginFrom(value) {
   if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin)
     throw new Error('STACK_WEB_ORIGIN must be an http(s) origin such as http://127.0.0.1:5173');
   return origin;
+}
+
+/** compose.stack.yml service that answers each internal address key. */
+const containerHosts = {
+  DATABASE_URL: 'postgres',
+  RABBITMQ_URL: 'rabbitmq',
+  MINIO_ENDPOINT: 'minio',
+  SMTP_HOST: 'mailpit',
+  ...Object.fromEntries(
+    services.flatMap((service) => [
+      [`${service.toUpperCase()}_GRPC_TARGET`, appNames[service]],
+      [`${service.toUpperCase()}_HTTP_URL`, appNames[service]],
+    ]),
+  ),
+};
+
+function onContainerHost(key, value, host) {
+  if (key === 'SMTP_HOST') return value === '127.0.0.1' ? host : undefined;
+  if (!value.includes('://')) {
+    const port = /^127\.0\.0\.1:(\d+)$/.exec(value)?.[1];
+    return port && `${host}:${port}`;
+  }
+  const url = new URL(value);
+  if (url.hostname !== '127.0.0.1') return undefined;
+  url.hostname = host;
+  // Internal HTTP base URLs are bare origins (no trailing slash), as the Gateway requires.
+  return key.endsWith('_HTTP_URL') ? url.origin : url.href;
+}
+
+/**
+ * Overlay loaded after an app's .env in compose.stack.yml: container network mode, with every
+ * internal address that points at 127.0.0.1 moved to the container that serves it. Browser-facing
+ * origins (WEB_ORIGIN, *_LINK_BASE_URL) and anything else stay as generated.
+ */
+export function containerEnv(values) {
+  const result = { WOLFARI_INTERNAL_NETWORK: 'container' };
+  for (const [key, host] of Object.entries(containerHosts)) {
+    const moved = values[key] && onContainerHost(key, values[key], host);
+    if (moved) result[key] = moved;
+  }
+  return result;
 }
 
 /** Per-container env files: each infrastructure container only sees its own credentials. */
@@ -102,15 +146,17 @@ export async function initStack({
   target = stackRoot,
 } = {}) {
   await mkdir(target, { recursive: true });
-  // Inside the stack every process shares one loopback, so the standard local ports apply.
+  // The .env files keep the standard loopback addresses of `pnpm env:init` (its rerun checks
+  // them); each container.env overlay moves them to Docker service names.
   await initEnvironment(root, { target, appOverrides: stackAppOverrides(webOrigin) });
   const env = await readEnv(resolve(target, '.env'));
   for (const [name, values] of Object.entries(infrastructureEnvFiles(env)))
     await writeEnvFile(resolve(target, name), values);
   const urls = {};
-  for (const service of services) {
-    const values = await readEnv(resolve(target, 'apps', appNames[service], '.env'));
-    urls[`${service.toUpperCase()}_DATABASE_URL`] = values.DATABASE_URL;
+  for (const app of apps) {
+    const overlay = containerEnv(await readEnv(resolve(target, 'apps', app.name, '.env')));
+    await writeEnvFile(resolve(target, 'apps', app.name, 'container.env'), overlay);
+    if (app.service) urls[`${app.service.toUpperCase()}_DATABASE_URL`] = overlay.DATABASE_URL;
   }
   await writeEnvFile(resolve(target, 'migrate.env'), urls);
   return { target, webOrigin };
@@ -126,14 +172,27 @@ function run(command, args) {
   });
 }
 
-export const composeArgs = (args) => [
+export const composeArgs = (args, env = process.env) => [
   'compose',
   '--project-name',
   project,
   '-f',
   composeFile,
+  ...(env.STACK_POSTGRES_PORT ? ['-f', postgresPortFile] : []),
   ...args,
 ];
+// --remove-orphans drops containers the compose file no longer defines, such as the `net`
+// container of earlier stacks, which would keep holding the published ports.
+export const upArgs = [
+  'up',
+  '-d',
+  '--build',
+  '--remove-orphans',
+  '--wait',
+  '--wait-timeout',
+  '600',
+];
+export const downArgs = ['down', '--remove-orphans'];
 
 export async function checkStack(port = process.env.STACK_GATEWAY_PORT || '3000') {
   const response = await fetch(`http://127.0.0.1:${port}/health/ready`, {
@@ -156,11 +215,11 @@ async function main() {
   if (command === 'init' && !args.length) return init();
   if (command === 'up' && !args.length) {
     await init();
-    await run('docker', composeArgs(['up', '-d', '--build', '--wait', '--wait-timeout', '600']));
+    await run('docker', composeArgs(upArgs));
     return checkStack();
   }
   if (command === 'check' && !args.length) return checkStack();
-  if (command === 'down' && !args.length) return run('docker', composeArgs(['down']));
+  if (command === 'down' && !args.length) return run('docker', composeArgs(downArgs));
   if (command === 'compose' && args.length) return run('docker', composeArgs(args));
   throw new Error('Usage: node scripts/stack.mjs init|up|check|down|compose <args>');
 }

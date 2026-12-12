@@ -1,7 +1,9 @@
 import 'reflect-metadata';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConfigService } from '@nestjs/config';
 import { CommonV1, type TripV1 } from '@wolfari/contracts/grpc';
-import { FundQueryService } from './fund-query.service';
+import { TripAccessClient } from '@wolfari/contracts/trip-client';
+import { FinanceTripAccess, FundQueryService } from './fund-query.service';
 import type { FundSummary } from '../repositories/fund.repository';
 import { PaymentDestinationQueryRepository } from '../repositories/payment-destination-query.repository';
 import { FundRepository } from '../repositories/fund.repository';
@@ -374,5 +376,48 @@ describe('outgoing QR checkout authorization', () => {
     await expect(
       s.service.authorizeQrSandbox(tripId, actor, actor, deadline()),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+});
+
+describe('Trip access target', () => {
+  const access = (target: string, network?: string) =>
+    new FinanceTripAccess(
+      new ConfigService({
+        TRIP_GRPC_TARGET: target,
+        FINANCE_TRIP_SECRET: 's'.repeat(32),
+        WOLFARI_INTERNAL_NETWORK: network,
+      }),
+    );
+  const read = (trip: FinanceTripAccess) =>
+    trip.getAccessContext(
+      { trip_id: tripId, user_id: actor, action: 'TRIP_VIEW' },
+      actor,
+      deadline(),
+    );
+  beforeEach(() => {
+    vi.stubEnv('WOLFARI_INTERNAL_NETWORK', undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+  it.each([undefined, 'loopback', 'container'])(
+    'keeps the loopback Trip target with WOLFARI_INTERNAL_NETWORK=%s',
+    async (network) => {
+      const rpc = vi.spyOn(TripAccessClient.prototype, 'getAccessContext').mockResolvedValue({});
+      const trip = access('127.0.0.1:3202', network);
+      await expect(read(trip)).resolves.toEqual({});
+      expect(rpc).toHaveBeenCalledTimes(1);
+      trip.onApplicationShutdown();
+    },
+  );
+  it('accepts the Trip service name only in container network mode', async () => {
+    const rpc = vi.spyOn(TripAccessClient.prototype, 'getAccessContext').mockResolvedValue({});
+    expect(() => read(access('trip-workspace-service:3202'))).toThrow('SERVICE_UNAVAILABLE');
+    expect(rpc).not.toHaveBeenCalled();
+    const trip = access('trip-workspace-service:3202', 'container');
+    await expect(read(trip)).resolves.toEqual({});
+    expect(rpc).toHaveBeenCalledTimes(1);
+    trip.onApplicationShutdown();
   });
 });

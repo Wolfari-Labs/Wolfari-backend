@@ -1,6 +1,6 @@
 import { productionTransportBlocked } from '@wolfari/common';
 import 'reflect-metadata';
-import { bootstrapApp } from '@wolfari/common';
+import { bootstrapApp, internalBindHost } from '@wolfari/common';
 import { AppModule } from './app.module';
 import { GRPC_LOADER_OPTIONS, GRPC_PACKAGES, PROTO_PATHS } from '@wolfari/contracts/grpc';
 import { Transport, type MicroserviceOptions } from '@nestjs/microservices';
@@ -26,7 +26,7 @@ void bootstrapApp(AppModule, 'identity-service', async app => {
     next();
   });
   const port = Number(process.env.IDENTITY_GRPC_PORT ?? 3201);
-  app.connectMicroservice<MicroserviceOptions>({ transport: Transport.GRPC, options: { url: `127.0.0.1:${port}`, package: GRPC_PACKAGES.identity, protoPath: PROTO_PATHS.identity, loader: GRPC_LOADER_OPTIONS } }, { inheritAppConfig: true });
+  app.connectMicroservice<MicroserviceOptions>({ transport: Transport.GRPC, options: { url: `${internalBindHost()}:${port}`, package: GRPC_PACKAGES.identity, protoPath: PROTO_PATHS.identity, loader: GRPC_LOADER_OPTIONS } }, { inheritAppConfig: true });
   await app.startAllMicroservices();
 }).catch((error: unknown) => {
   process.stderr.write(`${error instanceof Error ? error.stack : String(error)}\n`);

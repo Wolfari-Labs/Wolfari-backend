@@ -2,7 +2,9 @@ import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
+import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
 import {
+  GRPC_CLIENT_OPTIONS,
   GRPC_LOADER_OPTIONS,
   PROTO_PATHS,
   type FinanceV1,
@@ -31,20 +33,16 @@ export class FinanceNotificationClient implements OnApplicationShutdown {
     const finance = config.get<string>('FINANCE_GRPC_TARGET') ?? '127.0.0.1:3204';
     const identity = config.get<string>('IDENTITY_GRPC_TARGET') ?? '127.0.0.1:3201';
     const identitySecret = config.get<string>('AUTOMATION_IDENTITY_SECRET') ?? '';
+    const mode = internalNetworkModeFor(config);
     if (
-      ![finance, identity].every(
-        (target) =>
-          /^127\.0\.0\.1:[0-9]{1,5}$/.test(target) &&
-          Number(target.split(':')[1]) > 0 &&
-          Number(target.split(':')[1]) <= 65535,
-      ) ||
+      ![finance, identity].every((target) => isInternalGrpcTarget(target, mode)) ||
       this.secret.length < 32 ||
       identitySecret.length < 32
     )
       throw new Error('Finance notification RPC configuration invalid');
     if ((config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) === 'production')
       throw new Error('Finance notification transport requires TLS in production');
-    this.finance = new Client(finance, credentials.createInsecure());
+    this.finance = new Client(finance, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     this.identity = new IdentityClient(identity, 'Automation', identitySecret);
   }
 

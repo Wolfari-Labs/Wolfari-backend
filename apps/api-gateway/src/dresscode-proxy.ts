@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isInternalGrpcTarget } from '@wolfari/common';
 import { TripClient } from './trip-client';
 import { DressCodeImageHttp, dressImageRoute } from './dress-code-image-http';
 import {
@@ -7,7 +8,6 @@ import {
   fail,
   grpcFailure,
   idempotencyKey,
-  isLoopbackGrpcTarget,
   json,
   onlyKeys,
   record,
@@ -163,7 +163,7 @@ export class DresscodeProxy {
     }
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202';
     const secret = process.env.GATEWAY_TRIP_SECRET ?? '';
-    if (!isLoopbackGrpcTarget(target) || secret.length < 32)
+    if (!isInternalGrpcTarget(target) || secret.length < 32)
       throw new Error('Gateway Trip configuration invalid');
     this.client = new TripClient(target, secret);
     this.images = new DressCodeImageHttp(validateSession, this.client);

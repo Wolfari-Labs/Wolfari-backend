@@ -1,4 +1,4 @@
-import { productionTransportBlocked } from '@wolfari/common';
+import { isInternalGrpcTarget, productionTransportBlocked } from '@wolfari/common';
 import { status } from '@grpc/grpc-js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentCorrelationId } from '@wolfari/common';
@@ -6,7 +6,6 @@ import { TripClient } from './trip-client';
 import {
   RequestError,
   uuid,
-  isLoopbackGrpcTarget,
   responseRecord,
   onlyKeys,
   requiredString,
@@ -124,7 +123,7 @@ export class InvitationProxy {
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202';
     const secret = process.env.GATEWAY_TRIP_SECRET ?? '';
     if (
-      !isLoopbackGrpcTarget(target) ||
+      !isInternalGrpcTarget(target) ||
       secret.length < 32 ||
       productionTransportBlocked()
     )
