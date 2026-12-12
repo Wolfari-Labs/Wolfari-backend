@@ -1,0 +1,19 @@
+# Build context of infrastructure/stack/Dockerfile. Never send local config, secrets or caches.
+.git
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+.pnpm-store
+.local
+.cache
+coverage
+**/.env
+**/.env.*
+!**/.env.example
+data/poi/.nominatim-cache.json
+data/poi/.overpass-cache.json
+# Only the migration checksum manifests are needed at runtime.
+docs/**
+!docs/database/**
+.github
+deployment

@@ -1,0 +1,211 @@
+# Whole Wolfari system on Docker Compose: 4 infrastructure containers, 1 migration job and the
+# 7 backend apps (API Gateway, 5 business services, Export Worker), each in its own container.
+#
+#   node scripts/stack.mjs up      # generates .local/stack once, builds, starts, waits for health
+#   node scripts/stack.mjs down    # stops; data volumes are kept
+#
+# Network model: every container joins the network namespace of `net` (like one Kubernetes Pod).
+# Internal gRPC is plaintext and every service only accepts 127.0.0.1 targets on purpose, so the
+# services keep talking over a shared loopback here. Giving each container its own network
+# address first needs TLS on internal gRPC (see docs/architecture/docker-compose-stack.md).
+# Infrastructure images must stay identical to infrastructure/docker-compose.yml.
+name: wolfari-stack
+
+x-service-build: &service-build
+  context: .
+  dockerfile: infrastructure/stack/Dockerfile
+  target: service
+
+x-app: &app
+  network_mode: service:net
+  init: true
+  restart: unless-stopped
+  depends_on: &app-dependencies
+    migrate:
+      condition: service_completed_successfully
+    rabbitmq:
+      condition: service_healthy
+    minio:
+      condition: service_healthy
+    mailpit:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "node", "/stack/healthcheck.mjs"]
+    interval: 10s
+    timeout: 6s
+    retries: 12
+    start_period: 20s
+
+services:
+  # Owns the shared network namespace and the only published ports (all bound to 127.0.0.1).
+  # Docker publishes to the namespace's network address, not its loopback, so the gateway
+  # (bound to 127.0.0.1:3000) is reached through ingress.mjs listening on port 3080.
+  net:
+    image: node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+    hostname: wolfari-stack
+    init: true
+    restart: unless-stopped
+    user: node
+    command: ["node", "/stack/ingress.mjs"]
+    volumes:
+      - ./infrastructure/stack/ingress.mjs:/stack/ingress.mjs:ro
+    ports:
+      - "127.0.0.1:${STACK_GATEWAY_PORT:-3000}:3080"
+      - "127.0.0.1:${STACK_MAILPIT_UI_PORT:-38025}:8025"
+      - "127.0.0.1:${STACK_RABBITMQ_UI_PORT:-35672}:15672"
+      - "127.0.0.1:${STACK_MINIO_CONSOLE_PORT:-39001}:9001"
+      - "127.0.0.1:${STACK_POSTGRES_PORT:-35432}:5432"
+
+  postgres:
+    image: postgres:17.11-alpine3.24@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    network_mode: service:net
+    restart: unless-stopped
+    depends_on:
+      net:
+        condition: service_started
+    env_file: .local/stack/postgres.env
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4.3.5-management-alpine@sha256:b3b8b7f95f5382a19f9ea33540e604f30aad081d37ad9aba72255135765373a1
+    network_mode: service:net
+    restart: unless-stopped
+    depends_on:
+      net:
+        condition: service_started
+    env_file: .local/stack/rabbitmq.env
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  minio:
+    image: wolfari-minio:local
+    build:
+      context: ./infrastructure/minio
+    network_mode: service:net
+    restart: unless-stopped
+    depends_on:
+      net:
+        condition: service_started
+    command: server /data --console-address ":9001"
+    env_file: .local/stack/minio.env
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest@sha256:74d609a42ec279aa63c6b4622a6fa9b5408d1ad5b1d76a1c4be40a265ce0863d
+    network_mode: service:net
+    restart: unless-stopped
+    depends_on:
+      net:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Applies every service's checked migrations with that service's own role, then exits.
+  migrate:
+    image: wolfari-stack/tools:local
+    build:
+      context: .
+      dockerfile: infrastructure/stack/Dockerfile
+      target: build
+    network_mode: service:net
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .local/stack/migrate.env
+    command: ["node", "scripts/stack-migrate.mjs"]
+
+  identity-service:
+    <<: *app
+    image: wolfari-stack/identity-service:local
+    build:
+      <<: *service-build
+      args: { APP: identity-service }
+    env_file: .local/stack/apps/identity-service/.env
+
+  trip-workspace-service:
+    <<: *app
+    image: wolfari-stack/trip-workspace-service:local
+    build:
+      <<: *service-build
+      args: { APP: trip-workspace-service }
+    env_file: .local/stack/apps/trip-workspace-service/.env
+
+  travel-intelligence-service:
+    <<: *app
+    image: wolfari-stack/travel-intelligence-service:local
+    build:
+      <<: *service-build
+      args: { APP: travel-intelligence-service }
+    env_file: .local/stack/apps/travel-intelligence-service/.env
+
+  finance-service:
+    <<: *app
+    image: wolfari-stack/finance-service:local
+    build:
+      <<: *service-build
+      args: { APP: finance-service }
+    env_file: .local/stack/apps/finance-service/.env
+
+  automation-service:
+    <<: *app
+    image: wolfari-stack/automation-service:local
+    build:
+      <<: *service-build
+      args: { APP: automation-service }
+    env_file: .local/stack/apps/automation-service/.env
+
+  export-worker:
+    <<: *app
+    image: wolfari-stack/export-worker:local
+    build:
+      <<: *service-build
+      args: { APP: export-worker }
+    env_file: .local/stack/apps/export-worker/.env
+
+  # The only entry point for Web and Mobile, published on 127.0.0.1:${STACK_GATEWAY_PORT:-3000}.
+  api-gateway:
+    <<: *app
+    image: wolfari-stack/api-gateway:local
+    build:
+      <<: *service-build
+      args: { APP: api-gateway }
+    env_file: .local/stack/apps/api-gateway/.env
+    depends_on:
+      <<: *app-dependencies
+      identity-service:
+        condition: service_healthy
+      trip-workspace-service:
+        condition: service_healthy
+      travel-intelligence-service:
+        condition: service_healthy
+      finance-service:
+        condition: service_healthy
+      automation-service:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  minio_data:
