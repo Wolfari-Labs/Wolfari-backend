@@ -46,6 +46,14 @@ corepack pnpm demo:accounts
 
 `demo:accounts` chỉ đọc trạng thái tài khoản, không đặt lại/in mật khẩu. Credentials mẫu nằm trong `.local/demo/seed.json`; không reset/reseed để xử lý tài khoản `MISSING`. `demo:stop` giữ dữ liệu.
 
+Toàn bộ hệ thống (hạ tầng, migration và 7 ứng dụng, mỗi ứng dụng một container) cũng chạy được bằng Docker Compose, chỉ cần Docker và Node 24:
+
+```sh
+node scripts/stack.mjs up
+```
+
+Gateway ở `http://127.0.0.1:3000`; `node scripts/stack.mjs down` dừng và giữ dữ liệu. Xem [Docker Compose toàn hệ thống](docs/architecture/docker-compose-stack.md).
+
 - [Runbook demo Web + Backend](docs/architecture/local-demo.md): seed có chủ đích, build/preview Web và vận hành.
 - [Nghiệm thu demo](docs/architecture/local-demo-acceptance.md): API thật, fixture và provider mô phỏng.
 - [Thanh toán tiền thật qua payOS](docs/architecture/finance-payos.md): link VietQR vào tài khoản Holder, webhook có chữ ký, tự xác nhận khoản góp và thông báo "Quỹ đã nhận tiền góp".
