@@ -11,14 +11,26 @@ export function run(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: 'inherit', windowsHide: true, ...options });
     child.once('error', reject);
-    child.once('exit', (code, signal) => code === 0 ? resolve() : reject(new Error(`Lệnh ${command} thất bại (${code ?? signal}).`)));
+    child.once('exit', (code, signal) => {
+      if (child.killed && options.timeout) {
+        return reject(new Error(`Lệnh ${command} quá thời gian chờ (${options.timeout} ms).`));
+      }
+      if (code === 0) resolve();
+      else reject(new Error(`Lệnh ${command} thất bại (${code ?? signal}).`));
+    });
   });
+}
+
+export function composeTimeoutMs(action, githubActions = process.env.GITHUB_ACTIONS) {
+  // Cold runners pull images and compile MinIO before Compose starts its health wait.
+  // Leave 10 minutes of a 25-minute job for setup, assertions and teardown.
+  return (action === 'up' && githubActions === 'true' ? 15 : 5) * 60_000;
 }
 
 export function compose(env, args, { project = 'wolfari', envFile = resolve(root, '.env'), overrides = [] } = {}) {
   validateInfra(env);
   return run('docker', ['compose', '--project-name', project, '--env-file', envFile, '-f', resolve(root, 'infrastructure/docker-compose.yml'), ...overrides.flatMap(path => ['-f', path]), ...args], {
-    env: { ...process.env, ...env }, timeout: 300000,
+    env: { ...process.env, ...env }, timeout: composeTimeoutMs(args[0]),
   });
 }
 
