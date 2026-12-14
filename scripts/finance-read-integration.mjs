@@ -6,6 +6,7 @@ const { FinanceClient } = require('../apps/api-gateway/dist/finance-client.js');
 
 /** Runs only inside trip-integration --finance's isolated Compose project and real services. */
 export async function runFinanceReadTests({
+  waitFor,
   request,
   query,
   account,
@@ -197,6 +198,16 @@ export async function runFinanceReadTests({
     }
   });
   pass('Trip unavailable produces retryable 503, never a successful or empty read');
+  // Trip's own readiness can turn green while Finance's gRPC channel is reconnecting.
+  // Probe the read path that was just interrupted. Never retry a business write here.
+  const recovered = await waitFor(async () => {
+    const response = await request(fundPath, 'GET', undefined, bearer(owner));
+    return response.status === 503 && response.body.error?.retryable ? null : response;
+  }, 10_000);
+  assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+  assert.equal(recovered.body.data.id, fund.id);
+  assert.equal(recovered.body.data.status, 'CLOSED');
+  pass('Finance reads the same closed Fund after Trip restarts');
   for (const table of [
     'command_receipts',
     'finance_audit_logs',

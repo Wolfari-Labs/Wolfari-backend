@@ -175,7 +175,12 @@ export interface ListTripsRequest {
   actor_user_id?: string | undefined;
   limit?: number | undefined;
   cursor?: string | undefined;
-  lifecycle?: TripLifecycle | undefined;
+  lifecycle?:
+    | TripLifecycle
+    | undefined;
+  /** Both present or both absent. Half-open interval of at most 400 days. */
+  overlaps_from?: Timestamp | undefined;
+  overlaps_to?: Timestamp | undefined;
 }
 
 export interface ListTripsResponse {
@@ -744,6 +749,28 @@ export interface GetPlanRequest {
   trip_id?: string | undefined;
 }
 
+export interface GetPlanConflictsRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+}
+
+export interface PlanConflict {
+  /** OVERLAP, TIGHT_TRANSFER, PAST_MIDNIGHT, LONG_DAY. */
+  kind?: string | undefined;
+  plan_date?: string | undefined;
+  activity_ids?: string[] | undefined;
+  overlap_seconds?: number | undefined;
+  gap_seconds?: number | undefined;
+  travel_seconds?: number | undefined;
+  planned_seconds?: number | undefined;
+}
+
+export interface GetPlanConflictsResponse {
+  plan_version?: number | undefined;
+  travel_checked?: boolean | undefined;
+  items?: PlanConflict[] | undefined;
+}
+
 export interface GetPlanResponse {
   plan?: Plan | undefined;
 }
@@ -1158,6 +1185,8 @@ export interface TripServiceClient {
 
   getPlan(request: GetPlanRequest, metadata?: Metadata): Observable<GetPlanResponse>;
 
+  getPlanConflicts(request: GetPlanConflictsRequest, metadata?: Metadata): Observable<GetPlanConflictsResponse>;
+
   mutatePlanItem(request: MutatePlanItemRequest, metadata?: Metadata): Observable<MutatePlanItemResponse>;
 
   previewRecommendation(
@@ -1393,6 +1422,11 @@ export interface TripServiceController {
     metadata?: Metadata,
   ): Promise<GetPlanResponse> | Observable<GetPlanResponse> | GetPlanResponse;
 
+  getPlanConflicts(
+    request: GetPlanConflictsRequest,
+    metadata?: Metadata,
+  ): Promise<GetPlanConflictsResponse> | Observable<GetPlanConflictsResponse> | GetPlanConflictsResponse;
+
   mutatePlanItem(
     request: MutatePlanItemRequest,
     metadata?: Metadata,
@@ -1516,6 +1550,7 @@ export function TripServiceControllerMethods() {
       "getInvitationDelivery",
       "getExportWorkerContext",
       "getPlan",
+      "getPlanConflicts",
       "mutatePlanItem",
       "previewRecommendation",
       "applyRecommendation",

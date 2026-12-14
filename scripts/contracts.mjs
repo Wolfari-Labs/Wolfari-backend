@@ -88,8 +88,8 @@ async function validateCatalogs() {
   ]);
   const events = [...eventsV1, ...eventsV2];
   const catalogRpcKeys = rpc.map((item) => `${item.package}.${item.service}/${item.method}`).sort();
-  if (rpc.length !== 161 || new Set(catalogRpcKeys).size !== 161) {
-    throw new Error('RPC_CATALOG_INVALID: expected 161 unique RPCs');
+  if (rpc.length !== 163 || new Set(catalogRpcKeys).size !== 163) {
+    throw new Error('RPC_CATALOG_INVALID: expected 163 unique RPCs');
   }
   if (events.length !== 20 || new Set(events.map((item) => item.event_type)).size !== 20) {
     throw new Error('EVENT_CATALOG_INVALID: expected 20 unique events');

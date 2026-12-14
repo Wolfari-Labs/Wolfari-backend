@@ -294,6 +294,15 @@ export async function runFinanceReceiptTests(h, helpers) {
       await query('finance', 'ALTER TABLE receipt_test_unavailable RENAME TO finance_files');
     }
     await h.whileTripStopped(async () => assert.equal((await download(key)).status, 503));
+    // Wait for the Finance-to-Trip channel to recover before the next ledger scenario.
+    const restored = await h.waitFor(async () => {
+      const response = await download(key);
+      if (response.status !== 503) return response;
+      await response.body?.cancel();
+      return null;
+    }, 10_000);
+    assert.equal(restored.status, 200);
+    assert.deepEqual(Buffer.from(await restored.arrayBuffer()), png);
     pass('Corrupt/missing storage and unavailable SQL/Trip fail closed without leaking bytes');
     return [key, replacement, pdfKey, orphan, race];
   } finally {

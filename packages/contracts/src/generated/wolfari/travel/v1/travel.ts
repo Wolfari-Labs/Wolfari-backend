@@ -215,6 +215,25 @@ export interface SearchPlacesResponse {
   meta?: ProviderMetadata | undefined;
 }
 
+/** Trip supplies at most 40 distinct directed driving legs from an authorized snapshot. */
+export interface TransferLeg {
+  from?: Coordinate | undefined;
+  to?: Coordinate | undefined;
+}
+
+export interface TransferDuration {
+  /** Omitted for an unavailable route, distinct from zero. */
+  duration_seconds?: number | undefined;
+}
+
+export interface GetTransferDurationsRequest {
+  legs?: TransferLeg[] | undefined;
+}
+
+export interface GetTransferDurationsResponse {
+  durations?: TransferDuration[] | undefined;
+}
+
 export interface GetRouteRequest {
   coordinates?: Coordinate[] | undefined;
   mode?: RouteMode | undefined;
@@ -329,6 +348,11 @@ export interface TravelServiceClient {
 
   getRoute(request: GetRouteRequest, metadata?: Metadata): Observable<GetRouteResponse>;
 
+  getTransferDurations(
+    request: GetTransferDurationsRequest,
+    metadata?: Metadata,
+  ): Observable<GetTransferDurationsResponse>;
+
   getWeather(request: GetWeatherRequest, metadata?: Metadata): Observable<GetWeatherResponse>;
 
   getRecommendation(request: GetRecommendationRequest, metadata?: Metadata): Observable<GetRecommendationResponse>;
@@ -376,6 +400,11 @@ export interface TravelServiceController {
     metadata?: Metadata,
   ): Promise<GetRouteResponse> | Observable<GetRouteResponse> | GetRouteResponse;
 
+  getTransferDurations(
+    request: GetTransferDurationsRequest,
+    metadata?: Metadata,
+  ): Promise<GetTransferDurationsResponse> | Observable<GetTransferDurationsResponse> | GetTransferDurationsResponse;
+
   getWeather(
     request: GetWeatherRequest,
     metadata?: Metadata,
@@ -403,6 +432,7 @@ export function TravelServiceControllerMethods() {
       "evaluateClothingNotices",
       "searchPlaces",
       "getRoute",
+      "getTransferDurations",
       "getWeather",
       "getRecommendation",
       "getPoiImage",

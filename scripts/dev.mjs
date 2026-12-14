@@ -2,13 +2,13 @@ import { fork } from 'node:child_process';
 import { watch } from 'node:fs';
 import { resolve } from 'node:path';
 import { apps, root, readEnv, appEnvironment } from './config.mjs';
-import { demoProviderEnv } from './demo-config.mjs';
+import { demoProviderEnv, demoRoot } from './demo-config.mjs';
 import { run } from './infrastructure.mjs';
 import { safeError } from './migrations.mjs';
 
 const children = new Map();
 const demo = process.argv.includes('--demo');
-const configRoot = demo ? resolve(root, '.local/demo') : root;
+const configRoot = demo ? demoRoot : root;
 const watchers = [];
 let stopping = false;
 let reload = Promise.resolve();

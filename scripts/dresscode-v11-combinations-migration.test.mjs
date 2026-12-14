@@ -71,9 +71,15 @@ test(
           'upgrade and replay retain old options, partial answers, first-vote lock and results',
           async () => {
             const before = await snapshot();
-            assert.equal((await migrate('trip', connectionString, files)).at(-1), 'V020');
+            // V024 adds nullable deletion metadata. The existing proposal must remain active
+            // and every field present before upgrading must survive unchanged.
+            assert.equal(before[0].length, 1);
+            Object.assign(before[0][0].value, { deleted_at: null, deleted_by: null });
+            const expected = files.map((file) => file.version);
+            assert.ok(expected.includes('V020'));
+            assert.deepEqual(await migrate('trip', connectionString, files), expected);
             assert.deepEqual(await snapshot(), before);
-            assert.equal((await migrate('trip', connectionString, files)).at(-1), 'V020');
+            assert.deepEqual(await migrate('trip', connectionString, files), expected);
             assert.deepEqual(await snapshot(), before);
             assert.equal(
               (await client.query('SELECT combination_id FROM dresscode_v11_options')).rows.every(

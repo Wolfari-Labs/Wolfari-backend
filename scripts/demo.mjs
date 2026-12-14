@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { unlink } from 'node:fs/promises';
 import { apps, root, services, appNames } from './config.mjs';
 import { compose, infrastructureCheck } from './infrastructure.mjs';
-import { migrate, migrationFiles, history, connectDatabase, safeError } from './migrations.mjs';
+import { databaseTargets, doctor, migrateAll, safeError } from './migrations.mjs';
 import {
   demoRoot,
   initDemo,
@@ -67,18 +67,12 @@ async function portFree(port, host = '127.0.0.1') {
   });
 }
 async function migrateDemo(configs, apply) {
-  for (const service of services) {
-    const url = configs[appNames[service]].DATABASE_URL;
-    const files = await migrationFiles(service);
-    if (apply) await migrate(service, url, files);
-    const client = await connectDatabase(service, url);
-    try {
-      const applied = await history(client, files);
-      if (applied.length !== files.length) throw new Error(`PENDING_MIGRATIONS: ${service}`);
-      console.log(`PASS ${service}: ${applied.join(', ')}`);
-    } finally {
-      await client.end();
-    }
+  const targets = await databaseTargets(services, (service) => configs[appNames[service]].DATABASE_URL);
+  if (apply) await migrateAll(targets);
+  for (const target of targets) {
+    const report = await doctor(target);
+    if (report.status !== 'OK') throw new Error('DEMO_MIGRATION_CHECK_FAILED');
+    console.log('PASS ' + target.service + ': ' + report.applied.join(', '));
   }
 }
 export async function checkDemo({ env, configs }, { infrastructure = true } = {}) {
@@ -162,8 +156,8 @@ async function main() {
     await initDemo();
     return;
   }
-  if (command === 'reset' ? args.join(' ') !== '--confirm wolfari-demo' : args.length)
-    throw new Error('Reset requires --confirm wolfari-demo; other commands accept no arguments.');
+  if (command === 'reset' ? args.join(' ') !== '--confirm ' + project : args.length)
+    throw new Error('Reset requires --confirm ' + project + '; other commands accept no arguments.');
   const demo = await loadDemo();
   const { manifest, env, configs, composeOptions } = demo;
   if (command === 'check') {

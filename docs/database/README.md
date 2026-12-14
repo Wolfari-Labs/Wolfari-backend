@@ -6,27 +6,61 @@ Năm file `apps/<service>/migrations/V001.sql` là baseline PostgreSQL 16+ hiệ
 
 ## Chạy và kiểm tra
 
-Sau `corepack pnpm env:init` và `corepack pnpm infra:up`:
+Sử dụng Node 24 và phiên bản pnpm đã ghim. Chạy `corepack pnpm install --frozen-lockfile` tại thư mục Backend, sau đó chạy `corepack pnpm env:init` trên máy mới. Với máy đã có dữ liệu, giữ lại cấu hình và volume cũ. Khởi động Docker Desktop và chạy `corepack pnpm infra:up`.
 
 ```sh
 corepack pnpm db:status
-corepack pnpm db:migrate
-corepack pnpm db:migrate --service identity
-corepack pnpm db:inspect
-corepack pnpm db:test
+corepack pnpm db:doctor --json
 ```
 
-Status/migrate/inspect hỗ trợ `--service identity|trip|travel|finance|automation`; mặc định chạy lần lượt cả năm. Runner lấy credential riêng từ app .env, không cần psql, không in secret. db:test tạo môi trường PostgreSQL riêng và dọn volume thử khi kết thúc.
+Doctor đọc catalog PostgreSQL và lịch sử trong một snapshot chỉ đọc cho từng DB. `--service` giới hạn lệnh vào một dịch vụ. Dùng `node scripts/cli.mjs db:doctor --json` nếu chỉ cần JSON. `db:status` chấp nhận phiên bản đang chờ, còn `db:doctor` trả mã thoát 0 khi mọi DB đã chọn đều `OK`.
 
-| Database      | Role           | Tổng bảng gồm schema_migrations |
-| ------------- | -------------- | ------------------------------: |
-| identity_db   | identity_app   |                               8 |
-| trip_db       | trip_app       |                              18 |
-| travel_db     | travel_app     |                               8 |
-| finance_db    | finance_app    |                              18 |
-| automation_db | automation_app |                              14 |
+| Kết quả | Cách xử lý |
+| --- | --- |
+| `OK` | Đủ migration, các chữ ký schema được kiểm tra đều khớp. |
+| `PENDING` | Máy mới hoặc có migration bổ sung. Đọc danh sách đang chờ rồi chạy migrate. |
+| `KNOWN_LEGACY` | Làm theo quy trình sửa lệch phiên bản bên dưới trước khi migrate. |
+| `ERROR` | Dừng, kiểm tra quyền truy cập, manifest, lịch sử hoặc schema bằng `db:inspect`. Không tự gán số phiên bản. |
 
-Có 59 bảng mô hình, 5 bảng lịch sử và 55 FK cùng database sau Trip V003, Finance V006 và Automation V006 (baseline V001 có 46 FK). Finance V002 thêm một bảng chứng từ và ba FK; Finance V004 chỉ thêm cột/CHECK kiểm chứng hoàn tiền; Finance V005 thêm bảng `fund_holder_handovers` và một FK tới `funds`. Automation V002/V003/V005/V006 chỉ thêm cột hoặc index; V004 thêm hai bảng và hai FK cho alert/lifecycle. Mỗi role chỉ kết nối DB sở hữu; Gateway/Worker không có DB nghiệp vụ.
+Khi các DB chỉ còn `OK` hoặc `PENDING`, chạy các lệnh sau.
+
+```sh
+corepack pnpm db:migrate
+corepack pnpm db:doctor
+corepack pnpm dev
+```
+
+Ở terminal khác chạy `corepack pnpm dev:check`. Status, doctor, migrate và inspect hỗ trợ `--service identity|trip|travel|finance|automation`. Runner lấy credential riêng từ `apps/<app>/.env`. Đối chiếu DB đích trước khi vận hành. Lệnh CLI này dùng cấu hình development và không tự chọn cấu hình demo, trial hoặc stack.
+
+## Xử lý lệch phiên bản đã biết
+
+Chỉ chạy lệnh cho dịch vụ mà doctor báo `KNOWN_LEGACY`. Mặc định `db:repair` chỉ đọc. Dừng tiến trình ghi vào DB đó và chuẩn bị phương án khôi phục được kiểm chứng trước khi dùng `--apply`. Các thao tác thêm chỉ mục có thể giữ khóa trong thời gian chạy. Lệnh từ chối schema thiếu một phần hoặc sai cấu trúc. Lỗi khóa hoặc lỗi DDL sẽ rollback transaction sửa. Chạy lại doctor trước khi thử lại.
+
+| Chữ ký | Thao tác sau khi xác nhận |
+| --- | --- |
+| `TRIP_V004` | Cột mã địa điểm đã rộng 2048 nhưng thiếu toàn bộ cột, ràng buộc và chỉ mục của ảnh trang phục. Thêm đúng phần thiếu, kể cả khi lịch sử đã lên V024. |
+| `AUTOMATION_V007` | Bảng `price_provider_limits` có đúng cấu trúc V009 nhưng thiếu cột `reminders.private_context` và bốn chỉ mục của V007. Bổ sung phần thiếu và ghi nhận V009, giữ các giới hạn hiện có. Với DB dừng ở V007, V008 sẽ vô hiệu hóa đăng ký push cũ để thiết bị đăng ký lại. Với DB đã ở V008, không chạy lại bước vô hiệu hóa. |
+
+```sh
+# Ví dụ khi chỉ Trip bị lệch. Thay trip bằng automation nếu doctor báo lỗi cho Automation.
+corepack pnpm db:repair --service trip --json
+corepack pnpm db:repair --service trip --apply
+corepack pnpm db:status
+```
+
+Lặp lại với dịch vụ bị lệch còn lại nếu có, rồi chạy `db:migrate` và `db:doctor` như trên. Chạy lại repair trên schema hợp lệ không ghi thay đổi. Không chạy SQL tạm của máy khác, sửa file migration đã phát hành hoặc xóa volume để đồng bộ.
+
+## Phiên bản tối thiểu của dịch vụ
+
+| Database | Role | Phiên bản | Số bảng gồm schema_migrations |
+| --- | --- | --- | ---: |
+| identity_db | identity_app | V003 | 8 |
+| trip_db | trip_app | V025 | 37 |
+| travel_db | travel_app | V010 | 21 |
+| finance_db | finance_app | V009 | 20 |
+| automation_db | automation_app | V011 | 16 |
+
+Có 97 bảng mô hình, 5 bảng lịch sử và 101 FK trong cùng database. Mỗi role chỉ kết nối DB sở hữu. Khi triển khai, chạy một job migrate trước khi đưa replica mới vào phục vụ. Job kiểm tra trước tất cả các DB được chọn, sau đó kiểm tra lại từng DB dưới advisory lock. Readiness chỉ truy vấn các phiên bản bắt buộc. Không chạy doctor hoặc migrate trên đường xử lý API.
 
 ## Hợp đồng runner
 
@@ -35,7 +69,9 @@ Có 59 bảng mô hình, 5 bảng lịch sử và 55 FK cùng database sau Trip 
 - Gửi nguyên SQL có BEGIN/COMMIT; chính file ghi schema_migrations. Không tách theo dấu chấm phẩy hoặc bọc transaction ngoài.
 - V001 chỉ chạy khi public schema chưa có đối tượng. Schema có đối tượng nhưng thiếu lịch sử, hoặc lịch sử lạ/không liên tục, bị từ chối.
 - Migration đã chạy được bỏ qua. Lỗi dừng lượt; database đã commit giữ nguyên. Chạy lại tiếp tục phần thiếu, không có transaction chung 5 DB.
-- Checksum bảo vệ nguồn SQL, không chứng minh schema đang chạy chưa bị sửa thủ công. Dùng db:inspect để điều tra schema drift.
+- Job truyền SHA-256 của file đã kiểm tra qua kết nối dành riêng cho migration. Bản ghi mới lưu digest cùng transaction của SQL. `checksum_source=executed` chỉ áp dụng cho file đã thực thi trong lượt có bằng chứng. Các phiên bản có sẵn khi bổ sung cột checksum mang nhãn `baseline` và được đối chiếu với nguồn hiện tại. Nhãn này không chứng minh nội dung đã chạy trong quá khứ. Dùng runner để cung cấp các giá trị phiên cần thiết.
+- Doctor kiểm tra các chữ ký cấu trúc liên quan và phát hiện sai lệch checksum đã lưu. Để điều tra thay đổi thủ công ở các đối tượng khác, dùng `db:inspect` và đối chiếu với một bản cài sạch.
+- Khi thêm migration, nối tiếp số phiên bản, thêm SHA-256 vào manifest forward và cập nhật `requiredMigrationCounts` của package database. PR kiểm tra các SQL đã tồn tại ở base SHA bằng `scripts/ci-migration-immutability.mjs`, kể cả khi người sửa đồng thời thay đổi manifest. `corepack pnpm db:test` dùng PostgreSQL riêng để kiểm tra cài mới, nâng cấp từ cả hai lịch sử cũ, dữ liệu còn nguyên, sửa lặp, chặn schema lạ, checksum và readiness.
 
 ## Thêm migration
 

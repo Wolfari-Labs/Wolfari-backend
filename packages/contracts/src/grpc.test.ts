@@ -18,6 +18,45 @@ function methods(path: string, packageName: string, serviceName: string): Servic
 }
 
 describe('gRPC contracts', () => {
+  it('retains time filters, unavailable travel legs, zero gaps and incomplete checks on the wire', () => {
+    const trip = methods(PROTO_PATHS.trip, GRPC_PACKAGES.trip, 'TripService');
+    const list = trip.ListTrips as MethodDefinition<object, object>;
+    const window = {
+      actor_user_id: 'actor',
+      overlaps_from: { seconds: '0', nanos: 0 },
+      overlaps_to: { seconds: '12', nanos: 1 },
+    };
+    expect(list.requestDeserialize(list.requestSerialize(window))).toMatchObject(window);
+    const conflicts = trip.GetPlanConflicts as MethodDefinition<object, object>;
+    const response = {
+      plan_version: 2,
+      travel_checked: false,
+      items: [
+        {
+          kind: 'TIGHT_TRANSFER',
+          plan_date: '2032-05-01',
+          activity_ids: ['a', 'b'],
+          gap_seconds: 0,
+          travel_seconds: 60,
+        },
+      ],
+    };
+    expect(conflicts.responseDeserialize(conflicts.responseSerialize(response))).toMatchObject(
+      response,
+    );
+    const travel = methods(PROTO_PATHS.travel, GRPC_PACKAGES.travel, 'TravelService');
+    const transfer = travel.GetTransferDurations as MethodDefinition<object, object>;
+    const request = {
+      legs: [
+        { from: { latitude: 16.01, longitude: 108 }, to: { latitude: 16, longitude: 108.01 } },
+      ],
+    };
+    expect(transfer.requestDeserialize(transfer.requestSerialize(request))).toMatchObject(request);
+    const durations = { durations: [{ duration_seconds: 0 }, {}, { duration_seconds: 60 }] };
+    expect(transfer.responseDeserialize(transfer.responseSerialize(durations))).toMatchObject(
+      durations,
+    );
+  });
   it('limits notification eligibility to minimal ID/boolean responses and preserves explicit false', () => {
     const identity = methods(PROTO_PATHS.identity, GRPC_PACKAGES.identity, 'IdentityService');
     const method = identity.GetNotificationEligibility as MethodDefinition<
@@ -187,7 +226,7 @@ describe('gRPC contracts', () => {
     });
   });
 
-  it('loads exactly the 161 RPCs declared by the catalog', () => {
+  it('loads exactly the 163 RPCs declared by the catalog', () => {
     const loaded = [
       [
         GRPC_PACKAGES.identity,
@@ -226,7 +265,15 @@ describe('gRPC contracts', () => {
       (entry) => `${entry.package}.${entry.service}/${entry.method}`,
     ).sort();
     expect(loadedMethods).toEqual(catalogMethods);
-    expect(RPC_CATALOG).toHaveLength(161);
+    expect(RPC_CATALOG).toHaveLength(163);
+    expect(RPC_CATALOG.find((entry) => entry.method === 'GetPlanConflicts')).toMatchObject({
+      callers: ['ApiGateway'],
+      deadline_ms: 2000,
+    });
+    expect(RPC_CATALOG.find((entry) => entry.method === 'GetTransferDurations')).toMatchObject({
+      callers: ['Trip'],
+      deadline_ms: 1200,
+    });
     expect(
       RPC_CATALOG.filter((entry) => entry.deadline_ms === 10_000)
         .map((entry) => entry.method)

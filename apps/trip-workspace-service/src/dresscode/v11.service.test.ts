@@ -115,6 +115,15 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
                   rejectNextOutbox = false;
                   throw new Error('ISOLATED_TEST_OUTBOX_FAILURE');
                 }
+                if (sql.startsWith('INSERT INTO dresscode_v11_votes')) {
+                  // A VM clock correction can put PostgreSQL before the poll it just opened.
+                  // Wait only for a backward step. The real vote trigger and checks still run.
+                  await client.query(
+                    `SELECT pg_sleep(least(2, extract(epoch FROM opened_at - statement_timestamp()))::double precision)
+                     FROM dresscode_v11_rounds WHERE id=$1 AND opened_at > statement_timestamp()`,
+                    [values![0]],
+                  );
+                }
                 return client.query(sql, values);
               },
             };
@@ -538,16 +547,20 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     const work = await workspace();
     await initialOfficial(work);
     const proposed = await proposal(work);
-    const before = Date.now();
+    // Use the same clock as the service even when PostgreSQL runs in a separate VM.
+    const databaseNow = async () =>
+      (await pool.query<{ now: Date }>('SELECT clock_timestamp() AS now')).rows[0]!.now.getTime();
+    const before = await databaseNow();
     const result = await execute(work, 'OPEN_POLL', {
       proposal_id: proposed,
       attributes: ['COLOR'],
       closes_at: new Date(before + 60_000).toISOString(),
     });
+    const after = await databaseNow();
     const round = (await state(work)).rounds.find((entry) => entry.id === result.poll_id)!;
     expect(round.attributes).toEqual(['COLOR', 'GARMENT']);
     expect(new Date(round.closes_at).getTime() - before).toBeGreaterThanOrEqual(86_400_000);
-    expect(new Date(round.closes_at).getTime() - Date.now()).toBeLessThanOrEqual(86_400_000);
+    expect(new Date(round.closes_at).getTime() - after).toBeLessThanOrEqual(86_400_000);
   });
 
   it('does not combine different member attribute majorities into one replacement decision', async () => {

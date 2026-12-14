@@ -131,7 +131,7 @@ test(
         }
         const before = await preserved();
         await migrate('trip', connectionString, files);
-        assert.equal(files.at(-1).version, 'V024');
+        assert.ok(files.some((file) => file.version === 'V024'));
         assert.deepEqual(await preserved(), before);
         assert.deepEqual(
           (

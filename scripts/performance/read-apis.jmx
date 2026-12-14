@@ -28,6 +28,7 @@ def target = actor.trips[(vars.getIteration() - 1) % actor.trips.size()]
 vars.put('token', actor.token)
 vars.put('trip', target.trip)
 vars.put('fund', target.fund)
+if (target.from) { vars.put('from', target.from); vars.put('to', target.to) }
 ]]></stringProp>
         </JSR223PreProcessor><hashTree/>
         <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="Phiên đăng nhập demo">
@@ -47,12 +48,18 @@ if (valid) {
         case 'Plan': valid = data.activities.size() == 40 && data.activities.every { it.trip_id == vars.get('trip') }; break
         case 'SoQuy': valid = data.items.size() == 1 && data.items[0].amount == '200000' && data.items[0].direction == 'IN'; break
         case 'Watch': valid = data.size() == 1 && data[0].trip_id == vars.get('trip'); break
+        case 'Overlaps': valid = data.items.size() == 12 && data.items.any { it.id == vars.get('trip') }; break
+        case 'Conflicts': valid = data.travel_checked == true && data.items.count { it.kind == 'TIGHT_TRANSFER' && it.gap_seconds == 0 && it.travel_seconds > 0 } == 36; break
         default: valid = false
     }
 }
 if (!valid) { AssertionResult.setFailure(true); AssertionResult.setFailureMessage('TD06 response mismatch: '+prev.sampleLabel) }
 ]]></stringProp>
         </JSR223Assertion><hashTree/>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="standard">
+          <stringProp name="IfController.condition">${__P(standard,true)}</stringProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController><hashTree>
         <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Plan">
           <elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"/></elementProp>
           <stringProp name="HTTPSampler.domain">127.0.0.1</stringProp><stringProp name="HTTPSampler.port">13000</stringProp>
@@ -74,6 +81,26 @@ if (!valid) { AssertionResult.setFailure(true); AssertionResult.setFailureMessag
           <stringProp name="HTTPSampler.path">/api/v1/trips/${trip}/price-watches</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
           <stringProp name="HTTPSampler.connect_timeout">5000</stringProp><stringProp name="HTTPSampler.response_timeout">10000</stringProp>
         </HTTPSamplerProxy><hashTree/>
+        </hashTree>
+        <IfController guiclass="IfControllerPanel" testclass="IfController" testname="schedule">
+          <stringProp name="IfController.condition">${__P(schedule,false)}</stringProp>
+          <boolProp name="IfController.useExpression">true</boolProp>
+        </IfController><hashTree>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Overlaps">
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"/></elementProp>
+          <stringProp name="HTTPSampler.domain">127.0.0.1</stringProp><stringProp name="HTTPSampler.port">13000</stringProp>
+          <stringProp name="HTTPSampler.protocol">http</stringProp><stringProp name="HTTPSampler.method">GET</stringProp>
+          <stringProp name="HTTPSampler.path">/api/v1/trips?overlaps_from=${from}&amp;overlaps_to=${to}</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <stringProp name="HTTPSampler.connect_timeout">5000</stringProp><stringProp name="HTTPSampler.response_timeout">10000</stringProp>
+        </HTTPSamplerProxy><hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="Conflicts">
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments"><collectionProp name="Arguments.arguments"/></elementProp>
+          <stringProp name="HTTPSampler.domain">127.0.0.1</stringProp><stringProp name="HTTPSampler.port">13000</stringProp>
+          <stringProp name="HTTPSampler.protocol">http</stringProp><stringProp name="HTTPSampler.method">GET</stringProp>
+          <stringProp name="HTTPSampler.path">/api/v1/trips/${trip}/plan/conflicts</stringProp><boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <stringProp name="HTTPSampler.connect_timeout">5000</stringProp><stringProp name="HTTPSampler.response_timeout">10000</stringProp>
+        </HTTPSamplerProxy><hashTree/>
+        </hashTree>
       </hashTree>
     </hashTree>
   </hashTree>

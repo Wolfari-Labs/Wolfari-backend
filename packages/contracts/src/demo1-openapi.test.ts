@@ -8,6 +8,7 @@ import {
   projectActivity,
   projectDressCode,
   projectPlan,
+  projectPlanConflicts,
 } from '../../../apps/api-gateway/src/plan-proxy';
 import {
   FinanceProxy,
@@ -54,7 +55,7 @@ describe('Demo 1 executable REST contracts', () => {
         components: spec.components,
       });
   });
-  it('maps all twelve documented Plan, Dress code and image operations to the real router', () => {
+  it('maps all thirteen documented Plan, Dress code and image operations to the real router', () => {
     let count = 0;
     for (const [path, item] of Object.entries(specs[0].paths)) {
       for (const method of Object.keys(item as object).filter((key) =>
@@ -68,7 +69,36 @@ describe('Demo 1 executable REST contracts', () => {
         count++;
       }
     }
-    expect(count).toBe(12);
+    expect(count).toBe(13);
+    const conflicts = '/api/v1/trips/' + id + '/plan/conflicts';
+    expect(planRoute('GET', conflicts)).toEqual({ kind: 'conflicts', tripId: id });
+    expect(planRoute('POST', conflicts)).toBeNull();
+    expect(planRoute('GET', conflicts + '/completion')).toBeNull();
+  });
+  it('preserves zero transfer gaps and explicit nulls for inapplicable conflict metrics', () => {
+    const empty = projectPlanConflicts({ plan_version: 1, travel_checked: true });
+    expect(empty.items).toEqual([]);
+    check(0, 'PlanConflicts', empty);
+    const projected = projectPlanConflicts({
+      plan_version: 2,
+      travel_checked: false,
+      items: [
+        {
+          kind: 'TIGHT_TRANSFER',
+          plan_date: '2032-05-01',
+          activity_ids: [id, '10000000-0000-4000-8000-000000000002'],
+          gap_seconds: 0,
+          travel_seconds: 60,
+        },
+      ],
+    });
+    expect(projected.items[0]).toMatchObject({
+      gap_seconds: 0,
+      travel_seconds: 60,
+      overlap_seconds: null,
+      planned_seconds: null,
+    });
+    check(0, 'PlanConflicts', projected);
   });
   it('reaches authentication for all nine documented Fund operations (no service/network call)', async () => {
     let count = 0;

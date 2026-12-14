@@ -40,6 +40,7 @@ service TripService {
   rpc GetInvitationDelivery(GetInvitationDeliveryRequest) returns (GetInvitationDeliveryResponse);
   rpc GetExportWorkerContext(GetExportWorkerContextRequest) returns (GetExportWorkerContextResponse);
   rpc GetPlan(GetPlanRequest) returns (GetPlanResponse);
+  rpc GetPlanConflicts(GetPlanConflictsRequest) returns (GetPlanConflictsResponse);
   rpc MutatePlanItem(MutatePlanItemRequest) returns (MutatePlanItemResponse);
   rpc PreviewRecommendation(PreviewRecommendationRequest) returns (PreviewRecommendationResponse);
   rpc ApplyRecommendation(ApplyRecommendationRequest) returns (ApplyRecommendationResponse);
@@ -171,6 +172,9 @@ message ListTripsRequest {
   int32 limit = 2;
   optional string cursor = 3;
   optional TripLifecycle lifecycle = 4;
+  // Both present or both absent. Half-open interval of at most 400 days.
+  google.protobuf.Timestamp overlaps_from = 5;
+  google.protobuf.Timestamp overlaps_to = 6;
 }
 message ListTripsResponse {
   repeated Trip items = 1;
@@ -596,6 +600,21 @@ message Plan {
 message PlanVersion { string trip_id = 1; int32 plan_version = 2; int32 export_revision = 3; }
 
 message GetPlanRequest { string actor_user_id = 1; string trip_id = 2; }
+message GetPlanConflictsRequest { string actor_user_id = 1; string trip_id = 2; }
+message PlanConflict {
+  string kind = 1; // OVERLAP, TIGHT_TRANSFER, PAST_MIDNIGHT, LONG_DAY.
+  string plan_date = 2;
+  repeated string activity_ids = 3;
+  optional int32 overlap_seconds = 4;
+  optional int32 gap_seconds = 5;
+  optional int32 travel_seconds = 6;
+  optional int32 planned_seconds = 7;
+}
+message GetPlanConflictsResponse {
+  int32 plan_version = 1;
+  bool travel_checked = 2;
+  repeated PlanConflict items = 3;
+}
 message GetPlanResponse { Plan plan = 1; }
 
 message CreateActivityRequest {

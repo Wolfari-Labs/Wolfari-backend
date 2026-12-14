@@ -52,7 +52,7 @@ async function populate(config, work) {
   }
 }
 
-export async function preparePerformanceUsers() {
+export async function preparePerformanceUsers({ schedule = false } = {}) {
   const { configs, manifest } = await loadDemo();
   const { users, trips, password, departure } = await layout(manifest.instanceId);
   assert.equal(new Set(users).size, 50);
@@ -104,6 +104,33 @@ export async function preparePerformanceUsers() {
       );
     }
     const ids = trips.map((trip) => trip.id);
+    // Keep PERF01/02 unchanged. SCHEDULE uses two local manual pins and
+    // touching activities, with a zero transfer gap in either direction.
+    if (schedule) {
+      await db.query(
+        `INSERT INTO selected_locations (trip_id,name,latitude,longitude,created_by_user_id,metadata)
+         SELECT t.id,p.name,p.lat,p.lon,t.created_by_user_id,'{"fixture":"td06-transfer"}'::jsonb FROM trips t
+         CROSS JOIN (VALUES ('TD06 A',16.068352,108.224283),('TD06 B',16.061168,108.227897)) p(name,lat,lon)
+         WHERE t.id=ANY($1::uuid[]) AND NOT EXISTS (
+           SELECT 1 FROM selected_locations s WHERE s.trip_id=t.id AND s.metadata->>'fixture'='td06-transfer' AND s.name=p.name)`,
+        [ids],
+      );
+    }
+    await db.query(
+      `UPDATE activities a SET
+         selected_location_id=CASE WHEN $2 THEN (SELECT id FROM selected_locations s
+           WHERE s.trip_id=a.trip_id AND s.metadata->>'fixture'='td06-transfer' AND s.name=CASE WHEN a.position%2=0 THEN 'TD06 A' ELSE 'TD06 B' END) END,
+         ends_at=starts_at+CASE WHEN $2 THEN interval '1 hour' ELSE interval '30 minutes' END
+       WHERE a.trip_id=ANY($1::uuid[]) AND ($2 OR EXISTS (SELECT 1 FROM selected_locations s
+         WHERE s.id=a.selected_location_id AND s.trip_id=a.trip_id AND s.metadata->>'fixture'='td06-transfer'))`,
+      [ids, schedule],
+    );
+    if (!schedule) {
+      await db.query(
+        "DELETE FROM selected_locations WHERE trip_id=ANY($1::uuid[]) AND metadata->>'fixture'='td06-transfer'",
+        [ids],
+      );
+    }
     const groups = await db.query(
       `SELECT trip_id, (starts_at AT TIME ZONE 'UTC')::date AS day, count(*)::int AS n
       FROM activities WHERE trip_id=ANY($1::uuid[]) GROUP BY trip_id,day`,
@@ -176,7 +203,14 @@ export async function preparePerformanceUsers() {
         t.watchKey,
         [201],
       );
-    actor.trips.push({ trip: t.id, fund: t.fund });
+    actor.trips.push({
+      trip: t.id,
+      fund: t.fund,
+      ...(schedule && {
+        from: departure.slice(0, 10) + 'T00:00:00Z',
+        to: departure.slice(0, 10) + 'T23:59:59Z',
+      }),
+    });
   }
   return actors;
 }

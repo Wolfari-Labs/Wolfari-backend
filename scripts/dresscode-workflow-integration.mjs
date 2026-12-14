@@ -89,6 +89,18 @@ export async function runDresscodeWorkflowScenarios({
             FROM dresscode_decisions d WHERE d.trip_id=$1),
           'manual',(SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id),'[]'::jsonb)
             FROM dress_codes d WHERE d.trip_id=$1),
+          'typed_proposals',(SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY p.id),'[]'::jsonb)
+            FROM dresscode_v11_proposals p WHERE p.trip_id=$1),
+          'typed_options',(SELECT coalesce(jsonb_agg(to_jsonb(o) ORDER BY o.id),'[]'::jsonb)
+            FROM dresscode_v11_options o WHERE o.trip_id=$1),
+          'typed_rounds',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.id),'[]'::jsonb)
+            FROM dresscode_v11_rounds r WHERE r.trip_id=$1),
+          'typed_votes',(SELECT coalesce(jsonb_agg(to_jsonb(v) ORDER BY v.poll_id,v.member_id,v.attribute),'[]'::jsonb)
+            FROM dresscode_v11_votes v WHERE v.trip_id=$1),
+          'typed_decisions',(SELECT coalesce(jsonb_agg(to_jsonb(d) ORDER BY d.id),'[]'::jsonb)
+            FROM dresscode_v11_decisions d WHERE d.trip_id=$1),
+          'typed_media',(SELECT coalesce(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]'::jsonb)
+            FROM dresscode_v11_media_assets m WHERE m.trip_id=$1),
           'recommendations',(SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.id),'[]'::jsonb)
             FROM dresscode_recommendations r WHERE r.trip_id=$1),
           'receipts',(SELECT coalesce(jsonb_agg(to_jsonb(o) ORDER BY o.operation_id),'[]'::jsonb)
@@ -117,8 +129,9 @@ export async function runDresscodeWorkflowScenarios({
   }
   const action = (suffix, body, options) => send(`${api}/${suffix}`, body, options);
   const read = async (user = owner) => {
-    const response = await request(api, 'GET', undefined, bearer(user));
+    const response = await request(`${api}?schema_version=2`, 'GET', undefined, bearer(user));
     check(response, 200);
+    assert.equal(response.body.data.schema_version, 2);
     version = response.body.data.plan_version;
     return response.body.data;
   };
@@ -131,7 +144,7 @@ export async function runDresscodeWorkflowScenarios({
       )
     )[0].id;
   const memberId = await addMember(member);
-  check(await request(api, 'GET', undefined, bearer(outsider)), 404);
+  check(await request(`${api}?schema_version=2`, 'GET', undefined, bearer(outsider)), 404);
   const activity = await send(`${root}/activities`, {
     title: 'Bảo tàng',
     activity_type: 'MUSEUM',
@@ -298,61 +311,174 @@ export async function runDresscodeWorkflowScenarios({
     { label: 'Trắng', colors: [{ id: 'white', name_vi: 'Trắng', hex: '#FFFFFF' }] },
     { label: 'Đen', colors: [{ id: 'black', name_vi: 'Đen', hex: '#111111' }] },
   ];
-  async function proposal(scope, title = 'Màu nhóm', extra = {}) {
-    const response = await action('proposals', { ...scope, title, options: colors, ...extra });
+  const typed = (suffix, body, options) => action(suffix, { schema_version: 2, ...body }, options);
+  const conflict = (response, reason) => {
+    check(response, 409);
+    assert.equal(response.body.error.details?.reason, reason, JSON.stringify(response.body));
+  };
+  const findProposal = (state, id) => {
+    const item = state.proposals.find((p) => p.id === id);
+    assert(item, `Missing proposal ${id}`);
+    return item;
+  };
+  const colorQuestion = (mediaId) => ({
+    attribute: 'COLOR',
+    options: colors.map(({ label, colors: [color] }, index) => ({
+      label,
+      value: { mode: 'FIXED', primary_color: { name_vi: color.name_vi, hex: color.hex } },
+      media_ids: index === 0 && mediaId ? [mediaId] : [],
+    })),
+  });
+  const garmentQuestion = {
+    attribute: 'GARMENT',
+    options: ['Áo dài', 'Áo nhóm'].map((name) => ({
+      label: name,
+      value: { mode: 'REQUIRED', name, accepted_variants: [] },
+    })),
+  };
+  const draft = (scope, title, questions = [colorQuestion()]) => ({
+    ...scope,
+    title,
+    required_attributes: questions.map((question) => question.attribute),
+    questions,
+  });
+  async function proposal(scope, title, questions) {
+    const response = await typed('proposals', draft(scope, title, questions));
     check(response, 201);
-    return response.body.data;
+    return findProposal(await read(), response.body.data.proposal_id);
   }
+  const selections = (item, index) =>
+    Object.fromEntries(item.questions.map((q) => [q.attribute, q.options[index].id]));
+  const decide = (item, index, scopeVersion, direct = false, options) =>
+    typed(
+      'decisions',
+      {
+        proposal_id: item.id,
+        selections: selections(item, index),
+        expected_scope_version: scopeVersion,
+        direct,
+      },
+      options,
+    );
+  const roundOf = (state, item) => findProposal(state, item.id).rounds.at(-1);
+  async function open(item) {
+    const response = await typed('polls', {
+      proposal_id: item.id,
+      closes_at: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    check(response, 201);
+    const round = roundOf(await read(), item);
+    assert.equal(round.id, response.body.data.poll_id);
+    assert.equal(round.status, 'OPEN');
+    if (item.base_decision_id) {
+      // Opening a replacement ignores the one-hour deadline supplied by this client.
+      const duration = Date.parse(round.closes_at) - Date.parse(round.opened_at);
+      assert(
+        Math.abs(duration - 86_400_000) < 5_000,
+        `Unexpected replacement duration: ${duration}`,
+      );
+    }
+    return round;
+  }
+  function cast(round, user, index, key = randomUUID()) {
+    const answers = Object.entries(selections(round, index)).map(([attribute, option_id]) => ({
+      attribute,
+      option_id,
+    }));
+    return typed(
+      `polls/${round.id}/vote`,
+      { answers },
+      { method: 'PUT', user, expected: undefined, key },
+    );
+  }
+  // Only the disposable Trip database can use this fixture. Move the published deadline
+  // past all recorded ballots and membership changes, then let the real LIST command close it.
+  async function expire(round) {
+    await transaction('trip', async (client) => {
+      await client.query(
+        'ALTER TABLE dresscode_v11_rounds DISABLE TRIGGER dresscode_v11_round_lifecycle',
+      );
+      const result = await client.query(
+        `UPDATE dresscode_v11_rounds r SET closes_at=date_trunc('milliseconds',
+           greatest(clock_timestamp(),r.opened_at,
+             (SELECT max(updated_at) FROM dresscode_v11_votes WHERE poll_id=r.id),
+             (SELECT max(greatest(joined_at,left_at)) FROM trip_members WHERE trip_id=r.trip_id))
+           + interval '10 milliseconds')
+         WHERE r.id=$1 AND r.trip_id=$2 AND r.status='OPEN'`,
+        [round.id, trip.id],
+      );
+      assert.equal(result.rowCount, 1);
+      await client.query(
+        'ALTER TABLE dresscode_v11_rounds ENABLE TRIGGER dresscode_v11_round_lifecycle',
+      );
+    });
+    await waitFor(
+      async () =>
+        (
+          await query(
+            'trip',
+            'SELECT clock_timestamp() >= closes_at AS due FROM dresscode_v11_rounds WHERE id=$1',
+            [round.id],
+          )
+        )[0].due,
+      5_000,
+    );
+  }
+  const active = (state, key) => state.decisions.find((d) => d.scope_key === key && d.active);
+  const effective = (state) => state.effective_by_activity[activityId];
+  const expectColor = (state, item, index) => {
+    const { color } = effective(state);
+    assert.equal(color.source.scope_key, item.scope_key);
+    assert.equal(color.source.provenance.option_id, selections(item, index).COLOR);
+    assert.equal(color.rule.primary_color.hex, colors[index].colors[0].hex);
+  };
+
+  const legacyBody = { scope_type: 'TRIP', title: 'Màu nhóm', options: colors };
+  const beforeLegacy = await snapshotDresscodeState(trip.id);
+  conflict(await action('proposals', legacyBody), 'TYPED_DRESSCODE_REQUIRED');
+  check(await action('proposals', { ...legacyBody, schema_version: 1 }), 400);
+  assert.deepEqual(await snapshotDresscodeState(trip.id), beforeLegacy);
+  pass('The Gateway rejects obsolete schema-1 writes without proposals, audit rows or receipts');
+
   const image = await sharp({
-    create: {
-      width: 40,
-      height: 30,
-      channels: 3,
-      background: '#FFFFFF',
-    },
+    create: { width: 40, height: 30, channels: 3, background: '#FFFFFF' },
   })
     .png()
     .toBuffer();
   const imageForm = new FormData();
   imageForm.append('file', new Blob([image], { type: 'image/png' }), 'dresscode.png');
-  const uploadedImage = await request(
-    `${root}/dress-code-images`,
-    'POST',
-    imageForm,
-    bearer(owner),
-  );
+  const uploadedImage = await request(`${api}/media`, 'POST', imageForm, bearer(owner));
   check(uploadedImage, 201);
-  const tripProposal = await proposal({ scope_type: 'TRIP' }, 'Màu nhóm', {
-    reference_image_id: uploadedImage.body.data.image_id,
-  });
-  assert.equal(tripProposal.reference_image_available, true);
+  const mediaId = uploadedImage.body.data.media_id;
+  assert.equal(mediaId, uploadedImage.body.data.image_id);
+  const imageFor = (user) => request(`${api}/media/${mediaId}`, 'GET', undefined, bearer(user));
+  check(await imageFor(member), 404);
+  const tripProposal = await proposal({ scope_type: 'TRIP' }, 'Màu nhóm', [colorQuestion(mediaId)]);
+  assert.deepEqual(tripProposal.questions[0].options[0].media_ids, [mediaId]);
   assert(!JSON.stringify(tripProposal).includes('dress-images/'));
-  const proposalImage = await request(
-    `${api}/proposals/${tripProposal.id}/reference-image`,
-    'GET',
-    undefined,
-    bearer(member),
-  );
+  const proposalImage = await imageFor(member);
   check(proposalImage, 200);
   assert.equal((await sharp(proposalImage.body).metadata()).format, 'jpeg');
-  check(
-    await request(
-      `${api}/proposals/${tripProposal.id}/reference-image`,
-      'GET',
-      undefined,
-      bearer(outsider),
-    ),
-    404,
-  );
+  check(await imageFor(outsider), 404);
   pass(
-    'Manual proposal reference images upload to private MinIO and require current Trip membership',
+    'Typed media remains private while staged and becomes readable only by current Trip members',
   );
-  const firstDecision = await action('decisions', {
-    proposal_id: tripProposal.id,
-    option_id: tripProposal.options[0].id,
-    expected_scope_version: 0,
-  });
+
+  const firstKey = randomUUID();
+  const firstVersion = version;
+  check(await decide(tripProposal, 0, 0, true, { user: member }), 403);
+  const firstDecision = await decide(tripProposal, 0, 0, true, { key: firstKey });
   check(firstDecision, 201);
+  const afterFirst = await snapshotDresscodeState(trip.id);
+  const firstReplay = await decide(tripProposal, 0, 0, true, {
+    key: firstKey,
+    expected: firstVersion,
+  });
+  check(firstReplay, 201);
+  assert.deepEqual(firstReplay.body.data, firstDecision.body.data);
+  check(await decide(tripProposal, 1, 0, true, { key: firstKey, expected: firstVersion }), 409);
+  assert.deepEqual(await snapshotDresscodeState(trip.id), afterFirst);
+  expectColor(await read(member), tripProposal, 0);
   const notificationContext = new DresscodeNotificationContextService({
     query: async (sql, args) => ({ rows: await query('trip', sql, args) }),
     withTransaction: (work) => transaction('trip', work),
@@ -387,157 +513,181 @@ export async function runDresscodeWorkflowScenarios({
     }),
     (error) => error === rollbackProbe,
   );
-  const dayProposal = await proposal({ scope_type: 'DAY', plan_date: date });
-  check(
-    await action('decisions', {
-      proposal_id: dayProposal.id,
-      option_id: dayProposal.options[1].id,
-      expected_scope_version: 0,
-    }),
-    201,
-  );
+  const dayScope = { scope_type: 'DAY', plan_date: date };
+  const activityScope = { scope_type: 'ACTIVITY', target_id: activityId };
+  const dayProposal = await proposal(dayScope, 'Trang phục theo ngày', [
+    colorQuestion(),
+    garmentQuestion,
+  ]);
+  check(await decide(dayProposal, 1, 0, true), 201);
   let state = await read(member);
-  assert.equal(state.effective_by_activity[0].option.colors[0].id, 'black');
-  const dayDecision = state.decisions.find((d) => d.scope_key === `DAY:${date}` && d.active);
-  check(
-    await send(
-      `${root}/dress-codes/${dayDecision.legacy_dress_code_id}`,
-      {
-        label: 'Không được sửa bản chốt qua API cũ',
-      },
-      { method: 'PATCH' },
-    ),
-    409,
+  expectColor(state, dayProposal, 1);
+  const dayDecision = active(state, dayProposal.scope_key);
+  assert.equal(effective(state).garment.source.decision_id, dayDecision.id);
+  const sessionProposal = await proposal(
+    { scope_type: 'SESSION', plan_date: date, session },
+    'Theo buổi',
   );
-  const sessionProposal = await proposal({ scope_type: 'SESSION', plan_date: date, session });
-  check(
-    await action('decisions', {
-      proposal_id: sessionProposal.id,
-      option_id: sessionProposal.options[0].id,
-      expected_scope_version: 0,
-    }),
-    201,
-  );
-  const activityProposal = await proposal({ scope_type: 'ACTIVITY', target_id: activityId });
-  check(
-    await action('decisions', {
-      proposal_id: activityProposal.id,
-      option_id: activityProposal.options[1].id,
-      expected_scope_version: 0,
-    }),
-    201,
-  );
+  check(await decide(sessionProposal, 0, 0, true), 201);
+  expectColor(await read(), sessionProposal, 0);
+  const activityProposal = await proposal(activityScope, 'Theo hoạt động');
+  check(await decide(activityProposal, 1, 0, true), 201);
   state = await read();
-  assert.equal(state.effective_by_activity[0].option.id, activityProposal.options[1].id);
+  expectColor(state, activityProposal, 1);
+  assert.equal(effective(state).garment.source.decision_id, dayDecision.id);
+  const original = active(state, activityProposal.scope_key);
+  assert.equal(original.origins.COLOR, 'DIRECT');
   pass(
-    'Confirmed decisions resolve ACTIVITY > SESSION > DAY > TRIP and protect legacy mirror writes',
+    'Typed owner decisions replay once and resolve ACTIVITY > SESSION > DAY > TRIP per attribute',
   );
 
-  const replacement = await action(
-    `proposals/${activityProposal.id}`,
-    {
-      scope_type: 'ACTIVITY',
-      target_id: activityId,
-      title: 'Bản thay thế',
-      options: colors,
-      expected_version: state.proposals.find((p) => p.id === activityProposal.id).version,
-    },
-    { method: 'PATCH' },
+  conflict(
+    await typed('proposals', draft(activityScope, 'Thiếu bản gốc')),
+    'DRESSCODE_SCOPE_OCCUPIED',
   );
-  check(replacement, 200);
-  const nextProposal = replacement.body.data;
+  const replaceScope = { ...activityScope, base_decision_id: original.id };
+  const nextProposal = await proposal(replaceScope, 'Bản thay thế');
   assert.notEqual(nextProposal.id, activityProposal.id);
-  const opened = await action('polls', {
-    proposal_id: nextProposal.id,
-    closes_at: new Date(Date.now() + 3600_000).toISOString(),
-  });
-  check(opened, 201);
-  const pollId = opened.body.data.id;
+  conflict(await decide(nextProposal, 0, 1, true), 'REQUIRES_REVOTE');
+  conflict(await typed('proposals', draft(replaceScope, 'Bản trùng')), 'REPLACEMENT_PENDING');
+  const round = await open(nextProposal);
+  const pollVersion = version;
+  const pollId = round.id;
+  const beforeOldCommands = await snapshotDresscodeState(trip.id);
+  conflict(
+    await action('polls', { proposal_id: nextProposal.id, closes_at: round.closes_at }),
+    'TYPED_DRESSCODE_REQUIRED',
+  );
+  conflict(
+    await action(
+      `polls/${pollId}/vote`,
+      { option_id: selections(round, 0).COLOR },
+      {
+        method: 'PUT',
+        user: member,
+        expected: undefined,
+      },
+    ),
+    'TYPED_DRESSCODE_REQUIRED',
+  );
+  conflict(
+    await action('decisions', {
+      proposal_id: nextProposal.id,
+      option_id: selections(round, 0).COLOR,
+      expected_scope_version: 1,
+    }),
+    'TYPED_DRESSCODE_REQUIRED',
+  );
+  assert.deepEqual(await snapshotDresscodeState(trip.id), beforeOldCommands);
   await assert.rejects(
-    query('trip', "UPDATE dresscode_options SET label='Changed' WHERE id=$1", [
-      nextProposal.options[0].id,
+    query('trip', "UPDATE dresscode_v11_options SET label='Changed' WHERE id=$1", [
+      selections(round, 0).COLOR,
     ]),
     (error) => error.code === '23514',
   );
-  await addMember(late);
-  check(
-    await action(
-      `polls/${pollId}/vote`,
-      { option_id: nextProposal.options[0].id },
-      { method: 'PUT', user: late, expected: undefined },
+  await assert.rejects(
+    query(
+      'trip',
+      "UPDATE dresscode_v11_rounds SET closes_at=closes_at+interval '1 second' WHERE id=$1",
+      [pollId],
     ),
-    403,
+    (error) => error.code === '23514',
   );
-  check(
-    await action(
-      `polls/${pollId}/vote`,
-      { option_id: nextProposal.options[0].id },
-      { method: 'PUT', user: member, expected: undefined },
-    ),
-    200,
+  const lateId = await addMember(late);
+  const pollContext = await notificationContext.get({
+    tripId: trip.id,
+    sourceVersion: pollVersion,
+  });
+  const openNotice = pollContext.notifications.find(
+    (notice) => notice.type === 'DRESSCODE_POLL_OPENED',
   );
-  check(
-    await action(
-      `polls/${pollId}/vote`,
-      { option_id: nextProposal.options[1].id },
-      { method: 'PUT', user: member, expected: undefined },
-    ),
-    200,
-  );
-  check(
-    await action(
-      `polls/${pollId}/vote`,
-      { option_id: nextProposal.options[0].id },
-      { method: 'PUT', expected: undefined },
-    ),
-    200,
-  );
-  const frozen = await action(
+  assert.deepEqual(openNotice.recipient_ids.sort(), [owner.id, member.id, late.id].sort());
+  check(await cast(round, outsider, 0), 404);
+  check(await cast(round, late, 0), 200);
+  const voteKey = randomUUID();
+  const vote = await cast(round, member, 0, voteKey);
+  check(vote, 200);
+  const voteReplay = await cast(round, member, 0, voteKey);
+  check(voteReplay, 200);
+  assert.deepEqual(voteReplay.body.data, vote.body.data);
+  check(await cast(round, member, 1, voteKey), 409);
+  check(await cast(round, member, 1), 200);
+  check(await cast(round, owner, 0), 200);
+  state = await read(member);
+  const live = roundOf(state, nextProposal);
+  assert.equal(live.all_voted, true);
+  assert.equal(live.tally.COLOR.total_votes, 3);
+  assert.deepEqual(live.my_answers, selections(round, 1));
+  assert.equal(live.tally.COLOR.counts[selections(round, 1).COLOR], 1);
+  const frozen = await typed(
     `proposals/${nextProposal.id}`,
     {
-      scope_type: 'ACTIVITY',
-      target_id: activityId,
-      title: 'Sửa giữa poll',
-      options: colors,
-      expected_version: 2,
+      ...draft(replaceScope, 'Sửa giữa poll'),
+      expected_version: findProposal(state, nextProposal.id).version,
     },
     { method: 'PATCH' },
   );
-  check(frozen, 409);
-  assert.equal((await read()).effective_by_activity[0].option.id, activityProposal.options[1].id);
-  await query('trip', 'UPDATE trip_members SET left_at=clock_timestamp() WHERE id=$1', [memberId]);
-  const closed = await action(`polls/${pollId}/close`, {});
-  check(closed, 200);
-  assert.equal(closed.body.data.tally.total_votes, 1);
-  check(
-    await action('decisions', {
-      proposal_id: nextProposal.id,
-      option_id: nextProposal.options[0].id,
-      expected_scope_version: 1,
-    }),
-    201,
-  );
-  assert.equal((await read()).effective_by_activity[0].option.id, nextProposal.options[0].id);
-  pass(
-    'Poll freezes options/electorate, permits vote changes, excludes departed members and preserves old decisions until confirmation',
-  );
-
-  const empty = await proposal({ scope_type: 'TRIP' }, 'Không phiếu');
-  const emptyPoll = await action('polls', {
-    proposal_id: empty.id,
-    closes_at: new Date(Date.now() + 60000).toISOString(),
-  });
-  check(emptyPoll, 201);
+  conflict(frozen, 'QUESTION_LOCKED');
+  conflict(await typed(`polls/${pollId}/close`, {}), 'REPLACEMENT_VOTE_OPEN');
+  conflict(await decide(nextProposal, 0, 1), 'REPLACEMENT_VOTE_OPEN');
+  expectColor(await read(), activityProposal, 1);
   await query(
     'trip',
-    "UPDATE dresscode_polls SET closes_at=clock_timestamp()-interval '1 second',opened_at=clock_timestamp()-interval '1 minute' WHERE id=$1",
-    [emptyPoll.body.data.id],
+    "UPDATE trip_members SET left_at=clock_timestamp(),left_reason='LEFT' WHERE id=$1",
+    [memberId],
   );
+  check(await imageFor(member), 404);
+  check(await cast(round, member, 1), 404);
+  assert.equal(
+    (
+      await notificationContext.get({
+        tripId: trip.id,
+        sourceId: openNotice.source_id,
+        recipientUserId: member.id,
+      })
+    ).allowed,
+    false,
+  );
+  await expire(round);
+  state = await read();
+  const closed = roundOf(state, nextProposal);
+  assert.equal(closed.status, 'CLOSED');
+  assert.equal(closed.cutoff_at, closed.closes_at);
+  assert.equal(closed.tally.COLOR.total_votes, 2);
+  assert.equal(closed.tally.COLOR.counts[selections(round, 1).COLOR], 0);
+  assert(closed.tally.COLOR.eligible_member_ids.includes(lateId));
+  assert(!closed.tally.COLOR.eligible_member_ids.includes(memberId));
+  const replacementVote = findProposal(state, nextProposal.id).replacement_vote;
+  assert.equal(replacementVote.eligible_voter_count, 2);
+  assert.equal(replacementVote.required_votes, 2);
+  assert.equal(replacementVote.support_count, 2);
+  assert.equal(replacementVote.has_majority, true);
+  expectColor(state, activityProposal, 1);
+  conflict(await decide(nextProposal, 1, 1), 'REPLACEMENT_MAJORITY_REQUIRED');
+  check(await decide(nextProposal, 0, 1), 201);
+  state = await read();
+  expectColor(state, nextProposal, 0);
+  const replacement = active(state, activityProposal.scope_key);
+  assert.equal(replacement.superseded_id, original.id);
+  assert.equal(replacement.origins.COLOR, 'POLL');
+  assert.equal(replacement.scope_version, 2);
+  const retired = await notificationContext.get({ tripId: trip.id, sourceVersion: version });
+  assert(retired.cancelled_source_ids.includes(openNotice.source_id));
+  pass(
+    'Replacement polls enforce immutable options, current voters, ballot replay, the full deadline and a strict majority',
+  );
+
+  const empty = await proposal(
+    { scope_type: 'TRIP', base_decision_id: firstDecision.body.data.id },
+    'Không phiếu',
+  );
+  const emptyPoll = await open(empty);
+  await expire(emptyPoll);
   const beforePreview = await snapshotDresscodeState(trip.id);
   const preview = await request(
     `${api}/clothing-notices/preview`,
     'POST',
-    { scope_type: 'ACTIVITY', target_id: activityId },
+    activityScope,
     bearer(owner),
   );
   check(preview, 200);
@@ -545,133 +695,105 @@ export async function runDresscodeWorkflowScenarios({
   assert.equal(preview.body.data.plan_version, version);
   assert.equal(preview.body.data.by_activity[0].activity_id, activityId);
   assert.deepEqual(await snapshotDresscodeState(trip.id), beforePreview);
-  assert.equal(
-    (
-      await query('trip', 'SELECT status FROM dresscode_polls WHERE id=$1', [
-        emptyPoll.body.data.id,
-      ])
-    )[0].status,
-    'OPEN',
-  );
+  assert.equal(beforePreview.typed_rounds.find((p) => p.id === emptyPoll.id).status, 'OPEN');
   pass(
-    'Clothing preview leaves expired polls, confirmed colors, votes, manual text, receipts, audit and revisions unchanged',
+    'Clothing preview leaves expired rounds, decisions, ballots, manual text, receipts, audit and revisions unchanged',
   );
   state = await read();
-  assert.equal(state.polls.find((p) => p.id === emptyPoll.body.data.id).status, 'CLOSED');
+  assert.equal(roundOf(state, empty).status, 'CLOSED');
+  assert.equal(roundOf(state, empty).tally.COLOR.total_votes, 0);
+  conflict(await decide(empty, 0, 1), 'MISSING_QUESTION_RESULT');
+  assert.equal(active(await read(), 'TRIP').id, firstDecision.body.data.id);
+
+  const tie = await proposal({ ...dayScope, base_decision_id: dayDecision.id }, 'Hòa phiếu', [
+    colorQuestion(),
+    garmentQuestion,
+  ]);
+  const tiePoll = await open(tie);
   check(
-    await action('decisions', {
-      proposal_id: empty.id,
-      option_id: empty.options[0].id,
-      expected_scope_version: 1,
-    }),
-    409,
-  );
-  const tie = await proposal({ scope_type: 'DAY', plan_date: date }, 'Hòa phiếu');
-  const tiePoll = await action('polls', {
-    proposal_id: tie.id,
-    closes_at: new Date(Date.now() + 60000).toISOString(),
-  });
-  check(tiePoll, 201);
-  check(
-    await action(
-      `polls/${tiePoll.body.data.id}/vote`,
-      { option_id: tie.options[0].id },
+    await typed(
+      `polls/${tiePoll.id}/vote`,
+      {
+        answers: [{ attribute: 'COLOR', option_id: selections(tiePoll, 0).COLOR }],
+      },
       { method: 'PUT', expected: undefined },
     ),
-    200,
+    400,
   );
-  check(
-    await action(
-      `polls/${tiePoll.body.data.id}/vote`,
-      { option_id: tie.options[1].id },
-      { method: 'PUT', expected: undefined, user: late },
-    ),
-    200,
-  );
-  const tieClosed = await action(`polls/${tiePoll.body.data.id}/close`, {});
-  check(tieClosed, 200);
-  assert.equal(tieClosed.body.data.tally.tied, true);
-  assert.equal(
-    (await read()).decisions.find((d) => d.scope_key === `DAY:${date}` && d.active).id,
-    dayDecision.id,
-  );
-  check(await action('decisions', { proposal_id: tie.id, expected_scope_version: 1 }), 400);
-  check(
-    await action('decisions', {
-      proposal_id: tie.id,
-      option_id: tie.options[0].id,
-      expected_scope_version: 1,
-    }),
-    201,
-  );
-  const a = await proposal({ scope_type: 'TRIP' }, 'Đồng thời A');
-  const b = await proposal({ scope_type: 'TRIP' }, 'Đồng thời B');
+  check(await cast(tiePoll, owner, 0), 200);
+  check(await cast(tiePoll, late, 1), 200);
+  await expire(tiePoll);
+  state = await read();
+  assert.equal(roundOf(state, tie).tally.COLOR.tied, true);
+  assert.equal(roundOf(state, tie).tally.GARMENT.tied, true);
+  assert.equal(findProposal(state, tie.id).replacement_vote.has_majority, false);
+  check(await typed('decisions', { proposal_id: tie.id, expected_scope_version: 1 }), 400);
+  conflict(await decide(tie, 0, 1), 'REPLACEMENT_MAJORITY_REQUIRED');
+  assert.equal(active(await read(), dayProposal.scope_key).id, dayDecision.id);
+
+  // First-time polls can close early after complete participation. Either tied winner can
+  // be selected, but concurrent confirmations must still create only one active version.
+  const tomorrow = new Date(Date.parse(date) + 86_400_000).toISOString().slice(0, 10);
+  const initial = await proposal({ scope_type: 'DAY', plan_date: tomorrow }, 'Đồng thời');
+  const initialPoll = await open(initial);
+  check(await cast(initialPoll, owner, 0), 200);
+  check(await typed(`polls/${initialPoll.id}/close`, {}), 409);
+  check(await cast(initialPoll, late, 1), 200);
+  check(await typed(`polls/${initialPoll.id}/close`, {}), 200);
+  const initialResult = roundOf(await read(), initial);
+  assert.equal(initialResult.status, 'CLOSED');
+  assert.equal(initialResult.tally.COLOR.tied, true);
   const simultaneousVersion = version;
   const concurrent = await Promise.all(
-    [a, b].map((p) =>
-      action(
-        'decisions',
-        {
-          proposal_id: p.id,
-          option_id: p.options[0].id,
-          expected_scope_version: 1,
-        },
-        { expected: simultaneousVersion },
-      ),
-    ),
+    [0, 1].map((index) => decide(initial, index, 0, false, { expected: simultaneousVersion })),
   );
   assert.deepEqual(concurrent.map((r) => r.status).sort(), [201, 409]);
-  assert.equal(
-    (
-      await query(
-        'trip',
-        "SELECT count(*)::integer AS n FROM dresscode_decisions WHERE trip_id=$1 AND scope_key='TRIP' AND active",
-        [trip.id],
-      )
-    )[0].n,
-    1,
+  const winners = (await read()).decisions.filter(
+    (d) => d.scope_key === initial.scope_key && d.active,
   );
+  assert.equal(winners.length, 1);
+  assert.equal(winners[0].id, concurrent.find((r) => r.status === 201).body.data.id);
   pass(
-    'Deadline closure, no-vote resolution and concurrent confirmation preserve one active version per scope',
+    'No votes and tied replacements preserve existing decisions. Concurrent initial confirmations produce one winner',
   );
 
-  await read();
   check(
     await send(
       `${root}/activities/${activityId}`,
       {
-        starts_at: new Date(new Date(start).getTime() + 86400_000).toISOString(),
-        ends_at: new Date(new Date(end).getTime() + 86400_000).toISOString(),
+        starts_at: new Date(new Date(start).getTime() + 86_400_000).toISOString(),
+        ends_at: new Date(new Date(end).getTime() + 86_400_000).toISOString(),
       },
       { method: 'PATCH' },
     ),
     200,
   );
   state = await read();
-  assert.equal(state.effective_by_activity[0].option.id, nextProposal.options[0].id);
-  assert(state.history.some((h) => h.action === 'CONTEXT_CHANGED'));
+  expectColor(state, nextProposal, 0);
+  assert.equal(effective(state).garment.mode, 'UNSET');
+  const changedContext = await notificationContext.get({ tripId: trip.id, sourceVersion: version });
+  assert(
+    changedContext.notifications.some((notice) => notice.type === 'DRESSCODE_CONTEXT_CHANGED'),
+  );
   const cancellation = await proposal(
-    { scope_type: 'ACTIVITY', target_id: activityId },
+    { ...activityScope, base_decision_id: replacement.id },
     'Sẽ bị hủy',
   );
-  const cancellationPoll = await action('polls', {
-    proposal_id: cancellation.id,
-    closes_at: new Date(Date.now() + 60000).toISOString(),
-  });
-  check(cancellationPoll, 201);
+  const cancellationPoll = await open(cancellation);
   check(
     await send(`${root}/activities/${activityId}`, { confirmed: true }, { method: 'DELETE' }),
     200,
   );
   state = await read();
-  assert.equal(state.polls.find((p) => p.id === cancellationPoll.body.data.id).status, 'CANCELLED');
-  assert(
-    state.decisions.filter((d) => d.scope_key === `ACTIVITY:${activityId}`).every((d) => !d.active),
-  );
-  assert(state.history.some((h) => h.action === 'ACTIVITY_CANCELLED'));
-  assert.equal(state.effective_by_activity.length, 0);
+  assert.equal(roundOf(state, cancellation).id, cancellationPoll.id);
+  assert.equal(roundOf(state, cancellation).status, 'CANCELLED');
+  assert.equal(findProposal(state, cancellation.id).status, 'CANCELLED');
+  const history = state.decisions.filter((d) => d.scope_key === activityProposal.scope_key);
+  assert.equal(history.length, 2);
+  assert(history.every((d) => !d.active && d.ended_at));
+  assert.deepEqual(state.effective_by_activity, {});
   pass(
-    'Rescheduling retains activity decisions with context warnings; deletion cancels polls and keeps historical decisions',
+    'Rescheduling preserves activity decisions and alerts on changed inheritance. Deletion cancels polls and retains history',
   );
 
   try {
@@ -717,8 +839,10 @@ export async function runDresscodeWorkflowScenarios({
   );
 
   await query('trip', 'UPDATE trips SET archived_at=clock_timestamp() WHERE id=$1', [trip.id]);
-  check(await request(api, 'GET', undefined, bearer(owner)), 200);
-  check(await action('proposals', { scope_type: 'TRIP', title: 'Archived', options: colors }), 409);
+  const archived = await read();
+  assert.deepEqual(archived.permissions, { can_edit: false, can_confirm: false, can_vote: false });
+  const unusedScope = { scope_type: 'SESSION', plan_date: tomorrow, session };
+  check(await typed('proposals', draft(unusedScope, 'Archived')), 409);
   pass('Archived trips allow historical reads and reject dresscode mutations');
 
   // These trusted server-side snapshots belong only to this isolated harness. No external
@@ -842,6 +966,56 @@ export async function runDresscodeWorkflowScenarios({
     400,
   );
   assert.deepEqual(await snapshotDresscodeState(noticeTrip.id), fixtureBefore);
+  // Model a genuinely historical mirror separately. Schema 2 never creates legacy rows.
+  const mirror = await transaction('trip', async (client) => {
+    const {
+      rows: [manual],
+    } = await client.query('SELECT id FROM dress_codes WHERE trip_id=$1', [noticeTrip.id]);
+    const {
+      rows: [legacy],
+    } = await client.query(
+      `INSERT INTO dresscode_proposals(trip_id,scope_type,scope_key,title,status,created_by)
+       VALUES($1,'TRIP','TRIP','Legacy decision','DRAFT',$2) RETURNING id`,
+      [noticeTrip.id, owner.id],
+    );
+    const {
+      rows: [option],
+    } = await client.query(
+      `INSERT INTO dresscode_options(proposal_id,label,colors,position)
+       VALUES($1,'Trắng',$2::jsonb,0) RETURNING id`,
+      [legacy.id, JSON.stringify(colors[0].colors)],
+    );
+    await client.query("UPDATE dresscode_proposals SET status='CONFIRMED' WHERE id=$1", [
+      legacy.id,
+    ]);
+    await client.query(
+      `INSERT INTO dresscode_decisions(trip_id,proposal_id,option_id,scope_key,scope_version,legacy_dress_code_id,decided_by)
+       VALUES($1,$2,$3,'TRIP',1,$4,$5)`,
+      [noticeTrip.id, legacy.id, option.id, manual.id, owner.id],
+    );
+    return manual.id;
+  });
+  const protectedMirror = await snapshotDresscodeState(noticeTrip.id);
+  const migratedView = await request(
+    `/api/v1/trips/${noticeTrip.id}/dresscode?schema_version=2`,
+    'GET',
+    undefined,
+    bearer(member),
+  );
+  check(migratedView, 200);
+  const legacyRecord = migratedView.body.data.legacy.find((item) => item.id === mirror);
+  assert.equal(legacyRecord.read_only, true);
+  assert.equal(legacyRecord.review_required, true);
+  conflict(
+    await send(
+      `/api/v1/trips/${noticeTrip.id}/dress-codes/${mirror}`,
+      { label: 'Không được sửa bản chốt qua API cũ' },
+      { method: 'PATCH', expected: noticeTrip.plan_version },
+    ),
+    'LEGACY_REVIEW_REQUIRED',
+  );
+  assert.deepEqual(await snapshotDresscodeState(noticeTrip.id), protectedMirror);
+  pass('The legacy editor still cannot alter a historical confirmed mirror');
   await query('trip', 'UPDATE trips SET archived_at=clock_timestamp() WHERE id=$1', [
     noticeTrip.id,
   ]);
