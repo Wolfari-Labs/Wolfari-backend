@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { apps, root, initEnvironment, readEnv, appEnvironment, services } from './config.mjs';
-import { migrate, migrationFiles } from './migrations.mjs';
+import { databaseTargets, migrateAll, migrationFiles } from './migrations.mjs';
 
 const require = createRequire(import.meta.url);
 const { validateAppEnvironment } = require('../packages/common/dist/index.js');
@@ -317,11 +317,11 @@ export async function main(args = process.argv.slice(2)) {
     return;
   }
   if (command === 'migrate') {
-    for (const service of services) {
+    const targets = await databaseTargets(services, (service) => {
       const app = apps.find((item) => item.service === service);
-      await migrate(service, configs.get(app.name).DATABASE_URL, await migrationFiles(service));
-      console.log(`PASS migration ${service}`);
-    }
+      return configs.get(app.name).DATABASE_URL;
+    });
+    await migrateAll(targets);
     return;
   }
   if (command === 'health') {

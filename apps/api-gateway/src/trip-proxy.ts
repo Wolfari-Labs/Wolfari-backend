@@ -50,6 +50,20 @@ const planPolicyValues: Record<string, number> = {
   ALL_MEMBERS: 3,
 };
 
+export function tripOverlapFilter(url: URL) {
+  const from = url.searchParams.get('overlaps_from');
+  const to = url.searchParams.get('overlaps_to');
+  if (from === null && to === null) return {};
+  const start = parseTimestamp(from);
+  const end = parseTimestamp(to);
+  const duration =
+    (BigInt(end.seconds) - BigInt(start.seconds)) * 1_000_000_000n +
+    BigInt(end.nanos - start.nanos);
+  if (duration <= 0n || duration > 400n * 86_400_000_000_000n)
+    throw new RequestError('Invalid overlap window');
+  return { overlaps_from: start, overlaps_to: end };
+}
+
 function projectMembership(value: unknown) {
   const membership = responseRecord(value);
   return {
@@ -326,7 +340,10 @@ function updateRequest(
   }
   if (Object.hasOwn(body, 'budget_amount')) {
     if (body.budget_amount === null) request.budget_amount = { clear: true };
-    else if (typeof body.budget_amount === 'string' && /^[1-9][0-9]{0,11}$/.test(body.budget_amount))
+    else if (
+      typeof body.budget_amount === 'string' &&
+      /^[1-9][0-9]{0,11}$/.test(body.budget_amount)
+    )
       request.budget_amount = { value: body.budget_amount };
     else throw new RequestError('Invalid budget');
   }
@@ -393,7 +410,7 @@ export class TripProxy {
         });
       }
       if (route.route === 'list') {
-        ensureQuery(url, ['limit', 'cursor', 'lifecycle']);
+        ensureQuery(url, ['limit', 'cursor', 'lifecycle', 'overlaps_from', 'overlaps_to']);
         const rawLimit = url.searchParams.get('limit');
         if (rawLimit !== null && !/^(?:[1-9]|[1-9]\d|100)$/.test(rawLimit))
           throw new RequestError('Invalid limit');
@@ -409,6 +426,7 @@ export class TripProxy {
             limit: rawLimit === null ? 20 : Number(rawLimit),
             ...(cursor === null ? {} : { cursor }),
             ...(lifecycle === null ? {} : { lifecycle: lifecycleValues[lifecycle] }),
+            ...tripOverlapFilter(url),
           },
           correlationId,
         );

@@ -26,6 +26,10 @@ jobs:
       - run: corepack pnpm build
       - run: corepack pnpm contracts:lint
       - run: corepack pnpm contracts:check
+      - run: corepack pnpm contracts:rest
+      - name: Protect published database migrations
+        if: github.event_name == 'pull_request'
+        run: node scripts/ci-migration-immutability.mjs "${{ github.event.pull_request.base.sha }}"
       - run: corepack pnpm contracts:test
       # Hosted Windows runners cannot run the Linux PostgreSQL image used by these suites.
       # Keep all PostgreSQL suites required on Ubuntu, and run portable tests on both systems.

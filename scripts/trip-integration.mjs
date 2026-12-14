@@ -674,6 +674,7 @@ async function main() {
   }
   if (financeReadMode) {
     const result = await runFinanceReadTests({
+      waitFor,
       request,
       query,
       account,

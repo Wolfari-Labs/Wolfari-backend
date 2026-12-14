@@ -16,6 +16,7 @@ import {
 } from './config.mjs';
 // @ts-expect-error CLI is native ESM JavaScript.
 import { migrationFiles } from './migrations.mjs';
+import { requiredMigrationCounts } from '../packages/database/src/index';
 
 describe('development configuration', () => {
   it('enables live flight tracking on a fresh checkout using only the saved Automation key', async () => {
@@ -336,46 +337,10 @@ describe('development configuration', () => {
     expect(environment('trip-workspace-service')).not.toHaveProperty('GATEWAY_AUTOMATION_SECRET');
   });
   it('verifies every baseline SQL checksum against the committed manifest', async () => {
-    for (const service of ['identity', 'trip', 'travel', 'finance', 'automation']) {
-      expect(
-        (await migrationFiles(service)).map((file: { version: string }) => file.version),
-      ).toEqual(
-        service === 'automation'
-          ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010']
-          : service === 'trip'
-            ? [
-                'V001',
-                'V002',
-                'V003',
-                'V004',
-                'V005',
-                'V006',
-                'V007',
-                'V008',
-                'V009',
-                'V010',
-                'V011',
-                'V012',
-                'V013',
-                'V014',
-                'V015',
-                'V016',
-                'V017',
-                'V018',
-                'V019',
-                'V020',
-                'V021',
-                'V022',
-                'V023',
-                'V024',
-              ]
-            : service === 'finance'
-              ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
-              : service === 'identity'
-                ? ['V001', 'V002']
-                : service === 'travel'
-                  ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
-                  : ['V001'],
+    for (const [service, count] of Object.entries(requiredMigrationCounts)) {
+      const files = await migrationFiles(service);
+      expect(files.map((file: { version: string }) => file.version)).toEqual(
+        Array.from({ length: count }, (_, i) => 'V' + String(i + 1).padStart(3, '0')),
       );
     }
   });

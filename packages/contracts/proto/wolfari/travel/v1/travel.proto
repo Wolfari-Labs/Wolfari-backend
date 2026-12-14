@@ -13,6 +13,7 @@ service TravelService {
   rpc EvaluateClothingNotices(EvaluateClothingNoticesRequest) returns (EvaluateClothingNoticesResponse);
   rpc SearchPlaces(SearchPlacesRequest) returns (SearchPlacesResponse);
   rpc GetRoute(GetRouteRequest) returns (GetRouteResponse);
+  rpc GetTransferDurations(GetTransferDurationsRequest) returns (GetTransferDurationsResponse);
   rpc GetWeather(GetWeatherRequest) returns (GetWeatherResponse);
   rpc GetRecommendation(GetRecommendationRequest) returns (GetRecommendationResponse);
   // POI-IMAGES: one stored WebP variant of a licensed POI photo (public, content-addressed).
@@ -122,6 +123,16 @@ message SearchPlacesResponse {
   repeated Place data = 1;
   ProviderMetadata meta = 2;
 }
+// Trip supplies at most 40 distinct directed driving legs from an authorized snapshot.
+message TransferLeg {
+  wolfari.common.v1.Coordinate from = 1;
+  wolfari.common.v1.Coordinate to = 2;
+}
+message TransferDuration {
+  optional int32 duration_seconds = 1; // Omitted for an unavailable route, distinct from zero.
+}
+message GetTransferDurationsRequest { repeated TransferLeg legs = 1; }
+message GetTransferDurationsResponse { repeated TransferDuration durations = 1; } // Request order.
 message GetRouteRequest {
   repeated wolfari.common.v1.Coordinate coordinates = 1;
   RouteMode mode = 2;

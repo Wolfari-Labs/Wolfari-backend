@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
+import { timestamp } from './grpc-common';
 import { captureDresscodeContext, syncDresscodeTripContext } from './dresscode/synchronization';
 import { insertPlanUpdated } from './planning/plan.events';
 import {
@@ -83,6 +84,8 @@ export interface ListTripsInput {
   limit?: unknown;
   cursor?: unknown;
   lifecycle?: unknown;
+  overlapsFrom?: Parameters<typeof timestamp>[0];
+  overlapsTo?: Parameters<typeof timestamp>[0];
 }
 
 type TripRow = {
@@ -98,6 +101,7 @@ type TripRow = {
   export_revision: number;
   archived_at: Date | string | null;
   created_at: Date | string;
+  cursor_time?: string;
   public_description: string | null;
   membership_id: string;
   membership_user_id: string;
@@ -187,13 +191,44 @@ function project(row: TripRow, now = new Date()): TripView {
   };
 }
 
-function cursorFor(actorUserId: string, lifecycle: TripLifecycle | null, row: TripRow): string {
+export function overlapWindow(input: Pick<ListTripsInput, 'overlapsFrom' | 'overlapsTo'>) {
+  const { overlapsFrom: from, overlapsTo: to } = input;
+  if (from === undefined && to === undefined) return null;
+  if (!from || !to) return fail('VALIDATION_FAILED', 400);
+  const start = timestamp(from);
+  const end = timestamp(to);
+  const duration =
+    (BigInt(to.seconds!) - BigInt(from.seconds!)) * 1_000_000_000n +
+    BigInt(to.nanos! - from.nanos!);
+  if (duration <= 0n || duration > 400n * 86_400_000_000_000n)
+    return fail('VALIDATION_FAILED', 400);
+  // Bind the exact instants to the cursor. Round the SQL lower bound down, upper
+  // bound up, to preserve strict inequalities at PostgreSQL microsecond precision.
+  const prefix = (d: Date) => d.toISOString().split('.')[0] + '.';
+  const fraction = (ns: number) => String(ns).padStart(9, '0');
+  return {
+    from: prefix(start) + fraction(from.nanos!) + 'Z',
+    to: prefix(end) + fraction(to.nanos!) + 'Z',
+    lower: prefix(start) + fraction(from.nanos!).slice(0, 6) + 'Z',
+    upper: prefix(end) + fraction(to.nanos!).slice(0, 6) + 'Z',
+    includeUpper: to.nanos! % 1000 !== 0,
+  };
+}
+type WindowFilter = ReturnType<typeof overlapWindow>;
+
+function cursorFor(
+  actorUserId: string,
+  lifecycle: TripLifecycle | null,
+  row: TripRow,
+  window: WindowFilter,
+): string {
   return Buffer.from(
     JSON.stringify({
-      version: 1,
+      version: window ? 2 : 1,
+      ...(window ? { from: window.from, to: window.to } : {}),
       actor_user_id: actorUserId,
       lifecycle,
-      created_at: iso(row.created_at),
+      created_at: row.cursor_time ?? iso(row.created_at),
       id: row.id,
     }),
   ).toString('base64url');
@@ -203,6 +238,7 @@ export function parseCursor(
   raw: unknown,
   actorUserId: string,
   lifecycle: TripLifecycle | null,
+  window: WindowFilter = null,
 ): { createdAt: string | null; id: string | null } {
   if (raw === undefined || raw === null || raw === '') return { createdAt: null, id: null };
   if (typeof raw !== 'string' || raw.length > 2048) return fail('VALIDATION_FAILED', 400);
@@ -213,18 +249,23 @@ export function parseCursor(
     if (
       !value ||
       Array.isArray(value) ||
-      Object.keys(value).sort().join(',') !== 'actor_user_id,created_at,id,lifecycle,version' ||
-      value.version !== 1 ||
+      Object.keys(value).sort().join(',') !==
+        (window
+          ? 'actor_user_id,created_at,from,id,lifecycle,to,version'
+          : 'actor_user_id,created_at,id,lifecycle,version') ||
+      value.version !== (window ? 2 : 1) ||
+      (window && (value.from !== window.from || value.to !== window.to)) ||
       value.actor_user_id !== actorUserId ||
       value.lifecycle !== lifecycle ||
       typeof value.created_at !== 'string' ||
-      Number.isNaN(Date.parse(value.created_at)) ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(?:\d{3})?Z$/.test(value.created_at) ||
       typeof value.id !== 'string' ||
       !UUID.test(value.id)
     ) {
       return fail('VALIDATION_FAILED', 400);
     }
-    return { createdAt: new Date(value.created_at).toISOString(), id: value.id.toLowerCase() };
+    instant(value.created_at);
+    return { createdAt: value.created_at, id: value.id.toLowerCase() };
   } catch (error) {
     if (error instanceof TripError) throw error;
     return fail('VALIDATION_FAILED', 400);
@@ -398,7 +439,8 @@ export class TripService {
     ) {
       return fail('VALIDATION_FAILED', 400);
     }
-    const cursor = parseCursor(input.cursor, actorUserId, lifecycle);
+    const window = overlapWindow(input);
+    const cursor = parseCursor(input.cursor, actorUserId, lifecycle, window);
     const now = new Date();
     const lifecycleSql: Record<TripLifecycle | 'DEFAULT', string> = {
       DEFAULT: 't.archived_at IS NULL',
@@ -411,6 +453,7 @@ export class TripService {
       `SELECT
          t.id,t.name,t.description,t.start_at,t.end_at,t.timezone,t.plan_edit_policy,
          t.plan_version,t.membership_revision,t.export_revision,t.archived_at,t.created_at,t.public_description,
+         to_char(t.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time,
          m.id AS membership_id,m.user_id AS membership_user_id,m.role AS membership_role,
          m.joined_at AS membership_joined_at,m.left_at AS membership_left_at,
          t.budget_amount::text AS budget_amount,t.cover_image_key,
@@ -421,16 +464,24 @@ export class TripService {
          AND ($2::timestamptz IS NULL OR (t.created_at,t.id)<($2::timestamptz,$3::uuid))
          AND $4::timestamptz IS NOT NULL
          AND ${lifecycleSql[lifecycle ?? 'DEFAULT']}
+         ${window ? `AND t.start_at ${window.includeUpper ? '<=' : '<'} $7::timestamptz AND t.end_at > $6::timestamptz` : ''}
        ORDER BY t.created_at DESC,t.id DESC
        LIMIT $5`,
-      [actorUserId, cursor.createdAt, cursor.id, now, limit + 1],
+      [
+        actorUserId,
+        cursor.createdAt,
+        cursor.id,
+        now,
+        limit + 1,
+        ...(window ? [window.lower, window.upper] : []),
+      ],
     );
     const shown = result.rows.slice(0, limit);
     const last = shown.at(-1);
     return {
       items: shown.map((row) => project(row, now)),
       next_cursor:
-        result.rows.length > limit && last ? cursorFor(actorUserId, lifecycle, last) : null,
+        result.rows.length > limit && last ? cursorFor(actorUserId, lifecycle, last, window) : null,
     };
   }
 

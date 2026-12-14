@@ -555,6 +555,16 @@
   {
     "package": "wolfari.travel.v1",
     "service": "TravelService",
+    "method": "GetTransferDurations",
+    "callers": [
+      "Trip"
+    ],
+    "deadline_ms": 1200,
+    "source": "Plan conflicts: bounded driving estimates for an authorized Trip snapshot"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
     "method": "GetWeather",
     "callers": [
       "Trip",
@@ -592,6 +602,16 @@
     ],
     "deadline_ms": 2000,
     "source": "DDL/API/Event v1.0 API039"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetPlanConflicts",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "GET /trips/{trip_id}/plan/conflicts: advisory schedule checks"
   },
   {
     "package": "wolfari.trip.v1",

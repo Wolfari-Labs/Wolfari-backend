@@ -5,6 +5,8 @@
 
 Backend cho nền tảng lập kế hoạch chuyến đi cá nhân/nhóm: tài khoản, Trip/Plan, lời mời, quỹ, thông báo và theo dõi giá. Monorepo dùng pnpm, NestJS, PostgreSQL, gRPC và RabbitMQ.
 
+Xem [hướng dẫn đồng bộ Backend và Web-new](docs/architecture/web-new-readiness.md) để kiểm tra phiên bản database, cấu hình Price Watch, đo tải và triển khai các dịch vụ.
+
 ## Bắt đầu
 
 Yêu cầu Node.js 24.x, Corepack, pnpm theo `package.json` và Docker Desktop/Compose. Chạy tại thư mục gốc:

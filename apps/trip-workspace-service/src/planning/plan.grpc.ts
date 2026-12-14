@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Metadata } from '@grpc/grpc-js';
+import type { Metadata, ServerUnaryCall } from '@grpc/grpc-js';
 import { TripV1 } from '@wolfari/contracts/grpc';
 import {
   authorizeTripCall,
@@ -8,11 +8,18 @@ import {
   patchValue,
   protobufTimestamp,
   timestamp,
+  tripRequestDeadline,
 } from '../grpc-common';
 import { fail } from '../trip-common';
 import { PlanService, type MutationResult } from './plan.service';
+import { PlanConflictsService } from './plan-conflicts.service';
 import type { ActivityView, PlanView } from './plan.projection';
 import { DressCodeService, type DressCodeResult, type DressCodeView } from './dress-code.service';
+
+export type PlanReadCall = Pick<
+  ServerUnaryCall<unknown, unknown>,
+  'getDeadline' | 'once' | 'removeListener' | 'cancelled'
+>;
 
 const source = {
   MANUAL: TripV1.EntitySource.ENTITY_SOURCE_MANUAL,
@@ -145,6 +152,7 @@ export class PlanGrpcHandlers {
     private readonly plans: PlanService,
     private readonly config: ConfigService,
     private readonly dressCodes: DressCodeService,
+    private readonly conflicts: PlanConflictsService,
   ) {}
   private call<T>(
     method: string,
@@ -158,6 +166,28 @@ export class PlanGrpcHandlers {
     return this.call('GetPlan', metadata, async () => ({
       plan: plan(await this.plans.getPlan(request.actor_user_id, request.trip_id)),
     }));
+  }
+  getPlanConflicts(
+    request: TripV1.GetPlanConflictsRequest,
+    metadata?: Metadata,
+    call?: PlanReadCall,
+  ) {
+    return this.call('GetPlanConflicts', metadata, async (correlation) => {
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      call?.once('cancelled', cancel);
+      if (call?.cancelled) cancel();
+      try {
+        return await this.conflicts.read(
+          request,
+          correlation,
+          tripRequestDeadline(call),
+          controller.signal,
+        );
+      } finally {
+        call?.removeListener('cancelled', cancel);
+      }
+    });
   }
   createActivity(
     request: TripV1.CreateActivityRequest,

@@ -749,6 +749,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/trips/{id}/plan/conflicts",
+      "document": "plan.openapi.json"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/travel/poi-images/{id}/{id}.webp",
       "document": "poi-images.openapi.json"
     },
@@ -986,7 +991,7 @@
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
     "places-proxy.ts": "9d3165ef99c6d665a8e595aadc57caaa7fb003e96762a698f1fe9411c767e682",
     "plan-items-proxy.ts": "01a037a16521c4a1f8fdbb8dc2f28cd603ea73f4a4684cc303188d89adca24c4",
-    "plan-proxy.ts": "dfbf7855ec2938719a5dbda2d27ac435c410a02c19444f945f7b04a4bd7dd532",
+    "plan-proxy.ts": "9e018adc8e952e7811497519f75ca369794506aad29559e6f87d0e02e69419ed",
     "poi-image-http.ts": "a59a28fb096b78a53526d75f0be280bc1a0cd3437733d7a3f0f52f8c076ddb39",
     "price-watch-proxy.ts": "49b0b1ba49c2b15f1bb0fd6629818c912eba72c17cf3a7ba58a40933dc94a371",
     "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",
@@ -997,7 +1002,7 @@
     "travel-proxy.ts": "9b24206f42fdaeea29641927cedb3aa4721e5cca28612cb7b4a43b5ab94c61a4",
     "trip-cover-http.ts": "abfb427c83eb760a7e8a91a5e84b503755fe9b7d8febd300358d71ea22238d96",
     "trip-http.ts": "288e49df36dda03677173353a8e908f8b013727f4f255b091be605475eed699f",
-    "trip-proxy.ts": "e2ded4a50a1988ef300f403da1419001be24b1f486e49a32e7c8c58ff0eb8e31",
+    "trip-proxy.ts": "86533cf5d3a90b126fd2d4f705db960be1eea2c270339a197f297947928ca56b",
     "trip-tools-proxy.ts": "9b676e3bb56baec0cb5012d36418c141f7f9c4d16ac1431b5ec0b1116f59d1b5"
   }
 }

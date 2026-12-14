@@ -3,8 +3,10 @@ import { resolve } from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { apps, root, initEnvironment, readEnv, databaseUrl } from './config.mjs';
 
-export const demoRoot = resolve(root, '.local/demo');
-export const project = 'wolfari-demo';
+// A benchmark owns its own manifest and volumes. Never point it at another project.
+const performance = process.env.WOLFARI_DEMO_PROFILE === 'performance';
+export const demoRoot = resolve(root, performance ? '.local/demo-performance' : '.local/demo');
+export const project = performance ? 'wolfari-demo-performance' : 'wolfari-demo';
 export const volumeNames = ['postgres_data', 'rabbitmq_data', 'minio_data'];
 export const infraPorts = {
   POSTGRES_PORT: '15432',
@@ -130,6 +132,7 @@ export const demoProviderKeys = {
   ],
 };
 export function demoProviderEnv(appName, inherited = process.env) {
+  if (performance && appName !== 'travel-intelligence-service') return {};
   return Object.fromEntries(
     (demoProviderKeys[appName] ?? []).flatMap((key) => {
       const value = inherited[key]?.trim();

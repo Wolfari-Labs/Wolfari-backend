@@ -16,7 +16,8 @@ export async function waitFor(work, timeout = 45000) {
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
 }
-export async function mailLink(email, subject, after = 0) {
+export async function mailLink(email, subject, after = 0, acceptLink) {
+  const rejected = new Set();
   return waitFor(async () => {
     const list = await (
       await fetch(publicConfig.mailpitUrl + '/api/v1/messages?limit=500', {
@@ -25,20 +26,63 @@ export async function mailLink(email, subject, after = 0) {
     ).json();
     const matches = list.messages.filter(
       (item) =>
+        !rejected.has(item.ID) &&
         item.To?.some((to) => to.Address === email) &&
         item.Subject.includes(subject) &&
         Date.parse(item.Created) >= after,
     );
     matches.sort((a, b) => Date.parse(b.Created) - Date.parse(a.Created));
-    if (!matches.length) return null;
-    const detail = await (
-      await fetch(publicConfig.mailpitUrl + '/api/v1/message/' + matches[0].ID)
-    ).json();
-    const link = detail.Text.match(/https?:\/\/[^\s]+/)?.[0];
-    if (!link || new URL(link).origin !== publicConfig.webUrl)
-      throw new Error('DEMO_MAIL_LINK_WRONG_ORIGIN');
-    return link;
+    for (const message of matches) {
+      const detail = await (
+        await fetch(publicConfig.mailpitUrl + '/api/v1/message/' + message.ID, {
+          signal: AbortSignal.timeout(5000),
+        })
+      ).json();
+      const link = detail.Text.match(/https?:\/\/[^\s]+/)?.[0];
+      if (!link || new URL(link).origin !== publicConfig.webUrl)
+        throw new Error('DEMO_MAIL_LINK_WRONG_ORIGIN');
+      if (!acceptLink || (await acceptLink(link))) return link;
+      rejected.add(message.ID);
+    }
+    return null;
   });
+}
+
+export function assertAcceptedTrip(result, tripId, role) {
+  if (result?.membership?.trip_id !== tripId)
+    throw new Error(`DEMO_ACCEPTED_TRIP_MISMATCH: accept-${role}`);
+}
+
+export async function invitationMailToken(actor, trip, invitation, requestedAt) {
+  if (!invitation?.id || invitation.trip_id !== trip.id || invitation.email !== actor.email)
+    throw new Error('DEMO_INVITATION_MISMATCH');
+  const tokenOf = (link) => new URLSearchParams(new URL(link).hash.slice(1)).get('token');
+  const link = await mailLink(
+    actor.email,
+    `Lời mời tham gia chuyến đi “${trip.name}” từ `,
+    Date.parse(requestedAt) - 1000,
+    async (candidate) => {
+      const token = tokenOf(candidate);
+      if (!token) return false;
+      // Different runs can have the same trip name. Match the immutable invitation
+      // ID using a preview before the acceptance body is saved to the journal.
+      const preview = await api(
+        '/api/v1/invitations/preview',
+        'POST',
+        { token },
+        actor,
+        undefined,
+        [200, 404, 409, 410],
+      );
+      return (
+        preview.status === 200 &&
+        preview.data.id === invitation.id &&
+        preview.data.trip_name === trip.name &&
+        preview.data.status === 'PENDING'
+      );
+    },
+  );
+  return tokenOf(link);
 }
 export async function api(path, method = 'GET', body, actor, key, expected = [200]) {
   const headers = {
@@ -79,6 +123,120 @@ async function save(path, value) {
   await writeFile(path + '.tmp', JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
   await rename(path + '.tmp', path);
 }
+
+// Each write gets its own durable key. Never replay a legacy /dress-codes
+// request with a different payload or replace an existing group's decision.
+export async function seedDresscodeGuidance({ base, tripDay, activityId, operations, step, read }) {
+  if (!activityId) throw new Error('DEMO_DRESSCODE_ACTIVITY_MISSING');
+  const guidance = [
+    {
+      scope: { scope_type: 'TRIP' },
+      title: 'Thoải mái, dễ di chuyển',
+      garment: 'Áo thun và giày thể thao',
+      instruction: 'Áo thun, quần dài hoặc short, giày thể thao. Mang thêm áo khoác mỏng.',
+    },
+    {
+      scope: { scope_type: 'DAY', plan_date: tripDay },
+      title: 'Đồ đi biển',
+      garment: 'Đồ bơi và áo chống nắng',
+      instruction:
+        'Đồ bơi, áo chống nắng, mũ rộng vành và dép. Tông trắng – xanh để chụp ảnh nhóm.',
+    },
+    {
+      scope: { scope_type: 'ACTIVITY', target_id: activityId },
+      title: 'Kín đáo, lịch sự',
+      garment: 'Áo có tay và quần hoặc váy qua gối',
+      instruction: 'Áo có tay, quần hoặc váy qua gối khi vào chùa và điểm tham quan.',
+    },
+  ];
+  const initial = await read();
+  let version = initial.plan_version;
+  const confirmed = [];
+  const preserved = [];
+  for (const [index, { scope, title, garment, instruction }] of guidance.entries()) {
+    const legacy = operations[`dress-code-${index}`];
+    // Older seeds may have persisted a receipt or stopped after the old write
+    // committed but before the local journal could mark it complete.
+    if (
+      legacy?.complete ||
+      (legacy &&
+        initial.legacy.some(
+          (item) =>
+            item.reserves_scope !== false &&
+            item.scope_type === scope.scope_type &&
+            item.label === legacy.body.label &&
+            (item.plan_date ?? null) === (scope.plan_date ?? null) &&
+            (item.activity_id ?? null) === (scope.target_id ?? null),
+        ))
+    ) {
+      preserved.push(scope.scope_type);
+      continue;
+    }
+    const proposal = await step(
+      `dresscode-v2-proposal-${index}`,
+      async () => ({
+        path: base + '/dresscode/proposals',
+        body: {
+          schema_version: 2,
+          ...scope,
+          title,
+          instruction,
+          required_attributes: ['GARMENT'],
+          questions: [
+            {
+              attribute: 'GARMENT',
+              options: [{ label: title, value: { mode: 'RECOMMENDED', name: garment } }],
+            },
+          ],
+          base_decision_id: null,
+          expected_plan_version: version,
+        },
+      }),
+      [201],
+    );
+    const decision = await step(
+      `dresscode-v2-decision-${index}`,
+      async () => {
+        // Creation returns only the proposal ID. Use the server-assigned option
+        // ID and refuse to confirm a draft someone else changed while we paused.
+        const current = await read();
+        const draft = current.proposals.find((item) => item.id === proposal.proposal_id);
+        const option = draft?.questions.find((q) => q.attribute === 'GARMENT')?.options[0];
+        if (
+          !draft?.can_confirm ||
+          draft.status !== 'DRAFT' ||
+          draft.version !== proposal.version ||
+          draft.title !== title ||
+          option?.value?.name !== garment ||
+          !option.id
+        )
+          throw new Error('DEMO_DRESSCODE_DRAFT_CHANGED');
+        return {
+          path: base + '/dresscode/decisions',
+          body: {
+            schema_version: 2,
+            proposal_id: draft.id,
+            direct: true,
+            selections: { GARMENT: option.id },
+            expected_scope_version: 0,
+            expected_plan_version: current.plan_version,
+          },
+        };
+      },
+      [201],
+    );
+    version = Math.max(version, decision.plan_version);
+    confirmed.push({ id: decision.id, proposalId: proposal.proposal_id, scope: scope.scope_type });
+  }
+  if (confirmed.length) {
+    const current = await read();
+    for (const { id, proposalId } of confirmed)
+      if (!current.decisions.some((d) => d.active && d.id === id && d.proposal_id === proposalId))
+        throw new Error('DEMO_DRESSCODE_DECISION_MISSING');
+  }
+  return { typedConfirmed: confirmed.map((d) => d.scope), legacyPreserved: preserved };
+}
+
 export async function runDemoScenarios(demo, command) {
   const report = {
     startedAt: new Date().toISOString(),
@@ -188,9 +346,12 @@ export async function runDemoScenarios(demo, command) {
       };
       await save(journalPath, state);
     }
-    async function step(name, prepare, expected = [200, 201]) {
+    async function step(name, prepare, expected = [200, 201], validate) {
       let entry = state.operations[name];
-      if (entry?.complete) return entry.result;
+      if (entry?.complete) {
+        validate?.(entry.result);
+        return entry.result;
+      }
       if (!entry) {
         const prepared = await prepare();
         entry = { ...prepared, key: prepared.body?.client_request_id ?? randomUUID() };
@@ -219,6 +380,7 @@ export async function runDemoScenarios(demo, command) {
           expected,
         );
       }
+      validate?.(result.data);
       entry.complete = true;
       entry.result = result.data;
       await save(journalPath, state);
@@ -242,23 +404,28 @@ export async function runDemoScenarios(demo, command) {
     for (const role of ['holder', 'member']) {
       const invitation = await step(`invite-${role}`, async () => ({
         path: base + '/invitations',
+        requestedAt: new Date().toISOString(),
         body: {
           invitation_type: 'EMAIL',
           email: actors[role].email,
           expected_membership_revision: (await getTrip()).membership_revision,
         },
       }));
-      await step(`accept-${role}`, async () => {
-        const link = await mailLink(
-          actors[role].email,
-          'Lời mời',
-          Date.parse(state.createdAt) - 1000,
-        );
-        const token = new URLSearchParams(new URL(link).hash.slice(1)).get('token');
-        if (!token) throw new Error('DEMO_INVITATION_TOKEN_MISSING');
-        return { path: '/api/v1/invitations/accept', actor: role, body: { token } };
-      });
-      if (!invitation) throw new Error('DEMO_INVITATION_MISSING');
+      if (!invitation?.invitation) throw new Error('DEMO_INVITATION_MISSING');
+      await step(
+        `accept-${role}`,
+        async () => {
+          const token = await invitationMailToken(
+            actors[role],
+            trip,
+            invitation.invitation,
+            state.operations[`invite-${role}`].requestedAt ?? state.createdAt,
+          );
+          return { path: '/api/v1/invitations/accept', actor: role, body: { token } };
+        },
+        [200],
+        (result) => assertAcceptedTrip(result, trip.id, role),
+      );
     }
     if (command === 'finance-price-watch') {
       pass('Setup – Holder và Member đã gia nhập Trip demo qua Gateway');
@@ -280,6 +447,12 @@ export async function runDemoScenarios(demo, command) {
       }));
       pass('Trip/Members: real EMAIL acceptance; pending EMAIL/LINK invitations');
       const plan = async () => (await api(base + '/plan', 'GET', undefined, owner)).data;
+      const tripDay = new Intl.DateTimeFormat('en-CA', {
+        timeZone: trip.timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(Date.parse(trip.start_at) + 86400000));
       for (const [index, title] of [
         'Ăn sáng cùng nhóm',
         'Tham quan thành phố',
@@ -291,53 +464,22 @@ export async function runDemoScenarios(demo, command) {
             title,
             activity_type: 'OTHER',
             position: index,
+            ...(index === 0 ? { scheduled_date: tripDay } : {}),
             expected_plan_version: (await plan()).plan_version,
           },
         }));
       }
       pass('Activity: three persistent server activities');
-      // FR-PL03: one dress code per scope so every client view has real data.
-      const tripDay = new Intl.DateTimeFormat('en-CA', {
-        timeZone: trip.timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(new Date(Date.parse(trip.start_at) + 86400000));
-      for (const [index, fields] of [
-        {
-          scope_type: 'TRIP',
-          label: 'Thoải mái, dễ di chuyển',
-          description: 'Áo thun, quần dài hoặc short, giày thể thao. Mang thêm áo khoác mỏng.',
-        },
-        {
-          scope_type: 'DAY',
-          plan_date: tripDay,
-          label: 'Đồ đi biển',
-          description:
-            'Đồ bơi, áo chống nắng, mũ rộng vành và dép. Tông trắng – xanh để chụp ảnh nhóm.',
-        },
-        {
-          scope_type: 'ACTIVITY',
-          activity_title: 'Tham quan thành phố',
-          label: 'Kín đáo, lịch sự',
-          description: 'Áo có tay, quần hoặc váy qua gối khi vào chùa và điểm tham quan.',
-        },
-      ].entries()) {
-        await step(`dress-code-${index}`, async () => {
-          const current = await plan();
-          const { activity_title: title, ...body } = fields;
-          const activity = title && current.activities.find((item) => item.title === title);
-          return {
-            path: base + '/dress-codes',
-            body: {
-              ...body,
-              ...(title ? { activity_id: activity.id } : {}),
-              expected_plan_version: current.plan_version,
-            },
-          };
-        });
-      }
-      pass('Dress code: Trip, day and Activity guidance');
+      const guidance = await seedDresscodeGuidance({
+        base,
+        tripDay,
+        activityId: state.operations['activity-1'].result.id,
+        operations: state.operations,
+        step,
+        read: async () =>
+          (await api(base + '/dresscode?schema_version=2', 'GET', undefined, owner)).data,
+      });
+      pass('Dress code: Trip, day and Activity guidance', guidance);
       const profile = (await api('/api/v1/me', 'GET', undefined, owner)).data;
       if (!profile.avatar && command === 'seed') {
         const require = createRequire(
@@ -564,6 +706,6 @@ export async function runDemoScenarios(demo, command) {
     await mkdir(resolve(demoRoot, 'reports'), { recursive: true });
     await save(resolve(demoRoot, 'reports', `${command}-latest.json`), report);
     await save(resolve(demoRoot, 'reports', `${command}-${report.runId}.json`), report);
-    console.log(`Redacted report: .local/demo/reports/${command}-latest.json`);
+    console.log('Redacted report:', resolve(demoRoot, 'reports', `${command}-latest.json`));
   }
 }

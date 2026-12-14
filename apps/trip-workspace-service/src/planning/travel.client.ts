@@ -37,6 +37,43 @@ export class TravelClient implements OnApplicationShutdown {
   get configured() {
     return !!this.client;
   }
+  transferDurations(
+    legs: TravelV1.TransferLeg[],
+    correlation: string,
+    parentDeadline: number,
+    signal: AbortSignal,
+  ): Promise<TravelV1.TransferDuration[]> {
+    const client = this.client;
+    // Keep enough of the incoming budget to return the local warnings on a slow route.
+    const deadline = Math.min(parentDeadline - 100, Date.now() + 1200);
+    if (!client || signal.aborted || deadline <= Date.now()) return Promise.resolve([]);
+    const method = service.GetTransferDurations as unknown as MethodDefinition<
+      TravelV1.GetTransferDurationsRequest,
+      TravelV1.GetTransferDurationsResponse
+    >;
+    const metadata = new Metadata();
+    metadata.set('x-caller-service', 'Trip');
+    metadata.set('x-service-secret', this.secret);
+    metadata.set('x-correlation-id', correlation);
+    return new Promise((resolve, reject) => {
+      const cancel = () => call.cancel();
+      const call = client.makeUnaryRequest(
+        method.path,
+        method.requestSerialize,
+        method.responseDeserialize,
+        { legs },
+        metadata,
+        { deadline },
+        (error, response) => {
+          signal.removeEventListener('abort', cancel);
+          if (error) return reject(error);
+          resolve(response?.durations ?? []);
+        },
+      );
+      signal.addEventListener('abort', cancel, { once: true });
+      if (signal.aborted) cancel();
+    });
+  }
   recommend(
     request: TravelV1.GetRecommendationRequest,
     correlation: string,

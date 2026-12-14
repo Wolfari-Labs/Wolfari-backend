@@ -8,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { Inject } from '@nestjs/common';
 import { FLIGHT_PRICE_PROVIDER, type FlightPriceProvider } from './travelpayouts.provider';
-import { configuredFlightProvider, liveFlightProviderReady } from './price-watch-provider';
+import { workerSettings } from './price-watch-settings';
 import {
   PriceProviderFailure,
   safeProviderFailure,
@@ -17,28 +17,6 @@ import {
   type PriceProviderResult,
 } from './price-watch-worker.domain';
 import { PriceWatchWorkerRepository } from './price-watch-worker.repository';
-
-function enabled(value: string | undefined): boolean {
-  if (value === undefined || value === '') return false;
-  if (value === 'true') return true;
-  if (value === 'false') return false;
-  throw new Error('PRICE_WATCH_WORKER_ENABLED must be true or false');
-}
-
-function integer(
-  name: string,
-  value: string | undefined,
-  fallback: number,
-  minimum: number,
-  maximum: number,
-): number {
-  const raw = value ?? String(fallback);
-  if (!/^\d+$/.test(raw)) throw new Error(`${name} must be an integer`);
-  const result = Number(raw);
-  if (!Number.isSafeInteger(result) || result < minimum || result > maximum)
-    throw new Error(`${name} is out of range`);
-  return result;
-}
 
 @Injectable()
 export class PriceWatchWorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -58,43 +36,12 @@ export class PriceWatchWorkerService implements OnApplicationBootstrap, OnApplic
     private readonly repository: PriceWatchWorkerRepository,
     @Inject(FLIGHT_PRICE_PROVIDER) private readonly provider: FlightPriceProvider,
   ) {
-    this.workerEnabled = enabled(config.get<string>('PRICE_WATCH_WORKER_ENABLED'));
-    this.pollMs = integer(
-      'PRICE_WATCH_WORKER_POLL_MS',
-      config.get<string>('PRICE_WATCH_WORKER_POLL_MS'),
-      1000,
-      100,
-      60_000,
-    );
-    this.leaseMs = integer(
-      'PRICE_WATCH_ATTEMPT_LEASE_MS',
-      config.get<string>('PRICE_WATCH_ATTEMPT_LEASE_MS'),
-      30_000,
-      1000,
-      300_000,
-    );
-    this.providerTimeoutMs = integer(
-      'PRICE_WATCH_PROVIDER_TIMEOUT_MS',
-      config.get<string>('PRICE_WATCH_PROVIDER_TIMEOUT_MS'),
-      5000,
-      50,
-      60_000,
-    );
-    this.batchSize = integer(
-      'PRICE_WATCH_WORKER_BATCH_SIZE',
-      config.get<string>('PRICE_WATCH_WORKER_BATCH_SIZE'),
-      20,
-      1,
-      100,
-    );
-    if (this.providerTimeoutMs >= this.leaseMs)
-      throw new Error('PRICE_WATCH_PROVIDER_TIMEOUT_MS must be shorter than the lease');
-    if (
-      this.workerEnabled &&
-      config.get<string>('NODE_ENV') === 'production' &&
-      !liveFlightProviderReady(config, configuredFlightProvider(config))
-    )
-      throw new Error('MOCK_FLIGHT worker cannot run in production');
+    const settings = workerSettings(config);
+    this.workerEnabled = settings.workerEnabled;
+    this.pollMs = settings.pollMs;
+    this.leaseMs = settings.leaseMs;
+    this.providerTimeoutMs = settings.providerTimeoutMs;
+    this.batchSize = settings.batchSize;
   }
 
   onApplicationBootstrap(): void {

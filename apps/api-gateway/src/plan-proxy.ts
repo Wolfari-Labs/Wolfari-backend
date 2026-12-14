@@ -29,7 +29,7 @@ import {
 
 type DressKind = 'dress-list' | 'dress-create' | 'dress-update' | 'dress-delete';
 type Route = {
-  kind: 'get' | 'create' | 'update' | 'delete' | 'reorder' | 'completion' | DressKind;
+  kind: 'get' | 'conflicts' | 'create' | 'update' | 'delete' | 'reorder' | 'completion' | DressKind;
   tripId: string;
   activityId?: string;
   dressCodeId?: string;
@@ -74,6 +74,8 @@ export function planRoute(method: string, path: string): Route | null {
   const [, tripId, group, part, completion] = match;
   let kind: Route['kind'];
   if (group === 'plan' && !part && method === 'GET') kind = 'get';
+  else if (group === 'plan' && part === 'conflicts' && !completion && method === 'GET')
+    kind = 'conflicts';
   else if (group === 'activities' && !part && method === 'POST') kind = 'create';
   else if (group === 'activities' && part === 'order' && !completion && method === 'PUT')
     kind = 'reorder';
@@ -226,6 +228,36 @@ export function projectPlan(value: unknown) {
     ...(typeof row.effective_dresscode_json === 'string' && row.effective_dresscode_json
       ? { effective_dresscode: responseRecord(JSON.parse(row.effective_dresscode_json)) }
       : {}),
+  };
+}
+export function projectPlanConflicts(row: RpcMessage) {
+  const kinds = ['OVERLAP', 'TIGHT_TRANSFER', 'LONG_DAY', 'PAST_MIDNIGHT'];
+  const seconds = (value: unknown) => (value === undefined ? null : nonNegativeInteger(value));
+  return {
+    plan_version: requiredInteger(row.plan_version),
+    travel_checked: bool(row.travel_checked),
+    items: list(row.items).map((raw) => {
+      const item = responseRecord(raw);
+      const kind = requiredString(item.kind);
+      const plan_date = calendarDateProjection(item.plan_date);
+      const activity_ids = list(item.activity_ids).map(requiredString);
+      if (
+        !kinds.includes(kind) ||
+        !plan_date ||
+        !activity_ids.length ||
+        activity_ids.some((id) => !uuid.test(id))
+      )
+        throw new Error('Invalid Plan conflict');
+      return {
+        kind,
+        plan_date,
+        activity_ids,
+        overlap_seconds: seconds(item.overlap_seconds),
+        gap_seconds: seconds(item.gap_seconds),
+        travel_seconds: seconds(item.travel_seconds),
+        planned_seconds: seconds(item.planned_seconds),
+      };
+    }),
   };
 }
 function revision(value: unknown): number {
@@ -440,11 +472,31 @@ export class PlanProxy {
       );
     }
     if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
-    const read = route.kind === 'get' || route.kind === 'dress-list';
+    const read = route.kind === 'get' || route.kind === 'conflicts' || route.kind === 'dress-list';
     const auth = await authenticate(request, response, this.validateSession, !read);
     if (!auth) return;
     try {
       ensureQuery(url, []);
+      if (route.kind === 'conflicts') {
+        if (response.destroyed) return;
+        const controller = new AbortController();
+        const cancel = () => controller.abort();
+        response.once('close', cancel);
+        try {
+          const result = await this.client.call(
+            'GetPlanConflicts',
+            { actor_user_id: auth.actorUserId, trip_id: route.tripId },
+            auth.correlationId,
+            controller.signal,
+          );
+          return json(response, 200, {
+            data: projectPlanConflicts(result),
+            meta: { correlation_id: auth.correlationId },
+          });
+        } finally {
+          response.removeListener('close', cancel);
+        }
+      }
       if (route.kind === 'get') {
         const result = await this.client.getPlan(
           { actor_user_id: auth.actorUserId, trip_id: route.tripId },

@@ -7,7 +7,7 @@ import { TripCoverService } from './trip-cover.service';
 import { PlanItemsService } from './planning/plan-items.service';
 import { DssRouteService } from './planning/dss-route.service';
 import { RecommendationService } from './planning/recommendation.service';
-import { PlanGrpcHandlers } from './planning/plan.grpc';
+import { PlanGrpcHandlers, type PlanReadCall } from './planning/plan.grpc';
 import { LocationService } from './planning/location.service';
 import { LifecycleService } from './operations/lifecycle.service';
 import { MemberProfilesService } from './membership/member-profiles.service';
@@ -236,6 +236,8 @@ export class TripGrpcController implements TripV1.TripServiceController {
         limit: request.limit,
         cursor: request.cursor,
         lifecycle,
+        overlapsFrom: request.overlaps_from,
+        overlapsTo: request.overlaps_to,
       });
       return {
         items: result.items.map(protobufTrip),
@@ -400,6 +402,14 @@ export class TripGrpcController implements TripV1.TripServiceController {
 
   getPlan(request: TripV1.GetPlanRequest, metadata?: Metadata) {
     return this.plans.getPlan(request, metadata);
+  }
+
+  getPlanConflicts(
+    request: TripV1.GetPlanConflictsRequest,
+    metadata?: Metadata,
+    call?: PlanReadCall,
+  ) {
+    return this.plans.getPlanConflicts(request, metadata, call);
   }
 
   createActivity(request: TripV1.CreateActivityRequest, metadata?: Metadata) {

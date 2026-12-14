@@ -9,6 +9,7 @@ import { PlacesService } from './places.service';
 import { PlacesController } from './places.grpc';
 import { RouteService } from './route.service';
 import { RouteController } from './route.grpc';
+import { TransferDurationsController } from './transfer-durations.grpc';
 import { WeatherService } from './weather.service';
 import { WeatherController } from './weather.grpc';
 import { RecommendationService } from './recommendation.service';
@@ -28,6 +29,7 @@ import { ClothingNoticesWeatherAdapter } from './clothing-notices/weather.adapte
     DresscodeRankingController,
     PlacesController,
     RouteController,
+    TransferDurationsController,
     WeatherController,
     RecommendationController,
     DssController,

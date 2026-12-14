@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Wolfari Trip Core API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     Gateway REST contract for creating a Trip with its Owner, listing and reading Trips by
     active membership, updating Trip metadata, and managing Plan edit policy with optimistic
@@ -287,8 +287,19 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
         - name: cursor
           in: query
-          description: Opaque cursor bound to the caller and the lifecycle filter.
+          description: Opaque cursor bound to the caller, the lifecycle filter and the overlap window.
           schema: { type: string, minLength: 1, maxLength: 4096 }
+        - name: overlaps_from
+          in: query
+          description: >-
+            With overlaps_to (both or neither), only Trips whose [start_at, end_at) overlaps
+            [overlaps_from, overlaps_to). RFC 3339 with offset. The window must be positive
+            and at most 400 days.
+          schema: { type: string, format: date-time }
+        - name: overlaps_to
+          in: query
+          description: End of the overlap window (exclusive). Required with overlaps_from.
+          schema: { type: string, format: date-time }
         - name: lifecycle
           in: query
           description: Omit to exclude archived and deleted Trips. Deleted Trips are never returned.

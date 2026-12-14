@@ -15,6 +15,14 @@ import { currentCorrelationId } from '@wolfari/common';
 import { Pool, PoolClient, PoolConfig, QueryResultRow } from 'pg';
 
 export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | 'automation';
+// Only the migration job performs full checks. Readiness stays a single version query.
+export const requiredMigrationCounts = {
+  identity: 3,
+  trip: 25,
+  travel: 10,
+  finance: 9,
+  automation: 11,
+} as const satisfies Record<DatabaseServiceName, number>;
 const DATABASE_OPTIONS = Symbol('DATABASE_OPTIONS');
 const DATABASE_NAME = Symbol('DATABASE_NAME');
 export const DATABASE_POOL = Symbol('DATABASE_POOL');
@@ -135,41 +143,10 @@ export class DatabaseProvider implements OnApplicationShutdown {
         identity.rows[0]?.role === `${this.name}_app`
       ) {
         checks.database = 'up';
-        const required =
-          this.name === 'automation'
-            ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009', 'V010']
-            : this.name === 'trip'
-              ? [
-                  'V001',
-                  'V002',
-                  'V003',
-                  'V004',
-                  'V005',
-                  'V006',
-                  'V007',
-                  'V008',
-                  'V009',
-                  'V010',
-                  'V011',
-                  'V012',
-                  'V013',
-                  'V014',
-                  'V015',
-                  'V016',
-                  'V017',
-                  'V018',
-                  'V019',
-                  'V020',
-                  'V021',
-                  'V022',
-                ]
-              : this.name === 'finance'
-                ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008']
-                : this.name === 'identity'
-                  ? ['V001', 'V002']
-                  : this.name === 'travel'
-                    ? ['V001', 'V002', 'V003', 'V004', 'V005', 'V006', 'V007', 'V008', 'V009']
-                    : ['V001'];
+        const required = Array.from(
+          { length: requiredMigrationCounts[this.name] },
+          (_, index) => 'V' + String(index + 1).padStart(3, '0'),
+        );
         const migrations = await client.query(
           'SELECT version FROM public.schema_migrations WHERE version=ANY($1::text[])',
           [required],

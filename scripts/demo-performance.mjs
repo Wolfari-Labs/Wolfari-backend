@@ -9,10 +9,13 @@ import { preparePerformanceUsers } from './performance-fixture.mjs';
 
 const profiles = {
   PERF01: { users: 5, ramp: 5, warm: 10, seconds: 30 },
+  SCHEDULE: { users: 50, ramp: 10, warm: 60, seconds: 600 },
   PERF02: { users: 50, ramp: 10, warm: 60, seconds: 600 },
 };
 const id = process.argv[2];
-if (!Object.hasOwn(profiles, id)) throw new Error('Use PERF01 or PERF02');
+if (!Object.hasOwn(profiles, id)) throw new Error('Use PERF01, PERF02 or SCHEDULE');
+const schedule = id === 'SCHEDULE';
+const labels = schedule ? ['Overlaps', 'Conflicts'] : ['Plan', 'SoQuy', 'Watch'];
 const { users, ramp, warm, seconds } = profiles[id];
 const lock = await operationLock(await loadManifest());
 try {
@@ -33,7 +36,7 @@ async function run() {
   const dir = await mkdtemp(join(reports, id + '-'));
   const csv = join(dir, 'samples.csv');
   const credentials = join(demoRoot, 'performance-sessions-' + randomUUID() + '.private.json');
-  const actors = await preparePerformanceUsers();
+  const actors = await preparePerformanceUsers({ schedule });
   await writeFile(credentials, JSON.stringify(actors.slice(0, users)), { flag: 'wx', mode: 0o600 });
   try {
     const args = [
@@ -47,6 +50,8 @@ async function run() {
       '-j',
       join(dir, 'jmeter.log'),
       '-Jfixture=' + credentials,
+      '-Jschedule=' + schedule,
+      '-Jstandard=' + !schedule,
       '-Jusers=' + users,
       '-Jramp=' + ramp,
       '-Jduration=' + (ramp + warm + seconds + 6),
@@ -88,14 +93,13 @@ async function run() {
       errors: failures,
       errorRate: failures / samples.length,
       throughputRps: samples.length / seconds,
+      p50Ms: times[Math.ceil(times.length * 0.5) - 1],
       p95Ms: times[Math.ceil(times.length * 0.95) - 1],
+      p99Ms: times[Math.ceil(times.length * 0.99) - 1],
     };
   }
   const endpoints = Object.fromEntries(
-    ['Plan', 'SoQuy', 'Watch'].map((label) => [
-      label,
-      metrics(measured.filter((r) => r.label === label)),
-    ]),
+    labels.map((label) => [label, metrics(measured.filter((r) => r.label === label))]),
   );
   const activeUsers = new Set(measured.map((r) => r.threadName)).size;
   const minThreads = Math.min(...measured.map((r) => Number(r.grpThreads)));
@@ -124,7 +128,7 @@ async function run() {
   assert.equal(activeUsers, users);
   assert.equal(minThreads, users, 'Not all users remained active throughout the measurement');
   assert.equal(result.overall.errors, 0, 'Errors during measurement');
-  if (id === 'PERF02')
+  if (id === 'PERF02' || schedule)
     assert.ok(
       Object.values(endpoints).every((m) => m.p95Ms < 2000),
       'NFR-P01 requires p95 < 2000 ms',

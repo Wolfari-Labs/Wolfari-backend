@@ -26,6 +26,7 @@ import {
   checkCachedPriceAlerts,
 } from './provider-cache-integration.mjs';
 import { checkOvertureSnapshots } from './poi-overture-integration.mjs';
+import { checkMigrationCompatibility } from './migration-compat.integration.mjs';
 
 const require = createRequire(import.meta.url);
 const { DatabaseProvider, databaseConfig } = require('../packages/database/dist/index.js');
@@ -389,6 +390,9 @@ async function main() {
   assert(!bootstrapProbe.stdout.includes('should_not_run'));
   assert.match(bootstrapProbe.stderr, /division by zero/i);
   pass('psql bootstrap dừng ngay và trả mã lỗi khi SQL thất bại');
+  stage = 'legacy-migrations';
+  await checkMigrationCompatibility(env, project);
+  pass('legacy schema repair, dry run, replay, checksum drift, preflight and preserved rows');
   stage = 'migrations';
   const files = Object.fromEntries(
     await Promise.all(services.map(async (service) => [service, await migrationFiles(service)])),
@@ -694,18 +698,13 @@ async function main() {
       (await client.query("SELECT to_regclass('public.rollback_probe') AS name")).rows[0].name,
       null,
     );
-    assert.deepEqual(await history(client, files.travel), [
-      'V001',
-      'V002',
-      'V003',
-      'V004',
-      'V005',
-      'V006',
-      'V007',
-      'V008',
-      'V009',
-    ]);
-    await client.query("INSERT INTO schema_migrations(version) VALUES('V999')");
+    assert.deepEqual(
+      await history(client, files.travel),
+      files.travel.map((f) => f.version),
+    );
+    await client.query(
+      "INSERT INTO schema_migrations(version,sha256) VALUES('V999',repeat('0',64))",
+    );
     try {
       await assert.rejects(history(client, files.travel), /UNKNOWN_OR_INVALID/);
     } finally {
@@ -746,76 +745,43 @@ async function main() {
   for (const app of apps.filter((a) => a.service)) await health(app, 'ready');
   pass('7 liveness, 5 readiness trên cổng thử nghiệm');
   stage = 'missing-migration-readiness';
-  for (const service of ['trip', 'finance']) {
+  async function expectMissing(service, version) {
     const app = apps.find((a) => a.service === service);
     await db(service, async (client) => {
-      await client.query("DELETE FROM schema_migrations WHERE version='V002'");
+      // Temporarily change only the version so restoring it preserves all original metadata.
+      const change = async (from, to) => {
+        const result = await client.query(
+          'UPDATE schema_migrations SET version=$1 WHERE version=$2',
+          [to, from],
+        );
+        assert.equal(result.rowCount, 1);
+      };
+      await change(version, 'V999');
       try {
         assert.equal((await health(app, 'ready', 503)).checks.migrations, 'missing');
       } finally {
-        await client.query("INSERT INTO schema_migrations(version) VALUES('V002')");
+        await change('V999', version);
       }
     });
     await health(app, 'ready');
   }
+  for (const service of services) await expectMissing(service, files[service].at(-1).version);
+  pass('Required latest version checked for all five services');
+  for (const service of ['trip', 'finance']) await expectMissing(service, 'V002');
   pass('Trip and Finance require V002, not merely V001, for readiness');
-  await db('trip', async (client) => {
-    await client.query("DELETE FROM schema_migrations WHERE version='V003'");
-    try {
-      assert.equal(
-        (
-          await health(
-            apps.find((a) => a.service === 'trip'),
-            'ready',
-            503,
-          )
-        ).checks.migrations,
-        'missing',
-      );
-    } finally {
-      await client.query("INSERT INTO schema_migrations(version) VALUES('V003')");
-    }
-  });
-  await health(
-    apps.find((a) => a.service === 'trip'),
-    'ready',
-  );
+  await expectMissing('trip', 'V003');
   pass('Trip day-only scheduling requires V003; legacy rows retain NULL dates');
-  const financeApp = apps.find((a) => a.service === 'finance');
+  await expectMissing('finance', 'V003');
   await db('finance', async (client) => {
-    await client.query("DELETE FROM schema_migrations WHERE version='V003'");
-    try {
-      assert.equal((await health(financeApp, 'ready', 503)).checks.migrations, 'missing');
-    } finally {
-      await client.query("INSERT INTO schema_migrations(version) VALUES('V003')");
-    }
     const { rows } = await client.query(
       "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='finance_audit_history_idx'",
     );
     assert.match(rows[0].indexdef, /fund_id, occurred_at DESC, id DESC/);
   });
-  await health(financeApp, 'ready');
   pass('Finance requires V003 and has the audit history keyset index');
-  const automationApp = apps.find((a) => a.service === 'automation');
-  await db('automation', async (client) => {
-    await client.query("DELETE FROM schema_migrations WHERE version='V005'");
-    try {
-      assert.equal((await health(automationApp, 'ready', 503)).checks.migrations, 'missing');
-    } finally {
-      await client.query("INSERT INTO schema_migrations(version) VALUES('V005')");
-    }
-  });
-  await health(automationApp, 'ready');
+  await expectMissing('automation', 'V005');
   pass('Automation requires V005 for readiness');
-  await db('automation', async (client) => {
-    await client.query("DELETE FROM schema_migrations WHERE version='V006'");
-    try {
-      assert.equal((await health(automationApp, 'ready', 503)).checks.migrations, 'missing');
-    } finally {
-      await client.query("INSERT INTO schema_migrations(version) VALUES('V006')");
-    }
-  });
-  await health(automationApp, 'ready');
+  await expectMissing('automation', 'V006');
   pass('Automation requires V006 for readiness');
   await db('automation', async (client) => {
     const indexes = await client.query(

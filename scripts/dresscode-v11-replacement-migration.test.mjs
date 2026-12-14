@@ -32,7 +32,10 @@ test(
   { timeout: 120_000 },
   async (t) => {
     await withIsolatedTripDatabase(async ({ client, files }) => {
-      assert.equal(files.at(-1).version, 'V020');
+      const expected = files.map((file) => file.version);
+      assert.ok(expected.includes('V020'));
+      const applied = await client.query('SELECT version FROM schema_migrations ORDER BY version');
+      assert.deepEqual(applied.rows.map((row) => row.version), expected);
 
       async function transaction(work) {
         await client.query('BEGIN');
