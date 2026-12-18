@@ -11,7 +11,7 @@ User=wolfari
 Group=wolfari
 WorkingDirectory=/srv/wolfari/current/Wolfari-backend
 Environment=WOLFARI_CONFIG_DIR=/etc/wolfari
-Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=PATH=/usr/local/bin:/opt/node24/bin:/usr/bin:/bin
 ExecStart=/usr/bin/env node /srv/wolfari/current/Wolfari-backend/scripts/trial.mjs start %i
 Restart=on-failure
 RestartSec=5

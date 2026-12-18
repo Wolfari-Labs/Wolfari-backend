@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error JS operator tool has no declaration file.
-import { exportable, exportRelease } from './trial-export.mjs';
+import { exportable, exportRelease, validatePlatform } from './trial-export.mjs';
 
 const backend = 'Wolfari-backend';
 const web = 'Wolfari-web-new';
@@ -18,6 +18,7 @@ async function fixture(workspace: string, name: string) {
   for (const path of [
     'package.json',
     'scripts/trial.mjs',
+    'scripts/check-release-native.mjs',
     'pnpm-lock.yaml',
     '.env',
     '.env.example',
@@ -64,6 +65,19 @@ async function fixture(workspace: string, name: string) {
 }
 
 describe('paired release handoff', () => {
+  it('requires an explicit native Linux platform for prebuilt artifacts', () => {
+    expect(validatePlatform('linux/amd64', 'linux', 'x64')).toBe('linux/amd64');
+    expect(validatePlatform('linux/arm64', 'linux', 'arm64')).toBe('linux/arm64');
+    for (const [target, os, arch] of [
+      [undefined, 'linux', 'x64'],
+      ['linux/arm64', 'linux', 'x64'],
+      ['linux/amd64', 'linux', 'arm64'],
+      ['linux/amd64', 'win32', 'x64'],
+      ['linux/amd64', 'linux', 'ia32'],
+      ['linux/x64', 'linux', 'x64'],
+    ]) expect(() => validatePlatform(target, os, arch)).toThrow('native Linux');
+  });
+
   it('excludes runtime data and credentials and preserves tracked templates and operator files', () => {
     for (const path of [
       '.env',
@@ -99,7 +113,12 @@ describe('paired release handoff', () => {
       const backendSha = await fixture(workspace, backend);
       const webSha = await fixture(workspace, web);
       const output = join(workspace, 'release.tar.gz');
-      const opts = { backendSha, webSha, prebuilt: true };
+      const platform = process.arch === 'arm64' ? 'linux/arm64' : 'linux/amd64';
+      const linux = process.platform === 'linux';
+      const opts = { backendSha, webSha, ...(linux && { prebuilt: true, platform }) };
+      await expect(
+        exportRelease(workspace, output, { backendSha, webSha, prebuilt: true }),
+      ).rejects.toThrow('native Linux');
       await expect(
         exportRelease(workspace, output, { ...opts, webSha: '0'.repeat(40) }),
       ).rejects.toThrow('checkout SHA');
@@ -107,19 +126,20 @@ describe('paired release handoff', () => {
       const receipt = JSON.parse(
         execFileSync('tar', ['-xOzf', output, 'release-manifest.json'], { encoding: 'utf8' }),
       );
-      expect(receipt.kind).toBe('paired-prebuilt-v1');
+      expect(receipt.kind).toBe(linux ? 'paired-prebuilt-v2' : 'paired-source-v1');
+      expect(receipt.platform).toBe(linux ? platform : undefined);
       expect(receipt.repositories).toEqual({ [backend]: backendSha, [web]: webSha });
-      expect(receipt.files[web + '/dist/index.html']).toMatch(/^[a-f0-9]{64}$/);
-      expect(receipt.files[backend + '/apps/api-gateway/dist/main.js']).toBeTruthy();
       expect(receipt.files[backend + '/.env.example']).toBeTruthy();
       expect(receipt.files[backend + '/.env']).toBeUndefined();
       expect(receipt.files[web + '/untracked.txt']).toBeUndefined();
-      if (process.platform === 'linux' || process.env.WOLFARI_TEST_ARCHIVE_PYTHON) {
+      if (linux) {
+        expect(receipt.files[web + '/dist/index.html']).toMatch(/^[a-f0-9]{64}$/);
+        expect(receipt.files[backend + '/apps/api-gateway/dist/main.js']).toBeTruthy();
         const dest = join(workspace, 'verified');
         const verify = (sha: string) =>
           execFileSync(
             process.env.WOLFARI_TEST_ARCHIVE_PYTHON || 'python3',
-            ['-I', 'deployment/verify-release.py', output, sha, backendSha, webSha, dest],
+            ['-I', 'deployment/verify-release.py', output, sha, backendSha, webSha, dest, platform],
             { stdio: 'pipe' },
           );
         expect(() => verify('0'.repeat(64))).toThrow();

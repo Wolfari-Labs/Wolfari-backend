@@ -1,5 +1,6 @@
 # trial.mjs selects the project from the root-owned instance marker.
 x-runtime: &runtime
+  platform: "${WOLFARI_PLATFORM:-linux/amd64}"
   restart: unless-stopped
   logging:
     driver: json-file

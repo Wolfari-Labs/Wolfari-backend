@@ -4,11 +4,11 @@ Ghi người kiểm tra, thời điểm, cặp SHA, digest, kết quả và đư
 
 ## Điều kiện để chuẩn bị VPS
 
-- [ ] Xác nhận đúng một VPS Ubuntu 24.04 AArch64. Kiểm kê CPU, RAM, disk, Docker, volume và dịch vụ hiện có. Có lối vào quản trị dự phòng và không có xung đột.
-- [ ] Xác nhận cả hai SHA main đã qua CI, job ARM64 đóng gói đúng Web-new, manifest và digest khớp. Lưu artifact đã duyệt ở nơi độc lập. Giữ deploy tắt khi chưa đến cửa sổ phát hành.
+- [ ] Xác nhận đúng một VPS OCI E5.Flex Ubuntu 24.04 x86_64, Node 24 Linux x64, pnpm 10.34.5 và MinIO Client `mc` AMD64. Kiểm kê CPU, RAM, disk, Docker, volume và dịch vụ hiện có. Có lối vào quản trị dự phòng và không có xung đột.
+- [ ] Xác nhận cả hai SHA main đã qua CI, job `package` tạo `paired-amd64` đúng Web-new, manifest `paired-prebuilt-v2` ghi `linux/amd64` và digest khớp. Lưu artifact đã duyệt ở nơi độc lập. Giữ deploy tắt khi chưa đến cửa sổ phát hành.
 - [ ] Xác nhận tài khoản vận hành, host key, SSH, reviewer, quyền sudo tối thiểu, systemd, khóa ứng dụng và kho sao lưu. Tách tài khoản tải gói khỏi tài khoản chạy ứng dụng.
 - [ ] Kiểm tra riêng DNS của wolfari, wildcard, chứng chỉ, proxy, giới hạn truy cập origin và Full (strict). Giữ nguyên các bản ghi và dịch vụ khác. Không chuyển toàn zone để xử lý một host.
-- [ ] Đưa vào máy đích bộ POI và graph Driving đã đối chiếu hash, image ARM64 tương thích, giấy phép và bản ghi nguồn. Kiểm tra đủ 5 DB, broker, 5 bucket private và quyền riêng của 4 tài khoản MinIO. Không dùng Mailpit trong production.
+- [ ] Đưa vào máy đích bộ POI và graph Driving đã đối chiếu hash, image OSRM v5.27.1 đúng digest và kiến trúc `linux/amd64`, giấy phép và bản ghi nguồn. Kiểm tra đủ 5 DB, broker, 5 bucket private và quyền riêng của 4 tài khoản MinIO. Không dùng Mailpit trong production.
 
 ## Nghiệm thu có kiểm soát
 

@@ -20,6 +20,7 @@ try {
     );
     for (const name of ['postgres', 'rabbitmq', 'minio']) {
       const service = model.services[name];
+      assert.equal(service.platform, process.env.WOLFARI_PLATFORM ?? 'linux/amd64');
       assert.equal(service.restart, 'unless-stopped');
       for (const port of service.ports) assert.equal(port.host_ip, '127.0.0.1');
       assert.equal(service.logging.options['max-size'], '10m');

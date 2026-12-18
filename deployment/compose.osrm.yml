@@ -1,7 +1,8 @@
-# Provision a matching, checksummed MLD dataset and ARM64 image before first start.
+# Vietnam MLD v5.27.1. Pin the multi-platform index and select the native deployment target.
 name: wolfari-routing
 x-router: &router
-  image: "${WOLFARI_OSRM_IMAGE:?Set an ARM64 OSRM image pinned by digest}"
+  platform: "${WOLFARI_PLATFORM:-linux/amd64}"
+  image: ghcr.io/project-osrm/osrm-backend:v5.27.1@sha256:855614a38f464b0558a2ad6eaa7cb8c139f39887da9b38b485ce453c6e6e6124
   command: ["osrm-routed", "--algorithm", "mld", "--threads", "2", "/data/vietnam.osrm"]
   restart: unless-stopped
   read_only: true

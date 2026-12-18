@@ -1,4 +1,4 @@
-name: Paired ARM64 release
+name: Paired AMD64 release
 
 on:
   push:
@@ -14,10 +14,13 @@ permissions:
   contents: read
   actions: read
 
+env:
+  TARGET_PLATFORM: linux/amd64
+
 jobs:
   package:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     outputs:
       web: ${{ steps.pair.outputs.web }}
@@ -40,26 +43,33 @@ jobs:
         id: pair
         run: |
           set -euo pipefail
-          test "$(uname -m)" = aarch64
+          test "$(uname -s -m)" = "Linux x86_64"
+          test "$(node -p 'process.platform + "/" + process.arch')" = linux/x64
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 24
           test "$(git -C Wolfari-backend rev-parse HEAD)" = "$GITHUB_SHA"
           echo "web=$(git -C Wolfari-web-new rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           corepack enable
-      - name: Build backend on ARM64 and check operator tooling
+      - name: Build backend on AMD64 and check operator tooling
         working-directory: Wolfari-backend
         run: |
           set -euo pipefail
+          test "$(corepack pnpm --version)" = 10.34.5
           corepack pnpm install --frozen-lockfile
           corepack pnpm build
           corepack pnpm contracts:rest
           corepack pnpm exec vitest run --project unit --maxWorkers=2 scripts/trial.test.ts scripts/trial-export.test.ts scripts/production-readiness.test.ts apps/api-gateway/src/readiness.controller.test.ts
           node scripts/trial-compose-check.mjs
-          node --input-type=module -e "import { DuckDBInstance } from '@duckdb/node-api'; await DuckDBInstance.create(':memory:')"
+          node scripts/check-release-native.mjs "$TARGET_PLATFORM"
+          python3 -I deployment/test-verify-release.py
           for script in deployment/*.sh; do bash -n "$script"; done
           docker compose version
-          docker build -t wolfari-minio:local infrastructure/minio
-          for ref in $(awk '/image: .*@sha256:/{print $2}' infrastructure/docker-compose.yml | grep -v mailpit); do
-            docker pull --platform linux/arm64 "$ref"
-            test "$(docker image inspect "$ref" --format '{{.Architecture}}')" = arm64
+          docker build --platform "$TARGET_PLATFORM" -t wolfari-minio:local infrastructure/minio
+          test "$(docker image inspect wolfari-minio:local --format '{{.Os}}/{{.Architecture}}')" = "$TARGET_PLATFORM"
+          osrm=$(docker compose -f deployment/compose.osrm.yml config --images | sort -u)
+          [[ "$osrm" =~ ^ghcr.io/project-osrm/osrm-backend:v5\.27\.1@sha256:[0-9a-f]{64}$ ]]
+          for ref in $(awk '/image: .*@sha256:/{print $2}' infrastructure/docker-compose.yml) "$osrm"; do
+            docker pull --platform "$TARGET_PLATFORM" "$ref"
+            test "$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')" = "$TARGET_PLATFORM"
           done
       - name: Verify API compatibility and build Web-new
         working-directory: Wolfari-web-new
@@ -67,6 +77,8 @@ jobs:
           VITE_REQUIRE_VERIFIED_EMAIL: 'true'
           VITE_DATA_MODE: api
         run: |
+          set -euo pipefail
+          test "$(corepack pnpm --version)" = 12.18.0
           corepack pnpm install --frozen-lockfile
           node scripts/gen-api.mjs --check
           corepack pnpm build
@@ -85,14 +97,17 @@ jobs:
           WEB_SHA: ${{ steps.pair.outputs.web }}
         run: |
           set -euo pipefail
-          node Wolfari-backend/scripts/trial-export.mjs --backend-sha "$GITHUB_SHA" --web-sha "$WEB_SHA" --prebuilt --output "$PWD/release.tar.gz"
+          node Wolfari-backend/scripts/trial-export.mjs --backend-sha "$GITHUB_SHA" --web-sha "$WEB_SHA" --prebuilt --platform "$TARGET_PLATFORM" --output "$PWD/release.tar.gz"
           digest=$(sha256sum release.tar.gz | cut -d' ' -f1)
-          python3 -I Wolfari-backend/deployment/verify-release.py "$PWD/release.tar.gz" "$digest" "$GITHUB_SHA" "$WEB_SHA" "$RUNNER_TEMP/verified-pair"
+          verified="$(mktemp -d)/pair"
+          python3 -I Wolfari-backend/deployment/verify-release.py "$PWD/release.tar.gz" "$digest" "$GITHUB_SHA" "$WEB_SHA" "$verified" "$TARGET_PLATFORM"
+          (cd "$verified/Wolfari-backend" && corepack pnpm install --frozen-lockfile --ignore-scripts --prod=false && node scripts/check-release-native.mjs "$TARGET_PLATFORM")
           echo "checksum=$digest" >> "$GITHUB_OUTPUT"
+          echo "Platform $TARGET_PLATFORM · paired-amd64" >> "$GITHUB_STEP_SUMMARY"
           printf 'Backend %s\n\nWeb-new %s\n\nArchive SHA256 %s\n' "$GITHUB_SHA" "$WEB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: paired-arm64
+          name: paired-amd64
           path: release.tar.gz
           if-no-files-found: error
           retention-days: 7
@@ -100,7 +115,7 @@ jobs:
   authorize:
     needs: package
     if: github.event_name == 'workflow_dispatch' && inputs.deploy && vars.DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require protected environment and successful main runs for this pair
@@ -123,12 +138,12 @@ jobs:
     concurrency:
       group: wolfari-vps
       cancel-in-progress: false
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: paired-arm64
+          name: paired-amd64
       - name: Recheck pinned releases and upload only the verified archive
         env:
           GH_TOKEN: ${{ github.token }}

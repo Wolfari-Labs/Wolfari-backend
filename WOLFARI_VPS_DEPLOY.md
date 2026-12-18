@@ -1,13 +1,29 @@
-# Triển khai Wolfari trên một VPS ARM64
+# Triển khai Wolfari trên một VPS AMD64
 
 Chỉ áp dụng cho Web-new và Backend tại `https://wolfari.thepiece.io.vn`, API cùng nguồn ở `/api/v1`. Quy trình này dành cho người vận hành sau khi được phép triển khai. Push lên main chỉ tạo bản ứng viên. Giữ `DEPLOY_ENABLED` trống hoặc `false` trong thời gian chuẩn bị.
 
-## 1. Kiểm kê trước khi thay đổi
+## 1. VPS · Kiểm kê trước khi thay đổi
 
-Mục tiêu là OCI VM.Standard.A1.Flex, Ubuntu 24.04 LTS arm64, 2 OCPU, RAM 12 GB và đĩa 150 GB. Xác nhận VM được cấp, địa chỉ IP, bản vá, đồng hồ, ổ đĩa, RAM trống và đường SSH dự phòng. Đo lại khi chạy OSRM, nhập POI, tạo PDF và sao lưu. Chưa có kết quả đo tải trên máy này.
+Theo người vận hành, máy đã tạo ở OCI ap-singapore-1, VM.Standard.E5.Flex, AMD EPYC 9J14, 4 OCPU / 8 vCPU, RAM 24 GB, swap 4 GB, boot volume 150 GB, Ubuntu 24.04.5 LTS x86_64. Chưa có container, volume, DB hay release Wolfari. Các thư mục quản trị bên dưới đã tạo trừ `incoming`. Xác nhận lại trực tiếp trước khi ghi. Đo tải khi chạy OSRM, nhập POI, tạo PDF và sao lưu.
+
+Phiên bản máy do người vận hành cung cấp gồm Docker Engine 29.10.2, Compose 5.8.1, Buildx 0.39.1, Node 24.24.0, npm 11.21.3, Corepack 0.37.0, pnpm 10.34.5, Caddy 2.11.9, Python 3.12.3 và age 1.1.1. Đặc biệt cần kiểm tra **MinIO Client** `mc` cho Linux AMD64 và đối chiếu checksum bản được duyệt. Gói cùng tên Midnight Commander không thực hiện được provisioning. Cần kết nối tải gói đã ghim, image, mã nguồn MinIO và extension postgres của DuckDB.
 
 ~~~bash
-uname -m
+uname -sm
+export PATH=/usr/local/bin:/opt/node24/bin:/usr/bin:/bin
+command -v node corepack python3 docker caddy age curl tar flock sha256sum
+readlink -f /usr/local/bin/node /usr/local/bin/corepack
+node -p 'process.platform + "/" + process.arch + " " + process.version'
+corepack --version
+corepack pnpm --version
+sudo docker version
+sudo docker compose version
+sudo docker buildx version
+sudo docker info --format '{{.OSType}}/{{.Architecture}}'
+python3 --version
+caddy version
+age --version
+mc --version
 free -h
 df -h
 sudo ss -lntup
@@ -15,31 +31,60 @@ sudo docker context show
 sudo docker ps -a
 sudo docker volume ls
 sudo systemctl list-unit-files 'wolfari*'
+sudo stat -c '%U:%G %a %N' /srv /srv/wolfari /srv/wolfari/{bin,releases,shared,data} \
+  /etc/wolfari-release /etc/wolfari-release/{approved,migrations}
+getent passwd wolfari wolfari-deploy
 ~~~
 
-Dừng nếu đã có dịch vụ, dữ liệu, volume, cấu hình, thư mục hoặc cổng trùng. Không dùng reset, prune hay ghi đè. Chỉ dùng Docker rootful trên máy đích. Cài Docker Engine và Compose plugin, Node 24 cùng Corepack trong PATH của systemd, Python 3.12, Caddy hỗ trợ trusted_proxies_strict, MinIO Client `mc`, age, curl, tar, flock và công cụ quản trị hệ thống. Kiểm tra chữ ký và kiến trúc của các gói, cho phép lấy dependency theo lockfile. Không cấp nhóm docker cho tài khoản ứng dụng hay tài khoản tải bản phát hành.
+Yêu cầu Linux x86_64, Node linux/x64 v24, Docker Linux x86_64 và PATH do root kiểm soát. Dừng nếu có xung đột dịch vụ, dữ liệu, quyền, symlink hoặc cổng. Không dùng reset, prune hay ghi đè. Chỉ dùng Docker rootful trên máy đích. Cài Docker Engine và Compose plugin, Node 24 cùng Corepack trong PATH của systemd, Python 3.12, Caddy hỗ trợ trusted_proxies_strict, MinIO Client `mc`, age, curl, tar, flock và công cụ quản trị hệ thống. Kiểm tra chữ ký và kiến trúc của các gói, cho phép lấy dependency theo lockfile. Không cấp nhóm docker cho tài khoản ứng dụng hay tài khoản tải bản phát hành.
 
 Tạo tài khoản dịch vụ hệ thống `wolfari` không đăng nhập và một tài khoản SSH riêng cho Actions, ví dụ `wolfari-deploy`. Chỉ cho tài khoản SSH ghi vào `incoming`, cấp sudo không tương tác duy nhất cho entrypoint đã kiểm duyệt. Khóa SSH không có quyền shell root, chuyển tiếp cổng hay sửa file đã chuẩn bị. Giới hạn SSH từ mạng quản trị và đường ra của runner được duyệt. Kiểm tra chính sách mạng của OCI và máy chủ trước khi mở cổng.
 
-## 2. Chuẩn bị cặp bản phát hành
+## 2. Windows và GitHub · Chuẩn bị cặp bản phát hành
 
-Trong Backend, kiểm tra **Contracts and foundation** và **CI** của Web-new trên đúng hai SHA main. Tải artifact `paired-arm64` của **Paired ARM64 release**, giải nén lớp ZIP để lấy `release.tar.gz`. Lưu hai SHA đầy đủ và SHA-256 từ phần tóm tắt của cùng lượt chạy. Xác minh độc lập rồi lưu trữ riêng vì artifact trên Actions chỉ giữ 7 ngày. Không gửi khóa, dữ liệu POI riêng, graph, bản sao DB hoặc .env qua artifact.
+**Windows** — Kiểm tra diff, không đưa `.local`, `.env`, cache, `node_modules`, graph hay output Windows vào Git. Sau khi được phép, đưa Web-new lên main trước, đợi **CI** thành công rồi đưa Backend lên main. Nếu bảo vệ nhánh yêu cầu PR, dùng PR theo cùng thứ tự. Chỉ thay đổi Web-new sẽ không kích hoạt đóng gói Backend. Có thể chạy thủ công trên main với `deploy` bỏ chọn.
 
-Trên máy mới, dùng quyền root cho các bước quản trị. Từ checkout Backend đã duyệt và đối chiếu SHA, cài hai chương trình tin cậy trước khi cho phép tài khoản SSH tải tệp. Không chạy chương trình do tài khoản tải lên tự cung cấp.
+**GitHub** — Push Backend main kích hoạt **Paired AMD64 release**. Job `package` trên `ubuntu-24.04` kiểm tra kernel x86_64, Node 24 x64, cài riêng hai lockfile với pnpm 10.34.5 và 12.18.0. Web dùng `VITE_DATA_MODE=api` và `VITE_REQUIRE_VERIFIED_EMAIL=true`. Sau smoke test cô lập, exporter dùng `--prebuilt --platform linux/amd64`, tạo manifest `paired-prebuilt-v2`. Job xác minh từng file và thử cài Backend từ gói với lifecycle scripts bị tắt. Cần quyền đọc checkout, lịch sử CI cả hai repo và quy tắc Environment. Nếu thiếu quyền hãy dừng để kiểm tra quyền truy cập.
+
+Trong Backend, kiểm tra **Contracts and foundation** và **CI** của Web-new trên đúng hai SHA main. Tải artifact `paired-amd64` của **Paired AMD64 release**, giải nén lớp ZIP để lấy `release.tar.gz`. Lưu hai SHA đầy đủ và SHA-256 từ phần tóm tắt của cùng lượt chạy. Xác minh độc lập rồi lưu trữ riêng vì artifact trên Actions chỉ giữ 7 ngày. Không gửi khóa, dữ liệu POI riêng, graph, bản sao DB hoặc .env qua artifact.
+
+**Windows** — Từ thư mục đã giải nén artifact, đối chiếu SHA-256 của tar, khác với digest lớp ZIP. Chỉ chuyển sau khi người quản trị đã thiết lập tài khoản, host key và `incoming`. Gán `$Digest` từ summary và `$Target` là đích SSH đã xác minh. Dừng nếu đích đã có tệp chưa kiểm tra.
+
+~~~powershell
+if ($Digest -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -Algorithm SHA256 .\release.tar.gz).Hash -ne $Digest) { throw 'Sai SHA-256' }
+scp -o StrictHostKeyChecking=yes .\release.tar.gz "wolfari-deploy@${Target}:/srv/wolfari/incoming/$Digest.tar.gz"
+~~~
+
+### VPS · Công cụ quản trị và chuẩn bị lần đầu
+
+Dùng Bash với quyền root cho các bước quản trị dưới đây. Từ checkout Backend đã duyệt và đối chiếu SHA, cài hai chương trình tin cậy trước khi cho phép tài khoản SSH tải tệp. Không chạy chương trình do tài khoản tải lên tự cung cấp.
 
 ~~~bash
-install -d -o root -g root -m 0755 /srv/wolfari /srv/wolfari/{bin,releases,shared,data}
+set -euo pipefail
+export PATH=/usr/local/bin:/opt/node24/bin:/usr/bin:/bin
+# Chỉ trên máy mới, sau khi kiểm tra tên tài khoản, nhóm và thư mục.
+getent passwd wolfari >/dev/null || useradd --system --user-group --no-create-home --shell /usr/sbin/nologin wolfari
+getent passwd wolfari-deploy >/dev/null || useradd --create-home --user-group --shell /bin/bash wolfari-deploy
+id wolfari
+id wolfari-deploy
+# /srv/wolfari và bin, releases, shared, data do root quản lý, mode 0755.
+# /etc/wolfari-release và approved, migrations do root quản lý, mode 0700.
+test ! -e /srv/wolfari/incoming && test ! -L /srv/wolfari/incoming || exit 1
 install -d -o wolfari-deploy -g wolfari-deploy -m 0700 /srv/wolfari/incoming
-install -d -o root -g root -m 0700 /etc/wolfari-release /etc/wolfari-release/{approved,migrations}
+test ! -e /srv/wolfari/bin/install-release.sh && test ! -e /srv/wolfari/bin/verify-release.py || exit 1
 install -o root -g root -m 0755 deployment/install-release.sh /srv/wolfari/bin/
 install -o root -g root -m 0644 deployment/verify-release.py /srv/wolfari/bin/
 ~~~
+
+Cấu hình SSH bằng khóa, tắt forwarding và kiểm tra `sudo -l -U wolfari-deploy`. Dùng `visudo` với `env_reset`, không cho giữ biến tùy ý và chỉ cho phép `wolfari-deploy ALL=(root) NOPASSWD: NOSETENV: /srv/wolfari/bin/install-release.sh`. Không cho phép sudo Bash, Node, Python, Docker hoặc thay file trong bin. Installer tự giới hạn đường dẫn, số tham số, SHA, owner và phê duyệt. Dùng tài khoản quản trị độc lập để xác minh và cấp quyền.
 
 Đặt `BE`, `WEB`, `DIGEST` bằng thông tin đã xác minh. Dùng Bash. Tải tệp vào đúng đường dẫn dưới đây bằng tài khoản tải lên. Chỉ sau khi so khớp với Actions mới tạo tệp phê duyệt. Chạy `--prepare` trước lần cài đầu tiên.
 
 ~~~bash
 set -euo pipefail
+[[ "$BE" =~ ^[0-9a-f]{40}$ && "$WEB" =~ ^[0-9a-f]{40}$ && "$DIGEST" =~ ^[0-9a-f]{64}$ ]] || exit 1
 ARCHIVE="/srv/wolfari/incoming/$DIGEST.tar.gz"
+test -f "$ARCHIVE" && test ! -L "$ARCHIVE" || exit 1
 echo "$DIGEST  $ARCHIVE" | sha256sum --check -
 install -o root -g root -m 0600 /dev/null "/etc/wolfari-release/approved/$DIGEST"
 /srv/wolfari/bin/install-release.sh "$ARCHIVE" "$DIGEST" "$BE" "$WEB" --prepare
@@ -49,7 +94,7 @@ cd "$RELEASE/Wolfari-backend"
 
 Trình cài kiểm tra manifest, cặp SHA, từng tệp, kiến trúc và dependency. Bước này chưa đổi `current`. Nếu chạy lại tạo digest khác cho cùng cặp SHA, dừng để đối chiếu. Không sửa `.prepared` hoặc ghi đè thư mục cũ.
 
-## 3. Cấu hình ngoài mã nguồn
+## 3. VPS · Cấu hình ngoài mã nguồn
 
 Chỉ tạo mới khi `/etc/wolfari` chưa tồn tại. Lưu khóa sinh ra trong kho bí mật có bản sao ngoại vi. Không chạy lại init để sửa cấu hình.
 
@@ -77,18 +122,39 @@ Sửa file riêng tại `/etc/wolfari/apps/<app>/.env` bằng trình soạn th�
 
 Sau mỗi lần sửa chạy `node scripts/trial.mjs check`. Nếu dịch vụ đang chạy, khởi động lại đúng unit bị đổi trong cửa sổ bảo trì và kiểm tra health. Cấu hình hợp lệ chưa chứng minh provider giao dịch thành công.
 
-## 4. Dữ liệu ban đầu trên máy trống
+## 4. VPS · Dữ liệu ban đầu trên máy trống
+
+Chỉ chạy sau khi xác nhận máy trống và cấu hình hợp lệ. Dùng đúng Backend của bản đã chuẩn bị. Kiểm tra ba image đều trả `linux/amd64` trước khi tạo volume.
 
 ~~~bash
 node scripts/trial.mjs check
 node scripts/trial.mjs compose config --quiet
+export WOLFARI_PLATFORM=linux/amd64
+mapfile -t refs < <(awk '/image: (postgres|rabbitmq):.*@sha256:/{print $2}' infrastructure/docker-compose.yml)
+test "${#refs[@]}" = 2 || exit 1
+for ref in "${refs[@]}"; do
+  docker pull --platform linux/amd64 "$ref"
+  test "$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64 || exit 1
+done
 node scripts/trial.mjs compose build minio
-node scripts/trial.mjs compose up -d --wait --wait-timeout 180 postgres rabbitmq minio
+test "$(docker image inspect wolfari-minio:local --format '{{.Os}}/{{.Architecture}}')" = linux/amd64 || exit 1
+node scripts/trial.mjs compose up -d --no-build --wait --wait-timeout 180 postgres rabbitmq minio
+mc --version
 node scripts/trial-storage.mjs PROVISION_PRODUCTION_STORAGE
-node scripts/trial.mjs migrate
 ~~~
 
-Chỉ chạy provisioning với MinIO mới đã xác minh. Lệnh tạo 5 bucket riêng tư và 4 tài khoản giới hạn quyền. Lệnh migrate áp dụng lịch sử cho identity, trip, travel, finance và automation. Không nhập bản dump chồng lên schema đã migrate. Với phục hồi từ backup, dùng quy trình phục hồi riêng bên dưới.
+Chỉ chạy provisioning với MinIO mới đã xác minh. Lệnh tạo 5 bucket riêng tư và 4 tài khoản giới hạn quyền. **Dừng trước migration.** Với lần khởi tạo DB trống, chỉ sau khi người vận hành duyệt riêng lịch sử migration và phương án phục hồi mới chạy `node scripts/trial.mjs migrate` cho identity, trip, travel, finance và automation. Lệnh trực tiếp này không kiểm tra marker migration của installer. Những lần cập nhật phải đi qua phê duyệt migration trong mục 5. Không nhập bản dump chồng lên schema đã migrate. Với phục hồi từ backup, dùng quy trình phục hồi riêng bên dưới.
+
+### Windows → VPS · Chuyển dữ liệu riêng
+
+Dùng kênh quản trị đã xác minh, độc lập với artifact GitHub và tài khoản deploy. Từ Backend trên Windows, đối chiếu các tệp ở `.local/dss/artifacts/data/inputs/` và `.local/osrm/vietnam-latest.osrm.*` với biên nhận `.local/production-1218/poi-vps.sha256` và `driving-vps.sha256` nếu dùng đúng bộ đã kiểm tra. Chuyển bản sao POI và Driving vào hai thư mục mới, riêng tư. Khi chuyển graph đổi **tên bản sao** từ `vietnam-latest.osrm.*` thành `vietnam.osrm.*`, giữ nguyên hậu tố và nội dung. Đặt hai biên nhận đã xác thực độc lập tại `/srv/wolfari/data/`. Không dùng tệp hash chưa kiểm chứng do bên tải lên cung cấp. Trên VPS kiểm tra đủ 4 tệp POI và 26 tệp Driving, thư mục và tệp thường do root quản lý, graph cho container đọc được.
+
+~~~bash
+(cd /srv/wolfari/data/poi && sha256sum --strict -c ../poi-vps.sha256)
+(cd /srv/wolfari/data/osrm/driving && sha256sum --strict -c ../../driving-vps.sha256)
+~~~
+
+### VPS · Nạp và kiểm tra dữ liệu
 
 Tải riêng gói Overture Việt Nam có `manifest.json`, `pois.parquet`, `golden-provinces.parquet` và `golden-sources.parquet` vào `/srv/wolfari/data/poi`. Kiểm tra SHA-256 của cả gói trước khi nhập. Ví dụ cho bản 2026-10-21.0, DuckDB cần extension postgres đúng nền tảng. Chạy từ Backend đã chuẩn bị.
 
@@ -106,35 +172,48 @@ node scripts/poi/gates.mjs "$NATIONAL" --against "$GOLDEN" --env "$TRAVEL"
 
 Đọc báo cáo `.local/poi/reports` trước khi kích hoạt. Với dữ liệu đã kiểm tra local, kỳ vọng 1.218.632 điểm trên 34 mã tỉnh/thành, 49 điểm chuẩn và không thiếu ghi công. Sau khi xác nhận mới chạy `node scripts/poi/snapshots.mjs activate "$NATIONAL" --env "$TRAVEL"`. Không tự tạo ảnh POI. Chỉ nhập ảnh có quyền sử dụng. Nếu bật DSS, phải qua kiểm tra strict cho composite và intake tương ứng, ghi rõ thư mục ranh giới tuyệt đối cùng revision riêng của từng graph và profile. Phạm vi DSS giữ Hà Nội, Quảng Ninh, Hải Phòng, Huế, Đà Nẵng và TP.HCM.
 
-Đối chiếu nguồn, phiên bản OSRM và SHA-256 của bộ MLD Việt Nam. Chép bản sao có cùng hậu tố từ `vietnam-latest.osrm.*` thành `/srv/wolfari/data/osrm/driving/vietnam.osrm.*` trên máy đích. Không sửa file gốc. Đặt `WOLFARI_OSRM_IMAGE` trong `/etc/wolfari-osrm.env` bằng tham chiếu image ARM64 đúng phiên bản kèm `@sha256`. Kiểm tra kiến trúc sau khi pull. Chỉ bật walking/cycling nếu có bộ graph tương ứng và cấu hình URL riêng cho cổng 5002/5003.
+Đối chiếu nguồn, phiên bản OSRM và SHA-256 của bộ MLD Việt Nam. Chép bản sao có cùng hậu tố từ `vietnam-latest.osrm.*` thành `/srv/wolfari/data/osrm/driving/vietnam.osrm.*` trên máy đích. Không sửa file gốc. Compose đã ghim OSRM v5.27.1 theo digest của manifest đa nền tảng. Không cần file env riêng cho image. Chỉ bật walking/cycling nếu có bộ graph tương ứng và cấu hình URL riêng cho cổng 5002/5003.
 
 ~~~bash
-docker compose --env-file /etc/wolfari-osrm.env -f deployment/compose.osrm.yml up -d driving
+docker compose -f deployment/compose.osrm.yml config --quiet
+docker compose -f deployment/compose.osrm.yml pull driving
+osrm=$(docker compose -f deployment/compose.osrm.yml config --images | sort -u)
+test "$(docker image inspect "$osrm" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64 || exit 1
+docker compose -f deployment/compose.osrm.yml up -d driving
+# Đợi graph nạp xong. Yêu cầu code Ok, distance và duration dương.
 curl -fsS 'http://127.0.0.1:5001/route/v1/driving/108.22,16.06;108.24,16.05?overview=false'
 ~~~
 
-## 5. HTTPS, dịch vụ và phê duyệt
+## 5. VPS và GitHub · HTTPS, dịch vụ và phê duyệt
 
 Xác minh không xung đột DNS và wildcard trong Cloudflare. Chỉ thêm bản ghi proxied cho `wolfari.thepiece.io.vn` vào đúng IPv4, không tạo AAAA nếu chưa có IPv6. Giữ nameserver, domain gốc, www, MX, TXT và tên khác. Dùng Full (strict) đúng hostname. Dừng nếu phải ảnh hưởng cả zone. Cấu hình bảo trì hoặc hạn chế truy cập đến khi xong nghiệm thu, cho phép đường kiểm tra HTTPS từ VPS.
 
 Cài chứng chỉ origin hợp lệ và khóa riêng cho host tại `/etc/caddy/tls/wolfari.pem` và `wolfari.key`. Cấp quyền đọc khóa cho Caddy. Tạo file root quản lý `/etc/caddy/cloudflare.caddy` với một dòng `trusted_proxies static` theo sau là các CIDR IPv4 và IPv6 Cloudflare đã xác minh. Chỉ cho IP Cloudflare vào cổng web của origin. Bỏ cache ở API và HTML, không biến đổi JS. Giảm ghi log URL chứa token. Trên máy trống cài mẫu Web-new làm Caddyfile, nếu đã có site thì ghép có kiểm duyệt, không thay file chung.
 
 ~~~bash
+# Mẫu đi cùng release tại $RELEASE/Wolfari-web-new/deploy/Caddyfile.example
 caddy validate --config /etc/caddy/Caddyfile
 systemctl reload-or-restart caddy
 install -m 0644 deployment/wolfari@.service deployment/wolfari.target deployment/wolfari-infra.service /etc/systemd/system/
 systemctl daemon-reload
+systemd-analyze verify /etc/systemd/system/{wolfari-infra.service,wolfari@.service,wolfari.target}
 systemctl enable wolfari.target
 ~~~
 
+Không khởi động target trước khi installer chuyển `current`. Sau khi ổn định cần thử reboot, kiểm tra cả bảy dịch vụ, Docker và graph. Các unit dùng PATH chung với installer. Chưa bật timer DSS khi chưa đủ dữ liệu.
+
+### GitHub · Phát hành và cập nhật
+
 Trong Backend, tạo GitHub Environment `production` giới hạn main, bắt buộc reviewer và chặn tự duyệt nếu có reviewer độc lập. Đặt biến `DEPLOY_HOST` là đích SSH thật, `DEPLOY_USER` là tài khoản tải lên. Đặt secrets `DEPLOY_SSH_KEY` và `DEPLOY_KNOWN_HOSTS` sau khi xác minh fingerprint qua kênh độc lập. Không dùng địa chỉ Cloudflare proxied làm SSH.
+
+Với mỗi bản cập nhật, kiểm tra diff của hai script tin cậy, unit, Compose, Caddy và migration so với bản đang chạy. Nếu có thay đổi, quản trị viên xét duyệt và cập nhật riêng từ nguồn tin cậy trước khi duyệt job. Chạy lại `systemctl daemon-reload` khi thay unit. Không chạy lại init, provisioning hoặc nạp lại dữ liệu mặc định. Giữ bản trước, thử phục hồi và sao lưu trước thay đổi có ảnh hưởng. Kiểm tra dịch vụ phụ thuộc vì đổi symlink ứng dụng không thay container đang chạy.
 
 1. Khi được phép phát hành, đặt biến **cấp repo** `DEPLOY_ENABLED=true`, chạy thủ công workflow Backend trên main với `deploy=true`. Kiểm tra lại cả hai CI và SHA trong summary. Nếu digest khác gói đã chuẩn bị, dừng và xác minh lại trước khi duyệt.
 2. Trong lúc job đợi reviewer, tạo phê duyệt root đúng digest nếu chưa có. Với thay đổi migration cần bản sao đã kiểm tra phục hồi và phê duyệt bổ sung tại `/etc/wolfari-release/migrations/$DIGEST`, file rỗng root 0600. Sau đó reviewer mới duyệt trên GitHub.
 3. Workflow tải đúng gói, kiểm tra lại hai đầu main rồi cài đồng bộ. Chạy `node scripts/production-readiness.mjs` từ Backend dưới `current`, kiểm tra `systemctl --failed`, nhật ký, trang /app, asset và 401 JSON từ /api/v1/auth/csrf khi chưa đăng nhập. Hoàn tất [checklist](WOLFARI_MANUAL_CHECKLIST.md) trước khi mở truy cập.
 4. Đặt lại `DEPLOY_ENABLED=false` và thu hồi file phê duyệt đúng digest sau cửa sổ phát hành. Giữ bản cũ và asset đã băm để các tab cũ tiếp tục hoạt động.
 
-## 6. Sao lưu và sự cố
+## 6. VPS và máy phục hồi · Sao lưu và sự cố
 
 Quy trình sao lưu lạnh dừng ghi và có gián đoạn. Thống nhất lịch trước khi bật. Cài `wolfari-backup.service` và `wolfari-backup.timer`, đặt `AGE_RECIPIENT` công khai trong `/etc/wolfari-backup.env`, để khóa giải mã ngoài máy và tạo `/var/backups/wolfari` quyền 0700. Thử `systemctl start wolfari-backup.service` trong bảo trì, kiểm tra dịch vụ trở lại, chuyển bản mã hóa cùng SHA-256 ra ngoài máy. Chỉ bật timer sau khi thử thành công. Timer chạy 03:00 giờ Việt Nam, không tự tải bản sao đi hoặc xóa bản cũ.
 

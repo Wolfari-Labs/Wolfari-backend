@@ -10,7 +10,7 @@ recipient=$2
 [[ "$output" = /* && "$output" = *.age && ! -e "$output" && ! -e "$output.partial" && "$recipient" = age1* ]] || exit 2
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 cd -- "$repo"
-export WOLFARI_CONFIG_DIR=/etc/wolfari
+export PATH=/usr/local/bin:/opt/node24/bin:/usr/bin:/bin WOLFARI_CONFIG_DIR=/etc/wolfari
 command -v age >/dev/null
 exec 9>/run/lock/wolfari-release.lock
 flock -n 9 || { echo 'Another backup or deployment is running.' >&2; exit 3; }

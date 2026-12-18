@@ -2,6 +2,7 @@
 Description=Encrypted cold Wolfari backup (requires provisioned recipient)
 [Service]
 Type=oneshot
+Environment=PATH=/usr/local/bin:/opt/node24/bin:/usr/bin:/bin
 TimeoutStartSec=1h
 UMask=0077
 EnvironmentFile=/etc/wolfari-backup.env

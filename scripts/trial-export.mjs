@@ -55,13 +55,23 @@ export function exportable(path) {
   );
 }
 
-export async function exportRelease(workspace, output, { backendSha, webSha, prebuilt = false }) {
+export function validatePlatform(target, os = process.platform, arch = process.arch) {
+  const expected = { 'linux/amd64': 'x64', 'linux/arm64': 'arm64' };
+  if (!Object.hasOwn(expected, target) || os !== 'linux' || arch !== expected[target])
+    throw new Error('Prebuilt release requires a matching native Linux platform');
+  return target;
+}
+
+export async function exportRelease(workspace, output, { backendSha, webSha, prebuilt = false, platform }) {
   if (!isAbsolute(output) || !output.endsWith('.tar.gz'))
     throw new Error('Use an absolute .tar.gz path');
+  if (prebuilt) validatePlatform(platform);
+  else if (platform !== undefined) throw new Error('Only prebuilt releases have a target platform');
   const scratch = await mkdtemp(join(tmpdir(), 'wolfari-release-'));
   const tree = join(scratch, 'tree');
   const manifest = {
-    kind: prebuilt ? 'paired-prebuilt-v1' : 'paired-source-v1',
+    kind: prebuilt ? 'paired-prebuilt-v2' : 'paired-source-v1',
+    ...(prebuilt ? { platform } : {}),
     repositories: { [backend]: backendSha, [web]: webSha },
     files: Object.create(null),
   };
@@ -140,7 +150,7 @@ export async function exportRelease(workspace, output, { backendSha, webSha, pre
     // a new approval just because filesystem timestamps or runner UIDs changed.
     const normalized =
       process.platform === 'linux'
-        ? ['--sort=name', '--mtime=@0', '--owner=0', '--group=0', '--numeric-owner']
+        ? ['--sort=name', '--mtime=@0', '--owner=0', '--group=0', '--numeric-owner', '--mode=go-w']
         : [];
     execFileSync('tar', [
       ...normalized,
@@ -166,6 +176,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       'web-sha': { type: 'string' },
       output: { type: 'string' },
       prebuilt: { type: 'boolean' },
+      platform: { type: 'string' },
     },
   });
   const result = await exportRelease(
@@ -175,6 +186,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       backendSha: values['backend-sha'],
       webSha: values['web-sha'],
       prebuilt: values.prebuilt,
+      platform: values.platform,
     },
   );
   console.log(JSON.stringify(result));

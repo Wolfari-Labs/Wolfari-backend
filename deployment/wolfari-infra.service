@@ -9,7 +9,7 @@ Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=/srv/wolfari/current/Wolfari-backend
 Environment=WOLFARI_CONFIG_DIR=/etc/wolfari
-Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=PATH=/usr/local/bin:/opt/node24/bin:/usr/bin:/bin
 ExecStart=/usr/bin/env node scripts/trial.mjs compose up -d --no-build --wait --wait-timeout 180 postgres rabbitmq minio
 TimeoutStartSec=210
 UMask=0077

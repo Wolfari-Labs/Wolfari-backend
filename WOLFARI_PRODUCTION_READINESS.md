@@ -1,6 +1,6 @@
 # Wolfari · Điều kiện phát hành Web-new và Backend
 
-**Bản ứng viên để kiểm tra. Chưa mở production.** Mỗi lần phát hành gắn với hai commit main và một SHA-256 của gói ARM64. Đối chiếu kết quả của đúng lượt chạy trước khi cho phép cài. Xem [hướng dẫn VPS](WOLFARI_VPS_DEPLOY.md) và [phiếu nghiệm thu](WOLFARI_MANUAL_CHECKLIST.md).
+**Bản ứng viên để kiểm tra. Chưa mở production.** Mỗi lần phát hành gắn với hai commit main và một SHA-256 của gói AMD64. Đối chiếu kết quả của đúng lượt chạy trước khi cho phép cài. Xem [hướng dẫn VPS](WOLFARI_VPS_DEPLOY.md) và [phiếu nghiệm thu](WOLFARI_MANUAL_CHECKLIST.md).
 
 ## Phạm vi
 
@@ -10,14 +10,16 @@ Profile production có ba chế độ đăng ký, yêu cầu xác minh email tr�
 
 ## Bằng chứng chuẩn bị ngày 18/12/2026
 
+Xem [kết quả chuyển sang AMD64](deployment/VERIFICATION.md) cho các phép thử mới. Bảng dưới đây lưu các lần chuẩn bị tại máy phát triển. Cần chạy lại CI trên hai SHA mới sau khi đưa thay đổi lên main. Gói cũ thiếu thông tin nền tảng sẽ bị từ chối.
+
 | Hạng mục | Trạng thái tại lúc kiểm tra | Giới hạn |
 | --- | --- | --- |
 | Kiểu API, build và kiểm tra tĩnh | PASS | 193 method/path, 30 module kiểu Web-new. Không đổi hợp đồng REST. |
 | Kiểm tra trình duyệt local | PASS | Chromium, 2 tài khoản tạm, Mailpit, xác minh, khôi phục phiên, tạo chuyến qua API, hiển thị trên Web, tìm Chợ Hàn và nhận lời mời. 7 tiến trình Backend, PostgreSQL riêng, dữ liệu 49 điểm. Chạy cấu hình local, không dùng thư thật. |
 | Dữ liệu local | PASS | 5 DB, 58 migration, bản sao sạch đã thử phục hồi. Snapshot 1.218.632 điểm, 34 mã tỉnh/thành, 49 điểm chuẩn. OSRM Driving trả tuyến thật. |
 | Caddy, cài dependency và rollback | PASS cục bộ | Caddy 2.11.9 với TLS tạm và Gateway thật trên Linux x86-64. Kiểm tra quyền đọc cấu hình và import dependency. Thử đổi bản và quay lại với systemd, HTTP giả lập. |
-| CI của bản ứng viên | Tra cứu theo SHA | [Backend](https://github.com/Wolfari-Labs/Wolfari-backend/actions/workflows/contracts.yml), [Web-new](https://github.com/Wolfari-Labs/Wolfari-web-new/actions/workflows/ci.yml), [gói ARM64](https://github.com/Wolfari-Labs/Wolfari-backend/actions/workflows/paired-release.yml). Job deploy phải bị bỏ qua khi push. |
-| OCI, DNS, Cloudflare, systemd và dung lượng thực | NOT RUN | Chưa xác nhận VPS, HTTPS thật, tải vận hành, reboot hoặc phục hồi ngoại vi. |
+| CI của bản ứng viên | Tra cứu theo SHA | [Backend](https://github.com/Wolfari-Labs/Wolfari-backend/actions/workflows/contracts.yml), [Web-new](https://github.com/Wolfari-Labs/Wolfari-web-new/actions/workflows/ci.yml), [gói AMD64](https://github.com/Wolfari-Labs/Wolfari-backend/actions/workflows/paired-release.yml). Job deploy phải bị bỏ qua khi push. |
+| OCI, DNS, Cloudflare, systemd và dung lượng thực | NOT RUN | Người vận hành đã tạo VPS E5.Flex. Chưa kiểm tra trực tiếp máy, HTTPS thật, tải vận hành, reboot hoặc phục hồi ngoại vi. |
 | Provider thật và đối soát tiền | NOT RUN | Chưa gửi thư, gọi SearchApi có phí hay giao dịch thật. Cần nghiệm thu riêng, kể cả thời tiết và thông báo. |
 | DSS nâng cao và media | Chưa đủ dữ liệu | Chưa xác nhận composite cho sáu vùng, graph đi bộ, xe đạp hoặc ảnh POI. Giữ tính năng phụ thuộc ở trạng thái tắt. |
 
