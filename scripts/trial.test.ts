@@ -1,15 +1,112 @@
 import { mkdtemp, readFile, writeFile, rm, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 // JS CLI modules are tested against disposable filesystem configuration, not a live database.
 // @ts-expect-error CLI module has no declaration file.
-import { checkTrial, initTrial, composeArgs, configDirectory, readTrialApp } from './trial.mjs';
+import { checkTrial, initTrial, composeArgs, configDirectory, readTrialApp, checkMarker, main, confirmStorage } from './trial.mjs';
+// @ts-expect-error CLI module has no declaration file.
+import { apps, appEnvironment } from './config.mjs';
 const scratch: string[] = [];
 afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   for (const path of scratch.splice(0)) await rm(path, { recursive: true, force: true });
 });
 describe('trial configuration tooling', () => {
+  it('validates a complete production configuration without contacting providers', async () => {
+    const temp = await mkdtemp(join(tmpdir(), 'wolfari-production-test-'));
+    scratch.push(temp);
+    const path = join(temp, 'config');
+    const publicUrl = 'https://wolfari.thepiece.io.vn';
+    await expect(initTrial(path, { production: true, publicUrl: 'http://localhost:5173' }))
+      .rejects.toThrow('INVALID_PUBLIC_ORIGIN');
+    vi.stubEnv('WOLFARI_CONFIG_DIR', path);
+    await main(['init', '--production', '--origin', publicUrl]);
+    const marker = await checkMarker(path);
+    expect(marker).toMatchObject({
+      profile: 'single-host-production', project: 'wolfari-production', origin: publicUrl,
+    });
+    expect(composeArgs(path, ['config', '--quiet'], marker.project)).toContain('wolfari-production');
+    await expect(checkTrial(path)).rejects.toThrow('SMTP_USER');
+    const adjust = async (name: string, replacements: Record<string, string>) => {
+      const file = join(path, 'apps', name, '.env');
+      let contents = await readFile(file, 'utf8');
+      for (const [key, value] of Object.entries(replacements)) {
+        const setting = key + '=' + JSON.stringify(value);
+        const pattern = new RegExp('^' + key + '=.*$', 'm');
+        contents = pattern.test(contents) ? contents.replace(pattern, setting) : contents + setting + '\n';
+      }
+      await writeFile(file, contents);
+    };
+    await adjust('automation-service', { SMTP_USER: 'unit-smtp', SMTP_PASSWORD: 'unit-password' });
+    const initial = await checkTrial(path);
+    expect(() => confirmStorage(initial, ['PROVISION_TRIAL_STORAGE'])).toThrow('CONFIRMATION_REQUIRED');
+    expect(() => confirmStorage(initial, ['PROVISION_PRODUCTION_STORAGE'])).not.toThrow();
+    expect(initial.get('identity-service').IDENTITY_REGISTRATION_MODE).toBe('closed');
+    expect(initial.get('finance-service').PAYOS_MODE).toBe('disabled');
+    expect(initial.get('api-gateway').TRAVEL_HTTP_URL).toBe('http://127.0.0.1:3103');
+    const identity = apps.find((a: { name: string }) => a.name === 'identity-service');
+    const isolated = appEnvironment(identity, initial.get('identity-service'), {
+      PATH: 'bin', EXPO_PUSH_ACCESS_TOKEN: 'ambient', NODE_TLS_REJECT_UNAUTHORIZED: '0',
+    });
+    expect(isolated.PATH).toBe('bin');
+    expect(isolated.EXPO_PUSH_ACCESS_TOKEN).toBeUndefined();
+    expect(isolated.NODE_TLS_REJECT_UNAUTHORIZED).toBeUndefined();
+    expect(isolated.IDENTITY_REGISTRATION_MODE).toBe('closed');
+    await adjust('identity-service', { IDENTITY_REGISTRATION_MODE: 'public' });
+    await adjust('finance-service', { PAYOS_MODE: 'live' });
+    await expect(checkTrial(path)).rejects.toThrow('PAYOS_CLIENT_ID');
+    await adjust('finance-service', {
+      PAYOS_CLIENT_ID: 'unit-client', PAYOS_API_KEY: 'unit-api-key', PAYOS_CHECKSUM_KEY: 'unit-checksum-key',
+      PAYOS_BANK_CODE: 'MB', PAYOS_ACCOUNT_NUMBER: '123456789',
+    });
+    await expect(checkTrial(path)).rejects.toThrow('PAYMENTS_REQUIRE_FINANCE_OUTBOX');
+    await adjust('finance-service', { FINANCE_OUTBOX_ENABLED: 'true' });
+    await expect(checkTrial(path)).rejects.toThrow('FINANCE_OUTBOX_PAIR_MISMATCH');
+    await adjust('api-gateway', { BANK_WEBHOOK_SEPAY_SECRET: 'h'.repeat(32) });
+    await adjust('automation-service', {
+      AUTOMATION_FINANCE_NOTIFICATION_ENABLED: 'true', AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED: 'true',
+      PRICE_WATCH_WORKER_ENABLED: 'true',
+    });
+    await expect(checkTrial(path)).rejects.toThrow('PRICE_WATCH_PROVIDER');
+    await adjust('automation-service', { SEARCHAPI_API_KEY: 'unit-search' });
+    await expect(checkTrial(path)).resolves.toBeInstanceOf(Map);
+    const byPort = new Map<string, string>();
+    for (const app of apps) {
+      const values = initial.get(app.name);
+      byPort.set(values[app.portKey], app.name);
+      expect(() => appEnvironment(app, values)).not.toThrow();
+    }
+    const request = vi.fn(async (input: string) =>
+      Response.json({ status: 'ok', service: byPort.get(new URL(input).port) }));
+    vi.stubGlobal('fetch', request);
+    await main(['health']);
+    expect(request).toHaveBeenCalledTimes(14);
+    request.mockResolvedValueOnce(Response.json({ status: 'ok', service: 'other-service' }));
+    await expect(main(['health'])).rejects.toThrow('HEALTH_FAILED:api-gateway:live');
+    for (const [app, key, bad, error] of [
+      ['api-gateway', 'BANK_WEBHOOK_SEPAY_API_KEY', 's'.repeat(32), 'BANK_WEBHOOK_SEPAY'],
+      ['identity-service', 'IDENTITY_REGISTRATION_MODE', 'auto', 'IDENTITY_REGISTRATION_MODE'],
+      ['identity-service', 'IDENTITY_ACCESS_PUBLIC_KEY', 'corrupt', 'IDENTITY_SIGNING_KEY_PAIR'],
+      ['identity-service', 'WOLFARI_DEPLOYMENT_PROFILE', 'single-host-trial', 'PROFILE_MISMATCH'],
+      ['finance-service', 'MOMO_SANDBOX_MODE', 'remote', 'FINANCE_FEATURE_FLAGS'],
+      ['finance-service', 'PAYOS_MODE', 'mock', 'FINANCE_FEATURE_FLAGS'],
+      ['automation-service', 'SMTP_HOST', 'localhost', 'SMTP_BREVO'],
+      ['automation-service', 'PRICE_WATCH_PROVIDER', 'MOCK_FLIGHT', 'PRICE_WATCH_PROVIDER'],
+      ['travel-intelligence-service', 'GATEWAY_TRAVEL_SECRET', '', 'GATEWAY_TRAVEL_SECRET'],
+      ['travel-intelligence-service', 'TRAVEL_WEATHER_MOCK', 'true', 'TRAVEL_FIXTURES'],
+      ['travel-intelligence-service', 'OSRM_URL', 'https://routing.example.org', 'OSRM_URL'],
+      ['travel-intelligence-service', 'OSRM_WALKING_URL', 'http://127.0.0.1:5001/', 'OSRM_WALKING_URL'],
+      ['travel-intelligence-service', 'DSS_CAPABILITIES_ENABLED', 'true', 'DSS_BOUNDARY_DIR'],
+    ] as const) {
+      const file = join(path, 'apps', app, '.env');
+      const before = await readFile(file, 'utf8');
+      await adjust(app, { [key]: bad });
+      await expect(checkTrial(path)).rejects.toThrow(error);
+      await writeFile(file, before);
+    }
+  }, 20_000);
   it('generates isolated secrets, refuses overwrites and fails until operator input', async () => {
     const temp = await mkdtemp(join(tmpdir(), 'wolfari-trial-test-'));
     scratch.push(temp);
@@ -33,6 +130,8 @@ describe('trial configuration tooling', () => {
         .replace('SMTP_PASSWORD=""', 'SMTP_PASSWORD="test-only"'),
     );
     const configs = await checkTrial(path);
+    expect(() => confirmStorage(configs, ['PROVISION_PRODUCTION_STORAGE'])).toThrow('CONFIRMATION_REQUIRED');
+    expect(() => confirmStorage(configs, ['PROVISION_TRIAL_STORAGE'])).not.toThrow();
     expect(configs.size).toBe(7);
     const beforeProvider = await readFile(automationPath, 'utf8');
     expect(configs.get('automation-service').AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED).toBe(

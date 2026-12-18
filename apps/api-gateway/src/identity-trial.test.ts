@@ -19,6 +19,35 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 describe('production trial Identity proxy with socket HTTP upstream (not real Identity/DB)', () => {
+  it('keeps account verification reachable while denying protected writes before verification', async () => {
+    const upstream = await listen(createServer((req, res) => {
+      req.resume();
+      res.statusCode = req.headers.authorization === 'Bearer test' ? 200 : 401;
+      res.end('{}');
+    }));
+    for (const [key, value] of Object.entries({
+      NODE_ENV: 'production', WOLFARI_DEPLOYMENT_PROFILE: 'single-host-production',
+      WOLFARI_INTERNAL_NETWORK: 'loopback', IDENTITY_HTTP_URL: upstream,
+      IDENTITY_GRPC_TARGET: '127.0.0.1:3201', GATEWAY_IDENTITY_SECRET: 'x'.repeat(64),
+      GATEWAY_CSRF_KEY: 'y'.repeat(64), WEB_ORIGIN: 'https://wolfari.thepiece.io.vn',
+      GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER: '1',
+    })) vi.stubEnv(key, value);
+    proxy = new IdentityProxy();
+    const validator = vi.spyOn(proxy, 'validateSession').mockRejectedValue({ code: 7 });
+    const gateway = await listen(createServer((req, res) => void proxy!.handle(req, res)));
+    for (const [method, path, token, expected] of [
+      ['GET', 'me', 'test', 200], ['GET', 'me', 'invalid', 401],
+      ['POST', 'auth/email-verifications', 'test', 200], ['POST', 'auth/logout', 'test', 200],
+      ['PATCH', 'me', 'test', 403], ['POST', 'me/avatar', 'test', 403],
+    ] as const) {
+      const result = await fetch(gateway + '/api/v1/' + path, {
+        method, headers: { authorization: 'Bearer ' + token, 'x-real-ip': '192.0.2.1' },
+      });
+      expect(result.status).toBe(expected);
+      await result.body?.cancel();
+    }
+    expect(validator).toHaveBeenCalledTimes(2);
+  });
   it('sets Secure cookie, strips refresh token, enforces CSRF/Origin and separates client rates', async () => {
     const upstream = await listen(
       createServer((req, res) => {

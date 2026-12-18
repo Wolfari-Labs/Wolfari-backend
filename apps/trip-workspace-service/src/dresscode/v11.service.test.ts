@@ -62,6 +62,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   let fixtureTask: Promise<void> | undefined;
   let rejectNextOutbox = false;
   let delayNextRoundClose = false;
+  let delayedCloseError: unknown;
 
   async function transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await pool.connect();
@@ -110,6 +111,12 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
                     FROM dresscode_v11_rounds WHERE id=$1`,
                     [values![0]],
                   );
+                  try {
+                    return await client.query(sql, values);
+                  } catch (error) {
+                    delayedCloseError = error;
+                    throw error;
+                  }
                 }
                 if (rejectNextOutbox && sql.includes('INSERT INTO outbox_events')) {
                   rejectNextOutbox = false;
@@ -2489,12 +2496,14 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   it('reconstructs the deadline cutoff when members leave or join before the first lazy close', async () => {
     const work = await workspace();
     const proposed = await proposal(work, ['COLOR']);
-    const roundId = await open(work, proposed, ['COLOR'], 1.2);
+    const roundId = await open(work, proposed, ['COLOR']);
     let snapshot = await state(work);
     const first = option(snapshot, proposed, roundId, 'COLOR');
     const other = option(snapshot, proposed, roundId, 'COLOR', 1);
     await vote(work, roundId, work.owner, { COLOR: first });
     await vote(work, roundId, work.member, { COLOR: other });
+    // Start the short deadline only after both ballots commit, even on a busy VM.
+    await fixtureDeadline(roundId, 0.1);
     await waitUntilDeadline(roundId);
     await leave(work, work.member);
     const afterDeadline = await join(work);
@@ -2957,14 +2966,23 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   it('retries a rolled-back early close that crosses the deadline at the SQL guard', async () => {
     const work = await workspace();
     const proposed = await proposal(work, ['COLOR']);
-    const roundId = await open(work, proposed, ['COLOR'], 1.5);
+    const roundId = await open(work, proposed, ['COLOR']);
     const snapshot = await state(work);
     const color = option(snapshot, proposed, roundId, 'COLOR');
     await vote(work, roundId, work.owner, { COLOR: color });
     await vote(work, roundId, work.member, { COLOR: color });
     const request = await input(work, 'CLOSE_POLL', { poll_id: roundId });
+    // Only the close operation should race the deadline, never ballot preparation.
+    await fixtureDeadline(roundId, 2);
+    delayedCloseError = undefined;
     delayNextRoundClose = true;
-    const result = await service.execute(request);
+    const result = await service.execute(request).finally(() => {
+      delayNextRoundClose = false;
+    });
+    expect(delayedCloseError).toMatchObject({
+      code: '23514',
+      message: 'Expired round cutoff must equal its published deadline',
+    });
     expect(await service.execute(request)).toEqual(result);
     const closed = (await state(work)).rounds.find((r) => r.id === roundId)!;
     expect(new Date(closed.cutoff_at!).getTime()).toBe(new Date(closed.closes_at).getTime());

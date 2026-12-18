@@ -1,0 +1,44 @@
+# Provision a matching, checksummed MLD dataset and ARM64 image before first start.
+name: wolfari-routing
+x-router: &router
+  image: "${WOLFARI_OSRM_IMAGE:?Set an ARM64 OSRM image pinned by digest}"
+  command: ["osrm-routed", "--algorithm", "mld", "--threads", "2", "/data/vietnam.osrm"]
+  restart: unless-stopped
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+services:
+  driving:
+    <<: *router
+    ports: ["127.0.0.1:5001:5000"]
+    volumes:
+      - type: bind
+        source: /srv/wolfari/data/osrm/driving
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+  walking:
+    <<: *router
+    profiles: ["walking"]
+    ports: ["127.0.0.1:5002:5000"]
+    volumes:
+      - type: bind
+        source: /srv/wolfari/data/osrm/walking
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+  cycling:
+    <<: *router
+    profiles: ["cycling"]
+    ports: ["127.0.0.1:5003:5000"]
+    volumes:
+      - type: bind
+        source: /srv/wolfari/data/osrm/cycling
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }

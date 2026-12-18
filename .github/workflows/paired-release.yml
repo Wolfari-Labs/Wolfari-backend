@@ -1,0 +1,157 @@
+name: Paired ARM64 release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Request production approval after both main commits pass CI
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    outputs:
+      web: ${{ steps.pair.outputs.web }}
+      checksum: ${{ steps.bundle.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Wolfari-backend
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Wolfari-Labs/Wolfari-web-new
+          ref: main
+          path: Wolfari-web-new
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Pin source pair
+        id: pair
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          test "$(git -C Wolfari-backend rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "web=$(git -C Wolfari-web-new rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          corepack enable
+      - name: Build backend on ARM64 and check operator tooling
+        working-directory: Wolfari-backend
+        run: |
+          set -euo pipefail
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm build
+          corepack pnpm contracts:rest
+          corepack pnpm exec vitest run --project unit --maxWorkers=2 scripts/trial.test.ts scripts/trial-export.test.ts scripts/production-readiness.test.ts apps/api-gateway/src/readiness.controller.test.ts
+          node scripts/trial-compose-check.mjs
+          node --input-type=module -e "import { DuckDBInstance } from '@duckdb/node-api'; await DuckDBInstance.create(':memory:')"
+          for script in deployment/*.sh; do bash -n "$script"; done
+          docker compose version
+          docker build -t wolfari-minio:local infrastructure/minio
+          for ref in $(awk '/image: .*@sha256:/{print $2}' infrastructure/docker-compose.yml | grep -v mailpit); do
+            docker pull --platform linux/arm64 "$ref"
+            test "$(docker image inspect "$ref" --format '{{.Architecture}}')" = arm64
+          done
+      - name: Verify API compatibility and build Web-new
+        working-directory: Wolfari-web-new
+        env:
+          VITE_REQUIRE_VERIFIED_EMAIL: 'true'
+          VITE_DATA_MODE: api
+        run: |
+          corepack pnpm install --frozen-lockfile
+          node scripts/gen-api.mjs --check
+          corepack pnpm build
+      - name: Exercise the API build with two isolated browser sessions and Mailpit
+        working-directory: Wolfari-backend
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/browser"
+          source "$RUNNER_TEMP/browser/bin/activate"
+          python3 -m pip install playwright==1.55.0
+          python3 -m playwright install --with-deps chromium
+          node scripts/paired-smoke.mjs
+      - name: Verify archive and publish its digest for approval
+        id: bundle
+        env:
+          WEB_SHA: ${{ steps.pair.outputs.web }}
+        run: |
+          set -euo pipefail
+          node Wolfari-backend/scripts/trial-export.mjs --backend-sha "$GITHUB_SHA" --web-sha "$WEB_SHA" --prebuilt --output "$PWD/release.tar.gz"
+          digest=$(sha256sum release.tar.gz | cut -d' ' -f1)
+          python3 -I Wolfari-backend/deployment/verify-release.py "$PWD/release.tar.gz" "$digest" "$GITHUB_SHA" "$WEB_SHA" "$RUNNER_TEMP/verified-pair"
+          echo "checksum=$digest" >> "$GITHUB_OUTPUT"
+          printf 'Backend %s\n\nWeb-new %s\n\nArchive SHA256 %s\n' "$GITHUB_SHA" "$WEB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-arm64
+          path: release.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  authorize:
+    needs: package
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require protected environment and successful main runs for this pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEB_SHA: ${{ needs.package.outputs.web }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" --jq '.protection_rules[] | select(.type=="required_reviewers") | .reviewers | length' | grep -Eq '^[1-9][0-9]*$'
+          check_ci() {
+            test "$(gh api "repos/$1/commits/main" --jq .sha)" = "$2"
+            test "$(gh api "repos/$1/actions/workflows/$3/runs?branch=main&event=push&head_sha=$2&per_page=1" --jq '.workflow_runs[0].conclusion')" = success
+          }
+          check_ci "$GITHUB_REPOSITORY" "$GITHUB_SHA" contracts.yml
+          check_ci Wolfari-Labs/Wolfari-web-new "$WEB_SHA" ci.yml
+
+  deploy:
+    needs: [package, authorize]
+    environment: production
+    concurrency:
+      group: wolfari-vps
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: paired-arm64
+      - name: Recheck pinned releases and upload only the verified archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ vars.DEPLOY_HOST }}
+          ACCOUNT: ${{ vars.DEPLOY_USER }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          WEB_SHA: ${{ needs.package.outputs.web }}
+          DIGEST: ${{ needs.package.outputs.checksum }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api repos/Wolfari-Labs/Wolfari-web-new/commits/main --jq .sha)" = "$WEB_SHA"
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ && "$WEB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          echo "$DIGEST  release.tar.gz" | sha256sum --check -
+          [[ "$ACCOUNT" =~ ^[a-z_][a-z0-9_-]*$ && "$ACCOUNT" != root && "$TARGET" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          test -n "$SSH_KEY" && test -n "$HOST_KEYS" || exit 1
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -f "$keys/key" "$keys/hosts"; rmdir "$keys"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$keys/key"
+          printf '%s\n' "$HOST_KEYS" > "$keys/hosts"
+          opts=(-o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$keys/hosts" -i "$keys/key")
+          archive="/srv/wolfari/incoming/$DIGEST.tar.gz"
+          scp "${opts[@]}" release.tar.gz "$ACCOUNT@$TARGET:$archive"
+          ssh "${opts[@]}" "$ACCOUNT@$TARGET" "sudo -n /srv/wolfari/bin/install-release.sh $archive $DIGEST $GITHUB_SHA $WEB_SHA"

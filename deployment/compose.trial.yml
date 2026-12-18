@@ -1,4 +1,4 @@
-# Always combine with infrastructure/docker-compose.yml; project must be wolfari-trial.
+# trial.mjs selects the project from the root-owned instance marker.
 x-runtime: &runtime
   restart: unless-stopped
   logging:
@@ -11,7 +11,7 @@ services:
     <<: *runtime
   rabbitmq:
     <<: *runtime
-    hostname: wolfari-trial-rabbitmq
+    hostname: ${COMPOSE_PROJECT_NAME}-rabbitmq
   minio:
     <<: *runtime
   mailpit:

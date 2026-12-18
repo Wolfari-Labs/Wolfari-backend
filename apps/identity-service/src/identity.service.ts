@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { DatabaseProvider } from '@wolfari/database';
-import { currentCorrelationId, trialEmails } from '@wolfari/common';
+import { currentCorrelationId, PRODUCTION_PROFILE, trialEmails } from '@wolfari/common';
 import { parseEventForPublish } from '@wolfari/contracts/events';
 import type { PoolClient } from 'pg';
 import { IdentityCrypto, digest, emailCodeHash, emailCodeMatches, hashPassword, newEmailCode, newSecret, openDelivery, passwordPolicy, sealDelivery, verifyPassword } from './identity-crypto';
@@ -39,9 +39,16 @@ export class IdentityService {
   private readonly linkBase: string;
   private readonly linkPaths: Record<string, string>;
   private readonly registrationAllowlist?: Set<string>;
+  private readonly publicDeployment: boolean;
   constructor(private readonly db: DatabaseProvider, config: ConfigService) {
-    if (config.get('NODE_ENV') === 'production' || process.env.NODE_ENV === 'production')
-      this.registrationAllowlist = trialEmails(config.get('IDENTITY_REGISTRATION_ALLOWLIST'));
+    const production = config.get('NODE_ENV') === 'production' || process.env.NODE_ENV === 'production';
+    this.publicDeployment = production && config.get('WOLFARI_DEPLOYMENT_PROFILE') === PRODUCTION_PROFILE;
+    if (production) {
+      const mode = this.publicDeployment ? config.get('IDENTITY_REGISTRATION_MODE') : 'allowlist';
+      if (mode === 'allowlist') this.registrationAllowlist = trialEmails(config.get('IDENTITY_REGISTRATION_ALLOWLIST'));
+      else if (mode === 'closed') this.registrationAllowlist = new Set();
+      else if (mode !== 'public') throw new Error('Invalid registration mode');
+    }
     this.crypto = new IdentityCrypto({
       IDENTITY_ACCESS_PRIVATE_KEY: config.get('IDENTITY_ACCESS_PRIVATE_KEY'),
       IDENTITY_ACCESS_PUBLIC_KEY: config.get('IDENTITY_ACCESS_PUBLIC_KEY'),
@@ -67,6 +74,17 @@ export class IdentityService {
   }
 
   private async issueEmail(client: PoolClient, user: User, purpose: 'VERIFY_EMAIL' | 'RESET_PASSWORD', actorId: string | null): Promise<void> {
+    // Callers hold the user row lock. Throttle by recipient even if requests arrive
+    // from different addresses. Keep both the response and prior valid code intact.
+    if (this.publicDeployment && (purpose === 'RESET_PASSWORD' || actorId !== null)) {
+      const recent = await client.query(
+        `SELECT 1 FROM one_time_tokens WHERE user_id=$1 AND purpose=$2
+         AND created_at > now() - interval '1 hour'
+         HAVING count(*) >= 5 OR max(created_at) > now() - interval '60 seconds'`,
+        [user.id, purpose],
+      );
+      if (recent.rowCount) return;
+    }
     const token = newSecret();
     const code = newEmailCode();
     const tokenId = randomUUID();
@@ -147,7 +165,7 @@ export class IdentityService {
     return { session_id: replacement, access_token: this.crypto.access(outcome.id, prior.family_id, outcome.system_role), refresh_token: fresh, token_type: 'Bearer', expires_in: 900, profile: this.projection(outcome) };
   }
 
-  async validateAccess(raw: unknown): Promise<{ user: User; familyId: string; expiresAt: Date }> {
+  async validateAccess(raw: unknown, allowUnverified = false): Promise<{ user: User; familyId: string; expiresAt: Date }> {
     if (typeof raw !== 'string') return fail('UNAUTHENTICATED', 401);
     const claim = this.crypto.verifyAccess(raw);
     if (!claim) return fail('UNAUTHENTICATED', 401);
@@ -155,6 +173,8 @@ export class IdentityService {
     if (user.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
     const { rows } = await this.db.query<{ ok: boolean }>(`SELECT EXISTS(SELECT 1 FROM refresh_sessions WHERE user_id=$1 AND family_id=$2 AND revoked_at IS NULL AND replaced_by_session_id IS NULL AND expires_at>now()) AS ok`, [user.id, claim.familyId]);
     if (!rows[0]?.ok) return fail('UNAUTHENTICATED', 401);
+    if (this.publicDeployment && !allowUnverified && !user.email_verified_at)
+      return fail('EMAIL_VERIFICATION_REQUIRED', 403, 'Vui lòng xác minh email để tiếp tục.');
     return { user, familyId: claim.familyId, expiresAt: claim.expiresAt };
   }
 

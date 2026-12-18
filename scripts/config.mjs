@@ -75,6 +75,8 @@ export function appEnvironment(app, values, inherited = process.env) {
   const clean = Object.fromEntries(
     Object.entries(inherited).filter(
       ([key]) =>
+        (values.NODE_ENV !== 'production' ||
+          /^(PATH|HOME|TMP|TMPDIR|TEMP|SystemRoot|WINDIR|LANG|LC_ALL|TZ|USERPROFILE)$/i.test(key)) &&
         !/^(DRESSCODE_|BANK_WEBHOOK_|GEOAPIFY_|TRAVELPAYOUTS_|SEARCHAPI_|OSRM_|DSS_ROUTE_FIXTURE$|DSS_CAPABILITIES_ENABLED$|PLACE_SELECTION_|PRICE_WATCH_|DATABASE_|PG|POSTGRES_|IDENTITY_|TRIP_|TRAVEL_|FINANCE_|AUTOMATION_|RABBITMQ_|MINIO_|MOMO_|PAYOS_|GATEWAY_|SMTP_|WOLFARI_|WEB_ORIGIN$|NODE_OPTIONS$|EXPORT_WORKER_PORT$)/i.test(
           key,
         ),
@@ -99,6 +101,7 @@ export function appEnvironment(app, values, inherited = process.env) {
     'IDENTITY_VERIFY_LINK_PATH',
     'IDENTITY_RESET_LINK_PATH',
     'IDENTITY_REGISTRATION_ALLOWLIST',
+    'IDENTITY_REGISTRATION_MODE',
   ];
   const tripKeys = [
     'DRESSCODE_FEEDBACK_SECRET',
@@ -126,9 +129,8 @@ export function appEnvironment(app, values, inherited = process.env) {
     'TRAVEL_GRPC_TARGET',
     'FINANCE_GRPC_TARGET',
     'GATEWAY_FINANCE_SECRET',
-    'GATEWAY_TRAVEL_SECRET',
-    'TRAVEL_GRPC_TARGET',
     'IDENTITY_HTTP_URL',
+    'TRAVEL_HTTP_URL',
     'IDENTITY_GRPC_TARGET',
     'GATEWAY_IDENTITY_SECRET',
     'TRIP_HTTP_URL',
@@ -398,13 +400,12 @@ export async function initEnvironment(
                 IDENTITY_GRPC_TARGET: '127.0.0.1:3201',
                 GATEWAY_IDENTITY_SECRET: shared.GATEWAY_IDENTITY_SECRET,
                 TRIP_HTTP_URL: `http://127.0.0.1:${appPort(target, 'trip-workspace-service', 'TRIP_PORT', 3102)}`,
+                TRAVEL_HTTP_URL: `http://127.0.0.1:${appPort(target, 'travel-intelligence-service', 'TRAVEL_PORT', 3103)}`,
                 FINANCE_HTTP_URL: `http://127.0.0.1:${appPort(target, 'finance-service', 'FINANCE_PORT', 3104)}`,
                 AUTOMATION_HTTP_URL: `http://127.0.0.1:${appPort(target, 'automation-service', 'AUTOMATION_PORT', 3105)}`,
                 TRAVEL_GRPC_TARGET: '127.0.0.1:3203',
                 GATEWAY_TRAVEL_SECRET: shared.GATEWAY_TRAVEL_SECRET,
                 TRIP_GRPC_TARGET: '127.0.0.1:3202',
-                TRAVEL_GRPC_TARGET: '127.0.0.1:3203',
-                GATEWAY_TRAVEL_SECRET: shared.GATEWAY_TRAVEL_SECRET,
                 GATEWAY_TRIP_SECRET: shared.GATEWAY_TRIP_SECRET,
                 AUTOMATION_GRPC_TARGET: '127.0.0.1:3205',
                 GATEWAY_AUTOMATION_SECRET: shared.GATEWAY_AUTOMATION_SECRET,

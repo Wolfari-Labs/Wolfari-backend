@@ -1,6 +1,8 @@
 [Unit]
-Description=Encrypted cold Wolfari trial backup (requires provisioned recipient)
+Description=Encrypted cold Wolfari backup (requires provisioned recipient)
 [Service]
 Type=oneshot
+TimeoutStartSec=1h
+UMask=0077
 EnvironmentFile=/etc/wolfari-backup.env
 ExecStart=/bin/bash -c 'exec /bin/bash /srv/wolfari/current/Wolfari-backend/deployment/backup.sh "/var/backups/wolfari/$(date -u +%%Y%%m%%dT%%H%%M%%SZ).age" "$AGE_RECIPIENT"'

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { Client, credentials, Metadata } from '@grpc/grpc-js';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
-import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
+import { internalNetworkModeFor, isInternalGrpcTarget, PRODUCTION_PROFILE } from '@wolfari/common';
 import {
   GRPC_CLIENT_OPTIONS,
   GRPC_LOADER_OPTIONS,
@@ -39,7 +39,8 @@ export class DresscodeNotificationClient implements OnApplicationShutdown {
       identitySecret.length < 32
     )
       throw new Error('Dresscode notification RPC configuration invalid');
-    if ((config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) === 'production')
+    if ((config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) === 'production' &&
+        config.get<string>('WOLFARI_DEPLOYMENT_PROFILE') !== PRODUCTION_PROFILE)
       throw new Error('Dresscode notification transport requires TLS in production');
     this.trip = new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     this.identity = new IdentityClient(identityTarget, 'Automation', identitySecret);

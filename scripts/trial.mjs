@@ -8,9 +8,19 @@ import { apps, root, initEnvironment, readEnv, appEnvironment, services } from '
 import { databaseTargets, migrateAll, migrationFiles } from './migrations.mjs';
 
 const require = createRequire(import.meta.url);
-const { validateAppEnvironment } = require('../packages/common/dist/index.js');
+const { validateAppEnvironment, PRODUCTION_PROFILE, TRIAL_PROFILE, payosReturnToken, payosReturnTarget } =
+  require('../packages/common/dist/index.js');
 export const trialProject = 'wolfari-trial';
+export const productionProject = 'wolfari-production';
 export const origin = 'https://wolfari.thepiece.io.vn';
+function publicOrigin(value) {
+  if (typeof value !== 'string' || !URL.canParse(value) ||
+      new URL(value).origin !== value || new URL(value).protocol !== 'https:' ||
+      !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(new URL(value).hostname) ||
+      /\.(?:local|localhost|invalid|test|example)$/.test(new URL(value).hostname))
+    throw new Error('INVALID_PUBLIC_ORIGIN');
+  return value;
+}
 export function configDirectory(value = process.env.WOLFARI_CONFIG_DIR ?? '/etc/wolfari') {
   if (
     !isAbsolute(value) ||
@@ -33,7 +43,11 @@ async function writeEnv(path, values) {
   );
   await chmod(path, 0o600);
 }
-export async function initTrial(directory) {
+export async function initTrial(directory, { production = false, publicUrl } = {}) {
+  const deploymentOrigin = production ? publicOrigin(publicUrl) : origin;
+  const profile = production ? PRODUCTION_PROFILE : TRIAL_PROFILE;
+  const project = production ? productionProject : trialProject;
+  configDirectory(directory);
   try {
     await access(directory);
     throw new Error('TRIAL_INIT_REQUIRES_NEW_DIRECTORY');
@@ -57,21 +71,22 @@ export async function initTrial(directory) {
     const values = await readEnv(path);
     Object.assign(values, {
       NODE_ENV: 'production',
-      WOLFARI_DEPLOYMENT_PROFILE: 'single-host-trial',
+      WOLFARI_DEPLOYMENT_PROFILE: profile,
       WOLFARI_ISOLATED_ENV: '1',
     });
     if (app.name === 'api-gateway')
-      Object.assign(values, { WEB_ORIGIN: origin, GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER: '1' });
+      Object.assign(values, { WEB_ORIGIN: deploymentOrigin, GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER: '1' });
     if (app.name === 'identity-service')
       Object.assign(values, {
-        IDENTITY_LINK_BASE_URL: origin,
+        IDENTITY_LINK_BASE_URL: deploymentOrigin,
+        ...(production ? { IDENTITY_REGISTRATION_MODE: 'closed' } : {}),
         IDENTITY_VERIFY_LINK_PATH: '/verify-email',
         IDENTITY_RESET_LINK_PATH: '/reset-password',
         IDENTITY_REGISTRATION_ALLOWLIST: '',
       });
     if (app.name === 'trip-workspace-service')
       Object.assign(values, {
-        TRIP_INVITATION_LINK_BASE_URL: origin,
+        TRIP_INVITATION_LINK_BASE_URL: deploymentOrigin,
         TRIP_OUTBOX_ENABLED: 'true',
         TRIP_MEMBERSHIP_LIFECYCLE_ENABLED: 'false',
       });
@@ -84,13 +99,15 @@ export async function initTrial(directory) {
         SMTP_USER: '',
         SMTP_PASSWORD: '',
         SMTP_REQUIRE_TLS: 'true',
-        SMTP_FROM: 'Wolfari <no-reply@wolfari.thepiece.io.vn>',
+        SMTP_FROM: 'Wolfari <no-reply@' + new URL(deploymentOrigin).hostname + '>',
         PRICE_WATCH_WORKER_ENABLED: 'false',
-        PRICE_WATCH_PROVIDER: 'TRAVELPAYOUTS_CACHE',
+        PRICE_WATCH_PROVIDER: production ? 'SEARCHAPI_GOOGLE_FLIGHTS' : 'TRAVELPAYOUTS_CACHE',
         TRAVELPAYOUTS_VND_VERIFIED: 'false',
         AUTOMATION_FINANCE_NOTIFICATION_ENABLED: 'false',
         AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED: 'false',
       });
+    if (production && app.name === 'travel-intelligence-service')
+      Object.assign(values, { DSS_CAPABILITIES_ENABLED: 'false', DSS_ROUTE_FIXTURE: 'false' });
     if (['identity-service', 'finance-service', 'trip-workspace-service', 'travel-intelligence-service'].includes(app.name)) {
       values.MINIO_ACCESS_KEY = {
         'identity-service': 'wolfari_identity',
@@ -106,9 +123,9 @@ export async function initTrial(directory) {
     resolve(directory, 'trial-instance.json'),
     JSON.stringify(
       {
-        profile: 'single-host-trial',
-        project: trialProject,
-        origin,
+        profile,
+        project,
+        origin: deploymentOrigin,
         createdAt: new Date().toISOString(),
       },
       null,
@@ -117,31 +134,42 @@ export async function initTrial(directory) {
     { mode: 0o600 },
   );
   console.log(
-    'Trial config generated. Fill SMTP/allowlist and provision MinIO app users. No secrets printed.',
+    production
+      ? 'Production config created. Registration closed. Configure Brevo, optional providers and private storage.'
+      : 'Trial config generated. Fill SMTP/allowlist and provision MinIO app users. No secrets printed.',
   );
 }
-async function checkMarker(directory) {
+export async function checkMarker(directory) {
   const marker = JSON.parse(await readFile(resolve(directory, 'trial-instance.json'), 'utf8'));
-  if (
-    marker.profile !== 'single-host-trial' ||
-    marker.project !== trialProject ||
-    marker.origin !== origin
-  )
+  if (marker.profile === PRODUCTION_PROFILE && marker.project === productionProject) {
+    publicOrigin(marker.origin);
+    return marker;
+  }
+  if (marker.profile !== TRIAL_PROFILE || marker.project !== trialProject || marker.origin !== origin)
     throw new Error('WRONG_TRIAL_CONFIG');
+  return marker;
 }
 // App startup must not read root infrastructure passwords. Pair validation is an
 // operator preflight; services read only app configuration and the instance marker.
-export async function readTrialApp(directory, app) {
-  await checkMarker(directory);
+export async function readTrialApp(directory, app, marker = undefined) {
+  const instance = marker ?? await checkMarker(directory);
   const values = await readEnv(resolve(directory, 'apps', app.name, '.env'));
+  if (values.WOLFARI_DEPLOYMENT_PROFILE !== instance.profile || values.NODE_ENV !== 'production' ||
+      values.WOLFARI_ISOLATED_ENV !== '1') throw new Error('DEPLOYMENT_PROFILE_MISMATCH:' + app.name);
   validateAppEnvironment(values, app.name);
   for (const key of ['WEB_ORIGIN', 'IDENTITY_LINK_BASE_URL', 'TRIP_INVITATION_LINK_BASE_URL']) {
-    if (values[key] && values[key] !== origin) throw new Error(`WRONG_PUBLIC_ORIGIN:${key}`);
+    if (values[key] && values[key] !== instance.origin) throw new Error(`WRONG_PUBLIC_ORIGIN:${key}`);
+  }
+  if (values.PAYOS_RETURN_URL && instance.profile === PRODUCTION_PROFILE) {
+    const url = values.PAYOS_RETURN_URL;
+    if (!URL.canParse(url) || new URL(url).origin !== instance.origin ||
+        !payosReturnTarget(payosReturnToken(url), instance.origin))
+      throw new Error('WRONG_PUBLIC_ORIGIN:PAYOS_RETURN_URL');
   }
   return values;
 }
 export async function checkTrial(directory) {
-  await checkMarker(directory);
+  const marker = await checkMarker(directory);
   const configs = new Map();
   const paired = new Map();
   const infra = await readEnv(resolve(directory, '.env'));
@@ -164,8 +192,7 @@ export async function checkTrial(directory) {
   if (ports.some((port) => !/^\d+$/.test(port ?? '') || +port < 1024 || +port > 65535))
     throw new Error('INVALID_INFRA_PORT');
   for (const app of apps) {
-    const values = await readEnv(resolve(directory, 'apps', app.name, '.env'));
-    validateAppEnvironment(values, app.name);
+    const values = await readTrialApp(directory, app, marker);
     ports.push(values[app.portKey]);
     const grpcKey = Object.keys(values).find((key) => key.endsWith('_GRPC_PORT'));
     if (grpcKey) ports.push(values[grpcKey]);
@@ -175,11 +202,6 @@ export async function checkTrial(directory) {
           throw new Error(`SECRET_PAIR_MISMATCH:${key}`);
         paired.set(key, value);
       }
-      if (
-        ['WEB_ORIGIN', 'IDENTITY_LINK_BASE_URL', 'TRIP_INVITATION_LINK_BASE_URL'].includes(key) &&
-        value !== origin
-      )
-        throw new Error(`WRONG_PUBLIC_ORIGIN:${key}`);
     }
     if (app.service) {
       const url = new URL(values.DATABASE_URL);
@@ -217,6 +239,20 @@ export async function checkTrial(directory) {
     if (!gateway.GATEWAY_TRAVEL_SECRET || gateway.GATEWAY_TRAVEL_SECRET!==travel.GATEWAY_TRAVEL_SECRET || !travel.PLACE_SELECTION_SECRET || travel.PLACE_SELECTION_SECRET!==trip.PLACE_SELECTION_SECRET || !travel.TRAVEL_GRPC_PORT || !gateway.TRAVEL_GRPC_TARGET)
       throw new Error('PLACES_CONFIG_PAIR_INCOMPLETE');
   }
+  if (marker.profile === PRODUCTION_PROFILE) {
+    const finance = configs.get('finance-service');
+    const automation = configs.get('automation-service');
+    if (finance.FINANCE_OUTBOX_ENABLED !== automation.AUTOMATION_FINANCE_NOTIFICATION_ENABLED)
+      throw new Error('FINANCE_OUTBOX_PAIR_MISMATCH');
+    if ((finance.PAYOS_MODE === 'live' || gateway.BANK_WEBHOOK_SEPAY_SECRET || gateway.BANK_WEBHOOK_SEPAY_API_KEY)
+        && finance.FINANCE_OUTBOX_ENABLED !== 'true') throw new Error('PAYMENTS_REQUIRE_FINANCE_OUTBOX');
+    const storage = [...configs.values()].filter((v) => v.MINIO_ACCESS_KEY);
+    if (storage.length !== 4 || new Set(storage.map((v) => v.MINIO_ACCESS_KEY)).size !== 4 ||
+        new Set(storage.map((v) => v.MINIO_SECRET_KEY)).size !== 4)
+      throw new Error('MINIO_APP_CREDENTIALS_MUST_BE_INDEPENDENT');
+    for (const mode of ['OSRM_URL', 'OSRM_WALKING_URL', 'OSRM_CYCLING_URL'])
+      if (travel[mode]) ports.push(new URL(travel[mode]).port);
+  }
   if (new Set(paired.values()).size !== paired.size)
     throw new Error('SERVICE_SECRETS_MUST_BE_INDEPENDENT');
   if (new Set(ports).size !== ports.length) throw new Error('TRIAL_PORT_COLLISION');
@@ -245,11 +281,19 @@ export async function checkTrial(directory) {
   }
   return configs;
 }
-export function composeArgs(directory, rest) {
+export function confirmStorage(configs, args) {
+  const profile = configs.get('api-gateway')?.WOLFARI_DEPLOYMENT_PROFILE;
+  const token = profile === PRODUCTION_PROFILE ? 'PROVISION_PRODUCTION_STORAGE'
+    : profile === TRIAL_PROFILE ? 'PROVISION_TRIAL_STORAGE' : undefined;
+  if (!token || args.length !== 1 || args[0] !== token)
+    throw new Error('EXPLICIT_PROVISION_CONFIRMATION_REQUIRED');
+}
+export function composeArgs(directory, rest, project = trialProject) {
+  if (![trialProject, productionProject].includes(project)) throw new Error('UNKNOWN_PROJECT');
   return [
     'compose',
     '--project-name',
-    trialProject,
+    project,
     '--env-file',
     resolve(directory, '.env'),
     '-f',
@@ -271,7 +315,12 @@ function run(command, args, env = process.env) {
 export async function main(args = process.argv.slice(2)) {
   const [command, ...rest] = args;
   const directory = configDirectory();
-  if (command === 'init') return initTrial(directory);
+  if (command === 'init') {
+    if (!rest.length) return initTrial(directory);
+    if (rest.length !== 3 || rest[0] !== '--production' || rest[1] !== '--origin')
+      throw new Error('EXPECTED_PRODUCTION_ORIGIN');
+    return initTrial(directory, { production: true, publicUrl: rest[2] });
+  }
   if (command === 'compose') {
     const allowed = ['up', 'ps', 'logs', 'stop', 'start', 'config', 'build'];
     if (
@@ -281,13 +330,15 @@ export async function main(args = process.argv.slice(2)) {
     )
       throw new Error('UNSAFE_COMPOSE_COMMAND');
     // Build/start infrastructure before credentials can be tested, but require ownership marker.
-    const marker = JSON.parse(await readFile(resolve(directory, 'trial-instance.json'), 'utf8'));
-    if (marker.project !== trialProject) throw new Error('WRONG_TRIAL_CONFIG');
-    return run('docker', composeArgs(directory, rest));
+    const marker = await checkMarker(directory);
+    const env = Object.fromEntries(Object.entries(process.env).filter(
+      ([key]) => !/^(?:POSTGRES_|IDENTITY_DB_|TRIP_DB_|TRAVEL_DB_|FINANCE_DB_|AUTOMATION_DB_|RABBITMQ_|MINIO_|COMPOSE_)/i.test(key),
+    ));
+    return run('docker', composeArgs(directory, rest, marker.project), env);
   }
   if (command === 'start') {
     const app = apps.find((item) => item.name === rest[0]);
-    if (!app) throw new Error('UNKNOWN_APP');
+    if (!app || rest.length !== 1) throw new Error('UNKNOWN_APP');
     const values = await readTrialApp(directory, app);
     const child = spawn(process.execPath, [resolve(root, 'apps', app.name, 'dist/main.js')], {
       cwd: root,
@@ -304,6 +355,7 @@ export async function main(args = process.argv.slice(2)) {
     });
     return;
   }
+  if (rest.length || !['check', 'migrate', 'health'].includes(command)) throw new Error('UNKNOWN_TRIAL_COMMAND');
   const configs =
     command === 'health'
       ? new Map(
@@ -313,7 +365,8 @@ export async function main(args = process.argv.slice(2)) {
         )
       : await checkTrial(directory);
   if (command === 'check') {
-    console.log('PASS trial config, paired secrets and migration checksums (not runtime health)');
+    const identity = configs.get('identity-service');
+    console.log(`PASS ${identity.WOLFARI_DEPLOYMENT_PROFILE} config, paired secrets and migration checksums. Registration: ${identity.IDENTITY_REGISTRATION_MODE ?? 'allowlist'}.`);
     return;
   }
   if (command === 'migrate') {
@@ -327,16 +380,15 @@ export async function main(args = process.argv.slice(2)) {
   if (command === 'health') {
     for (const app of apps) {
       const env = configs.get(app.name);
-      for (const endpoint of app.name === 'export-worker'
-        ? ['live']
-        : app.name === 'api-gateway'
-          ? ['ready', 'dependencies']
-          : ['ready']) {
+      for (const endpoint of ['live', ...(app.name === 'export-worker' ? [] : ['ready']),
+        ...(app.name === 'api-gateway' ? ['dependencies'] : [])]) {
         const response = await fetch(`http://127.0.0.1:${env[app.portKey]}/health/${endpoint}`, {
           signal: AbortSignal.timeout(5000),
+          redirect: 'error',
         });
-        await response.body?.cancel();
-        if (!response.ok) throw new Error(`HEALTH_FAILED:${app.name}:${endpoint}`);
+        const body = await response.json().catch(() => null);
+        if (!response.ok || body?.status !== 'ok' || body?.service !== app.name)
+          throw new Error(`HEALTH_FAILED:${app.name}:${endpoint}`);
       }
     }
     console.log(
@@ -349,7 +401,7 @@ export async function main(args = process.argv.slice(2)) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
     console.error(
-      /^(Invalid trial configuration:|[A-Z_]+(?::[\w-]+)*)$/.test(error.message)
+      /^(Invalid (trial|production) configuration: [A-Z_]+|[A-Z_]+(?::[\w-]+)*)$/.test(error.message)
         ? error.message
         : 'Trial operation failed; inspect configuration locally without printing secrets.',
     );

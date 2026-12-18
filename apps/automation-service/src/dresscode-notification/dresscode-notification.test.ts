@@ -13,6 +13,7 @@ import {
   type DresscodeNotice,
 } from './dresscode-notification.service';
 import { DresscodeNotificationClient } from './dresscode-notification.client';
+import { FinanceNotificationClient } from '../finance-notification/finance-notification.client';
 import { DresscodeNotificationRepository } from './dresscode-notification.repository';
 
 const trip = randomUUID(),
@@ -70,6 +71,24 @@ describe('dresscode notification validation', () => {
     });
     expect(() => new DresscodeNotificationClient(enabled)).toThrow('requires TLS');
     expect(notificationEnabled(new ConfigService({ NODE_ENV: 'development' }))).toBe(true);
+  });
+  it('allows explicitly enabled production consumers only on the single host', () => {
+    const values = {
+      NODE_ENV: 'production',
+      WOLFARI_DEPLOYMENT_PROFILE: 'single-host-production',
+      AUTOMATION_TRIP_SECRET: 'a'.repeat(32),
+      AUTOMATION_IDENTITY_SECRET: 'b'.repeat(32),
+      AUTOMATION_FINANCE_SECRET: 'c'.repeat(32),
+      AUTOMATION_FINANCE_NOTIFICATION_ENABLED: 'true',
+      AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED: 'true',
+    };
+    const local = new ConfigService(values);
+    const remote = new ConfigService({ ...values, IDENTITY_GRPC_TARGET: 'external.example:3201' });
+    for (const Client of [DresscodeNotificationClient, FinanceNotificationClient]) {
+      const client = new Client(local);
+      client.onApplicationShutdown();
+      expect(() => new Client(remote)).toThrow('RPC configuration invalid');
+    }
   });
   it('accepts Docker service targets only in container network mode', () => {
     const enabled = {

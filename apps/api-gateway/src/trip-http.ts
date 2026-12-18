@@ -342,6 +342,10 @@ export async function authenticate(
     }
   } catch (cause) {
     const code = (cause as { code?: number }).code;
+    if (code === status.PERMISSION_DENIED) {
+      fail(response, 403, 'PERMISSION_DENIED');
+      return null;
+    }
     if (code === status.UNAUTHENTICATED) {
       fail(response, 401, 'UNAUTHENTICATED');
       return null;

@@ -1,5 +1,5 @@
 [Unit]
-Description=Wolfari single-host trial applications
+Description=Wolfari single-host applications
 Wants=wolfari@api-gateway.service wolfari@identity-service.service wolfari@trip-workspace-service.service wolfari@travel-intelligence-service.service wolfari@finance-service.service wolfari@automation-service.service wolfari@export-worker.service
 After=docker.service
 

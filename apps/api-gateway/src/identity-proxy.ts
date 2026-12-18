@@ -50,17 +50,22 @@ function error(response: ServerResponse, status: number, code: string) {
 
 class Limit {
   private readonly entries = new Map<string, { count: number; until: number }>();
+  private nextSweep = 0;
   check(key: string, count: number, windowMs: number): boolean {
     const now = Date.now();
     const current = this.entries.get(key);
     if (!current || current.until <= now) {
+      if (!current && this.entries.size >= 10_000) {
+        if (now < this.nextSweep) return false;
+        this.nextSweep = now + 1000;
+        for (const [name, value] of this.entries) if (value.until <= now) this.entries.delete(name);
+        if (this.entries.size >= 10_000) return false;
+      }
       this.entries.set(key, { count: 1, until: now + windowMs });
       return true;
     }
     if (current.count >= count) return false;
     current.count++;
-    if (this.entries.size > 10_000)
-      for (const [name, value] of this.entries) if (value.until <= now) this.entries.delete(name);
     return true;
   }
 }
@@ -206,7 +211,8 @@ export class IdentityProxy {
           : path.includes('refresh')
             ? [60, 60_000]
             : [120, 60_000];
-    if (!this.limiter.check(`${ip}:${path}`, limit[0]! * this.limitMultiplier, limit[1]!))
+    const ratePath = path.startsWith('/api/v1/me/sessions/') ? '/api/v1/me/sessions' : path;
+    if (!this.limiter.check(`${ip}:${ratePath}`, limit[0]! * this.limitMultiplier, limit[1]!))
       return error(response, 429, 'RESOURCE_EXHAUSTED');
     const protectedPath =
       path.startsWith('/api/v1/me') ||
@@ -215,14 +221,23 @@ export class IdentityProxy {
     const bearer = request.headers.authorization;
     if (protectedPath) {
       if (!bearer?.startsWith('Bearer ')) return error(response, 401, 'UNAUTHENTICATED');
-      try {
-        await this.validateSession(bearer.slice(7), currentCorrelationId());
-      } catch (cause) {
-        return error(
-          response,
-          (cause as { code?: number }).code === 16 ? 401 : 503,
-          (cause as { code?: number }).code === 16 ? 'UNAUTHENTICATED' : 'SERVICE_UNAVAILABLE',
-        );
+      // Identity HTTP validates the bearer itself. These three operations must remain
+      // available before the production business-session RPC allows an account.
+      const accountAccess =
+        process.env.WOLFARI_DEPLOYMENT_PROFILE === 'single-host-production' &&
+        ((method === 'GET' && path === '/api/v1/me') ||
+          path === '/api/v1/auth/logout' ||
+          path === '/api/v1/auth/email-verifications');
+      if (!accountAccess) {
+        try {
+          await this.validateSession(bearer.slice(7), currentCorrelationId());
+        } catch (cause) {
+          const code = (cause as { code?: number }).code;
+          if (code === 7) return error(response, 403, 'PERMISSION_DENIED');
+          return code === 16
+            ? error(response, 401, 'UNAUTHENTICATED')
+            : error(response, 503, 'SERVICE_UNAVAILABLE');
+        }
       }
     }
     let body: Buffer | undefined;
@@ -237,7 +252,11 @@ export class IdentityProxy {
       if (clientType === 'web') {
         if (!refresh || (body?.length && body.toString().trim() !== '{}'))
           return error(response, 400, 'VALIDATION_FAILED');
-        body = Buffer.from(JSON.stringify({ refresh_token: decodeURIComponent(refresh) }));
+        try {
+          body = Buffer.from(JSON.stringify({ refresh_token: decodeURIComponent(refresh) }));
+        } catch {
+          return error(response, 400, 'VALIDATION_FAILED');
+        }
       } else {
         if (!body?.length) return error(response, 400, 'VALIDATION_FAILED');
       }

@@ -1,8 +1,8 @@
-// Run only on the new trial VM. Requires an operator-installed MinIO mc binary.
+// Run only during explicit provisioning. Requires an operator-installed MinIO mc binary.
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { readEnv, root } from './config.mjs';
-import { checkTrial, configDirectory } from './trial.mjs';
+import { checkTrial, configDirectory, confirmStorage } from './trial.mjs';
 
 const directory = configDirectory();
 const configs = await checkTrial(directory);
@@ -20,8 +20,7 @@ async function mc(args) {
   });
 }
 try {
-  if (process.argv[2] !== 'PROVISION_TRIAL_STORAGE')
-    throw new Error('EXPLICIT_PROVISION_CONFIRMATION_REQUIRED');
+  confirmStorage(configs, process.argv.slice(2));
   for (const [app, buckets, policy] of [
     ['identity-service', ['wolfari-identity-avatars'], 'wolfari-identity'],
     ['finance-service', ['wolfari-finance-receipts'], 'wolfari-finance'],
@@ -46,17 +45,17 @@ try {
       policy,
       resolve(root, `deployment/minio-${app.split('-')[0]}-policy.json`),
     ]);
-    // Explicit command may reapply these trial-only credentials from the active config.
+    // Explicit command may reapply credentials from the active config.
     // Password is never printed/history, but root can inspect the short-lived process argv.
     await mc(['admin', 'user', 'add', 'trial', config.MINIO_ACCESS_KEY, config.MINIO_SECRET_KEY]);
     await mc(['admin', 'policy', 'attach', 'trial', policy, '--user', config.MINIO_ACCESS_KEY]);
   }
   console.log(
-    'PASS trial private buckets and scoped users provisioned; verify upload through API.',
+    'PASS private buckets and scoped users provisioned; verify upload through API.',
   );
 } catch {
   console.error(
-    'Trial storage provisioning failed. Check mc/root credentials locally; no secrets printed.',
+    'Storage provisioning failed. Check profile confirmation, mc and root credentials locally.',
   );
   process.exitCode = 1;
 }

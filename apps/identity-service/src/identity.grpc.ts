@@ -61,7 +61,8 @@ export class IdentityGrpcController implements IdentityV1.IdentityServiceControl
     } catch (error) {
       if (error instanceof IdentityError)
         throw new RpcException({
-          code: error.status === 401 ? status.UNAUTHENTICATED : status.INVALID_ARGUMENT,
+          code: error.status === 401 ? status.UNAUTHENTICATED :
+            error.status === 403 ? status.PERMISSION_DENIED : status.INVALID_ARGUMENT,
           message: error.code,
         });
       throw new RpcException({

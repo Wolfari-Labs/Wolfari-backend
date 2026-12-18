@@ -171,6 +171,8 @@ export class InvitationProxy {
       if (!session.user_id || !uuid.test(session.user_id)) throw new Error('Invalid session');
       actor = session.user_id.toLowerCase();
     } catch (cause) {
+      if ((cause as { code?: number }).code === status.PERMISSION_DENIED)
+        return fail(response, 403, 'PERMISSION_DENIED');
       return fail(
         response,
         (cause as { code?: number }).code === status.UNAUTHENTICATED ? 401 : 503,

@@ -2,13 +2,17 @@ import { isIP } from 'node:net';
 import type { IncomingMessage } from 'node:http';
 import type { AppName } from './environment';
 import { internalNetworkMode } from './internal-network';
+import { validateProductionSettings } from './production';
 
 type Values = Record<string, unknown>;
 type Config = { get(key: string): unknown };
 export const TRIAL_PROFILE = 'single-host-trial';
+export const PRODUCTION_PROFILE = 'single-host-production';
 
 export function productionTransportBlocked(values: Values = process.env): boolean {
-  return values.NODE_ENV === 'production' && values.WOLFARI_DEPLOYMENT_PROFILE !== TRIAL_PROFILE;
+  return values.NODE_ENV === 'production' &&
+    values.WOLFARI_DEPLOYMENT_PROFILE !== TRIAL_PROFILE &&
+    values.WOLFARI_DEPLOYMENT_PROFILE !== PRODUCTION_PROFILE;
 }
 
 export function productionTransportBlockedFor(config: Config): boolean {
@@ -117,14 +121,18 @@ const required: Partial<Record<AppName, string[]>> = {
 /** This is the startup boundary. The profile is not permission for remote plaintext. */
 export function validateDeploymentEnvironment(values: Values, app: AppName): void {
   const profile = values.WOLFARI_DEPLOYMENT_PROFILE;
-  if (profile !== undefined && profile !== TRIAL_PROFILE) invalid('WOLFARI_DEPLOYMENT_PROFILE');
+  const production = profile === PRODUCTION_PROFILE;
+  if (profile !== undefined && profile !== TRIAL_PROFILE && !production) invalid('WOLFARI_DEPLOYMENT_PROFILE');
   if (profile && values.NODE_ENV !== 'production') invalid('NODE_ENV');
   // Fails fast on an unknown mode, and on container mode in production (no internal TLS).
   internalNetworkMode(values);
   if (values.NODE_ENV !== 'production') return;
   if (productionTransportBlocked(values)) invalid('WOLFARI_DEPLOYMENT_PROFILE');
   if (values.WOLFARI_ISOLATED_ENV !== '1') invalid('WOLFARI_ISOLATED_ENV');
-  for (const key of required[app] ?? []) if (!values[key]) invalid(key);
+  for (const key of required[app] ?? []) {
+    if (production && key === 'IDENTITY_REGISTRATION_ALLOWLIST') continue;
+    if (!values[key]) invalid(key);
+  }
   for (const [key, raw] of Object.entries(values)) {
     const value = String(raw ?? '');
     if (/_GRPC_TARGET$/.test(key) || key === 'MINIO_ENDPOINT') {
@@ -188,7 +196,8 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
   if (app === 'api-gateway' && values.GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER !== '1')
     invalid('GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER');
   if (app === 'identity-service') {
-    trialEmails(values.IDENTITY_REGISTRATION_ALLOWLIST);
+    if (!production || values.IDENTITY_REGISTRATION_MODE === 'allowlist')
+      trialEmails(values.IDENTITY_REGISTRATION_ALLOWLIST);
     if (
       values.IDENTITY_VERIFY_LINK_PATH !== '/verify-email' ||
       values.IDENTITY_RESET_LINK_PATH !== '/reset-password'
@@ -196,11 +205,11 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
       invalid('IDENTITY_LINK_PATHS');
   }
   if (
-    app === 'finance-service' &&
+    app === 'finance-service' && !production &&
     (values.MOMO_SANDBOX_MODE !== 'disabled' ||
       (values.MOMO_CHECKOUT_MODE || 'disabled') !== 'disabled' ||
       values.FINANCE_OUTBOX_ENABLED !== 'false' ||
-      // Real-money payOS is a local/demo decision until the team approves it for deployments.
+      // The trial profile never accepts real payments.
       (values.PAYOS_MODE || 'disabled') !== 'disabled')
   )
     invalid('FINANCE_FEATURE_FLAGS');
@@ -215,16 +224,17 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
       values.TRAVELPAYOUTS_VND_VERIFIED === 'true';
     if (values.PRICE_WATCH_WORKER_ENABLED === 'true' && !searchApiReady && !travelpayoutsReady)
       invalid('PRICE_WATCH_PROVIDER');
-    if (!['', 'false'].includes(String(values.AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED ?? '')))
+    if (!production && !['', 'false'].includes(String(values.AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED ?? '')))
       invalid('AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED');
     if (
       !['true', 'false'].includes(String(values.PRICE_WATCH_WORKER_ENABLED)) ||
-      values.AUTOMATION_FINANCE_NOTIFICATION_ENABLED !== 'false'
+      (!production && values.AUTOMATION_FINANCE_NOTIFICATION_ENABLED !== 'false')
     )
       invalid('AUTOMATION_FEATURE_FLAGS');
     trialSmtpOptions({ get: (key) => values[key] });
     trialSmtpSender({ get: (key) => values[key] });
   }
+  if (production) validateProductionSettings(values, app);
 }
 
 export function trialSmtpOptions(config: Config) {

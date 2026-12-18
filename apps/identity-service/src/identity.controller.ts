@@ -38,9 +38,9 @@ class SafeErrors implements ExceptionFilter {
 export class IdentityController {
   constructor(private readonly identity: IdentityService, private readonly avatars: AvatarService) {}
 
-  private async current(authorization: string | undefined) {
+  private async current(authorization: string | undefined, allowUnverified = false) {
     if (!authorization?.startsWith('Bearer ')) throw new IdentityError('UNAUTHENTICATED', 401);
-    return this.identity.validateAccess(authorization.slice(7));
+    return this.identity.validateAccess(authorization.slice(7), allowUnverified);
   }
 
   @Post('auth/register') @HttpCode(202)
@@ -55,7 +55,7 @@ export class IdentityController {
   @Post('auth/email-verifications') @HttpCode(202)
   async resend(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {
     strict(input ?? {}, []);
-    const { user } = await this.current(authorization);
+    const { user } = await this.current(authorization, true);
     await this.identity.emailVerification(user.id);
     return accepted();
   }
@@ -70,7 +70,7 @@ export class IdentityController {
   async reset(@Body() input: unknown) { await this.identity.resetPassword(oneOf(input, [['token', 'new_password'], ['email', 'code', 'new_password']])); return accepted(); }
 
   @Get('me')
-  async me(@Headers('authorization') authorization: string | undefined) { const { user } = await this.current(authorization); return data(await this.identity.profile(user.id)); }
+  async me(@Headers('authorization') authorization: string | undefined) { const { user } = await this.current(authorization, true); return data(await this.identity.profile(user.id)); }
 
   @Patch('me')
   async patchMe(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {
@@ -102,7 +102,7 @@ export class IdentityController {
 
   @Post('auth/logout') @HttpCode(204)
   async logout(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {
-    const { user } = await this.current(authorization);
+    const { user } = await this.current(authorization, true);
     await this.identity.revokeSession(user.id, strict(input, ['session_id']).session_id);
   }
 

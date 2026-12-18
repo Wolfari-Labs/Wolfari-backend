@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Root-owned entry point. Source this file in tests to exercise only the functions.
+# Never install directly from a deploy-user-writable checkout.
+set -euo pipefail
+
+approved() {
+  [[ -f "$1" && ! -L "$1" && ! -s "$1" && $(stat -c '%u:%a' "$1") == 0:600 ]]
+}
+
+switch_release() {
+  local link="$base/.next.$$"
+  ln -s -- "$1" "$link" && mv -Tf -- "$link" "$base/current"
+}
+
+smoke_once() {
+  local release=$1 entry code
+  (cd "$release/Wolfari-backend" && node scripts/trial.mjs health) || return 1
+  (cd "$release/Wolfari-backend" && timeout 120 node scripts/production-readiness.mjs) || return 1
+  entry=$(grep -oE 'src="/assets/[A-Za-z0-9_.-]+\.js"' "$release/Wolfari-web-new/dist/index.html" | head -1) || return 1
+  [[ -n "$entry" ]] || return 1
+  for path in / /app; do
+    curl -fsS --max-time 10 "$origin$path" | grep -F "$entry" >/dev/null || return 1
+  done
+  entry=${entry#src=\"}
+  entry=${entry%\"}
+  curl -fsS --max-time 15 "$origin$entry" | cmp -s - "$release/Wolfari-web-new/dist$entry" || return 1
+  code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code} %{content_type}' "$origin/api/v1/auth/csrf") || return 1
+  [[ "$code" == "401 application/json"* ]]
+}
+
+smoke() {
+  local attempt
+  for attempt in {1..12}; do
+    if smoke_once "$1"; then return 0; fi
+    sleep 5
+  done
+  return 1
+}
+
+activate_release() {
+  local candidate=$1 old=$2 changed=$3
+  systemctl stop wolfari.target || return 1
+  if [[ "$changed" == yes ]]; then
+    # A partially successful migration must not restart an incompatible binary.
+    (cd "$candidate/Wolfari-backend" && node scripts/trial.mjs migrate) || {
+      echo 'Migration failed. Writers remain stopped. Review the maintenance backup.' >&2
+      return 1
+    }
+  fi
+  if switch_release "$candidate" && systemctl start wolfari.target && smoke "$candidate"; then
+    echo "Activated $candidate"
+    return 0
+  fi
+  systemctl stop wolfari.target || return 1
+  if [[ -n "$old" && "$changed" == no ]]; then
+    echo 'Smoke failed. Restoring the previous compatible release.' >&2
+    if switch_release "$old" && systemctl start wolfari.target && smoke "$old"; then
+      echo 'Previous release is healthy. Deployment failed.' >&2
+    else
+      systemctl stop wolfari.target || true
+      echo 'Rollback failed. Keep traffic closed and inspect the service journal.' >&2
+    fi
+  else
+    echo 'No compatible fallback. Writers stopped. Manual recovery required.' >&2
+  fi
+  return 1
+}
+
+# No automatic migration on schema drift. Compare the live history as well as
+# the previous release, in case an operator migrated the database separately.
+migration_state() {
+  node --input-type=module - "$1" <<'NODE'
+import { readFile } from 'node:fs/promises';
+import { services, appNames } from './scripts/config.mjs';
+import { checkMarker, configDirectory, checkTrial } from './scripts/trial.mjs';
+import { databaseTargets, doctor } from './scripts/migrations.mjs';
+try {
+  const dir = configDirectory();
+  const instance = await checkMarker(dir);
+  if (instance.project !== 'wolfari-production' || instance.origin !== 'https://wolfari.thepiece.io.vn')
+    throw Error();
+  const configs = await checkTrial(dir);
+  const targets = await databaseTargets(services, service => configs.get(appNames[service]).DATABASE_URL);
+  const reports = await Promise.all(targets.map(doctor));
+  if (reports.some(r => r.legacy)) throw Error();
+  const old = process.argv[2];
+  async function schema(path) {
+    const { files } = JSON.parse(await readFile(path + '/release-manifest.json', 'utf8'));
+    return JSON.stringify(Object.entries(files).filter(([p]) =>
+      /^Wolfari-backend\/apps\/[^/]+\/migrations\/V\d+\.sql$/.test(p)).sort());
+  }
+  const different = old && await schema(old) !== await schema('..');
+  console.log(different || reports.some(r => r.pending.length) ? 'yes' : 'no');
+} catch {
+  console.error('Check configuration, database availability and migration history locally.');
+  process.exitCode = 1;
+}
+NODE
+}
+
+main() {
+  [[ $EUID == 0 && ($# == 4 || ($# == 5 && $5 == --prepare)) ]] || {
+    echo 'Usage: sudo install-release.sh /srv/wolfari/incoming/FILE.tar.gz sha256 backend_sha web_sha [--prepare]' >&2
+    return 2
+  }
+  export PATH=/usr/local/bin:/usr/bin:/bin WOLFARI_CONFIG_DIR=/etc/wolfari
+  unset NODE_OPTIONS NODE_PATH
+  umask 022
+  local base=/srv/wolfari origin=https://wolfari.thepiece.io.vn
+  local archive=$1 sha=$2 be=$3 web=$4 old='' stage release state file dst
+  [[ "$archive" =~ ^/srv/wolfari/incoming/[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.tar\.gz$ &&
+     "$sha" =~ ^[0-9a-f]{64}$ && "$be" =~ ^[0-9a-f]{40}$ && "$web" =~ ^[0-9a-f]{40}$ ]] || return 2
+  [[ $(uname -m) == aarch64 && $(node -p 'process.versions.node.split(".")[0]') == 24 ]] || return 2
+  approved "/etc/wolfari-release/approved/$sha" || { echo 'Missing root approval for this exact archive.' >&2; return 3; }
+  exec 9>/run/lock/wolfari-release.lock
+  flock -n 9 || { echo 'Deployment or backup in progress.' >&2; return 3; }
+  install -d -o root -g root -m 0755 "$base/releases" "$base/shared/assets"
+  release="$base/releases/${be:0:12}-${web:0:12}"
+  stage=$release
+  if [[ ! -e "$release" ]]; then
+    stage=$(mktemp -d "$base/releases/.prepare.XXXXXXXX")/release
+  fi
+  python3 -I "$base/bin/verify-release.py" "$archive" "$sha" "$be" "$web" "$stage"
+  if [[ "$stage" != "$release" ]]; then
+    # Runtime operator scripts depend on pg and DuckDB from the root devDependencies.
+    # Only install pinned packages. Never run build or package lifecycle scripts here.
+    (cd "$stage/Wolfari-backend" && corepack pnpm install --frozen-lockfile --ignore-scripts --prod=false &&
+       node -e "require('pg'); require('@duckdb/node-api'); require(require.resolve('sharp', {paths:['./apps/identity-service']}))" 2>/dev/null) || {
+      echo 'Dependency installation or runtime import failed.' >&2
+      return 4
+    }
+    printf '%s\n' "$sha" > "$stage/.prepared"
+    mv -T "$stage" "$release"
+    rmdir "$(dirname "$stage")"
+  fi
+  if [[ ${5:-} == --prepare ]]; then echo "Prepared $release"; return 0; fi
+  if [[ -L "$base/current" ]]; then
+    old=$(readlink -e "$base/current")
+    [[ "$old" =~ ^/srv/wolfari/releases/[0-9a-f]{12}-[0-9a-f]{12}$ && -f "$old/.prepared" ]] || return 3
+  elif [[ -e "$base/current" ]]; then
+    return 3
+  fi
+  cd "$release/Wolfari-backend"
+  node scripts/trial.mjs check
+  state=$(migration_state "$old")
+  [[ "$state" == yes || "$state" == no ]] || return 3
+  if [[ "$state" == yes ]]; then
+    approved "/etc/wolfari-release/migrations/$sha" || {
+      echo 'Schema change. Require a reviewed migration and verified recovery before root approval.' >&2
+      return 3
+    }
+  fi
+  # Content-addressed bundles remain available to old tabs and to rollback.
+  local assets="$release/Wolfari-web-new/dist/assets"
+  [[ -d "$assets" ]] || return 4
+  while IFS= read -r -d '' file; do
+    dst="$base/shared/assets/${file#"$assets/"}"
+    if [[ -e "$dst" ]]; then
+      cmp -s "$file" "$dst" || { echo 'Conflicting immutable asset.' >&2; return 4; }
+    else
+      install -D -m 0644 -- "$file" "$dst.tmp.$$"
+      mv -T -- "$dst.tmp.$$" "$dst"
+    fi
+  done < <(find "$assets" -type f -print0)
+  if [[ "$old" == "$release" && "$state" == no ]]; then smoke "$release"; return; fi
+  activate_release "$release" "$old" "$state"
+}
+
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

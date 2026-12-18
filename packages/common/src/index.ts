@@ -29,6 +29,8 @@ export {
 } from './poi-taxonomy';
 export { VN_PROVINCES, isVnProvinceCode, vnProvinceName, type VnProvinceCode } from './vn-provinces';
 export {
+  PRODUCTION_PROFILE,
+  TRIAL_PROFILE,
   productionTransportBlocked,
   productionTransportBlockedFor,
   validateDeploymentEnvironment,
