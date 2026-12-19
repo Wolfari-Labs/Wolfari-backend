@@ -14,12 +14,12 @@ const cookieName = 'wolfari_refresh';
 const allowed: Array<[string, RegExp]> = [
   [
     'POST',
-    /^\/api\/v1\/auth\/(register|login|refresh|logout|email-verifications|email-verifications\/confirm|password-reset-requests|password-resets)$/,
+    /^\/api\/v1\/auth\/(register|login|google|reauthenticate|refresh|logout|email-verifications|email-verifications\/confirm|password-reset-requests|password-resets)$/,
   ],
   ['GET', /^\/api\/v1\/auth\/local\/(verify|reset)$/],
   ['GET', /^\/api\/v1\/me(?:\/sessions|\/avatar)?$/],
   ['PATCH', /^\/api\/v1\/me$/],
-  ['POST', /^\/api\/v1\/me\/(password-change|avatar)$/],
+  ['POST', /^\/api\/v1\/me\/(password-change|avatar|oauth\/google)$/],
   ['DELETE', /^\/api\/v1\/me\/sessions\/[0-9a-f-]{36}$/i],
 ];
 
@@ -206,19 +206,26 @@ export class IdentityProxy {
             path.includes('email-verifications') ||
             path.includes('register')
           ? [5, 3600_000]
-        : path.includes('login')
-          ? [10, 60_000]
-          : path.includes('refresh')
-            ? [60, 60_000]
-            : [120, 60_000];
+          : path === '/api/v1/auth/reauthenticate'
+            ? [5, 900_000]
+            : path === '/api/v1/me/oauth/google'
+              ? [10, 900_000]
+              : path.includes('login') || path === '/api/v1/auth/google'
+                ? [10, 60_000]
+                : path.includes('refresh')
+                  ? [60, 60_000]
+                  : [120, 60_000];
     const ratePath = path.startsWith('/api/v1/me/sessions/') ? '/api/v1/me/sessions' : path;
     if (!this.limiter.check(`${ip}:${ratePath}`, limit[0]! * this.limitMultiplier, limit[1]!))
       return error(response, 429, 'RESOURCE_EXHAUSTED');
+    const bearer = request.headers.authorization;
+    // A resend without a bearer is the signed-out form ({ email }) used right after
+    // registration; Identity answers it uniformly. With a bearer it stays account-bound.
     const protectedPath =
       path.startsWith('/api/v1/me') ||
       path === '/api/v1/auth/logout' ||
-      path === '/api/v1/auth/email-verifications';
-    const bearer = request.headers.authorization;
+      path === '/api/v1/auth/reauthenticate' ||
+      (path === '/api/v1/auth/email-verifications' && bearer !== undefined);
     if (protectedPath) {
       if (!bearer?.startsWith('Bearer ')) return error(response, 401, 'UNAUTHENTICATED');
       // Identity HTTP validates the bearer itself. These three operations must remain
@@ -286,7 +293,10 @@ export class IdentityProxy {
       response.statusCode = upstream.status;
       const type = upstream.headers.get('content-type');
       if (type) response.setHeader('Content-Type', type);
-      if (['/api/v1/auth/login', '/api/v1/auth/refresh'].includes(path) && upstream.ok) {
+      if (
+        ['/api/v1/auth/login', '/api/v1/auth/google', '/api/v1/auth/refresh'].includes(path) &&
+        upstream.ok
+      ) {
         const message = (await upstream.json()) as { data?: Record<string, unknown> };
         if (clientType === 'web' && typeof message.data?.refresh_token === 'string') {
           this.setCookie(response, message.data.refresh_token);

@@ -125,10 +125,15 @@ export function validateProductionSettings(values: Values, app: AppName): void {
       }
       break;
     case 'automation-service':
-      if (values.SMTP_HOST !== 'smtp-relay.brevo.com' || !credential(values.SMTP_USER) ||
-          !credential(values.SMTP_PASSWORD) ||
-          (values.SMTP_SECURE && values.SMTP_SECURE !== String(values.SMTP_PORT === '465')))
-        invalid('SMTP_BREVO');
+      if (typeof values.SMTP_HOST !== 'string' || values.SMTP_HOST.length > 253 ||
+          !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i.test(values.SMTP_HOST) ||
+          /\.(?:local|localhost)$/i.test(values.SMTP_HOST))
+        invalid('SMTP_HOST');
+      if (!credential(values.SMTP_USER)) invalid('SMTP_USER');
+      if (!credential(values.SMTP_PASSWORD)) invalid('SMTP_PASSWORD');
+      if (values.SMTP_HOST.toLowerCase() === 'smtp.resend.com' &&
+          (values.SMTP_USER !== 'resend' || !/^re_[A-Za-z0-9_-]{8,200}$/.test(String(values.SMTP_PASSWORD))))
+        invalid('SMTP_RESEND_CREDENTIALS');
       if (!['SEARCHAPI_GOOGLE_FLIGHTS', 'TRAVELPAYOUTS_CACHE'].includes(String(values.PRICE_WATCH_PROVIDER)))
         invalid('PRICE_WATCH_PROVIDER');
       if (flag('PRICE_WATCH_WORKER_ENABLED')) {

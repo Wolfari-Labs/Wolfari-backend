@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
-  title: Wolfari Identity API — phase 1
-  version: 1.0.0
+  title: Wolfari Identity API
+  version: 1.1.0
   description: >-
-    Gateway REST contract for email authentication, profile, sessions and private avatar.
-    Identity owns the data. This phase intentionally excludes OAuth, account linking,
-    email change, deletion and admin account controls.
+    Gateway REST contract for email and Google authentication, account linking, profile,
+    sessions and private avatar. Identity owns the data. Email change, deletion,
+    unlinking and admin account controls remain outside this implementation.
 servers:
   - url: http://127.0.0.1:3000/api/v1
     description: Local only; production requires HTTPS and Secure cookies.
@@ -60,6 +60,9 @@ components:
         system_role: { type: string, enum: [USER, ADMIN] }
         status: { type: string, enum: [ACTIVE, LOCKED, ANONYMIZED] }
         email_verified_at: { type: [string, 'null'], format: date-time }
+        google_linked:
+          type: boolean
+          description: Whether this account has a Google login. No provider identifier or token is exposed.
         version: { type: integer, minimum: 1 }
     Error:
       type: object
@@ -71,7 +74,14 @@ components:
           properties:
             code: { type: string }
             message: { type: string }
-            details: { type: 'null' }
+            details:
+              type: [object, 'null']
+              properties:
+                reason:
+                  {
+                    type: string,
+                    description: GOOGLE_LINK_REQUIRED when Google email belongs to an existing unlinked account.,
+                  }
             retryable: { type: boolean }
         meta:
           type: object
@@ -85,7 +95,12 @@ components:
           type: object
           required: [session_id, access_token, token_type, expires_in, profile]
           properties:
-            session_id: { type: string, format: uuid, description: Current refresh session row ID; changes on refresh. Logout revokes its family. Not the JWT sid claim. }
+            session_id:
+              {
+                type: string,
+                format: uuid,
+                description: Current refresh session row ID; changes on refresh. Logout revokes its family. Not the JWT sid claim.,
+              }
             access_token:
               { type: string, description: 15-minute RS256 JWT; do not persist in web storage. }
             refresh_token: { type: string, description: Mobile only; absent from web JSON. }
@@ -99,6 +114,37 @@ components:
     JsonBody:
       type: object
       additionalProperties: false
+    GoogleAuthorization:
+      type: object
+      additionalProperties: false
+      required: [code, redirect_uri, code_verifier]
+      properties:
+        code: { type: string, minLength: 1, maxLength: 2048, writeOnly: true }
+        redirect_uri:
+          {
+            type: string,
+            format: uri,
+            description: Exact member of GOOGLE_OAUTH_REDIRECT_URIS and the Google OAuth Web client redirect URIs.,
+          }
+        code_verifier:
+          {
+            type: string,
+            minLength: 43,
+            maxLength: 128,
+            pattern: '^[A-Za-z0-9._~-]{43,128}$',
+            writeOnly: true,
+          }
+    Reauthentication:
+      type: object
+      additionalProperties: false
+      required: [reauthentication_token, expires_at]
+      properties:
+        reauthentication_token:
+          {
+            type: string,
+            description: Five-minute token bound to user and session family; audience wolfari.reauth. Never an access token.,
+          }
+        expires_at: { type: string, format: date-time }
     Accepted:
       type: object
       properties:
@@ -118,8 +164,23 @@ components:
     Unauthorized:
       description: Invalid credentials, expired token or revoked session.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    VerificationRequired:
+      description: EMAIL_VERIFICATION_REQUIRED; confirm the emailed code or link, then log in again.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Conflict:
       description: VERSION_CONFLICT.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    StateConflict:
+      description: STATE_CONFLICT. Google login returns details.reason GOOGLE_LINK_REQUIRED for an existing unlinked email; linking conflicts when either Google identity or user already has a link.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: PERMISSION_DENIED; registration gate or web Origin does not allow this request.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: RESOURCE_NOT_FOUND; Google OAuth is not configured.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyRequests:
+      description: RESOURCE_EXHAUSTED; per-IP rate limit exceeded.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Unavailable:
       description: Identity or database cannot validate the request.
@@ -153,7 +214,11 @@ paths:
   /auth/login:
     post:
       tags: [Auth]
-      summary: Log in an ACTIVE account; email verification is not required.
+      summary: Log in an ACTIVE account whose email has been verified.
+      description: >-
+        Registration completes only after the emailed code or link is confirmed. A correct password for an
+        unverified account answers 403 EMAIL_VERIFICATION_REQUIRED and creates no session; wrong credentials
+        still answer 401, so the response does not reveal whether an email is registered.
       parameters: [{ $ref: '#/components/parameters/clientType' }]
       requestBody:
         required: true
@@ -174,7 +239,89 @@ paths:
               { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } },
           }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/VerificationRequired' }
         '429': { $ref: '#/components/responses/BadRequest' }
+  /auth/google:
+    post:
+      tags: [Auth]
+      summary: API003 — Sign in with Google or create an ACTIVE verified account.
+      description: >-
+        Authorization code flow with PKCE. Google identity is matched by provider sub;
+        an email match never links accounts automatically. New users follow the configured
+        registration gate. Limited to 10 requests per minute per IP. Web receives the same
+        HttpOnly refresh cookie as password login; mobile receives refresh_token in JSON.
+      parameters: [{ $ref: '#/components/parameters/clientType' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GoogleAuthorization' }
+      responses:
+        '200':
+          description: Session and profile.
+          content: { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StateConflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /auth/reauthenticate:
+    post:
+      tags: [Auth]
+      summary: API170 — Verify exactly one credential method for the current session.
+      description: >-
+        Requires the current live bearer session. Send password alone or the complete
+        Google authorization tuple; mixed and partial inputs are rejected. Google sub
+        must match the caller's existing link. Limited to 5 requests per 15 minutes per IP.
+        Password reauthentication remains available when Google OAuth is disabled.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [password]
+                  properties:
+                    password: { type: string, writeOnly: true }
+                - type: object
+                  additionalProperties: false
+                  required: [google_code, redirect_uri, code_verifier]
+                  properties:
+                    google_code: { type: string, minLength: 1, maxLength: 2048, writeOnly: true }
+                    redirect_uri: { type: string, format: uri }
+                    code_verifier:
+                      {
+                        type: string,
+                        minLength: 43,
+                        maxLength: 128,
+                        pattern: '^[A-Za-z0-9._~-]{43,128}$',
+                        writeOnly: true,
+                      }
+      responses:
+        '200':
+          description: Reauthentication proof expires after five minutes and does not replace the bearer access token.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/Reauthentication' }
+                  meta:
+                    type: object
+                    properties:
+                      correlation_id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /auth/csrf:
     get:
       tags: [Auth]
@@ -232,15 +379,35 @@ paths:
   /auth/email-verifications:
     post:
       tags: [Auth]
-      summary: Resend verification email to the authenticated account.
-      security: [{ bearer: [] }]
+      summary: Resend the verification email, signed in or right after registration.
+      description: >-
+        With a bearer token the body is empty and the email goes to that account. Without one the body
+        carries the registered email; the same 202 is returned for unknown, verified or locked emails.
+        Limited to 5 requests per hour per IP; production also throttles each recipient.
+      security: [{ bearer: [] }, {}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  description: Signed in.
+                - type: object
+                  additionalProperties: false
+                  required: [email]
+                  description: Signed out, before the first login.
+                  properties:
+                    email: { type: string, format: email }
       responses:
         '202':
           {
             description: Accepted,
             content: { application/json: { schema: { $ref: '#/components/schemas/Accepted' } } },
           }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/BadRequest' }
   /auth/email-verifications/confirm:
     post:
       tags: [Auth]
@@ -380,6 +547,57 @@ paths:
       responses:
         '200': { description: Updated profile }
         '409': { $ref: '#/components/responses/Conflict' }
+  /me/oauth/google:
+    post:
+      tags: [Profile]
+      summary: API169 — Link a verified Google identity after reauthentication.
+      description: >-
+        The reauthentication token must identify the bearer user and session family.
+        Identity checks that family and the ACTIVE user again before committing the link.
+        Limited to 10 requests per 15 minutes per IP. Does not change the profile email
+        or automatically link on matching email; returns the existing profile.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code, redirect_uri, code_verifier, reauthentication_token]
+              properties:
+                code: { type: string, minLength: 1, maxLength: 2048, writeOnly: true }
+                redirect_uri: { type: string, format: uri }
+                code_verifier:
+                  {
+                    type: string,
+                    minLength: 43,
+                    maxLength: 128,
+                    pattern: '^[A-Za-z0-9._~-]{43,128}$',
+                    writeOnly: true,
+                  }
+                reauthentication_token: { type: string, writeOnly: true }
+      responses:
+        '200':
+          description: Self profile with the Google identity linked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/Profile' }
+                  meta:
+                    type: object
+                    properties:
+                      correlation_id: { type: string, format: uuid }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/StateConflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /me/password-change:
     post:
       tags: [Profile]

@@ -118,6 +118,52 @@ const required: Partial<Record<AppName, string[]>> = {
   'travel-intelligence-service': ['DATABASE_URL'],
 };
 
+export interface GoogleOAuthSettings {
+  clientId: string;
+  clientSecret: string;
+  redirectUris: string[];
+  tokenUrl?: string;
+  certsUrl?: string;
+}
+
+/** Validate the optional provider at both startup and adapter construction. */
+export function googleOAuthSettings(values: Values): GoogleOAuthSettings | null {
+  const present = Object.entries(values).some(([key, value]) =>
+    key.startsWith('GOOGLE_OAUTH_') && value !== undefined && value !== '',
+  );
+  if (!present) return null;
+  for (const key of ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'GOOGLE_OAUTH_REDIRECT_URIS']) {
+    if (typeof values[key] !== 'string' || !String(values[key]).trim() || /[\r\n]/.test(String(values[key]))) invalid(key);
+  }
+  const redirectUris = String(values.GOOGLE_OAUTH_REDIRECT_URIS).split(',').map((value) => value.trim());
+  for (const uri of redirectUris) {
+    let url: URL;
+    try { url = new URL(uri); } catch { return invalid('GOOGLE_OAUTH_REDIRECT_URIS'); }
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash ||
+        /[\\\s]/.test(uri) ||
+        (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) ||
+        (values.NODE_ENV === 'production' && (url.protocol !== 'https:' || url.origin !== values.WEB_ORIGIN))) {
+      invalid('GOOGLE_OAUTH_REDIRECT_URIS');
+    }
+  }
+  for (const key of ['GOOGLE_OAUTH_TOKEN_URL', 'GOOGLE_OAUTH_CERTS_URL']) {
+    const raw = values[key];
+    if (raw === undefined || raw === '') continue;
+    if (values.NODE_ENV !== 'test') invalid(key);
+    let url: URL;
+    try { url = new URL(String(raw)); } catch { return invalid(key); }
+    if (url.protocol !== 'http:' || !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ||
+        url.username || url.password || url.hash || /[\\\s]/.test(String(raw))) invalid(key);
+  }
+  return {
+    clientId: String(values.GOOGLE_OAUTH_CLIENT_ID),
+    clientSecret: String(values.GOOGLE_OAUTH_CLIENT_SECRET),
+    redirectUris,
+    ...(values.GOOGLE_OAUTH_TOKEN_URL ? { tokenUrl: String(values.GOOGLE_OAUTH_TOKEN_URL) } : {}),
+    ...(values.GOOGLE_OAUTH_CERTS_URL ? { certsUrl: String(values.GOOGLE_OAUTH_CERTS_URL) } : {}),
+  };
+}
+
 /** This is the startup boundary. The profile is not permission for remote plaintext. */
 export function validateDeploymentEnvironment(values: Values, app: AppName): void {
   const profile = values.WOLFARI_DEPLOYMENT_PROFILE;
@@ -126,6 +172,7 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
   if (profile && values.NODE_ENV !== 'production') invalid('NODE_ENV');
   // Fails fast on an unknown mode, and on container mode in production (no internal TLS).
   internalNetworkMode(values);
+  if (app === 'identity-service') googleOAuthSettings(values);
   if (values.NODE_ENV !== 'production') return;
   if (productionTransportBlocked(values)) invalid('WOLFARI_DEPLOYMENT_PROFILE');
   if (values.WOLFARI_ISOLATED_ENV !== '1') invalid('WOLFARI_ISOLATED_ENV');
@@ -135,6 +182,7 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
   }
   for (const [key, raw] of Object.entries(values)) {
     const value = String(raw ?? '');
+    if (key === 'GOOGLE_OAUTH_CLIENT_SECRET' && !value) continue;
     if (/_GRPC_TARGET$/.test(key) || key === 'MINIO_ENDPOINT') {
       if (!/^127\.0\.0\.1:\d+$/.test(value) || !tcpPort(value.split(':')[1]!)) invalid(key);
     }
@@ -241,7 +289,11 @@ export function trialSmtpOptions(config: Config) {
   const production =
     config.get('NODE_ENV') === 'production' || process.env.NODE_ENV === 'production';
   const host = String(config.get('SMTP_HOST') ?? '');
-  const port = Number(config.get('SMTP_PORT'));
+  const portText = String(config.get('SMTP_PORT') ?? '');
+  const port = Number(portText);
+  const secure = port === 465;
+  const secureFlag = config.get('SMTP_SECURE');
+  const requireTLS = config.get('SMTP_REQUIRE_TLS');
   const auth = production
     ? {
         user: String(config.get('SMTP_USER') ?? ''),
@@ -251,17 +303,18 @@ export function trialSmtpOptions(config: Config) {
   if (
     production &&
     (!host ||
-      ![587, 465].includes(port) ||
+      !['587', '465'].includes(portText) ||
       !auth?.user ||
       !auth.pass ||
-      config.get('SMTP_REQUIRE_TLS') !== 'true')
+      (secureFlag && secureFlag !== String(secure)) ||
+      (requireTLS !== 'true' && !(secure && requireTLS === 'false')))
   )
     invalid('SMTP_TLS_AUTH');
   return {
     host,
     port,
-    secure: port === 465,
-    requireTLS: production,
+    secure,
+    requireTLS: production && requireTLS === 'true',
     auth,
     tls: { rejectUnauthorized: true, minVersion: 'TLSv1.2' as const },
     connectionTimeout: production ? 10000 : 2000,

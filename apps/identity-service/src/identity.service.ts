@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { DatabaseProvider } from '@wolfari/database';
@@ -6,19 +6,31 @@ import { currentCorrelationId, PRODUCTION_PROFILE, trialEmails } from '@wolfari/
 import { parseEventForPublish } from '@wolfari/contracts/events';
 import type { PoolClient } from 'pg';
 import { IdentityCrypto, digest, emailCodeHash, emailCodeMatches, hashPassword, newEmailCode, newSecret, openDelivery, passwordPolicy, sealDelivery, verifyPassword } from './identity-crypto';
+import { IdentityError } from './identity-error';
+import { GOOGLE_OAUTH, validateGoogleOAuthInput } from './google-oauth';
+import type { GoogleOAuth } from './google-oauth';
 
-type User = { id: string; email: string; full_name: string; avatar_object_key: string | null; system_role: string; status: string; email_verified_at: Date | null; version: number; password_hash?: string };
+export { IdentityError } from './identity-error';
+
+type User = { id: string; email: string; full_name: string; avatar_object_key: string | null; system_role: string; status: string; email_verified_at: Date | null; version: number; password_hash?: string; google_linked?: boolean };
 type Session = { id: string; user_id: string; family_id: string; token_hash: string; expires_at: Date; revoked_at: Date | null; replaced_by_session_id: string | null };
 type OneTime = { id: string; user_id: string; purpose: string; expires_at: Date; used_at: Date | null; revoked_at: Date | null; delivery_token_ciphertext: string | null; code_hash: string | null; failed_attempts: number };
 type Purpose = 'VERIFY_EMAIL' | 'RESET_PASSWORD';
 /** A token stops accepting codes after this many wrong guesses (V002 CHECK caps the column). */
 export const MAX_CODE_ATTEMPTS = 5;
 
-export class IdentityError extends Error {
-  constructor(public readonly code: string, public readonly status: number, public readonly publicMessage = 'Không thể hoàn tất yêu cầu') { super(code); }
-}
+// Expose only the link status on the account owner's profile.
+const googleLinkedSql = "EXISTS(SELECT 1 FROM oauth_accounts WHERE user_id=users.id AND provider='google') AS google_linked";
+const lockProfileSql = `SELECT users.*, ${googleLinkedSql} FROM users WHERE id=$1 FOR UPDATE`;
 
-const fail = (code: string, status: number, message?: string): never => { throw new IdentityError(code, status, message); };
+// A transaction can wait on the user lock past a session's expiry. Check the
+// actual database clock, not the timestamp captured when the transaction began.
+const activeFamilySql = `SELECT EXISTS(
+  SELECT 1 FROM refresh_sessions WHERE user_id=$1 AND family_id=$2
+    AND revoked_at IS NULL AND replaced_by_session_id IS NULL AND expires_at>clock_timestamp()
+) AS ok`;
+
+const fail = (code: string, status: number, message?: string, details?: Record<string, unknown>): never => { throw new IdentityError(code, status, message, details); };
 const normalizeEmail = (input: unknown): string => {
   if (typeof input !== 'string') return fail('VALIDATION_FAILED', 400);
   const email = input.trim().toLowerCase();
@@ -40,7 +52,8 @@ export class IdentityService {
   private readonly linkPaths: Record<string, string>;
   private readonly registrationAllowlist?: Set<string>;
   private readonly publicDeployment: boolean;
-  constructor(private readonly db: DatabaseProvider, config: ConfigService) {
+  private readonly googleRedirectUris: readonly string[];
+  constructor(private readonly db: DatabaseProvider, config: ConfigService, @Inject(GOOGLE_OAUTH) private readonly google: GoogleOAuth | null = null) {
     const production = config.get('NODE_ENV') === 'production' || process.env.NODE_ENV === 'production';
     this.publicDeployment = production && config.get('WOLFARI_DEPLOYMENT_PROFILE') === PRODUCTION_PROFILE;
     if (production) {
@@ -55,6 +68,7 @@ export class IdentityService {
       IDENTITY_TOKEN_KEY: config.get('IDENTITY_TOKEN_KEY'),
     });
     this.linkBase = config.getOrThrow<string>('IDENTITY_LINK_BASE_URL').replace(/\/$/, '');
+    this.googleRedirectUris = (config.get<string>('GOOGLE_OAUTH_REDIRECT_URIS') ?? '').split(',').map(value => value.trim()).filter(Boolean);
     this.linkPaths = {
       verify: config.get<string>('IDENTITY_VERIFY_LINK_PATH') ?? '/api/v1/auth/local/verify',
       reset: config.get<string>('IDENTITY_RESET_LINK_PATH') ?? '/api/v1/auth/local/reset',
@@ -64,19 +78,19 @@ export class IdentityService {
   }
 
   private projection(user: User) {
-    return { id: user.id, email: user.email, full_name: user.full_name, avatar: user.avatar_object_key ? '/api/v1/me/avatar' : null, system_role: user.system_role, status: user.status, email_verified_at: user.email_verified_at?.toISOString() ?? null, version: user.version };
+    return { id: user.id, email: user.email, full_name: user.full_name, avatar: user.avatar_object_key ? '/api/v1/me/avatar' : null, system_role: user.system_role, status: user.status, email_verified_at: user.email_verified_at?.toISOString() ?? null, version: user.version, google_linked: user.google_linked === true };
   }
 
-  private async userById(userId: string): Promise<User> {
-    const { rows } = await this.db.query<User>('SELECT id,email,full_name,avatar_object_key,system_role,status,email_verified_at,version FROM users WHERE id=$1', [userId]);
+  private async userById(userId: string, withLink = false): Promise<User> {
+    const { rows } = await this.db.query<User>(`SELECT id,email,full_name,avatar_object_key,system_role,status,email_verified_at,version${withLink ? ', ' + googleLinkedSql : ''} FROM users WHERE id=$1`, [userId]);
     if (!rows[0]) return fail('UNAUTHENTICATED', 401);
     return rows[0];
   }
 
-  private async issueEmail(client: PoolClient, user: User, purpose: 'VERIFY_EMAIL' | 'RESET_PASSWORD', actorId: string | null): Promise<void> {
+  private async issueEmail(client: PoolClient, user: User, purpose: 'VERIFY_EMAIL' | 'RESET_PASSWORD', actorId: string | null, throttled = purpose === 'RESET_PASSWORD' || actorId !== null): Promise<void> {
     // Callers hold the user row lock. Throttle by recipient even if requests arrive
     // from different addresses. Keep both the response and prior valid code intact.
-    if (this.publicDeployment && (purpose === 'RESET_PASSWORD' || actorId !== null)) {
+    if (this.publicDeployment && throttled) {
       const recent = await client.query(
         `SELECT 1 FROM one_time_tokens WHERE user_id=$1 AND purpose=$2
          AND created_at > now() - interval '1 hour'
@@ -128,17 +142,127 @@ export class IdentityService {
     const { rows } = await this.db.query<User>('SELECT u.*,c.password_hash FROM users u JOIN credentials c ON c.user_id=u.id WHERE lower(u.email)=$1', [email]);
     const user = rows[0];
     if (!user || !(await verifyPassword(user.password_hash!, input.password)) || user.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
+    // Registration completes only after the emailed code or link is confirmed. Checked after
+    // the password, so the answer never reveals whether an address is registered.
+    if (!user.email_verified_at)
+      return fail('EMAIL_VERIFICATION_REQUIRED', 403, 'Vui lòng nhập mã xác minh đã gửi tới email để hoàn tất đăng ký.');
+    return this.db.withTransaction(async client => {
+      const locked = await client.query<User>(lockProfileSql, [user.id]);
+      const credential = await client.query<{ password_hash: string }>('SELECT password_hash FROM credentials WHERE user_id=$1', [user.id]);
+      if (locked.rows[0]?.status !== 'ACTIVE' || credential.rows[0]?.password_hash !== user.password_hash) return fail('UNAUTHENTICATED', 401);
+      if (!locked.rows[0].email_verified_at) return fail('EMAIL_VERIFICATION_REQUIRED', 403);
+      return this.startSession(client, locked.rows[0]);
+    });
+  }
+
+  /** Opens a new 30-day refresh family. The caller holds the user row lock. */
+  private async startSession(client: PoolClient, user: User) {
     const familyId = randomUUID();
     const sessionId = randomUUID();
     const refresh = newSecret();
     const expires = new Date(Date.now() + 30 * 24 * 3600_000);
-    await this.db.withTransaction(async client => {
-      const locked = await client.query<User>('SELECT * FROM users WHERE id=$1 FOR UPDATE', [user.id]);
-      const credential = await client.query<{ password_hash: string }>('SELECT password_hash FROM credentials WHERE user_id=$1', [user.id]);
-      if (locked.rows[0]?.status !== 'ACTIVE' || credential.rows[0]?.password_hash !== user.password_hash) return fail('UNAUTHENTICATED', 401);
-      await client.query('INSERT INTO refresh_sessions(id,user_id,family_id,token_hash,expires_at) VALUES($1,$2,$3,$4,$5)', [sessionId, user.id, familyId, digest(refresh), expires]);
-    });
+    await client.query('INSERT INTO refresh_sessions(id,user_id,family_id,token_hash,expires_at) VALUES($1,$2,$3,$4,$5)', [sessionId, user.id, familyId, digest(refresh), expires]);
     return { session_id: sessionId, access_token: this.crypto.access(user.id, familyId, user.system_role), refresh_token: refresh, token_type: 'Bearer', expires_in: 900, profile: this.projection(user) };
+  }
+
+  private async exchangeGoogle(input: Record<string, unknown>) {
+    if (!this.google) return fail('RESOURCE_NOT_FOUND', 404);
+    validateGoogleOAuthInput(input, this.googleRedirectUris);
+    const identity = await this.google.exchange(input.code, input.code_verifier, input.redirect_uri);
+    if (!identity.emailVerified || !identity.sub) return fail('UNAUTHENTICATED', 401);
+    return identity;
+  }
+
+  async googleLogin(input: Record<string, unknown>) {
+    // Finish the external exchange before acquiring database locks.
+    const identity = await this.exchangeGoogle(input);
+    const email = normalizeEmail(identity.email);
+    let name: string;
+    try { name = validName(identity.name); }
+    catch { name = email.slice(0, email.indexOf('@')).slice(0, 150); }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await this.db.withTransaction(async client => {
+          // Use one snapshot so a concurrent first login cannot look like an unrelated email collision.
+          const existing = (await client.query<User & { linked: boolean }>(
+            `WITH linked AS (SELECT user_id FROM oauth_accounts WHERE provider='google' AND provider_user_id=$1)
+             SELECT u.*, EXISTS(SELECT 1 FROM linked) AS linked FROM users u
+             WHERE u.id=COALESCE((SELECT user_id FROM linked), (SELECT id FROM users WHERE lower(email)=$2))
+             FOR UPDATE OF u`, [identity.sub, email],
+          )).rows[0];
+          if (existing?.linked) {
+            if (existing.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
+            await client.query("UPDATE oauth_accounts SET provider_email=$2,updated_at=now() WHERE provider='google' AND provider_user_id=$1", [identity.sub, email]);
+            return this.startSession(client, { ...existing, google_linked: true });
+          }
+          if (existing) return fail('STATE_CONFLICT', 409, undefined, { reason: 'GOOGLE_LINK_REQUIRED' });
+          if (this.registrationAllowlist && !this.registrationAllowlist.has(email)) return fail('PERMISSION_DENIED', 403);
+          const user = (await client.query<User>('INSERT INTO users(email,full_name,email_verified_at) VALUES($1,$2,now()) RETURNING *', [email, name])).rows[0]!;
+          await client.query("INSERT INTO oauth_accounts(user_id,provider,provider_user_id,provider_email) VALUES($1,'google',$2,$3)", [user.id, identity.sub, email]);
+          return this.startSession(client, { ...user, google_linked: true });
+        });
+      } catch (error) {
+        if ((error as { code?: string }).code !== '23505') throw error;
+      }
+    }
+    return fail('STATE_CONFLICT', 409);
+  }
+
+  private async activeSessionUser(client: PoolClient, userId: string, familyId: string) {
+    const user = (await client.query<User>('SELECT * FROM users WHERE id=$1 FOR UPDATE', [userId])).rows[0];
+    const { rows } = await client.query<{ ok: boolean }>(activeFamilySql, [userId, familyId]);
+    if (!user || user.status !== 'ACTIVE' || !rows[0]?.ok) return fail('UNAUTHENTICATED', 401);
+    return user;
+  }
+
+  async reauthenticate(userId: string, familyId: string, input: Record<string, unknown>) {
+    const keys = Object.keys(input).sort().join();
+    const passwordMethod = keys === 'password';
+    if (!passwordMethod && keys !== 'code_verifier,google_code,redirect_uri') return fail('VALIDATION_FAILED', 400);
+    let passwordHash: string | undefined;
+    let googleSub: string | undefined;
+    if (passwordMethod) {
+      if (typeof input.password !== 'string') return fail('VALIDATION_FAILED', 400);
+      passwordHash = (await this.db.query<{ password_hash: string }>('SELECT password_hash FROM credentials WHERE user_id=$1', [userId])).rows[0]?.password_hash;
+      if (!passwordHash || !(await verifyPassword(passwordHash, input.password))) return fail('UNAUTHENTICATED', 401);
+    } else {
+      googleSub = (await this.exchangeGoogle({ code: input.google_code, code_verifier: input.code_verifier, redirect_uri: input.redirect_uri })).sub;
+    }
+    return this.db.withTransaction(async client => {
+      await this.activeSessionUser(client, userId, familyId);
+      if (passwordMethod) {
+        const current = (await client.query<{ password_hash: string }>('SELECT password_hash FROM credentials WHERE user_id=$1', [userId])).rows[0];
+        if (current?.password_hash !== passwordHash) return fail('UNAUTHENTICATED', 401);
+      } else {
+        const linked = (await client.query<{ provider_user_id: string }>("SELECT provider_user_id FROM oauth_accounts WHERE user_id=$1 AND provider='google'", [userId])).rows[0];
+        if (!linked || linked.provider_user_id !== googleSub) return fail('UNAUTHENTICATED', 401);
+      }
+      return this.crypto.reauth(userId, familyId);
+    });
+  }
+
+  async linkGoogle(userId: string, familyId: string, input: Record<string, unknown>) {
+    if (!this.google) return fail('RESOURCE_NOT_FOUND', 404);
+    const token = input.reauthentication_token;
+    const claim = typeof token === 'string' ? this.crypto.verifyReauth(token) : null;
+    if (!claim || claim.userId !== userId || claim.familyId !== familyId) return fail('UNAUTHENTICATED', 401);
+    const live = await this.db.query<{ ok: boolean }>("SELECT EXISTS(SELECT 1 FROM refresh_sessions s JOIN users u ON u.id=s.user_id WHERE s.user_id=$1 AND s.family_id=$2 AND s.revoked_at IS NULL AND s.replaced_by_session_id IS NULL AND s.expires_at>now() AND u.status='ACTIVE') AS ok", [userId, familyId]);
+    if (!live.rows[0]?.ok) return fail('UNAUTHENTICATED', 401);
+    const identity = await this.exchangeGoogle(input);
+    try {
+      return await this.db.withTransaction(async client => {
+        const user = await this.activeSessionUser(client, userId, familyId);
+        // A slow provider response must not extend the reauthentication lifetime.
+        if (claim.expiresAt.getTime() <= Date.now()) return fail('UNAUTHENTICATED', 401);
+        const conflict = await client.query("SELECT id FROM oauth_accounts WHERE provider='google' AND (provider_user_id=$1 OR user_id=$2)", [identity.sub, userId]);
+        if (conflict.rows.length) return fail('STATE_CONFLICT', 409);
+        await client.query("INSERT INTO oauth_accounts(user_id,provider,provider_user_id,provider_email) VALUES($1,'google',$2,$3)", [userId, identity.sub, identity.email]);
+        return this.projection({ ...user, google_linked: true });
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') return fail('STATE_CONFLICT', 409);
+      throw error;
+    }
   }
 
   async refresh(raw: unknown) {
@@ -149,7 +273,7 @@ export class IdentityService {
     const fresh = newSecret();
     const replacement = randomUUID();
     const outcome = await this.db.withTransaction(async client => {
-      const user = (await client.query<User>('SELECT * FROM users WHERE id=$1 FOR UPDATE', [prior.user_id])).rows[0];
+      const user = (await client.query<User>(lockProfileSql, [prior.user_id])).rows[0];
       const current = (await client.query<Session>('SELECT * FROM refresh_sessions WHERE id=$1 FOR UPDATE', [prior.id])).rows[0];
       if (!user || !current) return null;
       if (current.replaced_by_session_id) {
@@ -171,14 +295,14 @@ export class IdentityService {
     if (!claim) return fail('UNAUTHENTICATED', 401);
     const user = await this.userById(claim.userId);
     if (user.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
-    const { rows } = await this.db.query<{ ok: boolean }>(`SELECT EXISTS(SELECT 1 FROM refresh_sessions WHERE user_id=$1 AND family_id=$2 AND revoked_at IS NULL AND replaced_by_session_id IS NULL AND expires_at>now()) AS ok`, [user.id, claim.familyId]);
+    const { rows } = await this.db.query<{ ok: boolean }>(activeFamilySql, [user.id, claim.familyId]);
     if (!rows[0]?.ok) return fail('UNAUTHENTICATED', 401);
     if (this.publicDeployment && !allowUnverified && !user.email_verified_at)
       return fail('EMAIL_VERIFICATION_REQUIRED', 403, 'Vui lòng xác minh email để tiếp tục.');
     return { user, familyId: claim.familyId, expiresAt: claim.expiresAt };
   }
 
-  async profile(userId: string) { return this.projection(await this.userById(userId)); }
+  async profile(userId: string) { return this.projection(await this.userById(userId, true)); }
 
   async updateProfile(userId: string, input: Record<string, unknown>) {
     if (!Number.isInteger(input.expected_version) || Number(input.expected_version) < 1) return fail('VALIDATION_FAILED', 400);
@@ -191,7 +315,7 @@ export class IdentityService {
     }
     if (!fields.length) return fail('VALIDATION_FAILED', 400);
     values.push(userId, input.expected_version);
-    const { rows } = await this.db.query<User>(`UPDATE users SET ${fields.join(',')},version=version+1,updated_at=now() WHERE id=$${values.length - 1} AND version=$${values.length} RETURNING *`, values);
+    const { rows } = await this.db.query<User>(`UPDATE users SET ${fields.join(',')},version=version+1,updated_at=now() WHERE id=$${values.length - 1} AND version=$${values.length} RETURNING *, ${googleLinkedSql}`, values);
     if (!rows[0]) return fail('VERSION_CONFLICT', 409);
     return this.projection(rows[0]);
   }
@@ -201,6 +325,19 @@ export class IdentityService {
       const user = (await client.query<User>('SELECT * FROM users WHERE id=$1 FOR UPDATE', [userId])).rows[0];
       if (!user || user.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
       if (!user.email_verified_at) await this.issueEmail(client, user, 'VERIFY_EMAIL', userId);
+    });
+  }
+
+  /**
+   * Signed-out resend for an account that registered but has not verified yet. The same
+   * 202 is returned for unknown, verified or locked emails, and the recipient is throttled.
+   */
+  async requestEmailVerification(emailInput: unknown) {
+    const email = normalizeEmail(emailInput);
+    await this.db.withTransaction(async client => {
+      const user = (await client.query<User>('SELECT * FROM users WHERE lower(email)=$1 FOR UPDATE', [email])).rows[0];
+      if (user?.status === 'ACTIVE' && !user.email_verified_at)
+        await this.issueEmail(client, user, 'VERIFY_EMAIL', null, true);
     });
   }
 
@@ -262,7 +399,7 @@ export class IdentityService {
     await client.query('UPDATE one_time_tokens SET used_at=now(),delivery_token_ciphertext=NULL WHERE id=$1', [token.id]);
     if (purpose === 'VERIFY_EMAIL') await client.query('UPDATE users SET email_verified_at=COALESCE(email_verified_at,now()),version=version+1,updated_at=now() WHERE id=$1', [user.id]);
     else {
-      await client.query('UPDATE credentials SET password_hash=$2,password_changed_at=now(),updated_at=now() WHERE user_id=$1', [user.id, newHash]);
+      await client.query('INSERT INTO credentials(user_id,password_hash,password_changed_at) VALUES($1,$2,now()) ON CONFLICT (user_id) DO UPDATE SET password_hash=EXCLUDED.password_hash,password_changed_at=now(),updated_at=now()', [user.id, newHash]);
       await client.query('UPDATE refresh_sessions SET revoked_at=COALESCE(revoked_at,now()) WHERE user_id=$1', [user.id]);
       await client.query("UPDATE one_time_tokens SET revoked_at=COALESCE(revoked_at,now()),delivery_token_ciphertext=NULL WHERE user_id=$1 AND purpose='RESET_PASSWORD' AND id<>$2 AND used_at IS NULL", [user.id, token.id]);
     }

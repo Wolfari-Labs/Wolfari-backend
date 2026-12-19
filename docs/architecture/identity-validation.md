@@ -1,4 +1,75 @@
-# Kết quả kiểm tra Identity đợt 1 — 2026-09-23
+# Kết quả kiểm tra Identity
+
+## Kiểm tra tích hợp Web-new và Backend ngày 19/12/2026
+
+Đã kiểm tra mã nguồn trước khi commit trên `feat/google-oauth` của Backend, gồm ba commit của `feat/production-email` đến `2e329ea`, cùng `feat/google-auth-integration` của Web-new từ `071b917` ([PR Web-new #19](https://github.com/Wolfari-Labs/Wolfari-web-new/pull/19)). Cần kiểm tra CI của cả hai SHA sau merge.
+
+| Phạm vi | Kết quả |
+| --- | --- |
+| Hợp đồng | PASS. `node scripts/gen-api.mjs --only=identity` rồi `node scripts/gen-api.mjs --check` tại Web-new xác nhận 30/30 module. Backend qua `contracts:lint`, `contracts:check`, `contracts:rest` với 196 mục và 7 test, `contracts:test` với 126 test. Kiểm tra tương thích so với `origin/main` và bảo toàn 58 migration đã công bố đều đạt. |
+| Web-new | PASS. `corepack pnpm format:check`, `lint`, `typecheck`, `build:mock` và `build` API. Sau khi bổ sung trạng thái liên kết, 76 test auth, account, app và config đều qua. Lượt cuối `corepack pnpm test --maxWorkers=2 --reporter=dot` qua 763/763 trên 73 file trong 228,80 giây. Vite vẫn cảnh báo kích thước một số chunk. |
+| Backend | PASS. `corepack pnpm build`, `lint` và `corepack pnpm test --maxWorkers=2 --reporter=dot` qua 282/282 file với 3.815 test đạt, 0 lỗi và 3 bỏ qua. Một test yêu cầu Linux và hai test cần pdftotext. Chạy riêng 222 test Identity, Gateway, SMTP và cấu hình đều qua. |
+| Linux AMD64 | PASS. Docker Node 24.24.0 Bookworm, pnpm 10.34.5, cài bằng lockfile cố định và build lại từ mã nguồn local. `node scripts/check-release-native.mjs linux/amd64` đạt với pg, argon2, sharp và DuckDB. 16/16 test trong 5 file về phát hành, cấu hình, readiness và PDF đều qua với Poppler 22.12.0, gồm cả 3 test đã bỏ qua trên Windows. |
+| Đăng nhập và email | PASS. `node scripts/identity-integration.mjs` qua 34 nhóm. Đúng mật khẩu khi chưa xác minh trả 403 và không cấp phiên. Mật khẩu sai trả 401. Gửi lại khi chưa đăng nhập thu hồi mã cũ. Kiểm tra link, mã sáu số, hết hạn, giới hạn số lần sai, reset, thu hồi phiên, khôi phục xử lý sau lỗi SMTP và RabbitMQ. |
+| Web và Gateway | PASS. `node scripts/paired-smoke.mjs` trên Chromium 151 với hai bản có và không cấu hình Google. Docker riêng, 7 dịch vụ và Mailpit. Google giả lập dùng state, PKCE S256, token ký bằng khóa thử và SDK thật. Đã kiểm tra state sai, đăng nhập lần đầu và lần sau, email trùng, xác thực lại sai rồi đúng, liên kết chủ động, giữ đúng user sau refresh và đăng nhập lại. Đã kiểm tra đăng ký, gửi lại, xác minh bằng link và mã, quên mật khẩu, chặn mật khẩu cũ, cookie HttpOnly, đăng xuất, chuyến đi, POI và lời mời. |
+| Giao diện đăng nhập | PASS ở 390 × 844 và 1440 × 960. Nút Google cao 56 px và không gây tràn ngang. |
+| Google thật | CHƯA HOÀN TẤT trên Web-new. Đã mở được trang đăng nhập Google từ bản Web API. Lượt `node scripts/paired-smoke.mjs --google-live` hết 5 phút mà chưa ghi nhận phiên Google trong database tạm, mã thoát 1. Lần API003 thật đã đạt ở mục bên dưới dùng trang kiểm tra riêng. Cần [thử lại trên Web-new](google-oauth.md#kiểm-chứng-và-nghiệm-thu-thật) để xác nhận đăng nhập, tải lại trang và đăng xuất bằng tài khoản thật. |
+| Ngoài Identity | PASS. `node scripts/trip-integration.mjs --invitations` qua 22 nhóm, gồm SMTP và khôi phục sau lỗi. `node scripts/trip-integration.mjs --demo1` qua 9 nhóm với 5 tài khoản xác minh bằng Mailpit, vai trò, lịch trình, quỹ thử và dữ liệu sau khởi động lại. |
+| SMTP thật | PASS. Xác thực Resend qua TLS cổng 465. Gửi một thư thử bằng Nodemailer và cấu hình của Automation, SMTP trả 250, một người nhận được chấp nhận, không có người nhận bị từ chối. Người dùng xác nhận thư đã đến ngày 19/12/2026. Khóa chỉ gửi nên không đọc được trạng thái bằng API. Luồng OTP tự động dùng Mailpit. |
+| Chuẩn bị phát hành | PASS local. Cấu hình production thử cho 7 dịch vụ khớp origin, Google và SMTP. Đã đối chiếu biến Actions `VITE_GOOGLE_OAUTH_CLIENT_ID` ở cả hai repo và kiểm tra bản Web chỉ chứa ID công khai. `node scripts/trial-compose-check.mjs` đạt. Chạy verifier bằng Python trên Windows gặp tên kiến trúc `AMD64`, chạy lại đúng đích Docker Linux AMD64 qua 8/8 test, `bash -n` và `deployment/test-release.sh` diễn tập rollback. |
+
+Lượt toàn Backend đầu tiên sau tích hợp có một lỗi ở bài đọc phiếu Dresscode lịch sử. Đồng hồ máy ảo có thể lùi trước thời điểm ghi phiếu. Đã sửa riêng fixture PostgreSQL để chờ đến mốc đã ghi khi cần. Bài riêng qua 75/75 và lượt toàn repo sau đó qua như bảng trên. Không đổi logic nghiệp vụ Dresscode.
+
+**Trạng thái GitHub lúc kiểm tra.** Hai workflow đã qua `actionlint` local. Biến `DEPLOY_ENABLED=false` và môi trường production có một người duyệt bắt buộc. Nhánh `feat/google-oauth` bao gồm toàn bộ commit của [PR #50](https://github.com/Wolfari-Labs/Wolfari-backend/pull/50) ở `2e329ea`, cùng phần tích hợp Google và cấu hình SMTP cuối cùng.
+
+**Giới hạn phát hành.** Các kết quả trên được ghi nhận trước khi tạo gói production hoặc triển khai VPS. Cần đưa Web-new đã đồng bộ lên main trước khi chạy đóng gói chung. Trên máy chủ, đối chiếu cấu hình của Identity, Gateway và Automation theo [hướng dẫn VPS](../../WOLFARI_VPS_DEPLOY.md). Các thay đổi mặc định không tự ghi đè tệp môi trường đã tồn tại.
+
+## Google Sign-In và liên kết tài khoản — 19/12/2026
+
+Kiểm tra local trên nhánh `feat/google-oauth` từ `03f4a1b`. Phạm vi gồm API003, API170, API169, tạo mật khẩu đầu tiên qua khôi phục email và cấu hình Google tùy chọn. Xem [hướng dẫn cấu hình, kiểm tra với Google thật và bàn giao Web-new](google-oauth.md).
+
+### Kiểm tra lại sau khi dọn mã ngày 19/12/2026
+
+Không tìm thấy dấu vết đăng nhập qua Supabase hoặc GoTrue trong mã backend, cấu hình môi trường, danh sách dependency, lockfile hay đầu ra build đã kiểm tra. Identity dùng trực tiếp Google OAuth và lưu liên kết ở `oauth_accounts`. Không cần gỡ bảng hoặc chạy migration.
+
+Đã dùng chung phần ký token, giữ audience và thời hạn riêng cho access và reauth. Khi giao dịch phải chờ khóa user, Identity kiểm tra phiên theo thời gian thực của PostgreSQL sau khi lấy khóa. Launcher chỉ đọc cấu hình Google ở thư mục gốc khi Identity chưa có cấu hình riêng. Đã đối chiếu 33 file thay đổi với client ID và secret local, không thấy hai giá trị này trong các file đó.
+
+| Kiểm tra sau khi dọn mã | Kết quả local |
+| --- | --- |
+| `corepack pnpm build`, `corepack pnpm lint`, `corepack pnpm contracts:rest` | PASS. Build TypeScript, ESLint, 196 mục REST và 7 test contract. |
+| `corepack pnpm exec vitest run apps/identity-service/src apps/api-gateway/src/identity-google.test.ts apps/api-gateway/src/identity-trial.test.ts packages/common/src/deployment.test.ts scripts/google-oauth-config.test.ts --maxWorkers=1 --reporter=dot` | PASS 209/209 trên 13 file. |
+| `node scripts/identity-integration.mjs` | PASS 34/34 nhóm, gồm 6 nhóm Google. Dùng Google giả trên loopback với Gateway, Identity và PostgreSQL thật. Đã kiểm tra không còn container, network hay volume của lượt này. |
+| `corepack pnpm exec vitest run --project postgres apps/trip-workspace-service/src/dresscode/v11.service.test.ts --maxWorkers=1 --reporter=dot` | PASS 75/75. Đã sửa dữ liệu thời gian trong fixture để việc đồng hồ máy ảo lùi không đảo thứ tự thành viên tham gia, bỏ phiếu và đóng vòng. Giữ nguyên nghiệp vụ và các điều kiện kiểm tra. |
+| `corepack pnpm test --maxWorkers=2 --reporter=dot` | PASS 282/282 file trong 280,55 giây. Tổng cộng 3.809 qua, 0 lỗi, 3 bỏ qua trên 3.812 test. Một test xuất bản yêu cầu Linux, hai test PDF yêu cầu `pdftotext` không có trong PATH. |
+
+Kiểm tra SQL bổ sung trên PostgreSQL 17 cô lập dùng chính `activeFamilySql` với bảng tạm. Sau khi một phiên hết hạn giữa giao dịch, `now()` vẫn coi phiên đó là hợp lệ. Truy vấn mới từ chối phiên hết hạn và chấp nhận phiên đối chứng còn hiệu lực. Đây là kiểm tra truy vấn riêng, không mô phỏng tranh chấp khóa qua HTTP.
+
+Google thật đã qua API003 ở lượt trước bên dưới. Lượt sau khi dọn mã không yêu cầu người dùng đăng nhập lại. Chưa chạy CI hoặc triển khai production.
+
+**Trạng thái lịch sử.** Web-new ở `0824d2c` từng lệch hash Identity. Đợt tích hợp phía trên đã cập nhật kiểu dữ liệu trên nền `071b917` và xác nhận đủ 30 module ở local.
+
+### Lượt triển khai ban đầu, trước khi dọn mã
+
+| Lệnh | Kết quả | Phạm vi |
+| --- | --- | --- |
+| `corepack pnpm --workspace-concurrency=1 -r --if-present build` | PASS | TypeScript cho 11 package và service. Repo không có script `typecheck` riêng. |
+| `corepack pnpm lint` | PASS | ESLint toàn repo. |
+| `corepack pnpm contracts:rest` | PASS | 196 mục trong REST inventory, 7 test contract. |
+| `corepack pnpm exec vitest run apps/identity-service/src apps/api-gateway/src/identity-google.test.ts apps/api-gateway/src/identity-trial.test.ts packages/common/src/deployment.test.ts scripts/google-oauth-config.test.ts --maxWorkers=1` | PASS | 208/208 test trên 13 file, gồm cả SDK thật với máy chủ Google giả trên loopback. |
+| `node scripts/identity-integration.mjs` | PASS | 34 nhóm, gồm 6 nhóm Google. Gateway, Identity, PostgreSQL và Mailpit chạy thật với Google giả trên loopback. Docker đã dọn project và volume thử. |
+| `node scripts/identity-integration.mjs --google-live` | PASS | Ngày 19/12/2026, người dùng đăng nhập Google thật qua callback `http://127.0.0.1:53682/auth/google/callback`. Gateway local trả 200 cho API003, hồ sơ đã xác minh và cookie HttpOnly. Script kết thúc với mã 0. |
+| `corepack pnpm test --maxWorkers=2 --reporter=dot` | FAIL | 3.806 qua, 3 bỏ qua, 2 lỗi trên 3.811 test. Hai lỗi trong `apps/trip-workspace-service/src/dresscode/v11.service.test.ts` khi đóng vòng bỏ phiếu và điều chỉnh deadline của fixture. |
+| `corepack pnpm exec vitest run --project postgres apps/trip-workspace-service/src/dresscode/v11.service.test.ts --maxWorkers=1 --reporter=dot` | FAIL | 74/75 qua. Lần chạy riêng lỗi `STATE_CONFLICT` ở dòng 484 khi kiểm tra 4 người bỏ phiếu trong nhóm 6 thành viên. Chưa kết luận nguyên nhân. |
+
+Các bài thử xác nhận web nhận cookie HttpOnly và refresh qua CSRF, mobile nhận refresh token trong JSON, lỗi input hoặc Google không để lại bản ghi dở dang, user bị khóa không đăng nhập được và email trùng trả `409 GOOGLE_LINK_REQUIRED`. AC-ID01 đạt trong môi trường tích hợp với Google giả. Đăng nhập Google sau khi liên kết trả cùng `profile.id` với đăng nhập mật khẩu. Khôi phục mật khẩu cho tài khoản chỉ có Google tạo được credentials và thu hồi phiên cũ. Hai lần đăng nhập Google đầu tiên đồng thời chỉ tạo một user và một liên kết.
+
+Lượt đầu phát hiện SDK gửi lại authorization code sau lỗi 503, khiến lần thử tiếp theo bị trả 401. Sau khi tắt retry, bài kiểm tra qua SDK thật với token endpoint giả xác nhận chỉ có một POST và lỗi vẫn là 503. Lượt `corepack pnpm test --maxWorkers=1 --reporter=dot` chạy trong lúc sửa adapter có 3.799 qua, 3 bỏ qua và 2 lỗi (Google adapter và Dresscode). Lượt toàn repo sau đó chỉ còn lỗi ở Dresscode như bảng trên.
+
+Lượt thử Google thật đầu tiên hết thời gian chờ. Sau khi người dùng thêm callback localhost và trực tiếp chọn tài khoản, lượt chạy lại đã thành công. Script đối chiếu `GET /api/v1/me` với `profile.id` của API003, xác nhận đúng một dòng Google trong `oauth_accounts` của user đó và kiểm tra `wolfari_refresh` chỉ có trong cookie HttpOnly, không có trong JSON. Các giá trị nhạy cảm được kiểm tra không xuất hiện trong log dịch vụ thu được. Docker đã dọn container, network và volume thử nghiệm.
+
+Kết quả Google thật chỉ áp dụng cho API003 trên backend local. Liên kết qua API170/API169 và refresh đã được kiểm tra với Google giả. Chưa nghiệm thu giao diện Web-new, Google Sign-In native trên thiết bị, production hoặc CI. Unlink và việc dùng reauth cho API015/API163 nằm ngoài phạm vi này.
+
+## Kết quả kiểm tra Identity đợt 1 — 2026-09-23
 
 Bảng dưới là bằng chứng lịch sử. Review ngày 01-10-2026 chạy lại Identity integration PASS 19 nhóm sau sửa message tiếng Việt; kết quả tại mốc review và các khoảng thiếu ở [hồ sơ review 01/10](../history/documentation-update-2026-10-02.md#bằng-chứng-kiểm-thử-của-đợt-review-ngày-0110-trước-khi-chỉnh-docx). Không dùng số RPC/FK/unit tests của đợt 1 như số liệu HEAD hiện tại.
 

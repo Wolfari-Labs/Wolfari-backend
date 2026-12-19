@@ -6,11 +6,13 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import pg from 'pg';
-import { root, apps, appEnvironment, databaseUrl } from './config.mjs';
+import { root, apps, appEnvironment, databaseUrl, localGoogleOAuth, readEnv } from './config.mjs';
 import { compose } from './infrastructure.mjs';
 import { migrate, migrationFiles } from './migrations.mjs';
 import { createTestPortAllocator } from './test-ports.mjs';
 import { runIdentityNotificationEligibilityTests } from './identity-notification-eligibility-integration.mjs';
+import { startGoogleOAuthFixture } from './google-oauth-fixture.mjs';
+import { GOOGLE_LIVE_REDIRECT_URI, runGoogleOAuthLive } from './google-oauth-live.mjs';
 
 const require = createRequire(import.meta.url);
 const amqp = require('amqplib');
@@ -18,10 +20,12 @@ const { IdentityClient } = require('../packages/contracts/dist/identity-client.j
 const identityRequire = createRequire(resolve(root, 'apps/identity-service/package.json'));
 const sharp = identityRequire('sharp');
 const project = `wolfari-identity-test-${randomBytes(5).toString('hex')}`;
+const googleLive = process.argv.slice(2).includes('--google-live');
 const children = [];
 let directory;
 let infra;
 let created = false;
+let google;
 let checkCount = 0;
 const pass = text => { checkCount++; console.log(`PASS ${text}`); };
 
@@ -124,7 +128,187 @@ async function query(service, sql, params = []) {
   try { return (await client.query(sql, params)).rows; } finally { await client.end(); }
 }
 
+async function liveGoogleOAuthConfiguration() {
+  let selected;
+  try {
+    selected = await localGoogleOAuth(await readEnv(resolve(root, 'apps/identity-service/.env'), { optional: true }));
+  } catch {
+    throw new Error('GOOGLE_LIVE_CONFIGURATION_UNREADABLE');
+  }
+  if (!selected.GOOGLE_OAUTH_CLIENT_ID?.trim() || !selected.GOOGLE_OAUTH_CLIENT_SECRET?.trim())
+    throw new Error('GOOGLE_LIVE_CONFIGURATION_MISSING');
+  return {
+    GOOGLE_OAUTH_CLIENT_ID: selected.GOOGLE_OAUTH_CLIENT_ID,
+    GOOGLE_OAUTH_CLIENT_SECRET: selected.GOOGLE_OAUTH_CLIENT_SECRET,
+    GOOGLE_OAUTH_REDIRECT_URIS: GOOGLE_LIVE_REDIRECT_URI,
+  };
+}
+
+async function verifyLiveGoogleOAuth(configuration) {
+  await runGoogleOAuthLive({
+    clientId: configuration.GOOGLE_OAUTH_CLIENT_ID,
+    onReady: startUrl => console.log(`READY Google live verification: ${startUrl}`),
+    exchange: async input => {
+      const result = await request('/api/v1/auth/google', 'POST', input);
+      const session = result.body?.data;
+      if (result.status !== 200 || typeof session?.access_token !== 'string' || typeof session?.profile?.id !== 'string' ||
+          !session.profile.email_verified_at || session.refresh_token !== undefined ||
+          !result.cookie?.includes('wolfari_refresh=') || !result.cookie.includes('HttpOnly'))
+        throw new Error('GOOGLE_LIVE_SESSION_INVALID');
+      const profile = await request('/api/v1/me', 'GET', undefined, { authorization: `Bearer ${session.access_token}` });
+      if (profile.status !== 200 || profile.body?.data?.id !== session.profile.id)
+        throw new Error('GOOGLE_LIVE_PROFILE_INVALID');
+      const rows = await query('identity', "SELECT count(*)::int AS n FROM oauth_accounts WHERE user_id=$1 AND provider='google'", [session.profile.id]);
+      if (rows[0]?.n !== 1) throw new Error('GOOGLE_LIVE_PROVIDER_LINK_INVALID');
+      const sensitive = [
+        configuration.GOOGLE_OAUTH_CLIENT_SECRET, input.code, input.code_verifier,
+        session.access_token, result.cookie.split(';')[0].split('=').slice(1).join('='), session.profile.email,
+      ];
+      for (const child of children) for (const value of sensitive)
+        if (value && child.output.includes(value)) throw new Error('GOOGLE_LIVE_LOG_SAFETY_FAILED');
+    },
+  });
+  pass('real Google authorization, verified profile/provider row and web refresh cookie on isolated local stack');
+}
+
+async function googleOAuthTests({ email, originalPassword, linkedUserId, linkedAuth }) {
+  const mobileHeaders = { 'x-client-type': 'mobile' };
+  const subject = `google-${randomUUID()}`;
+  const googleEmail = `google-${randomUUID()}@example.test`;
+  const googleIdentity = { sub: subject, email: googleEmail, emailVerified: true, name: 'Google Only' };
+  const web = await request('/api/v1/auth/google', 'POST', google.issue(googleIdentity));
+  assert.equal(web.status, 200);
+  assert.equal(web.body.data.profile.email, googleEmail);
+  assert.notEqual(web.body.data.profile.email_verified_at, null);
+  assert.match(web.cookie, /wolfari_refresh=[^;]+;.*HttpOnly/);
+  assert.equal(web.body.data.refresh_token, undefined);
+  const googleUserId = web.body.data.profile.id;
+  assert.equal(web.body.data.profile.google_linked, true);
+  const cookie = web.cookie.split(';')[0];
+  const csrf = await request('/api/v1/auth/csrf', 'GET', undefined, { cookie });
+  assert.equal(csrf.status, 200);
+  const refreshed = await request('/api/v1/auth/refresh', 'POST', {}, {
+    cookie, origin: `http://127.0.0.1:${ports.gateway}`, 'x-csrf-token': csrf.body.data.csrf_token,
+  });
+  assert.equal(refreshed.status, 200);
+  assert.equal(refreshed.body.data.profile.google_linked, true);
+  assert(refreshed.cookie?.includes('wolfari_refresh='));
+  assert.equal(refreshed.body.data.refresh_token, undefined);
+  const mobile = await request('/api/v1/auth/google', 'POST', google.issue(googleIdentity), mobileHeaders);
+  assert.equal(mobile.status, 200);
+  assert.equal(mobile.body.data.profile.id, googleUserId);
+  assert.equal(typeof mobile.body.data.refresh_token, 'string');
+  assert.equal(mobile.cookie, null);
+  const googleAuth = { ...mobileHeaders, authorization: `Bearer ${mobile.body.data.access_token}` };
+  assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM credentials WHERE user_id=$1', [googleUserId]))[0].n, 0);
+  pass('Google new/repeat login uses one verified profile; web HttpOnly cookie, mobile JSON and cookie refresh');
+
+  const invalidIdentity = { sub: `invalid-${randomUUID()}`, email: `invalid-google-${randomUUID()}@example.test`, emailVerified: true };
+  const before = (await query('identity', 'SELECT (SELECT count(*)::int FROM users) AS users, (SELECT count(*)::int FROM oauth_accounts) AS oauth, (SELECT count(*)::int FROM refresh_sessions) AS sessions'))[0];
+  const tokenRequests = google.requests.length;
+  const invalidInput = google.issue(invalidIdentity);
+  assert.equal((await request('/api/v1/auth/google', 'POST', { ...invalidInput, code_verifier: 'short' }, mobileHeaders)).status, 400);
+  assert.equal((await request('/api/v1/auth/google', 'POST', { ...invalidInput, redirect_uri: 'https://outside.example/callback' }, mobileHeaders)).status, 400);
+  assert.equal((await request('/api/v1/auth/google', 'POST', { ...invalidInput, code: '' }, mobileHeaders)).status, 400);
+  assert.equal(google.requests.length, tokenRequests, 'invalid request must not reach the token endpoint');
+  for (const claims of [
+    { aud: 'another-client.apps.googleusercontent.com' },
+    { iss: 'https://outside.example' },
+    { exp: Math.floor(Date.now() / 1000) - 3600 },
+    { email_verified: false },
+  ]) {
+    assert.equal((await request('/api/v1/auth/google', 'POST', google.issue(invalidIdentity, { claims }), mobileHeaders)).status, 401);
+  }
+  assert.equal((await request('/api/v1/auth/google', 'POST', google.issue(invalidIdentity, { status: 503 }), mobileHeaders)).status, 503);
+  const after = (await query('identity', 'SELECT (SELECT count(*)::int FROM users) AS users, (SELECT count(*)::int FROM oauth_accounts) AS oauth, (SELECT count(*)::int FROM refresh_sessions) AS sessions'))[0];
+  assert.deepEqual(after, before, 'validation/provider errors must not create partial accounts or sessions');
+  pass('Google input validation, audience/issuer/expiry/email verification and provider outage leave no partial writes');
+
+  await query('identity', "UPDATE users SET status='LOCKED' WHERE id=$1", [googleUserId]);
+  assert.equal((await request('/api/v1/auth/google', 'POST', google.issue(googleIdentity), mobileHeaders)).status, 401);
+  await query('identity', "UPDATE users SET status='ACTIVE' WHERE id=$1", [googleUserId]);
+  const linkIdentity = { sub: `link-${randomUUID()}`, email, emailVerified: true, name: 'Existing Email' };
+  const collision = await request('/api/v1/auth/google', 'POST', google.issue(linkIdentity), mobileHeaders);
+  assert.equal(collision.status, 409);
+  assert.equal(collision.body.error.code, 'STATE_CONFLICT');
+  assert.equal(collision.body.error.details.reason, 'GOOGLE_LINK_REQUIRED');
+  assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM users WHERE email=$1', [email]))[0].n, 1);
+  assert.equal((await query('identity', "SELECT count(*)::int AS n FROM oauth_accounts WHERE provider='google' AND provider_user_id=$1", [linkIdentity.sub]))[0].n, 0);
+  pass('Google rejects locked accounts and requires explicit linking for an existing email');
+
+  assert.equal((await request('/api/v1/auth/reauthenticate', 'POST', { password: originalPassword })).status, 401);
+  assert.equal((await request('/api/v1/auth/reauthenticate', 'POST', { password: 'wrong-password' }, linkedAuth)).status, 401);
+  const mixed = google.issue(linkIdentity);
+  assert.equal((await request('/api/v1/auth/reauthenticate', 'POST', {
+    password: originalPassword, google_code: mixed.code, code_verifier: mixed.code_verifier, redirect_uri: mixed.redirect_uri,
+  }, linkedAuth)).status, 400);
+  const reauthenticated = await request('/api/v1/auth/reauthenticate', 'POST', { password: originalPassword }, linkedAuth);
+  assert.equal(reauthenticated.status, 200);
+  const reauth = reauthenticated.body.data.reauthentication_token;
+  google.sensitive.push(reauth);
+  assert(Date.parse(reauthenticated.body.data.expires_at) > Date.now());
+  assert(Date.parse(reauthenticated.body.data.expires_at) <= Date.now() + 301000);
+  assert.equal((await request('/api/v1/me', 'GET', undefined, { ...mobileHeaders, authorization: `Bearer ${reauth}` })).status, 401);
+  const secondSession = await request('/api/v1/auth/login', 'POST', { email, password: originalPassword }, mobileHeaders);
+  assert.equal(secondSession.status, 200);
+  const secondAuth = { ...mobileHeaders, authorization: `Bearer ${secondSession.body.data.access_token}` };
+  const toLink = google.issue(linkIdentity);
+  assert.equal((await request('/api/v1/me/oauth/google', 'POST', { ...toLink, reauthentication_token: reauth }, secondAuth)).status, 401);
+  assert.equal((await request('/api/v1/me/oauth/google', 'POST', { ...toLink, reauthentication_token: linkedAuth.authorization.slice(7) }, linkedAuth)).status, 401);
+  assert.equal((await request('/api/v1/me/oauth/google', 'POST', { ...google.issue(googleIdentity), reauthentication_token: reauth }, linkedAuth)).status, 409);
+  const linked = await request('/api/v1/me/oauth/google', 'POST', { ...toLink, reauthentication_token: reauth }, linkedAuth);
+  assert.equal(linked.body.data.google_linked, true);
+  assert.equal((await request('/api/v1/me', 'GET', undefined, linkedAuth)).body.data.google_linked, true);
+  assert.equal(linked.status, 200);
+  assert.equal(linked.body.data.id, linkedUserId);
+  assert.equal((await request('/api/v1/me/oauth/google', 'POST', { ...google.issue(linkIdentity), reauthentication_token: reauth }, linkedAuth)).status, 409);
+  const linkedLogin = await request('/api/v1/auth/google', 'POST', google.issue(linkIdentity), mobileHeaders);
+  assert.equal(linkedLogin.status, 200);
+  assert.equal(linkedLogin.body.data.profile.id, linkedUserId);
+  const linkedRows = await query('identity', "SELECT user_id FROM oauth_accounts WHERE provider='google' AND provider_user_id=$1", [linkIdentity.sub]);
+  assert.deepEqual(linkedRows.map(row => row.user_id), [linkedUserId]);
+  for (const sessionId of [secondSession.body.data.session_id, linkedLogin.body.data.session_id])
+    assert.equal((await request(`/api/v1/me/sessions/${sessionId}`, 'DELETE', undefined, linkedAuth)).status, 204);
+  assert.equal((await request('/api/v1/me', 'GET', undefined, linkedAuth)).status, 200);
+  pass('password reauthentication is session-bound; explicit Google linking and email login share one profile (AC-ID01)');
+
+  const wrongGoogle = google.issue(linkIdentity);
+  assert.equal((await request('/api/v1/auth/reauthenticate', 'POST', {
+    google_code: wrongGoogle.code, code_verifier: wrongGoogle.code_verifier, redirect_uri: wrongGoogle.redirect_uri,
+  }, googleAuth)).status, 401);
+  const ownGoogle = google.issue(googleIdentity);
+  const googleReauth = await request('/api/v1/auth/reauthenticate', 'POST', {
+    google_code: ownGoogle.code, code_verifier: ownGoogle.code_verifier, redirect_uri: ownGoogle.redirect_uri,
+  }, googleAuth);
+  assert.equal(googleReauth.status, 200);
+  google.sensitive.push(googleReauth.body.data.reauthentication_token);
+  assert.equal((await request('/api/v1/auth/reauthenticate', 'POST', { password: originalPassword }, googleAuth)).status, 401);
+  assert.equal((await request('/api/v1/auth/login', 'POST', { email: googleEmail, password: originalPassword }, mobileHeaders)).status, 401);
+  assert.equal((await request('/api/v1/auth/password-reset-requests', 'POST', { email: googleEmail })).status, 202);
+  const resetToken = tokenFromMail(await mail(googleEmail, 'Đặt lại'));
+  const googlePassword = 'GooglePassword1';
+  google.sensitive.push(resetToken, googlePassword);
+  assert.equal((await request('/api/v1/auth/password-resets', 'POST', { token: resetToken, new_password: googlePassword })).status, 200);
+  assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM credentials WHERE user_id=$1', [googleUserId]))[0].n, 1);
+  const passwordLogin = await request('/api/v1/auth/login', 'POST', { email: googleEmail, password: googlePassword }, mobileHeaders);
+  assert.equal(passwordLogin.status, 200);
+  assert.equal(passwordLogin.body.data.profile.id, googleUserId);
+  assert.equal(passwordLogin.body.data.profile.google_linked, true);
+  assert.equal((await request('/api/v1/me', 'GET', undefined, googleAuth)).status, 401);
+  pass('Google reauthentication verifies the linked subject; Google-only reset creates password credentials and revokes sessions');
+
+  const parallelIdentity = { sub: `parallel-${randomUUID()}`, email: `parallel-google-${randomUUID()}@example.test`, emailVerified: true };
+  const parallel = await Promise.all([0, 1].map(() => request('/api/v1/auth/google', 'POST', google.issue(parallelIdentity), mobileHeaders)));
+  assert.deepEqual(parallel.map(result => result.status), [200, 200]);
+  assert.equal(parallel[0].body.data.profile.id, parallel[1].body.data.profile.id);
+  assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM users WHERE email=$1', [parallelIdentity.email]))[0].n, 1);
+  assert.equal((await query('identity', "SELECT count(*)::int AS n FROM oauth_accounts WHERE provider='google' AND provider_user_id=$1", [parallelIdentity.sub]))[0].n, 1);
+  pass('concurrent first Google login keeps one user and provider identity');
+}
+
 async function main() {
+  if (process.argv.slice(2).some(argument => argument !== '--google-live')) throw new Error('UNKNOWN_INTEGRATION_ARGUMENT');
+  const liveConfiguration = googleLive ? await liveGoogleOAuthConfiguration() : null;
   await mkdir(resolve(root, '.cache'), { recursive: true });
   directory = await mkdtemp(resolve(root, '.cache', 'identity-test-'));
   infra = parseEnv((await readFile(resolve(root, '.env.example'), 'utf8')).replace(/change-me-[\w-]+/g, () => randomBytes(24).toString('hex')));
@@ -136,14 +320,20 @@ async function main() {
   for (const service of ['identity', 'trip', 'automation']) await migrate(service, databaseUrl(infra, service), await migrationFiles(service));
   pass('isolated Compose and V001 identity/trip/automation');
 
+  if (!googleLive) google = await startGoogleOAuthFixture({
+    clientId: 'wolfari-integration.apps.googleusercontent.com',
+    clientSecret: randomBytes(32).toString('hex'),
+    redirectUri: `http://127.0.0.1:${ports.gateway}/oauth/google/callback`,
+  });
+
   const identityBase = {
     IDENTITY_PORT: String(ports.identity), IDENTITY_GRPC_PORT: String(ports.grpc), DATABASE_URL: databaseUrl(infra, 'identity'),
     RABBITMQ_URL: brokerUrl(), MINIO_ENDPOINT: `127.0.0.1:${infra.MINIO_API_PORT}`,
     MINIO_ACCESS_KEY: infra.MINIO_ROOT_USER, MINIO_SECRET_KEY: infra.MINIO_ROOT_PASSWORD,
-    IDENTITY_LINK_BASE_URL: `http://127.0.0.1:${ports.gateway}`, ...secrets,
+    IDENTITY_LINK_BASE_URL: `http://127.0.0.1:${ports.gateway}`, ...secrets, ...(google?.env ?? liveConfiguration),
   };
   await start('identity-service', identityBase);
-  await runIdentityNotificationEligibilityTests({ query, target: `127.0.0.1:${ports.grpc}`, secrets, pass });
+  if (!googleLive) await runIdentityNotificationEligibilityTests({ query, target: `127.0.0.1:${ports.grpc}`, secrets, pass });
   await start('trip-workspace-service', {
     TRIP_PORT: String(ports.trip), TRIP_GRPC_PORT: String(ports.tripGrpc), DATABASE_URL: databaseUrl(infra, 'trip'),
     TRIP_INVITATION_TOKEN_KEY: randomBytes(32).toString('hex'),
@@ -176,6 +366,11 @@ async function main() {
   });
   pass('Gateway, Identity, Trip, Automation ready');
 
+  if (googleLive) {
+    await verifyLiveGoogleOAuth(liveConfiguration);
+    return;
+  }
+
   const email = `identity-${randomUUID()}@example.test`;
   const originalPassword = 'Wolfari1';
   for (const invalidPassword of ['a'.repeat(7), 'a'.repeat(129)]) {
@@ -186,20 +381,25 @@ async function main() {
   const registrations = await Promise.all([request('/api/v1/auth/register', 'POST', registerBody), request('/api/v1/auth/register', 'POST', registerBody)]);
   assert.deepEqual(registrations.map(item => item.status), [202, 202]);
   assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM users WHERE email=$1', [email]))[0].n, 1);
+  // Registration completes only after the emailed code/link: no session before that.
   const unverified = await request('/api/v1/auth/login', 'POST', { email, password: originalPassword }, { 'x-client-type': 'mobile' });
-  assert.equal(unverified.status, 200);
-  assert.equal(unverified.body.data.profile.email_verified_at, null);
+  assert.equal(unverified.status, 403);
+  assert.equal(unverified.body.error.code, 'EMAIL_VERIFICATION_REQUIRED');
+  assert.equal((await request('/api/v1/auth/login', 'POST', { email, password: 'Wrong123' }, { 'x-client-type': 'mobile' })).status, 401);
+  assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM refresh_sessions WHERE user_id=(SELECT id FROM users WHERE email=$1)', [email]))[0].n, 0);
   const verifyText = await mail(email, 'Xác minh');
   const verifyToken = tokenFromMail(verifyText);
   assert(verifyToken);
   const tokenPage = await request(`/api/v1/auth/local/verify?token=${verifyToken}`);
   assert.equal(tokenPage.status, 200);
-  assert.equal((await request('/api/v1/auth/email-verifications', 'POST', {}, { 'x-client-type': 'mobile', authorization: `Bearer ${unverified.body.data.access_token}` })).status, 202);
+  // Signed-out resend answers the same 202 for an unknown address and sends nothing for it.
+  assert.equal((await request('/api/v1/auth/email-verifications', 'POST', { email: `missing-${randomUUID()}@example.test` })).status, 202);
+  assert.equal((await request('/api/v1/auth/email-verifications', 'POST', { email })).status, 202);
   const replacementToken = tokenFromMail(await mail(email, 'Xác minh', 1));
   assert.equal((await request('/api/v1/auth/email-verifications/confirm', 'POST', { token: verifyToken })).status, 400);
   assert.equal((await request('/api/v1/auth/email-verifications/confirm', 'POST', { token: replacementToken })).status, 200);
   assert.equal((await request('/api/v1/auth/email-verifications/confirm', 'POST', { token: replacementToken })).status, 400);
-  pass('parallel register, unverified login, resend revokes old link, scanner-safe GET');
+  pass('parallel register, unverified login refused, signed-out resend revokes old link, scanner-safe GET');
 
   const web = await request('/api/v1/auth/login', 'POST', { email, password: originalPassword });
   assert.equal(web.status, 200);
@@ -222,7 +422,8 @@ async function main() {
   assert.equal((await request('/api/v1/me', 'GET', undefined, { authorization: `Bearer ${rotated.body.data.access_token}` })).status, 401);
   pass('web cookie, CSRF and refresh reuse revokes family');
 
-  const raced = unverified;
+  const raced = await request('/api/v1/auth/login', 'POST', { email, password: originalPassword }, { 'x-client-type': 'mobile' });
+  assert.equal(raced.status, 200);
   const raceResults = await Promise.all([0, 1].map(() => request('/api/v1/auth/refresh', 'POST', { refresh_token: raced.body.data.refresh_token }, { 'x-client-type': 'mobile' })));
   assert.deepEqual(raceResults.map(item => item.status).sort(), [200, 401]);
   const raceAccess = raceResults.find(item => item.status === 200).body.data.access_token;
@@ -239,9 +440,11 @@ async function main() {
   const mobileAuth = { ...mobileHeaders, authorization: `Bearer ${mobileRefresh.body.data.access_token}` };
   const profile = await request('/api/v1/me', 'GET', undefined, mobileAuth);
   assert.equal(profile.status, 200);
+  assert.equal(profile.body.data.google_linked, false);
   assert.equal((await request('/api/v1/me', 'PATCH', { expected_version: profile.body.data.version + 1, full_name: 'Changed' }, mobileAuth)).status, 409);
   const updated = await request('/api/v1/me', 'PATCH', { expected_version: profile.body.data.version, full_name: 'Changed' }, mobileAuth);
   assert.equal(updated.status, 200);
+  assert.equal(updated.body.data.google_linked, false);
   pass('mobile refresh, conflicting version and profile update');
 
   const image = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#ff0000' } }).png().toBuffer();
@@ -293,8 +496,12 @@ async function main() {
   } finally { await channel.close(); await rabbit.close(); }
   pass('duplicate event is idempotent; unknown event/version reaches DLQ');
 
+  await googleOAuthTests({ email, originalPassword, linkedUserId: profile.body.data.id, linkedAuth: mobileAuth });
+
   const otherEmail = `other-${randomUUID()}@example.test`;
   assert.equal((await request('/api/v1/auth/register', 'POST', { email: otherEmail, password: originalPassword, full_name: 'Other user' })).status, 202);
+  // Fixture shortcut: keep this account's verification token unused for the operator replay below.
+  await query('identity', 'UPDATE users SET email_verified_at=now() WHERE email=$1', [otherEmail]);
   const other = await request('/api/v1/auth/login', 'POST', { email: otherEmail, password: originalPassword }, mobileHeaders);
   assert.equal(other.status, 200);
   const otherAuth = { ...mobileHeaders, authorization: `Bearer ${other.body.data.access_token}` };
@@ -432,7 +639,7 @@ async function main() {
   assert.equal((await request(`/api/v1/me/sessions/${otherSessionId}`, 'DELETE', undefined, otherAuth)).status, 204);
   assert.equal((await request('/api/v1/me', 'GET', undefined, otherAuth)).status, 401);
   pass('Self session deletion revokes access immediately');
-  const forbidden = [originalPassword, newPassword, finalPassword, verifyToken, replacementToken, resetToken];
+  const forbidden = [originalPassword, newPassword, finalPassword, verifyToken, replacementToken, resetToken, ...google.sensitive];
   for (const child of children) for (const secret of forbidden) assert(!child.output.includes(secret), `${child.appName} logged a sensitive value`);
   pass('service logs omit password and one-time token values');
   const identityProcess = children.find(child => child.appName === 'identity-service');
@@ -444,12 +651,29 @@ async function main() {
 }
 
 try { await main(); }
-catch (error) { console.error('FAIL identity:test:', error instanceof Error ? error.stack : String(error)); process.exitCode = 1; }
+catch (error) {
+  if (googleLive) {
+    const reasons = {
+      GOOGLE_LIVE_CONFIGURATION_MISSING: 'Missing local Google client ID or secret.',
+      GOOGLE_LIVE_CONFIGURATION_UNREADABLE: 'Could not read local configuration.',
+      GOOGLE_LIVE_PORT_UNAVAILABLE: 'Local callback port 53682 is unavailable.',
+      GOOGLE_LIVE_TIMEOUT: 'Timed out waiting for the local callback. Start a new run to try again.',
+      GOOGLE_LIVE_INTERRUPTED: 'Stopped by the operator.',
+      GOOGLE_LIVE_AUTHORIZATION_FAILED: 'Google authorization was declined or incomplete.',
+      GOOGLE_LIVE_VERIFICATION_FAILED: 'Could not verify the session, profile or Google account link.',
+    };
+    const reason = error instanceof Error && Object.hasOwn(reasons, error.message) ? reasons[error.message] : 'Check the isolated stack and callback settings.';
+    console.error('FAIL Google live verification.', reason);
+  }
+  else console.error('FAIL identity:test:', error instanceof Error ? error.stack : String(error));
+  process.exitCode = 1;
+}
 finally {
   for (const child of children.reverse()) {
     if (child.connected) child.send('shutdown');
     await new Promise(resolvePromise => { if (child.exitCode !== null) return resolvePromise(); child.once('exit', resolvePromise); setTimeout(() => { child.kill(); resolvePromise(); }, 8000).unref(); });
   }
-  if (created) await docker(['down', '--volumes', '--remove-orphans']).catch(error => console.error('WARN test cleanup:', String(error).slice(0, 300)));
+  if (google) await google.close();
+  if (created) await docker(['down', '--volumes', '--remove-orphans']).catch(error => console.error('WARN test cleanup:', googleLive ? 'isolated stack cleanup failed' : String(error).slice(0, 300)));
   if (directory) await rm(directory, { recursive: true, force: true });
 }

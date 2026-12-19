@@ -76,6 +76,7 @@ jobs:
         env:
           VITE_REQUIRE_VERIFIED_EMAIL: 'true'
           VITE_DATA_MODE: api
+          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
         run: |
           set -euo pipefail
           test "$(corepack pnpm --version)" = 12.18.0
@@ -84,6 +85,8 @@ jobs:
           corepack pnpm build
       - name: Exercise the API build with two isolated browser sessions and Mailpit
         working-directory: Wolfari-backend
+        env:
+          VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
         run: |
           set -euo pipefail
           python3 -m venv "$RUNNER_TEMP/browser"

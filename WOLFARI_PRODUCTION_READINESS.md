@@ -4,9 +4,15 @@
 
 ## Phạm vi
 
-Web-new gọi Gateway cùng nguồn tại `/api/v1`. Chỉ phát hành chức năng có API thật. Build API loại module Tasks, AI Planner, Discover, Share công khai, Admin và luồng Web Push mẫu. Google đăng nhập được hoãn. Mời vào chuyến bằng liên kết hoặc mã vẫn hoạt động. Bản mock dùng thư mục riêng, không đưa lên VPS.
+Web-new gọi Gateway cùng nguồn tại `/api/v1`. Chỉ phát hành chức năng có API thật. Build API loại module Tasks, AI Planner, Discover, Share công khai, Admin và luồng Web Push mẫu. Web-new hỗ trợ đăng nhập và liên kết Google khi cấu hình đủ OAuth ở Identity và Client ID công khai lúc build. Mời vào chuyến bằng liên kết hoặc mã vẫn hoạt động. Bản mock dùng thư mục riêng, không đưa lên VPS.
 
-Profile production có ba chế độ đăng ký, yêu cầu xác minh email trước khi dùng nghiệp vụ và kiểm tra giới hạn truy cập. Cần cấu hình Brevo trước khi chuyển từ closed sang public. Giữ VietQR theo tài khoản nhận của người giữ quỹ, xác nhận thủ công và các kênh hiện có khi đủ cấu hình. payOS có một kênh cấu hình chung, SePay nhận webhook có xác thực. MoMo sandbox tắt. Không mở rộng hệ thống liên kết ngân hàng trong bản này.
+Profile production có ba chế độ đăng ký, yêu cầu xác minh email trước khi đăng nhập bằng mật khẩu và kiểm tra giới hạn truy cập. Cần cấu hình SMTP và thử nhận email xác minh trước khi chuyển từ closed sang public. Giữ VietQR theo tài khoản nhận của người giữ quỹ, xác nhận thủ công và các kênh hiện có khi đủ cấu hình. payOS có một kênh cấu hình chung, SePay nhận webhook có xác thực. MoMo sandbox tắt. Không mở rộng hệ thống liên kết ngân hàng trong bản này.
+
+## Kiểm tra thay đổi xác thực ngày 19/12/2026
+
+[Xem kết quả kiểm thử hai repo](docs/architecture/identity-validation.md). Web-new cần có hợp đồng Identity mới trên main trước khi chạy đóng gói chung. Đặt biến Actions `VITE_GOOGLE_OAUTH_CLIENT_ID` ở repo Backend để bật Google cho gói chung. Bản build độc lập của Web-new dùng biến cùng tên ở repo Web-new. Đối chiếu với Client ID của Identity, không chuyển secret cho Web. Dùng cùng ID khi chạy smoke để kiểm tra cả đăng nhập và liên kết qua Google giả lập.
+
+Khi nâng cấp, kiểm tra riêng cấu hình đang dùng trong `/etc/wolfari/apps`. Việc đổi mặc định cho cấu hình mới không cập nhật tệp đã có trên máy chủ. Xác minh tên miền gửi, kiểm tra thư đến và thử callback Google thật qua HTTPS trước khi mở đăng ký công khai.
 
 ## Bằng chứng chuẩn bị ngày 18/12/2026
 

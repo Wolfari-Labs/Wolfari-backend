@@ -300,7 +300,7 @@ export async function runDemoScenarios(demo, command) {
         { email: account.email, password: account.password },
         undefined,
         undefined,
-        [200, 401],
+        [200, 401, 403],
       );
       if (response.status === 401) {
         if (accountStatus.accounts.find((value) => value.role === role)?.status !== 'MISSING')
@@ -315,6 +315,13 @@ export async function runDemoScenarios(demo, command) {
           undefined,
           [202],
         );
+      }
+      // Registration completes only after the emailed link; login is refused until then.
+      if (response.status !== 200) {
+        const link = await mailLink(account.email, 'Xác minh');
+        await api('/api/v1/auth/email-verifications/confirm', 'POST', {
+          token: new URL(link).searchParams.get('token'),
+        });
         response = await api('/api/v1/auth/login', 'POST', {
           email: account.email,
           password: account.password,
@@ -326,12 +333,6 @@ export async function runDemoScenarios(demo, command) {
         access: response.data.access_token,
         sessionId: response.data.session_id,
       };
-      if (!response.data.profile.email_verified_at) {
-        const link = await mailLink(account.email, 'Xác minh');
-        await api('/api/v1/auth/email-verifications/confirm', 'POST', {
-          token: new URL(link).searchParams.get('token'),
-        });
-      }
     }
     pass('Auth: four real accounts verified through RabbitMQ/Automation/Mailpit');
     let journalPath = seedPath;

@@ -29,7 +29,7 @@ class SafeErrors implements ExceptionFilter {
     response.statusCode = status;
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     response.setHeader('Cache-Control', 'no-store');
-    response.end(JSON.stringify({ error: { code: known ? error.code : status >= 400 && status < 500 ? 'VALIDATION_FAILED' : 'SERVICE_UNAVAILABLE', message: known ? error.publicMessage : 'Không thể hoàn tất yêu cầu', details: null, retryable: status === 503 }, meta: { correlation_id: currentCorrelationId() } }));
+    response.end(JSON.stringify({ error: { code: known ? error.code : status >= 400 && status < 500 ? 'VALIDATION_FAILED' : 'SERVICE_UNAVAILABLE', message: known ? error.publicMessage : 'Không thể hoàn tất yêu cầu', details: known ? error.details : null, retryable: status === 503 }, meta: { correlation_id: currentCorrelationId() } }));
   }
 }
 
@@ -49,11 +49,31 @@ export class IdentityController {
   @Post('auth/login') @HttpCode(200)
   async login(@Body() input: unknown) { return data(await this.identity.login(strict(input, ['email', 'password']))); }
 
+  @Post('auth/google') @HttpCode(200)
+  async google(@Body() input: unknown) { return data(await this.identity.googleLogin(oneOf(input, [['code', 'code_verifier', 'redirect_uri']]))); }
+
+  @Post('auth/reauthenticate') @HttpCode(200)
+  async reauthenticate(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {
+    const { user, familyId } = await this.current(authorization);
+    return data(await this.identity.reauthenticate(user.id, familyId, oneOf(input, [['password'], ['google_code', 'code_verifier', 'redirect_uri']])));
+  }
+
+  @Post('me/oauth/google') @HttpCode(200)
+  async linkGoogle(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {
+    const { user, familyId } = await this.current(authorization);
+    return data(await this.identity.linkGoogle(user.id, familyId, oneOf(input, [['code', 'code_verifier', 'redirect_uri', 'reauthentication_token']])));
+  }
+
   @Post('auth/refresh') @HttpCode(200)
   async refresh(@Body() input: unknown) { return data(await this.identity.refresh(strict(input, ['refresh_token']).refresh_token)); }
 
   @Post('auth/email-verifications') @HttpCode(202)
   async resend(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {
+    // Signed out (right after registration, before the first login): { email }, always accepted.
+    if (authorization === undefined) {
+      await this.identity.requestEmailVerification(strict(input, ['email']).email);
+      return accepted();
+    }
     strict(input ?? {}, []);
     const { user } = await this.current(authorization, true);
     await this.identity.emailVerification(user.id);

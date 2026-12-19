@@ -1,5 +1,32 @@
-import { describe, expect, it } from 'vitest';
-import { hashPassword, passwordPolicy, verifyPassword } from './identity-crypto.js';
+import { generateKeyPairSync } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
+import { hashPassword, IdentityCrypto, passwordPolicy, verifyPassword } from './identity-crypto.js';
+
+describe('session token purposes', () => {
+  it('binds reauthentication to the user and family for exactly five minutes, separate from access', () => {
+    const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const crypto = new IdentityCrypto({
+      IDENTITY_ACCESS_PRIVATE_KEY: pair.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
+      IDENTITY_ACCESS_PUBLIC_KEY: pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+      IDENTITY_TOKEN_KEY: 'a'.repeat(64),
+    });
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+      const access = crypto.access('user', 'family', 'USER');
+      const { reauthentication_token: reauth, expires_at } = crypto.reauth('user', 'family');
+      expect(expires_at).toBe('2026-01-01T00:05:00.000Z');
+      expect(crypto.verifyAccess(reauth)).toBeNull();
+      expect(crypto.verifyReauth(access)).toBeNull();
+      expect(crypto.verifyReauth(reauth)).toEqual({
+        userId: 'user', familyId: 'family', expiresAt: new Date('2026-01-01T00:05:00Z'),
+      });
+      vi.advanceTimersByTime(300_000);
+      expect(crypto.verifyReauth(reauth)).toBeNull();
+      expect(crypto.verifyAccess(access)).toMatchObject({ userId: 'user', familyId: 'family' });
+    } finally { vi.useRealTimers(); }
+  });
+});
 
 describe('password policy', () => {
   it.each([8, 128])('accepts %i Unicode code points', length => {

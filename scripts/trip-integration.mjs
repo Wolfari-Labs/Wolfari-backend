@@ -274,6 +274,8 @@ async function account(label, role = 'USER') {
   );
   assert.equal(registered.status, 202);
   const row = (await query('identity', 'SELECT id FROM users WHERE email=$1', [email]))[0];
+  // Login requires a verified email; this suite covers Trip, not the Identity email flow.
+  await query('identity', 'UPDATE users SET email_verified_at=now() WHERE id=$1', [row.id]);
   if (role !== 'USER')
     await query('identity', 'UPDATE users SET system_role=$2 WHERE id=$1', [row.id, role]);
   const loggedIn = await request(
