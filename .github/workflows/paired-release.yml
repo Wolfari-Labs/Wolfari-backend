@@ -1,4 +1,6 @@
 name: Paired AMD64 release
+run-name: >-
+  ${{ inputs.deploy && format('Promote {0} / {1} / {2}', inputs.session, inputs.candidate_run_id, inputs.candidate_artifact_id) || format('Package {0}', github.sha) }}
 
 on:
   push:
@@ -6,9 +8,25 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Request production approval after both main commits pass CI
+        description: Promote an existing candidate through production review
         type: boolean
         default: false
+      web_sha:
+        description: Package only. Require this exact Web main push with green CI
+        type: string
+      rebuild:
+        description: Package only. Explicitly rebuild the current pair
+        type: boolean
+        default: false
+      candidate_run_id:
+        description: Promotion only. Successful package run
+        type: string
+      candidate_artifact_id:
+        description: Promotion only. Exact GitHub artifact
+        type: string
+      session:
+        description: Promotion only. Local release session
+        type: string
 
 permissions:
   contents: read
@@ -16,40 +34,79 @@ permissions:
 
 env:
   TARGET_PLATFORM: linux/amd64
+  PUBLIC_WEB_CLIENT: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
+  WEB_HINT: ${{ inputs.web_sha }}
+  REBUILD: ${{ inputs.rebuild }}
+  DEPLOY: ${{ inputs.deploy }}
+  CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+  CANDIDATE_ARTIFACT_ID: ${{ inputs.candidate_artifact_id }}
+  SESSION: ${{ inputs.session }}
 
 jobs:
-  package:
-    if: github.ref == 'refs/heads/main'
+  select:
+    if: github.repository == 'Wolfari-Labs/Wolfari-backend' && github.ref == 'refs/heads/main' && !inputs.deploy
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 5
     outputs:
       web: ${{ steps.pair.outputs.web }}
-      checksum: ${{ steps.bundle.outputs.checksum }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: Wolfari-backend
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: Wolfari-Labs/Wolfari-web-new
-          ref: main
-          path: Wolfari-web-new
-          persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-      - name: Pin source pair
+          package-manager-cache: false
+      - name: Pin both heads and inspect main CI and production policy
         id: pair
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/paired-release.mjs select
+
+  package:
+    needs: select
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: package-${{ github.sha }}-${{ needs.select.outputs.web }}
+      cancel-in-progress: false
+    env:
+      WEB_SHA: ${{ needs.select.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: Wolfari-backend
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check for a verified candidate under the pair lock
+        id: dedup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node Wolfari-backend/scripts/paired-release.mjs deduplicate
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.dedup.outputs.build == 'true'
+        with:
+          repository: Wolfari-Labs/Wolfari-web-new
+          ref: ${{ needs.select.outputs.web }}
+          path: Wolfari-web-new
+          persist-credentials: false
+      - name: Pin source pair
+        if: steps.dedup.outputs.build == 'true'
         run: |
           set -euo pipefail
           test "$(uname -s -m)" = "Linux x86_64"
           test "$(node -p 'process.platform + "/" + process.arch')" = linux/x64
           test "$(node -p 'process.versions.node.split(".")[0]')" = 24
           test "$(git -C Wolfari-backend rev-parse HEAD)" = "$GITHUB_SHA"
-          echo "web=$(git -C Wolfari-web-new rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          test "$(git -C Wolfari-web-new rev-parse HEAD)" = "$WEB_SHA"
           corepack enable
       - name: Build backend on AMD64 and check operator tooling
+        if: steps.dedup.outputs.build == 'true'
         working-directory: Wolfari-backend
         run: |
           set -euo pipefail
@@ -57,10 +114,13 @@ jobs:
           corepack pnpm install --frozen-lockfile
           corepack pnpm build
           corepack pnpm contracts:rest
-          corepack pnpm exec vitest run --project unit --maxWorkers=2 scripts/trial.test.ts scripts/trial-export.test.ts scripts/production-readiness.test.ts apps/api-gateway/src/readiness.controller.test.ts
+          corepack pnpm exec vitest run --project unit --maxWorkers=2 scripts/trial.test.ts scripts/wolfari-ops.test.ts scripts/trial-entrypoint.test.ts scripts/trial-export.test.ts scripts/production-readiness.test.ts apps/api-gateway/src/readiness.controller.test.ts
           node scripts/trial-compose-check.mjs
           node scripts/check-release-native.mjs "$TARGET_PLATFORM"
           python3 -I deployment/test-verify-release.py
+          node --test scripts/release-candidate.test.mjs scripts/release-ops.test.mjs
+          python3 -I deployment/test-release-window.py
+          bash deployment/test-upload-candidate.sh
           for script in deployment/*.sh; do bash -n "$script"; done
           docker compose version
           docker build --platform "$TARGET_PLATFORM" -t wolfari-minio:local infrastructure/minio
@@ -72,6 +132,7 @@ jobs:
             test "$(docker image inspect "$ref" --format '{{.Os}}/{{.Architecture}}')" = "$TARGET_PLATFORM"
           done
       - name: Verify API compatibility and build Web-new
+        if: steps.dedup.outputs.build == 'true'
         working-directory: Wolfari-web-new
         env:
           VITE_REQUIRE_VERIFIED_EMAIL: 'true'
@@ -79,11 +140,13 @@ jobs:
           VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
         run: |
           set -euo pipefail
+          test -n "$VITE_GOOGLE_OAUTH_CLIENT_ID"
           test "$(corepack pnpm --version)" = 12.18.0
           corepack pnpm install --frozen-lockfile
           node scripts/gen-api.mjs --check
           corepack pnpm build
       - name: Exercise the API build with two isolated browser sessions and Mailpit
+        if: steps.dedup.outputs.build == 'true'
         working-directory: Wolfari-backend
         env:
           VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
@@ -95,9 +158,8 @@ jobs:
           python3 -m playwright install --with-deps chromium
           node scripts/paired-smoke.mjs
       - name: Verify archive and publish its digest for approval
+        if: steps.dedup.outputs.build == 'true'
         id: bundle
-        env:
-          WEB_SHA: ${{ steps.pair.outputs.web }}
         run: |
           set -euo pipefail
           node Wolfari-backend/scripts/trial-export.mjs --backend-sha "$GITHUB_SHA" --web-sha "$WEB_SHA" --prebuilt --platform "$TARGET_PLATFORM" --output "$PWD/release.tar.gz"
@@ -106,70 +168,96 @@ jobs:
           python3 -I Wolfari-backend/deployment/verify-release.py "$PWD/release.tar.gz" "$digest" "$GITHUB_SHA" "$WEB_SHA" "$verified" "$TARGET_PLATFORM"
           (cd "$verified/Wolfari-backend" && corepack pnpm install --frozen-lockfile --ignore-scripts --prod=false && node scripts/check-release-native.mjs "$TARGET_PLATFORM")
           echo "checksum=$digest" >> "$GITHUB_OUTPUT"
-          echo "Platform $TARGET_PLATFORM · paired-amd64" >> "$GITHUB_STEP_SUMMARY"
-          printf 'Backend %s\n\nWeb-new %s\n\nArchive SHA256 %s\n' "$GITHUB_SHA" "$WEB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: paired-amd64
-          path: release.tar.gz
-          if-no-files-found: error
-          retention-days: 7
-
-  authorize:
-    needs: package
-    if: github.event_name == 'workflow_dispatch' && inputs.deploy && vars.DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Require protected environment and successful main runs for this pair
+      - name: Bind candidate metadata to the verified archive
+        if: steps.dedup.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          WEB_SHA: ${{ needs.package.outputs.web }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/environments/production" --jq '.protection_rules[] | select(.type=="required_reviewers") | .reviewers | length' | grep -Eq '^[1-9][0-9]*$'
-          check_ci() {
-            test "$(gh api "repos/$1/commits/main" --jq .sha)" = "$2"
-            test "$(gh api "repos/$1/actions/workflows/$3/runs?branch=main&event=push&head_sha=$2&per_page=1" --jq '.workflow_runs[0].conclusion')" = success
-          }
-          check_ci "$GITHUB_REPOSITORY" "$GITHUB_SHA" contracts.yml
-          check_ci Wolfari-Labs/Wolfari-web-new "$WEB_SHA" ci.yml
+          TAR_DIGEST: ${{ steps.bundle.outputs.checksum }}
+        run: node Wolfari-backend/scripts/paired-release.mjs metadata
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.dedup.outputs.build == 'true'
+        with:
+          name: paired-amd64
+          path: |
+            release.tar.gz
+            candidate.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Record GitHub ZIP ID and digest separately from installer SHA256
+        if: steps.dedup.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ZIP_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: node Wolfari-backend/scripts/paired-release.mjs record
+      - name: Explain packaging failures
+        if: failure()
+        run: echo 'Packaging failed. Inspect the failed build, smoke, verifier or upload step. Select only a successful run with a valid receipt.' >> "$GITHUB_STEP_SUMMARY"
+
+  authorize:
+    if: github.repository == 'Wolfari-Labs/Wolfari-backend' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      web: ${{ steps.authorized.outputs.web }}
+      digest: ${{ steps.authorized.outputs.digest }}
+      zip: ${{ steps.authorized.outputs.artifactDigest }}
+      attempt: ${{ steps.authorized.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify session, reviewers, CI, candidate and manifest before approval
+        id: authorized
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENABLED: ${{ vars.DEPLOY_ENABLED }}
+          DEPLOY_SESSION: ${{ vars.DEPLOY_SESSION }}
+        run: node scripts/paired-release.mjs authorize
 
   deploy:
-    needs: [package, authorize]
+    needs: authorize
     environment: production
     concurrency:
       group: wolfari-vps
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: paired-amd64
-      - name: Recheck pinned releases and upload only the verified archive
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Recheck the exact approved artifact, main heads and push CI
+        id: verified
         env:
           GH_TOKEN: ${{ github.token }}
+          ENABLED: ${{ vars.DEPLOY_ENABLED }}
+          DEPLOY_SESSION: ${{ vars.DEPLOY_SESSION }}
+          APPROVED_WEB: ${{ needs.authorize.outputs.web }}
+          APPROVED_TAR: ${{ needs.authorize.outputs.digest }}
+          APPROVED_ZIP: ${{ needs.authorize.outputs.zip }}
+          APPROVED_ATTEMPT: ${{ needs.authorize.outputs.attempt }}
+        run: node scripts/paired-release.mjs deploy
+      - name: Upload with pinned host keys and invoke the restricted installer
+        timeout-minutes: 21
+        env:
           TARGET: ${{ vars.DEPLOY_HOST }}
           ACCOUNT: ${{ vars.DEPLOY_USER }}
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          WEB_SHA: ${{ needs.package.outputs.web }}
-          DIGEST: ${{ needs.package.outputs.checksum }}
-        run: |
-          set -euo pipefail
-          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          test "$(gh api repos/Wolfari-Labs/Wolfari-web-new/commits/main --jq .sha)" = "$WEB_SHA"
-          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ && "$WEB_SHA" =~ ^[a-f0-9]{40}$ ]]
-          echo "$DIGEST  release.tar.gz" | sha256sum --check -
-          [[ "$ACCOUNT" =~ ^[a-z_][a-z0-9_-]*$ && "$ACCOUNT" != root && "$TARGET" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
-          test -n "$SSH_KEY" && test -n "$HOST_KEYS" || exit 1
-          umask 077
-          keys=$(mktemp -d)
-          trap 'rm -f "$keys/key" "$keys/hosts"; rmdir "$keys"' EXIT
-          printf '%s\n' "$SSH_KEY" > "$keys/key"
-          printf '%s\n' "$HOST_KEYS" > "$keys/hosts"
-          opts=(-o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$keys/hosts" -i "$keys/key")
-          archive="/srv/wolfari/incoming/$DIGEST.tar.gz"
-          scp "${opts[@]}" release.tar.gz "$ACCOUNT@$TARGET:$archive"
-          ssh "${opts[@]}" "$ACCOUNT@$TARGET" "sudo -n /srv/wolfari/bin/install-release.sh $archive $DIGEST $GITHUB_SHA $WEB_SHA"
+          ARCHIVE: ${{ steps.verified.outputs.archive }}
+          WEB_SHA: ${{ needs.authorize.outputs.web }}
+          DIGEST: ${{ needs.authorize.outputs.digest }}
+        run: bash deployment/upload-candidate.sh
