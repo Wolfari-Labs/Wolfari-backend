@@ -94,9 +94,11 @@ export async function initTrial(directory, { production = false, publicUrl } = {
       Object.assign(values, { MOMO_SANDBOX_MODE: 'disabled', FINANCE_OUTBOX_ENABLED: 'false' });
     if (app.name === 'automation-service')
       Object.assign(values, {
-        SMTP_HOST: 'smtp-relay.brevo.com',
+        // Resend SMTP relay; SMTP_PASSWORD is a sending-only API key (re_...).
+        SMTP_HOST: 'smtp.resend.com',
         SMTP_PORT: '587',
-        SMTP_USER: '',
+        SMTP_SECURE: 'false',
+        SMTP_USER: 'resend',
         SMTP_PASSWORD: '',
         SMTP_REQUIRE_TLS: 'true',
         SMTP_FROM: 'Wolfari <no-reply@' + new URL(deploymentOrigin).hostname + '>',
@@ -135,7 +137,7 @@ export async function initTrial(directory, { production = false, publicUrl } = {
   );
   console.log(
     production
-      ? 'Production config created. Registration closed. Configure Brevo, optional providers and private storage.'
+      ? 'Production config created. Registration closed. Set the Resend API key, optional providers and private storage.'
       : 'Trial config generated. Fill SMTP/allowlist and provision MinIO app users. No secrets printed.',
   );
 }

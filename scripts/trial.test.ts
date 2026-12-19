@@ -28,7 +28,7 @@ describe('trial configuration tooling', () => {
       profile: 'single-host-production', project: 'wolfari-production', origin: publicUrl,
     });
     expect(composeArgs(path, ['config', '--quiet'], marker.project)).toContain('wolfari-production');
-    await expect(checkTrial(path)).rejects.toThrow('SMTP_USER');
+    await expect(checkTrial(path)).rejects.toThrow('SMTP_PASSWORD');
     const adjust = async (name: string, replacements: Record<string, string>) => {
       const file = join(path, 'apps', name, '.env');
       let contents = await readFile(file, 'utf8');
@@ -39,7 +39,12 @@ describe('trial configuration tooling', () => {
       }
       await writeFile(file, contents);
     };
-    await adjust('automation-service', { SMTP_USER: 'unit-smtp', SMTP_PASSWORD: 'unit-password' });
+    const automationInit = await readFile(join(path, 'apps/automation-service/.env'), 'utf8');
+    expect(automationInit).toContain('SMTP_HOST="smtp.resend.com"');
+    expect(automationInit).toContain('SMTP_USER="resend"');
+    await adjust('automation-service', { SMTP_PASSWORD: 'unit-password' });
+    await expect(checkTrial(path)).rejects.toThrow('SMTP_RESEND_CREDENTIALS');
+    await adjust('automation-service', { SMTP_PASSWORD: 're_unit_test_key_0001' });
     const initial = await checkTrial(path);
     expect(() => confirmStorage(initial, ['PROVISION_TRIAL_STORAGE'])).toThrow('CONFIRMATION_REQUIRED');
     expect(() => confirmStorage(initial, ['PROVISION_PRODUCTION_STORAGE'])).not.toThrow();
@@ -92,7 +97,11 @@ describe('trial configuration tooling', () => {
       ['identity-service', 'WOLFARI_DEPLOYMENT_PROFILE', 'single-host-trial', 'PROFILE_MISMATCH'],
       ['finance-service', 'MOMO_SANDBOX_MODE', 'remote', 'FINANCE_FEATURE_FLAGS'],
       ['finance-service', 'PAYOS_MODE', 'mock', 'FINANCE_FEATURE_FLAGS'],
-      ['automation-service', 'SMTP_HOST', 'localhost', 'SMTP_BREVO'],
+      ['automation-service', 'SMTP_HOST', 'localhost', 'SMTP_PROVIDER'],
+      ['automation-service', 'SMTP_HOST', 'smtp.gmail.com', 'SMTP_PROVIDER'],
+      ['automation-service', 'SMTP_USER', 'apikey', 'SMTP_RESEND_CREDENTIALS'],
+      ['automation-service', 'SMTP_SECURE', 'true', 'SMTP_PROVIDER'],
+      ['automation-service', 'SMTP_REQUIRE_TLS', 'false', 'SMTP_TLS_AUTH'],
       ['automation-service', 'PRICE_WATCH_PROVIDER', 'MOCK_FLIGHT', 'PRICE_WATCH_PROVIDER'],
       ['travel-intelligence-service', 'GATEWAY_TRAVEL_SECRET', '', 'GATEWAY_TRAVEL_SECRET'],
       ['travel-intelligence-service', 'TRAVEL_WEATHER_MOCK', 'true', 'TRAVEL_FIXTURES'],
