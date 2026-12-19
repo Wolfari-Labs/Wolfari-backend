@@ -1,4 +1,5 @@
 """Send from a reviewed checkout over the administrator channel only. No deploy-user entrypoint."""
+import base64
 import fcntl
 import hashlib
 import json
@@ -85,8 +86,51 @@ def check_schema(current):
     require(result.returncode == 0 and result.stdout.strip() == b'no', 'SCHEMA_OR_CONFIG_BLOCKED')
 
 
+def check_configuration(current):
+    """Run only the installed trusted validator and the reviewed, in-memory auditor."""
+    env = {'PATH': '/usr/local/bin:/opt/node24/bin:/usr/bin:/bin',
+           'WOLFARI_CONFIG_DIR': '/etc/wolfari'}
+    scripts = current / 'Wolfari-backend/scripts'
+    trusted(scripts, True)
+    manifest = json.loads((current / 'release-manifest.json').read_bytes())
+    for name in ('trial.mjs', 'config.mjs'):
+        trusted(scripts / name)
+        require(hashlib.sha256((scripts / name).read_bytes()).hexdigest() ==
+                manifest['files']['Wolfari-backend/scripts/' + name], 'HOST_VALIDATOR_MISMATCH')
+    source = base64.b64decode(globals().get('ENV_AUDIT_B64', ''), validate=True)
+    require(source, 'MISSING_CONFIG_AUDIT')
+    result = subprocess.run(['node', '--input-type=module', '-'], input=source,
+                            cwd=current / 'Wolfari-backend', env=env, capture_output=True, timeout=25)
+    require(result.returncode == 0 and result.stdout.strip(), 'CONFIG_AUDIT_UNAVAILABLE')
+    report = json.loads(result.stdout)
+    issues = report.get('issues')
+    require(report.get('status') == 'OK' and isinstance(issues, list) and
+            all(i.get('status') in ('deprecated', 'unknown') for i in issues), 'CONFIG_AUDIT_BLOCKED')
+    # Only bounded labels are returned. Do not forward node stderr, values or arbitrary names.
+    return {label: sum(i['status'] == label for i in issues) for label in ('deprecated', 'unknown')}
+
+
+def check_services():
+    cli = Path('/usr/local/sbin/wolfari-ops')
+    for parent in (Path('/usr'), Path('/usr/local'), cli.parent):
+        trusted(parent, True)
+    trusted(cli)
+    counts = {}
+    for command, size in (('status', 13), ('health', 14)):
+        result = subprocess.run([str(cli), command, '--json'], env={'PATH': '/usr/bin:/bin'},
+                                timeout=15, capture_output=True)
+        require(result.returncode == 0 and result.stdout.strip(), 'HOST_NOT_READY')
+        report = json.loads(result.stdout)
+        rows = report.get('results')
+        require(report.get('ok') is True and isinstance(rows, list) and len(rows) == size and
+                len({row.get('check') for row in rows if row.get('ok') is True and
+                     row.get('check')}) == size, 'HOST_NOT_READY')
+        counts[command] = size
+    return counts
+
+
 def main(operation, be, web, digest, schema, session, expected, installer):
-    require(os.geteuid() == 0 and operation in ('plan', 'open', 'close')
+    require(os.geteuid() == 0 and operation in ('plan', 'open', 'close', 'audit')
             and all(re.fullmatch('[a-f0-9]{40}', s) for s in (be, web)), 'INVALID_REQUEST')
     for path in [Path('/etc'), CONTROL, CONTROL / 'approved', CONTROL / 'migrations',
                  Path('/srv'), BASE, BASE / 'bin', BASE / 'releases']:
@@ -96,9 +140,9 @@ def main(operation, be, web, digest, schema, session, expected, installer):
             ('single-host-production', 'wolfari-production', 'https://wolfari.thepiece.io.vn'),
             'WRONG_INSTANCE')
     # A reboot can remove the lock file. Read-only planning never creates one.
-    if operation != 'plan' or os.path.lexists(LOCK):
+    if operation not in ('plan', 'audit') or os.path.lexists(LOCK):
         fd = os.open(LOCK, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK |
-                     (0 if operation == 'plan' else os.O_CREAT), 0o644)
+                     (0 if operation in ('plan', 'audit') else os.O_CREAT), 0o644)
         info = trusted(LOCK)
         require(info.st_nlink == 1 and os.path.samestat(info, os.fstat(fd)), 'UNSAFE_LOCK')
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -111,17 +155,23 @@ def main(operation, be, web, digest, schema, session, expected, installer):
     require(link.is_symlink() and current.parent == BASE / 'releases', 'INVALID_CURRENT')
     active = version(current)
     require(operation == 'plan' or active['digest'] == expected, 'CURRENT_CHANGED')
+    if operation == 'audit':
+        # Only an inspection of the active receipt. Cannot open a deployment window.
+        require((be, web, digest) == (active['backend'], active['web'], active['digest']),
+                'CURRENT_CHANGED')
+        schema = active['schema']
     candidate = BASE / 'releases' / (be[:12] + '-' + web[:12])
     if os.path.lexists(candidate):
         require(version(candidate) == dict(backend=be, web=web, digest=digest, schema=schema),
                 'PREPARED_DIGEST_CONFLICT')
     require(active['schema'] == schema, 'SCHEMA_CHANGED')
     trusted(BASE / 'bin/install-release.sh')
-    if operation == 'open':
-        require(hashlib.sha256((BASE / 'bin/install-release.sh').read_bytes()).hexdigest() == installer,
-                'REVIEWED_INSTALLER_REQUIRED')
+    require(hashlib.sha256((BASE / 'bin/install-release.sh').read_bytes()).hexdigest() == installer,
+            'REVIEWED_INSTALLER_REQUIRED')
     trusted(current / 'Wolfari-backend', True)
+    active['config'] = check_configuration(current)
     check_schema(current)
+    active['services'] = check_services()
     marker(CONTROL / 'approved', operation, digest, session)
     return active
 

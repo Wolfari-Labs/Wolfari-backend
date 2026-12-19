@@ -1,0 +1,138 @@
+// Read Git objects at exact immutable revisions. Never execute downloaded code.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { schemaPaths, diffSchema } from './env-audit.mjs';
+import { backendRepo, webRepo, github, requireCheck as check } from './release-candidate.mjs';
+
+const objectId = /^[0-9a-f]{40}$/;
+const source = (name) => new URL('../' + name, import.meta.url);
+const tools = [
+  'scripts/release-local.mjs',
+  'scripts/release-ops.mjs',
+  'scripts/release-admin.mjs',
+  'scripts/release-discovery.mjs',
+  'scripts/release-config.mjs',
+  'scripts/release-candidate.mjs',
+  'scripts/inspect-candidate.py',
+  'scripts/cli-entrypoint.mjs',
+  'scripts/env-host.mjs',
+  'scripts/env-audit.mjs',
+  'scripts/config.mjs',
+  'deployment/release-window.py',
+  'deployment/install-release.sh',
+];
+
+function tree(api, repo, sha) {
+  check(objectId.test(sha), 'Unknown configuration revision.');
+  const result = api('repos/' + repo + '/git/trees/' + sha + '?recursive=1');
+  check(
+    result.truncated === false && Array.isArray(result.tree),
+    'Configuration tree unavailable.',
+  );
+  return new Map(
+    result.tree
+      .filter((x) => x.type === 'blob' && /^100(644|755)$/.test(x.mode) && objectId.test(x.sha))
+      .map((x) => [x.path, x.sha]),
+  );
+}
+
+function text(api, repo, oid) {
+  const item = api('repos/' + repo + '/git/blobs/' + oid);
+  check(
+    item.sha === oid && item.encoding === 'base64' && item.size <= 1024 * 1024,
+    'Invalid configuration blob.',
+  );
+  const bytes = Buffer.from(item.content, 'base64');
+  check(bytes.length === item.size && blobId(bytes) === oid, 'Configuration blob mismatch.');
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
+
+// Git object ID for matching public, versioned source only. No host values enter this function.
+function blobId(bytes) {
+  return createHash('sha1')
+    .update('blob ' + bytes.length + '\0')
+    .update(bytes)
+    .digest('hex');
+}
+
+export function compareContract(before, after, paths, read, log = () => {}) {
+  const from = {},
+    to = {};
+  for (const path of paths) {
+    const a = before.get(path),
+      b = after.get(path);
+    check(a && b, 'Configuration baseline unknown: ' + path);
+    if (a === b) continue;
+    from[path] = read(a);
+    to[path] = read(b);
+  }
+  if (!Object.keys(from).length) return [];
+  const changes = diffSchema(from, to);
+  check(changes.status === 'OK', 'Configuration comparison inconclusive.');
+  log(
+    'Template keys added=' +
+      changes.added.length +
+      ', removed=' +
+      changes.removed.length +
+      '. Existing validators still apply.',
+  );
+  return changes.changed;
+}
+
+export function reviewConfig(active, candidate, log, api = github, requireCurrentTools = true) {
+  const changes = [];
+  for (const [key, repo] of [
+    ['backend', backendRepo],
+    ['web', webRepo],
+  ]) {
+    const target = tree(api, repo, candidate[key]);
+    const before = active[key] === candidate[key] ? target : tree(api, repo, active[key]);
+    const files = compareContract(
+      before,
+      target,
+      schemaPaths[key],
+      (id) => text(api, repo, id),
+      log,
+    );
+    changes.push(...files.map((file) => key + '/' + file));
+    if (key === 'backend' && requireCurrentTools) {
+      const stale = tools.some(
+        (name) =>
+          blobId(Buffer.from(readFileSync(source(name), 'utf8').replaceAll('\r\n', '\n'))) !==
+          target.get(name),
+      );
+      check(
+        !stale,
+        'Operator tools differ from Backend main. Update from a reviewed clean checkout using deployment/WINDOWS_CLI.md.',
+      );
+    }
+  }
+  log(
+    'Config 06: ' +
+      (changes.length ? 'changed ' + changes.join(', ') : 'example and validator contracts match'),
+  );
+  check(
+    changes.every((file) => file.endsWith('.env.example')),
+    'Review the changed validator against the host before promotion.',
+  );
+}
+
+// P0 transports the reviewed, built-in-only auditor via stdin, once per host check.
+// Only a public build fingerprint is sent. Config values never leave the host.
+export function windowProgram(operation, client) {
+  const script = readFileSync(source('deployment/release-window.py'), 'utf8');
+  if (operation === 'close') return script;
+  check(/^[0-9a-f]{64}$/.test(client), 'Missing public client fingerprint.');
+  const audit = readFileSync(source('scripts/env-host.mjs'), 'utf8');
+  const js =
+    audit +
+    '\n' +
+    "import { checkTrial } from './scripts/trial.mjs';\n" +
+    "import { apps, appEnvironment } from './scripts/config.mjs';\n" +
+    "const result=await auditHost({directory:'/etc/wolfari',checkTrial,apps,appEnvironment," +
+    "origin:'https://wolfari.thepiece.io.vn',clientFingerprint:'" +
+    client +
+    "'});\n" +
+    'process.stdout.write(JSON.stringify({status:result.status,issues:result.issues}));';
+  return 'ENV_AUDIT_B64 = "' + Buffer.from(js).toString('base64') + '"\n' + script;
+}

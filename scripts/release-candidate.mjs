@@ -321,6 +321,28 @@ export async function recheckCandidate(candidate, api = github) {
   return { backendCI: backendCI.url, webCI: webCI.url };
 }
 
+// Discovery can encounter several different Web builds for one Backend SHA.
+// Verify each archive before trusting its Web identity. Promotion still requires
+// the full validateCandidate check (both main heads, CI and environment).
+export async function inspectPackage({
+  runId,
+  artifactId,
+  backend,
+  directory,
+  api = github,
+  download = downloadZip,
+}) {
+  const run = await releaseRun(runId, backend, api);
+  requireCheck(
+    run.status === 'completed' && run.conclusion === 'success',
+    'Package run missing or not successful.',
+  );
+  const artifact = await artifactFor(run, artifactId, api);
+  const candidate = await readCandidate(run, artifact, directory, download);
+  delete candidate.archive;
+  return candidate;
+}
+
 export async function validateCandidate({
   runId,
   artifactId,
