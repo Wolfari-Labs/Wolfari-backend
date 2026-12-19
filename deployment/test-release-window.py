@@ -65,6 +65,35 @@ class WindowTest(unittest.TestCase):
             run.return_value = window.subprocess.CompletedProcess([], 0, b'no\n')
             window.check_schema(self.root)
 
+    def test_host_audit_errors_never_return_raw_diagnostics(self):
+        scripts = self.root / 'Wolfari-backend/scripts'
+        scripts.mkdir(parents=True)
+        files = {}
+        for name in ('trial.mjs', 'config.mjs'):
+            (scripts / name).write_bytes(b'fixture')
+            files['Wolfari-backend/scripts/' + name] = window.hashlib.sha256(b'fixture').hexdigest()
+        (self.root / 'release-manifest.json').write_text(json.dumps({'files': files}))
+        with patch.object(window, 'trusted'), patch.object(window, 'ENV_AUDIT_B64', 'YWJj', create=True), \
+                patch.object(window.subprocess, 'run') as run:
+            for status, issue in [('INVALID', 'missing'), ('UNKNOWN', 'unknown'), ('OK', 'invalid')]:
+                output = json.dumps(dict(status=status, issues=[dict(status=issue, key='CANARY')]))
+                run.return_value = window.subprocess.CompletedProcess([], 0, output.encode())
+                with self.assertRaisesRegex(ValueError, '^CONFIG_AUDIT_BLOCKED$'):
+                    window.check_configuration(self.root)
+            result = b'{"status":"OK","issues":[{"status":"deprecated","key":"CANARY"}]}'
+            run.return_value = window.subprocess.CompletedProcess([], 0, result)
+            self.assertEqual(window.check_configuration(self.root), {'deprecated': 1, 'unknown': 0})
+            (scripts / 'config.mjs').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'HOST_VALIDATOR_MISMATCH'):
+                window.check_configuration(self.root)
+
+    def test_exit_zero_without_complete_health_evidence_is_not_success(self):
+        with patch.object(window, 'trusted'), patch.object(window.subprocess, 'run') as run:
+            for output in (b'', b'{"ok":true,"results":[]}'):
+                run.return_value = window.subprocess.CompletedProcess([], 0, output)
+                with self.assertRaisesRegex(ValueError, 'HOST_NOT_READY'):
+                    window.check_services()
+
     def test_current_format_and_schema(self):
         release = self.root / ('a' * 12 + '-' + 'b' * 12)
         release.mkdir()

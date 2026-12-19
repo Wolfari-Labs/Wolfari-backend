@@ -1,5 +1,7 @@
 # Phát hành Backend và Web-new
 
+Trên Windows, dùng [Wolfari CLI](WINDOWS_CLI.md) từ clone đã review để chọn gói tự động. Cả hai đường phát hành đều dùng [kiểm tra cấu hình](ENVIRONMENT.md) trước khi cấp quyền và kiểm lại dưới khóa. Không cần cài thêm công cụ trên host. Khi cấu hình bắt buộc, validator hoặc mốc Git không xác minh được, dừng để đối chiếu. Không tắt kiểm tra. Công cụ quản trị lỗi thời cần cập nhật từ main đã review theo hướng dẫn Windows. Sau khi xác nhận, nếu phiên bị gián đoạn thì thực hiện đối soát và khôi phục bên dưới, không chạy lại publish.
+
 Dùng [Paired AMD64 release](https://github.com/Wolfari-Labs/Wolfari-backend/actions/workflows/paired-release.yml) cho cả hai repo. Chỉ job `deploy` trong environment `production` được dùng SSH. Push, CI và yêu cầu từ Web chỉ tạo gói.
 
 ## Chuẩn bị một lần

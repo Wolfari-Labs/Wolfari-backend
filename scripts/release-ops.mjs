@@ -1,5 +1,5 @@
 // Run only from a reviewed checkout on the administrator's computer.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   existsSync,
@@ -9,13 +9,16 @@ import {
   renameSync,
   unlinkSync,
 } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { checkLocal, withPackageDirectory } from './release-local.mjs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { setTimeout as sleep } from 'node:timers/promises';
+import { setImmediate as yieldEvents, setTimeout as sleep } from 'node:timers/promises';
+import { releaseWindow } from './release-admin.mjs';
+import { reviewConfig, windowProgram } from './release-config.mjs';
 import { isEntrypoint } from './cli-entrypoint.mjs';
 import {
+  ReleaseError,
   clientFingerprint,
   sessionBinding,
   backendRepo,
@@ -67,26 +70,51 @@ function writeApi(method, path, body) {
     );
     return response.length ? JSON.parse(response) : {};
   } catch {
-    throw Error('GitHub write outcome unknown. Check the Actions run and recover before retrying.');
+    throw new ReleaseError(
+      'GitHub write outcome unknown. Check the Actions run and recover before retrying.',
+    );
   }
 }
 
 function journal(state, first = false) {
+  checkLocal(directory, false, true);
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const path = first ? stateFile : stateFile + '.' + randomBytes(8).toString('hex');
+  checkLocal(path, true, true);
   writeFileSync(path, JSON.stringify(state), { mode: 0o600, flag: 'wx', flush: true });
-  if (!first) renameSync(path, stateFile);
+  if (!first) {
+    checkLocal(stateFile, true);
+    checkLocal(path, true);
+    renameSync(path, stateFile);
+  }
 }
 
+const hostErrors = new Set([
+  'CONFIG_AUDIT_BLOCKED',
+  'CONFIG_AUDIT_UNAVAILABLE',
+  'CURRENT_CHANGED',
+  'EXISTING_APPROVAL',
+  'HOST_CHECK_FAILED',
+  'HOST_NOT_READY',
+  'HOST_VALIDATOR_MISMATCH',
+  'INVALID_CURRENT',
+  'INVALID_OWNER',
+  'INVALID_REQUEST',
+  'MIGRATION_APPROVAL_PRESENT',
+  'MISSING_CONFIG_AUDIT',
+  'MISSING_SCHEMA',
+  'NOT_OUR_APPROVAL',
+  'PREPARED_DIGEST_CONFLICT',
+  'RELEASE_LOCK_BUSY',
+  'REVIEWED_INSTALLER_REQUIRED',
+  'SCHEMA_CHANGED',
+  'SCHEMA_OR_CONFIG_BLOCKED',
+  'UNSAFE_LOCK',
+  'UNTRUSTED_PATH',
+  'WRONG_INSTANCE',
+]);
+
 function host(operation, state) {
-  const target = process.env.WOLFARI_ADMIN_TARGET;
-  const key = process.env.WOLFARI_ADMIN_KEY;
-  check(
-    /^[a-z_][a-z0-9_-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(target || '') &&
-      isAbsolute(key || '') &&
-      existsSync(key),
-    'Set WOLFARI_ADMIN_TARGET and WOLFARI_ADMIN_KEY outside Git.',
-  );
   const installer = createHash('sha256')
     .update(readFileSync(new URL('../deployment/install-release.sh', import.meta.url)))
     .digest('hex');
@@ -100,51 +128,21 @@ function host(operation, state) {
     state.base,
     installer,
   ];
-  check(
-    ['open', 'plan', 'close'].includes(operation) &&
-      args
-        .slice(1)
-        .every(
-          (v, i) =>
-            typeof v === 'string' &&
-            /^[a-f0-9]+$/.test(v) &&
-            v.length === [40, 40, 64, 64, 32, 64, 64][i],
-        ),
-    'Invalid journal fields',
-  );
-  const result = spawnSync(
-    'ssh',
-    [
-      '-T',
-      '-o',
-      'BatchMode=yes',
-      '-o',
-      'IdentitiesOnly=yes',
-      '-o',
-      'StrictHostKeyChecking=yes',
-      '-o',
-      'ConnectTimeout=10',
-      '-i',
-      key,
-      target,
-      'sudo -n python3 -I - ' + args.join(' '),
-    ],
-    {
-      input: readFileSync(new URL('../deployment/release-window.py', import.meta.url)),
-      timeout: 85000,
-      windowsHide: true,
-      encoding: 'utf8',
-    },
-  );
+  const result = releaseWindow(args, windowProgram(operation, state.client));
   const output = result.stdout?.trim() || '';
   check(
     result.status === 0,
-    /^[A-Z_]{3,48}$/.test(output) ? output : 'Administrator SSH failed. Check host and lock.',
+    hostErrors.has(output) ? output : 'Administrator SSH failed. Check host and lock.',
   );
   try {
-    return JSON.parse(output);
+    const parsed = JSON.parse(output);
+    if (operation !== 'close') {
+      showHost(parsed, () => {});
+      if (operation === 'open') check(parsed.digest === state.base, 'Current changed');
+    }
+    return parsed;
   } catch {
-    throw Error('Invalid administrator response');
+    throw new ReleaseError('Invalid administrator response');
   }
 }
 
@@ -224,11 +222,20 @@ const live = {
   now: Date.now,
   log: console.log,
   runs: activeRuns,
-  remove: () => unlinkSync(stateFile),
-  verify: async (c) => {
+  remove: () => {
+    checkLocal(stateFile, true);
+    unlinkSync(stateFile);
+  },
+  verify: async (c, state) => {
     secrets(github, c);
     await checkEnvironment();
     await recheckCandidate(c);
+    // After confirmation re-validate host under its lock before any GitHub write.
+    // The later open repeats this atomically with granting the exact digest.
+    if (!state.deployId) {
+      const active = host('plan', state);
+      check(active.digest === state.base, 'Active release changed. Start a new plan.');
+    }
   },
 };
 
@@ -309,7 +316,9 @@ export async function closeWindow(state, io = live) {
 
 export async function publish(state, candidate, io = live) {
   const { api, write } = io;
-  await io.verify(candidate);
+  await io.verify(candidate, state);
+  await yieldEvents();
+  check(!io.interrupted?.(), 'Canceled before publish.');
   const config = settings(api);
   check(
     config.enabled === 'false' && config.session === undefined && !io.runs(api).length,
@@ -318,6 +327,8 @@ export async function publish(state, candidate, io = live) {
   const latest = api(paired + '/runs?per_page=1').workflow_runs[0];
   check(Number.isSafeInteger(latest?.run_number), 'Cannot reserve a promotion run');
   state.number = latest.run_number + 1;
+  await yieldEvents();
+  check(!io.interrupted?.(), 'Canceled before publish.');
   io.journal(state, true);
   try {
     // Repository variable creation is exclusive. Never update an existing session.
@@ -326,8 +337,12 @@ export async function publish(state, candidate, io = live) {
       ownership(state, api) === 'false' && !io.runs(api).length,
       'Window changed during acquisition',
     );
+    await yieldEvents();
+    check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
     write('PATCH', variables + '/DEPLOY_ENABLED', { name: 'DEPLOY_ENABLED', value: 'true' });
     check(ownership(state, api) === 'true', 'Window not enabled');
+    await yieldEvents();
+    check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
     state.deployId = dispatch(write, {
       deploy: true,
       candidate_run_id: state.runId,
@@ -336,7 +351,9 @@ export async function publish(state, candidate, io = live) {
     });
     io.journal(state);
     const link = url(state.deployId);
-    io.log('Preflight ' + link + ' — wait for the review instruction.');
+    await yieldEvents();
+    check(!io.interrupted?.(), 'Interrupted after dispatch. Check ' + link);
+    io.log('Preflight ' + link + ' - wait for the review instruction.');
     let deadline = io.now() + 15 * 60000;
     let installing = false;
     while (io.now() < deadline) {
@@ -350,35 +367,49 @@ export async function publish(state, candidate, io = live) {
         io.log('Workflow succeeded. Verify current and live service state.');
         return;
       }
+      if (io.interrupted?.() && run.status === 'waiting')
+        throw new ReleaseError(
+          'Interrupted before deployment. Reject the pending run. Do not retry.',
+        );
       if (!state.grant && run.status === 'waiting' && pending(state, api)) {
         check(
           run.run_number === state.number,
           'Dispatch collision. Reject and start a new window.',
         );
-        await io.verify(candidate);
+        await yieldEvents();
+        check(!io.interrupted?.(), 'Interrupted. Reject the pending run before trying again.');
+        await io.verify(candidate, state);
         check(
           ownership(state, api) === 'true' &&
             io.runs(api).every((r) => r === state.deployId) &&
             pending(state, api),
           'Review window changed',
         );
+        await yieldEvents();
+        check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
         state.grant = true; // Journal intent before SSH so a lost response can be reconciled.
         io.journal(state);
+        await yieldEvents();
+        check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
         io.host('open', state);
         deadline = io.now() + 15 * 60000;
-        io.log('Review deployments → production → Approve and deploy within 15 minutes: ' + link);
+        await yieldEvents();
+        check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
+        if (io.onReview) await io.onReview(state.deployId);
+        else
+          io.log('Review deployments > production > Approve and deploy within 15 minutes: ' + link);
       } else if (state.grant && !installing && run.status === 'in_progress') {
         installing = true;
         deadline = io.now() + 40 * 60000;
       }
     }
-    throw Error('Timeout. Check or reject ' + link);
+    throw new ReleaseError('Timeout. Check or reject ' + link);
   } finally {
     try {
       await closeWindow(state, io);
     } catch {
-      throw Error(
-        'Window not reconciled. Check Actions and run recover after any installer finishes.',
+      throw new ReleaseError(
+        'Window not reconciled. Release outcome or closure unconfirmed. Do not retry. Check Actions and run recover on this machine after any installer finishes.',
       );
     }
   }
@@ -393,6 +424,7 @@ async function main(args) {
     return;
   }
   if (command === 'recover' && args.length === 1) {
+    checkLocal(stateFile, true);
     const state = JSON.parse(readFileSync(stateFile, 'utf8'));
     check(
       /^[0-9a-f]{32}$/.test(state.session) && (!state.deployId || id(state.deployId)),
@@ -404,52 +436,184 @@ async function main(args) {
     ['publish', 'plan'].includes(command) && args.length === 3 && flag === '--run-id' && id(value),
     usage,
   );
+  return runRelease({ candidate: { runId: value }, publish: command === 'publish' });
+}
+
+export function sameCandidate(pin, candidate) {
+  for (const key of [
+    'runId',
+    'artifactId',
+    'attempt',
+    'artifactDigest',
+    'digest',
+    'backend',
+    'web',
+    'client',
+    'expiresAt',
+  ]) {
+    if (Object.hasOwn(pin, key))
+      check(candidate[key] === pin[key], 'Candidate changed. Start a new plan.');
+  }
+}
+
+export function idleWindow(api = github) {
+  checkLocal(stateFile, true, true);
   check(!existsSync(stateFile), 'Unfinished local session. Inspect Actions and run recover.');
-  const temp = await mkdtemp(join(tmpdir(), 'wolfari-plan-'));
-  try {
-    const candidate = await validateCandidate({ runId: value, directory: temp });
+  const config = settings(api);
+  check(
+    config.enabled === 'false' && config.session === undefined,
+    'Busy release window. Check ownership before recovery.',
+  );
+}
+
+function showHost(active, log) {
+  check(
+    active.services?.status === 13 &&
+      active.services.health === 14 &&
+      active.config &&
+      ['unknown', 'deprecated'].every(
+        (k) => Number.isSafeInteger(active.config[k]) && active.config[k] >= 0,
+      ),
+    'Missing host health or configuration evidence.',
+  );
+  check(
+    /^[a-f0-9]{40}$/.test(active.backend) &&
+      /^[a-f0-9]{40}$/.test(active.web) &&
+      /^[a-f0-9]{64}$/.test(active.digest),
+    'Invalid current release.',
+  );
+  log('Current ' + active.backend + ' / ' + active.web + ' tar=' + active.digest);
+  log(
+    'VPS status 13/13, health 14/14, migration: none, window closed. Config 06: validated; deprecated=' +
+      active.config.deprecated +
+      ', unknown=' +
+      active.config.unknown,
+  );
+}
+
+export function auditCurrent(current, log) {
+  const client = clientFingerprint(
+    github(repo + '/actions/variables/VITE_GOOGLE_OAUTH_CLIENT_ID').value,
+  );
+  secrets(github, { client });
+  const active = host('audit', {
+    ...current,
+    client,
+    schema: '0'.repeat(64),
+    base: current.digest,
+    session: '0'.repeat(32),
+  });
+  check(
+    active.backend === current.backend &&
+      active.web === current.web &&
+      active.digest === current.digest,
+    'Active release changed. Start a new plan.',
+  );
+  showHost(active, log);
+  reviewConfig(active, current, log, github, false);
+}
+
+export async function runRelease({
+  candidate: pin,
+  publish: execute = false,
+  onReview,
+  log = console.log,
+}) {
+  idleWindow();
+  return withPackageDirectory(async (temp) => {
+    const candidate = await validateCandidate({
+      runId: pin.runId,
+      artifactId: pin.artifactId,
+      directory: temp,
+    });
+    sameCandidate(pin, candidate);
     secrets(github, candidate);
-    const { backend, web, digest, runId, artifactId, schema, expiresAt } = candidate;
+    const { backend, web, digest, runId, artifactId, schema, expiresAt, client } = candidate;
     const state = {
       backend,
       web,
       digest,
       runId,
       artifactId,
+      client,
       grant: false,
       schema: createHash('sha256').update(JSON.stringify(schema)).digest('hex'),
       session: randomBytes(16).toString('hex'),
       base: '0'.repeat(64),
       actor: github('user').id,
     };
+    check(id(state.actor), 'GitHub account unavailable.');
+    log('Target ' + backend + ' / ' + web);
+    log(
+      'Package ' +
+        candidate.runUrl +
+        ' attempt=' +
+        candidate.attempt +
+        ' source=' +
+        candidate.event,
+    );
+    log(
+      'Artifact ' +
+        artifactId +
+        ' expires=' +
+        new Date(expiresAt).toISOString() +
+        ' zip=' +
+        candidate.artifactDigest +
+        ' tar=' +
+        digest,
+    );
+    log('Push CI passed: ' + candidate.backendCI + ' ' + candidate.webCI);
     const active = host('plan', state);
     state.base = active.digest;
-    console.log('Current', active.backend, active.web, active.digest);
-    console.log('Candidate', { backend, web, digest, runId, artifactId, expiresAt });
-    console.log(candidate.runUrl, candidate.backendCI, candidate.webCI);
-    if (command === 'plan') return;
+    showHost(active, log);
+    reviewConfig(active, candidate, log, github, execute);
+    check(
+      !activeRuns(github).length,
+      'Busy paired workflow. Wait for completion and start a fresh plan.',
+    );
+    log(
+      'Plan: promote the existing package after PUBLISH and GitHub production review. No rebuild.',
+    );
+    if (!execute) return;
     check(process.stdin.isTTY && process.stdout.isTTY, 'Interactive confirmation required');
     const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    const cancel = new AbortController();
+    prompt.on('SIGINT', () => cancel.abort());
     try {
-      check(
-        (await prompt.question('Publish this exact pair and tar SHA256? Type PUBLISH: ', {
-          signal: AbortSignal.timeout(300000),
-        })) === 'PUBLISH',
-        'Canceled',
-      );
+      const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(300000)]);
+      const reply = await prompt
+        .question('Publish this exact pair and tar SHA256? Type PUBLISH: ', { signal })
+        .catch(() => {
+          throw new ReleaseError('Canceled or timed out before publish.');
+        });
+      check(reply === 'PUBLISH', 'Canceled before publish.');
     } finally {
       prompt.close();
     }
-    await publish(state, candidate);
-  } finally {
-    await rm(temp, { recursive: true, force: true });
-  }
+    // Ctrl+C never tears down a running installer or a window being reconciled.
+    const interrupt = () => {
+      cancel.abort();
+      log('Interrupt received. Waiting for safe closure. Do not retry.');
+    };
+    process.on('SIGINT', interrupt);
+    try {
+      await publish(state, candidate, {
+        ...live,
+        log,
+        onReview,
+        interrupted: () => cancel.signal.aborted,
+      });
+      return { deployId: state.deployId, closed: true };
+    } finally {
+      process.off('SIGINT', interrupt);
+    }
+  });
 }
 
 if (isEntrypoint(import.meta))
   main(process.argv.slice(2)).catch((error) => {
     console.error(
-      error.code || error.name === 'SyntaxError'
+      !(error instanceof ReleaseError)
         ? 'Check local tools, journal and permissions.'
         : error.message,
     );
