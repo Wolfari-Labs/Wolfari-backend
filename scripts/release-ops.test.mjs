@@ -221,3 +221,20 @@ test('missing production secrets and changed Web build settings fail before publ
   secrets(api, candidate);
   assert.throws(() => secrets(api, { client: clientFingerprint('old') }), /OAuth/);
 });
+
+test('an unowned marker or lost SSH closes GitHub and preserves recovery ownership', async () => {
+  const { io, state, config, events } = fixture(['waiting']);
+  io.host = (op) => {
+    events.push(op);
+    if (op === 'close') assert.equal(config.DEPLOY_ENABLED, 'false');
+    throw Error(op === 'open' ? 'EXISTING_APPROVAL' : 'NOT_OUR_APPROVAL');
+  };
+  await assert.rejects(publish(state, {}, io), /not reconciled/);
+  assert.equal(config.DEPLOY_ENABLED, 'false');
+  assert.ok(config.DEPLOY_SESSION);
+  await assert.rejects(closeWindow(state, io), /NOT_OUR_APPROVAL/);
+  assert.deepEqual(events, ['dispatch', 'open', 'close', 'close']);
+  io.host = () => ({ closed: true });
+  await closeWindow(state, io);
+  assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+});

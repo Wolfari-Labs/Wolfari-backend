@@ -286,14 +286,17 @@ export async function closeWindow(state, io = live) {
     if (run.status !== 'completed')
       io.log('Cancel or reject ' + url(state.deployId) + ' before another attempt.');
   }
+  // A host failure must not leave GitHub enabled. Keep session ownership
+  // and the journal until the exact host marker is reconciled.
+  if (ownership(state, api) === 'true')
+    write('PATCH', variables + '/DEPLOY_ENABLED', { name: 'DEPLOY_ENABLED', value: 'false' });
+  check(ownership(state, api) === 'false', 'Verify DEPLOY_ENABLED');
   if (state.grant) {
     check(io.host('close', state).closed === true, 'Could not revoke root approval');
     state.grant = false;
     io.journal(state);
   }
-  if (ownership(state, api) === 'true')
-    write('PATCH', variables + '/DEPLOY_ENABLED', { name: 'DEPLOY_ENABLED', value: 'false' });
-  check(ownership(state, api) === 'false', 'Verify DEPLOY_ENABLED');
+  check(ownership(state, api) === 'false', 'Release window changed during revocation');
   write('DELETE', variables + '/DEPLOY_SESSION');
   const final = settings(api);
   check(

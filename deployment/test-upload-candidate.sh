@@ -4,7 +4,8 @@ set -euo pipefail
 dir=$(mktemp -d)
 trap 'rm -f -- "$dir"/{release.tar.gz,summary,ssh,sftp,calls,log}; rmdir -- "$dir"' EXIT
 export ARCHIVE="$dir/release.tar.gz" GITHUB_STEP_SUMMARY="$dir/summary" CALLS="$dir/calls"
-export TARGET=fixture.invalid ACCOUNT=deploy SSH_KEY=fixture-key HOST_KEYS=fixture-host
+export PIN_MATCH=true ACCOUNT=deploy SSH_KEY=fixture-key HOST_KEYS='fixture.invalid ssh-ed25519 fixture-host'
+TARGET=fixture.invalid
 export GITHUB_SHA WEB_SHA DIGEST
 GITHUB_SHA=$(printf 'a%.0s' {1..40})
 WEB_SHA=$(printf 'b%.0s' {1..40})
@@ -47,7 +48,9 @@ run_case 0 sftp,ssh 'smoke passed'
 SILENT=1 run_case 1 sftp,ssh 'completion unconfirmed'
 SSH_KEY='' run_case 1 '' 'configuration missing'
 ACCOUNT=root run_case 1 '' 'configuration missing'
-TARGET='x;x' run_case 1 '' 'configuration missing'
+HOST_KEYS='x;x ssh-ed25519 fixture-host' run_case 1 '' 'configuration missing'
+PIN_MATCH=false run_case 1 '' 'host pin mismatch'
+HOST_KEYS='' run_case 1 '' 'host pin mismatch'
 DIGEST=$(printf '0%.0s' {1..64}) run_case 1 '' 'checksum changed'
 SFTP_RC=1 run_case 1 sftp 'SSH/SFTP upload failed'
 SSH_RC=124 run_case 1 sftp,ssh 'timed out'
@@ -58,4 +61,4 @@ for pair in 'Missing root approval|Approval unavailable' 'Deployment or backup i
   'Smoke failed|Smoke or rollback failed' 'opaque|Installer failed'; do
   MESSAGE=${pair%|*} SSH_RC=1 run_case 1 sftp,ssh "${pair#*|}"
 done
-echo 'PASS: 18 offline upload/installer cases'
+echo 'PASS: 20 offline upload/installer cases'

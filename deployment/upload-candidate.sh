@@ -10,6 +10,11 @@ fail() {
    ${WEB_SHA:-} =~ ^[a-f0-9]{40}$ && -f ${ARCHIVE:-} && ! -L $ARCHIVE &&
    $ARCHIVE =~ ^/[a-zA-Z0-9/._-]+/release\.tar\.gz$ ]] ||
   fail 'Artifact invalid. Select a verified candidate.'
+# Only the masked known_hosts secret supplies the address, after the runner
+# compared its first field with the protected environment variable.
+[[ ${PIN_MATCH:-} == true && ${HOST_KEYS:-} == *' '* ]] ||
+  fail 'SSH host pin mismatch. Verify the first known_hosts entry independently.'
+TARGET=${HOST_KEYS%% *}
 [[ ${ACCOUNT:-} =~ ^[a-z_][a-z0-9_-]*$ && $ACCOUNT != root &&
    ${TARGET:-} =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && -n ${SSH_KEY:-} && -n ${HOST_KEYS:-} ]] ||
   fail 'SSH configuration missing or invalid. Check production secrets and restricted account.'

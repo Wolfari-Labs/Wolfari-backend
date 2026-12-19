@@ -253,7 +253,8 @@ jobs:
       - name: Upload with pinned host keys and invoke the restricted installer
         timeout-minutes: 21
         env:
-          TARGET: ${{ vars.DEPLOY_HOST }}
+          # Never put the origin address in the public step environment banner.
+          PIN_MATCH: ${{ vars.DEPLOY_HOST != '' && startsWith(secrets.DEPLOY_KNOWN_HOSTS, format('{0} ', vars.DEPLOY_HOST)) }}
           ACCOUNT: ${{ vars.DEPLOY_USER }}
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           HOST_KEYS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
