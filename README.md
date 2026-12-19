@@ -1,15 +1,54 @@
-# Wolfari Backend
+[![Wolfari Backend · a sailboat crossing Hạ Long Bay](docs/readme/assets/hero.gif)](docs/readme/assets/hero.png)
 
-[![CI](https://github.com/thepiece27/Wolfari/actions/workflows/contracts.yml/badge.svg)](https://github.com/thepiece27/Wolfari/actions/workflows/contracts.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+**Wolfari Backend** provides APIs for planning itineraries, managing shared trip funds and notifying group members of changes.
 
-Backend cho nền tảng lập kế hoạch chuyến đi cá nhân/nhóm: tài khoản, Trip/Plan, lời mời, quỹ, thông báo và theo dõi giá. Monorepo dùng pnpm, NestJS, PostgreSQL, gRPC và RabbitMQ.
+[Quick start](#quick-start) · [API](docs/api) · [Web](https://github.com/Wolfari-Labs/Wolfari-web-new) · [Visit Wolfari](https://wolfari.thepiece.io.vn/) · [Docs](docs/README.md)
 
-Xem [hướng dẫn đồng bộ Backend và Web-new](docs/architecture/web-new-readiness.md) để kiểm tra phiên bản database, cấu hình Price Watch, đo tải và triển khai các dịch vụ.
+[![Backend stack · NestJS, TypeScript, Node.js, PostgreSQL, RabbitMQ and Docker](docs/readme/assets/stack.gif)](docs/readme/assets/stack.png)
 
-## Bắt đầu
+[![Web and mobile clients call the Gateway over REST. Five services own separate databases. Finance sends events to Automation through RabbitMQ.](docs/readme/assets/architecture.png)](docs/readme/assets/architecture.png)
 
-Yêu cầu Node.js 24.x, Corepack, pnpm theo `package.json` và Docker Desktop/Compose. Chạy tại thư mục gốc:
+[Full-size diagram](docs/readme/assets/architecture.png) · [Static banner](docs/readme/assets/hero.png) · [Architecture notes](docs/readme/ARCHITECTURE.md)
+
+## How the services work together
+
+This monorepo contains **seven NestJS applications**. The Gateway accepts REST requests at `/api/v1`. Each of the five domain services owns a PostgreSQL database and writes only to its own data store.
+
+| Application | Responsibilities |
+| --- | --- |
+| [API Gateway](apps/api-gateway) | Checks sessions and forwards requests over internal HTTP or gRPC. |
+| [Identity](apps/identity-service) | Manages accounts, email verification, sessions and profiles. |
+| [Trip Workspace](apps/trip-workspace-service) | Manages trip members, invitations, plan versions and [PDF exports](apps/trip-workspace-service/src/plan-pdf.service.ts). |
+| [Travel Intelligence](apps/travel-intelligence-service) | Finds places, calculates routes and suggests an order for stops. |
+| [Finance](apps/finance-service) | Tracks trip funds, contribution requests, expenses and ledger entries. |
+| [Automation](apps/automation-service) | Processes events, delivers notifications and email, and monitors fares. |
+| [Export Worker](apps/export-worker) | Provides the application scaffold. Trip Workspace currently generates PDFs. |
+
+## From a contribution request to an in-app notification
+
+When the fund is open, the trip owner can ask members to contribute. **Creating a request leaves the balance unchanged.** With event delivery enabled, eligible members receive an in-app notification.
+
+[![The Gateway passes a request to Finance. Once the transaction commits, RabbitMQ delivers the event to Automation, which saves the notification in the member’s inbox.](docs/readme/assets/contribution-flow.gif)](docs/readme/assets/contribution-flow.png)
+
+_This animation follows the successful delivery path in the source code. It uses illustrative timing._ [Static flow](docs/readme/assets/contribution-flow.png)
+
+1. The Gateway authenticates `POST /api/v1/funds/{fund_id}/contribution-requests` and calls Finance over gRPC. Clients retry the same request with the original `Idempotency-Key` and body.
+2. Finance checks permissions and trip status. In one PostgreSQL transaction, it saves the request, records what each member owes and writes a `ContributionRequested` event to the outbox.
+3. After the transaction commits, the [outbox publisher](docs/architecture/finance-outbox.md) sends the event through RabbitMQ. [Automation](docs/architecture/finance-notification-inbox.md) filters out duplicates, checks recipients with Finance and Identity, and saves the notifications before acknowledging the message.
+4. Members read their inbox through `GET /api/v1/me/notifications`. The client may receive the response to the original request before notifications appear.
+
+Delivery requires a queue, a binding and both feature flags, `FINANCE_OUTBOX_ENABLED` and `AUTOMATION_FINANCE_NOTIFICATION_ENABLED`. Review the [delivery requirements](docs/readme/ARCHITECTURE.md) and the [contribution API](docs/api/finance-contributions.openapi.json) before running an integration test.
+
+## Route suggestions
+
+[Travel DSS](docs/api/travel-dss.openapi.json) takes a plan version, stops grouped by day, time windows and a travel mode. [Travel Intelligence](apps/travel-intelligence-service/src/dss/dss.service.ts) combines place data with travel times from OSRM to evaluate stop order and scheduling constraints.
+
+- **Preview.** `route-order` suggests an order for each day. `schedule-validation` checks the schedule. Results depend on available opening hours, coordinates and routes. Previewing leaves the plan unchanged.
+- **Apply.** Editors have 30 minutes to select groups of suggestions. [Trip Workspace](apps/trip-workspace-service/src/planning/dss-route.service.ts) rechecks permissions, the plan version and dependencies between groups before saving any changes.
+
+## Quick start
+
+Use **Node.js 24**, Corepack, **pnpm 10.34.5** as pinned in [package.json](package.json), and Docker with Compose. Run these commands from the repository root in a dedicated development environment. Check that the connection settings point to your local databases before running migrations.
 
 ```sh
 corepack pnpm install --frozen-lockfile
@@ -21,110 +60,15 @@ corepack pnpm db:status
 corepack pnpm dev
 ```
 
-Ở terminal khác chạy `corepack pnpm dev:check`. `env:init` giữ cấu hình đã có; root `.env` dành cho tooling/Compose, mỗi app đọc `apps/<app>/.env`. Không commit secrets. Ctrl+C dừng app; `corepack pnpm infra:down` dừng hạ tầng và giữ volume. Chi tiết cổng, health check và xử lý lỗi: [môi trường development](docs/architecture/development-environment.md).
+In a second terminal, run `corepack pnpm dev:check`. The Gateway defaults to `http://127.0.0.1:3000`. Set `WEB_ORIGIN` to the exact Web origin when testing sign-in. Press Ctrl+C to stop the applications, then run `corepack pnpm infra:down` to stop the infrastructure and keep the volumes.
 
-### Theo dõi giá vé máy bay trên máy mới
+`env:init` creates configuration files from templates and preserves existing values. Tooling and Compose use the root `.env`. Each application reads `apps/<app>/.env`. The [development guide](docs/architecture/development-environment.md) covers PostgreSQL, RabbitMQ, MinIO and Mailpit checks.
 
-Trên máy mới, đặt biến môi trường `SEARCHAPI_API_KEY` trước khi chạy `corepack pnpm env:init` ở bước trên. Lệnh lưu khóa vào `apps/automation-service/.env`, chọn Google Flights qua SearchApi và bật worker. Trong PowerShell 7, có thể nhập khóa ẩn bằng lệnh sau.
+## APIs and tests
 
-```powershell
-$env:SEARCHAPI_API_KEY = Read-Host 'SearchApi API key' -MaskInput
-corepack pnpm env:init
-```
+Start with the [Identity](docs/api/identity.openapi.yaml), [Trip](docs/api/trip-core.openapi.yaml), [Plan](docs/api/plan.openapi.json) and [Notification](docs/api/notification.openapi.yaml) contracts. Web keeps the access token in memory, uses an HttpOnly cookie to refresh the session and sends `X-CSRF-Token` on refresh. [Shared contracts](packages/contracts) define internal calls and events.
 
-Nếu bạn đã điền khóa vào file Automation, chỉ cần chạy lại `corepack pnpm env:init`. Lệnh ưu tiên khóa đã lưu và giữ lựa chọn provider hiện có. Để chủ động chuyển từ provider khác sang SearchApi hoặc bật lại worker đã tắt, dùng `corepack pnpm price-watch:setup`. Khởi động lại `pnpm dev` nếu backend đang chạy. Bạn có thể thử một lượt lấy giá thật bằng `corepack pnpm price-watch:live-check`.
-
-## Demo và triển khai thử
-
-Demo dùng cấu hình/dữ liệu riêng, không thay môi trường development:
-
-```sh
-corepack pnpm demo:init
-corepack pnpm demo:start
-# Terminal khác, sau khi Backend đã chạy
-corepack pnpm demo:check
-corepack pnpm demo:accounts
-```
-
-`demo:accounts` chỉ đọc trạng thái tài khoản, không đặt lại/in mật khẩu. Credentials mẫu nằm trong `.local/demo/seed.json`; không reset/reseed để xử lý tài khoản `MISSING`. `demo:stop` giữ dữ liệu.
-
-Toàn bộ hệ thống (hạ tầng, migration và 7 ứng dụng, mỗi ứng dụng một container) cũng chạy được bằng Docker Compose, chỉ cần Docker và Node 24:
-
-```sh
-node scripts/stack.mjs up
-```
-
-Gateway ở `http://127.0.0.1:3000`; `node scripts/stack.mjs down` dừng và giữ dữ liệu. Xem [Docker Compose toàn hệ thống](docs/architecture/docker-compose-stack.md).
-
-- [Runbook demo Web + Backend](docs/architecture/local-demo.md): seed có chủ đích, build/preview Web và vận hành.
-- [Nghiệm thu demo](docs/architecture/local-demo-acceptance.md): API thật, fixture và provider mô phỏng.
-- [Thanh toán tiền thật qua payOS](docs/architecture/finance-payos.md): link VietQR vào tài khoản Holder, webhook có chữ ký, tự xác nhận khoản góp và thông báo "Quỹ đã nhận tiền góp".
-- [Single-host trial](deployment/README.md): cấu hình triển khai riêng và [giới hạn kiểm chứng](deployment/VERIFICATION.md). Không dùng cấu hình development để suy ra production đã an toàn.
-- [Mobile completion](docs/architecture/mobile-completion.md): quản lý chuyến đi, nhắc cá nhân, Expo push và PDF kế hoạch; cần cấu hình và nghiệm thu native trước khi xác nhận push tới thiết bị.
-
-## Kho POI Đà Nẵng và OSRM (MAP-POI, local)
-
-Kho POI: `data/poi/danang_golden.csv` là golden list. Tọa độ chỉ lấy từ OpenStreetMap (Nominatim/Overpass) hoặc người nhập tay; script chỉ liệt kê ứng viên, `coord_verified=true` và tọa độ thay thế do người kiểm ghi trong `danang_golden.overrides.csv`.
-
-```sh
-# Điền NOMINATIM_EMAIL trong root .env (User-Agent theo chính sách Nominatim, tối đa 1 request/giây)
-corepack pnpm poi:fetch                        # thêm "--dns 1.1.1.1,8.8.8.8" nếu DNS mạng không phân giải nominatim.openstreetmap.org
-corepack pnpm poi:candidates                   # 1–3 ứng viên OSM (Nominatim + Overpass) cho điểm cần quyết định
-# Kiểm data/poi/danang_golden.review.md, ghi quyết định vào data/poi/danang_golden.overrides.csv
-corepack pnpm db:migrate --service travel      # travel_db V003 (một lần)
-corepack pnpm poi:load                         # override thắng CSV gốc; thêm --dry-run để chỉ kiểm
-```
-
-`GET /api/v1/trips/{tripId}/places/search` trả kết quả từ kho (`provider: WOLFARI`) trước, chỉ gọi Geoapify khi kho không đủ (xem [Places OpenAPI](docs/api/places.openapi.json)).
-
-### OSRM
-
-`POST /api/v1/travel/route` ([OpenAPI](docs/api/travel-route.openapi.json)) gọi OSRM qua `OSRM_URL` trong `apps/travel-intelligence-service/.env` (mặc định `http://127.0.0.1:5001`). OSRM chạy tay bằng container `wolfari-osrm`; Compose development không khai báo service này để tránh trùng cổng 5001. Dữ liệu tiền xử lý nằm ở `.local/osrm/` và chỉ cần chuẩn bị một lần:
-
-```sh
-mkdir -p .local/osrm && cd .local/osrm
-curl -LO https://download.geofabrik.de/asia/vietnam-latest.osm.pbf
-docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-extract -p /opt/car.lua /data/vietnam-latest.osm.pbf
-docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-partition /data/vietnam-latest.osrm
-docker run --rm -t -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-customize /data/vietnam-latest.osrm
-docker run -d --name wolfari-osrm -p 127.0.0.1:5001:5000 -v "$PWD:/data" ghcr.io/project-osrm/osrm-backend:v5.27.1 osrm-routed --algorithm mld /data/vietnam-latest.osrm
-curl "http://127.0.0.1:5001/route/v1/driving/108.22,16.06;108.24,16.05?overview=false"   # kiểm tra
-```
-
-Trên Windows dùng đường dẫn tuyệt đối cho `-v` nếu `$PWD` không được Docker nhận. OSRM chưa chạy thì endpoint trả `503 SERVICE_UNAVAILABLE`, web vẽ nét đứt "Đường chim bay".
-
-`WALKING`/`CYCLING` dùng `OSRM_WALKING_URL`/`OSRM_CYCLING_URL` (chạy thêm container với `/opt/foot.lua`, `/opt/bicycle.lua`). Demo không có OSRM local có thể đặt `OSRM_PUBLIC_DEMO=true` để dùng máy chủ OSRM công khai (tối đa 1 request/giây, phi thương mại, cache 7 ngày); xem [nguồn thật cho demo](docs/architecture/demo-live-providers.md), cùng chỗ hướng dẫn giá vé Travelpayouts và tiền về SePay.
-
-### Ảnh POI (POI-IMAGES)
-
-Ảnh có giấy phép mở (CC0, PD, CC BY, CC BY-SA) từ Wikidata, Wikipedia, Wikimedia Commons và thẻ OSM, khớp cục bộ rồi tự lưu (WebP 320/640/1280 trong MinIO, bucket `wolfari-poi-images`). Thiết kế, quyết định và kết quả pilot: [docs/architecture/poi-images.md](docs/architecture/poi-images.md).
-
-```sh
-corepack pnpm db:migrate --service travel                  # travel_db V006 (poi_media, poi_entity_links, poi_media_batches)
-export POI_IMAGES_USER_AGENT="TenNhom/1.0 (https://...; email-lien-he)"   # bắt buộc với lượt chạy lớn (chính sách Wikimedia)
-corepack pnpm poi:images all --batch img-dn-1 --activate   # pull → harvest → select → load → gates
-corepack pnpm poi:images gates --batch img-dn-1            # báo cáo .local/poi/reports/images-<batch>.md
-```
-
-Mặc định chỉ chạy các điểm golden; thêm `--tiers all --province <mã>` để chạy POI Overture của một tỉnh (chỉ nhóm `--groups tourism` mặc định; `tourism,accommodation` hoặc `all` để mở rộng). `--hero-only` chỉ tải ảnh hero; `--into <batch>` nạp cộng dồn từng tỉnh vào một batch (chỉ thay ảnh của POI trong lượt); `--replace` nạp lại cả batch. Ảnh chọn tay ghi vào `data/poi/image_overrides.csv` (`key,commons_file,note`) và luôn thắng nguồn khác. Đổi hoặc quay lại batch: `corepack pnpm poi:images activate --batch <batch>`. Chạy toàn quốc (thứ tự lệnh, cấu hình, thời gian, dung lượng): [poi-images.md mục 6](docs/architecture/poi-images.md#6-chạy-toàn-quốc).
-
-## Cấu trúc
-
-| Thư mục                                    | Trách nhiệm                                           |
-| ------------------------------------------ | ----------------------------------------------------- |
-| `apps/api-gateway`                         | REST/BFF, không sở hữu database                       |
-| `apps/identity-service`                    | Tài khoản, phiên và hồ sơ                             |
-| `apps/trip-workspace-service`              | Trip, membership, lời mời và Plan                     |
-| `apps/travel-intelligence-service`         | Dữ liệu địa điểm và Travel                            |
-| `apps/finance-service`                     | Quỹ, đóng góp, thu/chi và lịch sử                     |
-| `apps/automation-service`                  | Email, thông báo và Price Watch                       |
-| `apps/export-worker`                       | Khung worker xuất file, không sở hữu database         |
-| `packages/common`, `database`, `contracts` | Tiện ích kỹ thuật, truy cập DB và contract dùng chung |
-| `scripts`, `infrastructure`, `deployment`  | CLI/test harness, hạ tầng local và triển khai thử     |
-
-Năm business service sở hữu năm database riêng; không FK, JOIN hoặc transaction xuyên database. Xem [ranh giới repository](docs/architecture/repository-bootstrap.md).
-
-## Kiểm tra trước khi bàn giao
+Build before running the tests. Shared packages load from `dist`.
 
 ```sh
 corepack pnpm build
@@ -135,12 +79,22 @@ corepack pnpm contracts:check
 corepack pnpm contracts:rest
 ```
 
-Build trước test vì workspace package được import từ `dist`. Các bộ integration như `db:test`, `identity:test`, `trip:test`, `finance:test`, `notification:test`, `price-watch:test` và `demo:acceptance` dùng hạ tầng cô lập; xem `package.json` và runbook chức năng trước khi chạy. Không trỏ test phá lỗi vào database người dùng.
+See [contract checks](docs/architecture/contracts.md), [local demo acceptance](docs/architecture/local-demo-acceptance.md) and [Web and Gateway checks](docs/architecture/web-new-readiness.md) for the scope of each test. Run integration tests only against isolated infrastructure.
 
-## Tài liệu và phạm vi
+## Development and operations
 
-[Danh mục tài liệu](docs/README.md) là điểm vào duy nhất cho thiết kế, OpenAPI, hướng dẫn và bằng chứng lịch sử. SRS v2.3, ERD v1.2 và DDL/API/Event v1.1 là baseline chính thức; các phụ lục bổ sung không tự thay thế DOCX.
+- The [local demo](docs/architecture/local-demo.md) and the [full Docker Compose stack](docs/architecture/docker-compose-stack.md) offer two alternative ways to run Wolfari.
+- [Place data and OSRM](docs/readme/LOCAL-DATA.md), [fare monitoring](docs/architecture/price-watch-core.md) and [payOS](docs/architecture/finance-payos.md) have separate configuration guides.
+- [Paired releases](deployment/PAIRED_RELEASE.md) package Backend and Web at two selected commits. Deployment requires separate approval. See the [Windows CLI](deployment/WINDOWS_CLI.md), [environment checks](deployment/ENVIRONMENT.md) and [server diagnostics](deployment/WOLFARI_OPS.md).
 
-Mã nguồn/contract có mặt không đồng nghĩa đã nghiệm thu toàn bộ MVP. Các báo cáo có ngày/SHA chỉ chứng minh snapshot được ghi; local test, CI, provider thật và production là các gate riêng. Không dùng số liệu test cũ làm trạng thái của HEAD mới.
+## Contribution log
 
-Phát hành theo [MIT License](LICENSE).
+From **29 November to 19 December 2026**, the Backend repository recorded **55 commits** across **12 active days**. The busiest day was 19 December with 15 commits.
+
+[![Backend commits per day with a moving marker and a row of contribution squares](docs/readme/assets/activity.gif)](docs/readme/assets/activity.png)
+
+Each square represents one day. Brighter green means more commits. This snapshot uses committer dates in UTC+7 through `d2013fe` and excludes merges.
+
+[Static chart](docs/readme/assets/activity.png) · [Daily counts](docs/readme/source/activity.csv) · [GitHub activity](https://github.com/Wolfari-Labs/Wolfari-backend/graphs/commit-activity) · [Code frequency](https://github.com/Wolfari-Labs/Wolfari-backend/graphs/code-frequency)
+
+[Contributors](https://github.com/Wolfari-Labs/Wolfari-backend/graphs/contributors) · [MIT license](LICENSE) · [README media](docs/readme/MAINTENANCE.md)
