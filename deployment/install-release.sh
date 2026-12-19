@@ -22,7 +22,7 @@ trusted_path() {
 }
 
 approved() {
-  [[ -f "$1" && ! -L "$1" && ! -s "$1" && $(stat -c '%u:%a' "$1") == 0:600 ]]
+  [[ -f "$1" && ! -L "$1" && ! -s "$1" && $(stat -c '%u:%a:%h' "$1") == 0:600:1 ]]
 }
 
 switch_release() {
@@ -31,9 +31,17 @@ switch_release() {
 }
 
 smoke_once() {
+  local release=$1
+  (cd "$release/Wolfari-backend" && node scripts/trial.mjs health) |
+    grep -F 'PASS app health;' >/dev/null || { echo 'WOLFARI_FAIL SERVICE' >&2; return 1; }
+  (cd "$release/Wolfari-backend" && timeout 120 node scripts/production-readiness.mjs) |
+    grep -Fx 'PASS local VPS release checks. Verify public HTTPS and enabled providers separately.' >/dev/null ||
+    { echo 'WOLFARI_FAIL READINESS' >&2; return 1; }
+  public_smoke "$release" || { echo 'WOLFARI_FAIL HTTPS' >&2; return 1; }
+}
+
+public_smoke() {
   local release=$1 entry code
-  (cd "$release/Wolfari-backend" && node scripts/trial.mjs health) || return 1
-  (cd "$release/Wolfari-backend" && timeout 120 node scripts/production-readiness.mjs) || return 1
   entry=$(grep -oE 'src="/assets/[A-Za-z0-9_.-]+\.js"' "$release/Wolfari-web-new/dist/index.html" | head -1) || return 1
   [[ -n "$entry" ]] || return 1
   for path in / /app; do
@@ -116,6 +124,15 @@ try {
 NODE
 }
 
+serve_release() {
+  local release=$1 old=$2 state=$3
+  if [[ "$old" == "$release" && "$state" == no ]]; then
+    smoke "$release" || return 1
+  else
+    activate_release "$release" "$old" "$state" || return 1
+  fi
+}
+
 main() {
   [[ $EUID == 0 && ($# == 4 || ($# == 5 && $5 == --prepare)) ]] || {
     echo 'Usage: sudo install-release.sh /srv/wolfari/incoming/FILE.tar.gz sha256 backend_sha web_sha [--prepare]' >&2
@@ -138,9 +155,10 @@ main() {
     [[ -d "$base/shared/assets" ]] && trusted_path "$base/shared/assets" || return 3
   fi
   trusted_path "$base/bin/install-release.sh" && trusted_path "$base/bin/verify-release.py" || return 3
-  approved "/etc/wolfari-release/approved/$sha" || { echo 'Missing root approval for this exact archive.' >&2; return 3; }
   exec 9>/run/lock/wolfari-release.lock
   flock -n 9 || { echo 'Deployment or backup in progress.' >&2; return 3; }
+  # Reconcile revocation and installation under the same lock.
+  approved "/etc/wolfari-release/approved/$sha" || { echo 'Missing root approval for this exact archive.' >&2; return 3; }
   install -d -o root -g root -m 0755 "$base/releases" "$base/shared/assets"
   release="$base/releases/${be:0:12}-${web:0:12}"
   [[ ! -L "$release" ]] || return 3
@@ -173,7 +191,8 @@ main() {
     return 3
   fi
   cd "$release/Wolfari-backend"
-  node scripts/trial.mjs check
+  node scripts/trial.mjs check | grep -F 'PASS single-host-production config,' >/dev/null ||
+    { echo 'WOLFARI_FAIL CONFIG' >&2; return 4; }
   state=$(migration_state "$old")
   [[ "$state" == yes || "$state" == no ]] || return 3
   if [[ "$state" == yes ]]; then
@@ -198,8 +217,8 @@ main() {
       mv -T -- "$dst.tmp.$$" "$dst"
     fi
   done < <(find "$assets" -type f -print0)
-  if [[ "$old" == "$release" && "$state" == no ]]; then smoke "$release"; return; fi
-  activate_release "$release" "$old" "$state"
+  serve_release "$release" "$old" "$state" || return 1
+  printf 'WOLFARI_INSTALLED %s %s %s\n' "$sha" "$be" "$web"
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi
