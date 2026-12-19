@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { IncomingMessage } from 'node:http';
 import {
   gatewayClientIp,
+  googleOAuthSettings,
   productionTransportBlocked,
   productionTransportBlockedFor,
   trialEmails,
@@ -131,10 +132,80 @@ describe('single host deployment boundary', () => {
     expect(() => validateDeploymentEnvironment({}, 'identity-service')).not.toThrow();
   });
 });
+describe('optional Google OAuth deployment', () => {
+  const oauth = {
+    GOOGLE_OAUTH_CLIENT_ID: 'test.apps.googleusercontent.com',
+    GOOGLE_OAUTH_CLIENT_SECRET: 'test-secret',
+    GOOGLE_OAUTH_REDIRECT_URIS: 'http://127.0.0.1:5173/auth/google/callback',
+  };
+  const production = {
+    ...oauth, NODE_ENV: 'production', WEB_ORIGIN: 'https://wolfari.example.com',
+    GOOGLE_OAUTH_REDIRECT_URIS: 'https://wolfari.example.com/auth/google/callback',
+  };
+  it('remains optional and permits explicitly configured loopback development callbacks', () => {
+    expect(googleOAuthSettings({})).toBeNull();
+    expect(googleOAuthSettings({ GOOGLE_OAUTH_CLIENT_ID: '', GOOGLE_OAUTH_CLIENT_SECRET: '' })).toBeNull();
+    expect(() => validateDeploymentEnvironment({ NODE_ENV: 'test', ...oauth }, 'identity-service')).not.toThrow();
+    expect(googleOAuthSettings({ ...oauth, GOOGLE_OAUTH_REDIRECT_URIS: oauth.GOOGLE_OAUTH_REDIRECT_URIS + ',http://localhost:5173/auth/google/callback' })).toMatchObject({
+      redirectUris: [oauth.GOOGLE_OAUTH_REDIRECT_URIS, 'http://localhost:5173/auth/google/callback'],
+    });
+    expect(googleOAuthSettings(production)).toMatchObject({ redirectUris: [production.GOOGLE_OAUTH_REDIRECT_URIS] });
+  });
+  it.each(['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'GOOGLE_OAUTH_REDIRECT_URIS'])(
+    'rejects an incomplete provider configuration missing %s even during development', (key) => {
+      expect(() => validateDeploymentEnvironment({ ...oauth, [key]: '' }, 'identity-service')).toThrow(key);
+    },
+  );
+  it('treats any nonempty provider variable as explicit opt-in', () => {
+    expect(() => googleOAuthSettings({ GOOGLE_OAUTH_TOKEN_URL: 'http://127.0.0.1:4100/token' })).toThrow('GOOGLE_OAUTH_CLIENT_ID');
+  });
+  it('allows empty optional provider keys in an otherwise valid production-mode Identity deployment', () => {
+    expect(() => validateDeploymentEnvironment({
+      ...base,
+      DATABASE_URL: 'postgres://identity_app:password@127.0.0.1:5432/identity_db',
+      IDENTITY_ACCESS_PRIVATE_KEY: 'test-private', IDENTITY_ACCESS_PUBLIC_KEY: 'test-public',
+      IDENTITY_TOKEN_KEY: 'a'.repeat(64), GATEWAY_IDENTITY_SECRET: 'b'.repeat(64),
+      AUTOMATION_IDENTITY_SECRET: 'c'.repeat(64), TRIP_IDENTITY_SECRET: 'd'.repeat(64),
+      RABBITMQ_URL: 'amqp://app:password@127.0.0.1:5672', MINIO_ENDPOINT: '127.0.0.1:9000',
+      MINIO_ACCESS_KEY: 'test-access', MINIO_SECRET_KEY: 'e'.repeat(64),
+      WEB_ORIGIN: 'https://wolfari.example.com', IDENTITY_LINK_BASE_URL: 'https://wolfari.example.com',
+      IDENTITY_REGISTRATION_ALLOWLIST: 'alice@example.com', IDENTITY_VERIFY_LINK_PATH: '/verify-email',
+      IDENTITY_RESET_LINK_PATH: '/reset-password', GOOGLE_OAUTH_CLIENT_ID: '',
+      GOOGLE_OAUTH_CLIENT_SECRET: '', GOOGLE_OAUTH_REDIRECT_URIS: '',
+    }, 'identity-service')).not.toThrow();
+  });
+  it.each([
+    'http://wolfari.example.com/auth/google/callback',
+    'https://another.example.com/auth/google/callback',
+    'https://wolfari.example.com:444/auth/google/callback',
+    'https://wolfari.example.com/auth/google/callback,https://evil.example/callback',
+  ])('rejects insecure or foreign production callback %s', (uri) => {
+    expect(() => googleOAuthSettings({ ...production, GOOGLE_OAUTH_REDIRECT_URIS: uri })).toThrow('GOOGLE_OAUTH_REDIRECT_URIS');
+  });
+  it.each([
+    'https://user:password@wolfari.example.com/callback',
+    'https://wolfari.example.com/callback#fragment',
+    'https://wolfari.example.com/callback,',
+    'javascript:alert(1)',
+    'http://example.com/callback',
+  ])('rejects malformed/ambiguous callback %s', (uri) => {
+    expect(() => googleOAuthSettings({ ...oauth, GOOGLE_OAUTH_REDIRECT_URIS: uri })).toThrow('GOOGLE_OAUTH_REDIRECT_URIS');
+  });
+  it.each(['GOOGLE_OAUTH_TOKEN_URL', 'GOOGLE_OAUTH_CERTS_URL'])(
+    'rejects fixture endpoint %s in production and permits local isolated tests', (key) => {
+      expect(() => validateDeploymentEnvironment({ ...production, [key]: 'http://127.0.0.1:4100/fixture' }, 'identity-service')).toThrow(key);
+      expect(() => googleOAuthSettings({ ...oauth, NODE_ENV: 'test', [key]: 'http://127.0.0.1:4100/fixture' })).not.toThrow();
+      expect(() => googleOAuthSettings({ ...oauth, NODE_ENV: 'test', [key]: 'http://evil.example/fixture' })).toThrow(key);
+      expect(() => googleOAuthSettings({ ...oauth, NODE_ENV: 'test', [key]: 'https://www.googleapis.com/fixture' })).toThrow(key);
+      expect(() => googleOAuthSettings({ ...oauth, NODE_ENV: 'development', [key]: 'http://127.0.0.1:4100/fixture' })).toThrow(key);
+    },
+  );
+});
+
 describe('trial SMTP', () => {
   const smtp = {
     ...base,
-    SMTP_HOST: 'smtp-relay.brevo.com',
+    SMTP_HOST: 'smtp.example.com',
     SMTP_PORT: '587',
     SMTP_USER: 'smtp-user',
     SMTP_PASSWORD: 'test-only-password',
@@ -152,7 +223,17 @@ describe('trial SMTP', () => {
     expect(trialSmtpOptions(config({ ...smtp, SMTP_PORT: '465' })).secure).toBe(true);
     expect(trialSmtpSender(config(smtp))).toBe(smtp.SMTP_FROM);
   });
-  it.each([{ SMTP_PASSWORD: '' }, { SMTP_REQUIRE_TLS: 'false' }, { SMTP_PORT: '25' }])(
+  it('allows implicit TLS without STARTTLS on port 465', () => {
+    expect(trialSmtpOptions(config({
+      ...smtp, SMTP_PORT: '465', SMTP_SECURE: 'true', SMTP_REQUIRE_TLS: 'false',
+    }))).toMatchObject({ secure: true, requireTLS: false, tls: { rejectUnauthorized: true } });
+  });
+  it.each([
+    { SMTP_PASSWORD: '' }, { SMTP_REQUIRE_TLS: 'false' }, { SMTP_PORT: '25' },
+    { SMTP_PORT: '465.0' }, { SMTP_PORT: '5.87e2' },
+    { SMTP_PORT: '465', SMTP_SECURE: 'false', SMTP_REQUIRE_TLS: 'false' },
+    { SMTP_SECURE: 'true' }, { SMTP_PORT: '465', SMTP_REQUIRE_TLS: 'invalid' },
+  ])(
     'fails closed on missing/unsafe config %s',
     (override) => {
       expect(() => trialSmtpOptions(config({ ...smtp, ...override }))).toThrow();

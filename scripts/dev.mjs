@@ -1,7 +1,7 @@
 import { fork } from 'node:child_process';
 import { watch } from 'node:fs';
 import { resolve } from 'node:path';
-import { apps, root, readEnv, appEnvironment } from './config.mjs';
+import { apps, root, readEnv, appEnvironment, localGoogleOAuth } from './config.mjs';
 import { demoProviderEnv, demoRoot } from './demo-config.mjs';
 import { run } from './infrastructure.mjs';
 import { safeError } from './migrations.mjs';
@@ -44,6 +44,9 @@ async function buildShared() {
 async function start(app) {
   if (stopping) return;
   const values = await readEnv(resolve(configRoot, 'apps', app.name, '.env'));
+  if (!demo && app.name === 'identity-service' && values.NODE_ENV === 'development') {
+    Object.assign(values, await localGoogleOAuth(values));
+  }
   // Demo only: live provider keys exported by the operator override the demo env file.
   const env = appEnvironment(app, demo ? { ...values, ...demoProviderEnv(app.name) } : values);
   const child = fork(resolve(root, 'apps', app.name, 'dist/main.js'), [], { cwd: root, env, stdio: ['inherit', 'inherit', 'inherit', 'ipc'], windowsHide: true });

@@ -57,11 +57,11 @@ Scope: local preparation only. Branch `feat/single-host-trial-deploy`, base `7b5
 - Source export/extract rehearsal:1602 files, all manifest SHA256 hashes matched, Linux scripts LF; export again after final edits. Working-tree manifest is not a release commit.
 - Docker Linux engine became available. Sequential isolated integrations PASS/exit0: database33, Identity27, Trip/Plan39, Invitations19, Members19, Finance129, Finance lifecycle29 groups. Counts overlap; Members uses a Finance protocol fixture, whereas Finance lifecycle runs real Trip + Finance. Real storage/private-upload checks passed; provider payments remain simulated.
 - Isolated Chromium acceptance PASS/exit0 in both dev (`20261111124234-658fa3db`) and built preview (`20261111124900-9e4b7090`): one scenario/17 business steps each, no skips/retries. Both source snapshots matched at completion. Backend tree SHA256 at test time: `6bf847b4db209c353296ecc07c34f1989f78bb540f3dde9ed5b67facf7de0de2` (documentation updates below occur after that snapshot).
-- These tests use disposable local-profile infrastructure and Mailpit, not the production trial profile/Brevo/public TLS. Test-only MOCK_FLIGHT/Finance notifications/outbox do not change disabled trial defaults. No personal demo stack was started or reset. See Web deployment README for failed-run history and test synchronization fixes.
+- These tests use disposable local-profile infrastructure and Mailpit, not the production trial profile/external SMTP/public TLS. Test-only MOCK_FLIGHT/Finance notifications/outbox do not change disabled trial defaults. No personal demo stack was started or reset. See Web deployment README for failed-run history and test synchronization fixes.
 
 ## Blockers / not run
 
-- Linux systemd verify/install/start/reboot, private MinIO policy behavior, Brevo delivery, real hostname cookie/CSRF/HTTPS and upload NOT RUN.
+- Linux systemd verify/install/start/reboot, private MinIO policy behavior, external SMTP delivery, real hostname cookie/CSRF/HTTPS and upload NOT RUN.
 - Encrypted backup/off-host recovery/numeric ownership/broker recovery/rollback drill NOT RUN. Shell syntax is not recovery evidence.
 - Container/OS vulnerability scan NOT RUN. Existing pinned images and source-built MinIO need validation on Linux.
 - Local technical G1 checks pass, with moderate-advisory risk review still required. Public launch remains BLOCKED until G0–G3 in the workspace runbook pass. Membership lifecycle integration prerequisite now passes; its trial default remains false until explicitly enabled and tested on the private VM. Finance payments/outbox/notification and MOCK_FLIGHT worker remain disabled.

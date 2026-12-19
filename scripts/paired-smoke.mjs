@@ -1,26 +1,49 @@
-// Local-only browser acceptance for sibling checkouts. Never load the developer's .env.
+// Default acceptance uses disposable credentials. Only explicit --google-live
+// may read the developer's OAuth settings, and only Identity receives the secret.
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm, access } from 'node:fs/promises';
+import { mkdtemp, rm, access, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { apps, appEnvironment, databaseUrl, initEnvironment, readEnv, root, services } from './config.mjs';
+import pg from 'pg';
+import { apps, appEnvironment, databaseUrl, initEnvironment, localGoogleOAuth, readEnv, root, services } from './config.mjs';
 import { compose, run } from './infrastructure.mjs';
 import { databaseTargets, migrateAll } from './migrations.mjs';
 import { createTestPortAllocator } from './test-ports.mjs';
+import { startGoogleOAuthFixture } from './google-oauth-fixture.mjs';
+import { GOOGLE_LIVE_REDIRECT_URI } from './google-oauth-live.mjs';
 
+const live = process.argv.length === 3 && process.argv[2] === '--google-live';
+if ((!live && process.argv.length > 2) || (live && process.env.CI)) throw Error('LOCAL_INTERACTIVE_ONLY');
 const web = resolve(root, '../Wolfari-web-new');
 const endpoint = execFileSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], {encoding: 'utf8'}).trim();
 if (process.env.DOCKER_HOST || !/^(unix|npipe):/.test(endpoint)) throw Error('LOCAL_DOCKER_REQUIRED');
 const output = process.env.WOLFARI_SMOKE_WEB_DIST || 'dist';
 await access(resolve(web, output, 'index.html'));
+async function liveSettings() {
+  const app = await readEnv(resolve(root, 'apps/identity-service/.env'), { optional: true });
+  const config = await localGoogleOAuth(app);
+  const assets = resolve(web, output, 'assets');
+  let matched = false;
+  if (!config.GOOGLE_OAUTH_CLIENT_ID || !config.GOOGLE_OAUTH_CLIENT_SECRET)
+    throw Error('GOOGLE_LIVE_CONFIGURATION_MISSING');
+  for (const name of await readdir(assets)) {
+    if (!name.endsWith('.js')) continue;
+    const js = await readFile(resolve(assets, name), 'utf8');
+    if (js.includes(config.GOOGLE_OAUTH_CLIENT_SECRET)) throw Error('UNSAFE_WEB_BUILD');
+    if (js.includes(config.GOOGLE_OAUTH_CLIENT_ID)) matched = true;
+  }
+  if (!matched) throw Error('REBUILD_WEB_WITH_MATCHING_PUBLIC_GOOGLE_ID');
+  return { ...config, GOOGLE_OAUTH_REDIRECT_URIS: GOOGLE_LIVE_REDIRECT_URI };
+}
+const liveConfig = live ? await liveSettings() : null;
 const temporary = await mkdtemp(resolve(tmpdir(), 'wolfari-pair-'));
 const envFile = resolve(temporary, '.env');
 const project = 'wolfari-pair-' + randomBytes(8).toString('hex');
 const port = createTestPortAllocator();
 const children = [];
-let infra, stage = 'init';
+let infra, google, stage = 'init';
 async function waitFor(url, service) {
   for (let i = 0; i < 90; i++) {
     if (children.some((child) => child.exitCode !== null)) throw Error('CHILD_EXIT');
@@ -56,9 +79,32 @@ try {
       }
     }
   }
-  const origin = 'http://127.0.0.1:' + await port();
+  const origin = live ? new URL(GOOGLE_LIVE_REDIRECT_URI).origin : 'http://127.0.0.1:' + await port();
   appOverrides['api-gateway'].WEB_ORIGIN = origin;
-  appOverrides['identity-service'].IDENTITY_LINK_BASE_URL = origin;
+  const identity = appOverrides['identity-service'];
+  Object.assign(identity, {
+    IDENTITY_LINK_BASE_URL: origin,
+    IDENTITY_VERIFY_LINK_PATH: '/verify-email',
+    IDENTITY_RESET_LINK_PATH: '/reset-password',
+  });
+  // Match the public client ID in the built web app. Only the isolated Identity
+  // process receives the fake secret and the test-only token and cert endpoints.
+  const clientId = process.env.VITE_GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const browserEnv = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1' };
+  // Playwright debug traces can include callback URLs or form values.
+  for (const key of Object.keys(browserEnv)) {
+    if (/^(DEBUG$|PWDEBUG$|NODE_DEBUG$|GOOGLE_OAUTH_|WOLFARI_SMOKE_)/i.test(key)) delete browserEnv[key];
+  }
+  if (clientId && !live) {
+    const browserKey = randomBytes(32).toString('hex');
+    google = await startGoogleOAuthFixture({
+      clientId, clientSecret: randomBytes(32).toString('hex'), browserKey,
+      redirectUri: origin + '/auth/google/callback',
+    });
+    Object.assign(identity, { NODE_ENV: 'test' }, google.env);
+    browserEnv.WOLFARI_SMOKE_ISSUER = new URL('/authorize', google.env.GOOGLE_OAUTH_TOKEN_URL).href;
+    browserEnv.WOLFARI_SMOKE_BROWSER_KEY = browserKey;
+  }
   appOverrides['trip-workspace-service'].TRIP_INVITATION_LINK_BASE_URL = origin;
   // Never fetch live weather or use any third-party provider in acceptance.
   appOverrides['travel-intelligence-service'].TRAVEL_WEATHER_MOCK = 'true';
@@ -74,6 +120,7 @@ try {
   stage = 'start';
   for (const app of apps) {
     const values = await readEnv(resolve(temporary, 'apps', app.name, '.env'));
+    if (liveConfig && app.name === 'identity-service') Object.assign(values, liveConfig);
     if (app.service && values.DATABASE_URL !== databaseUrl(infra, app.service)) throw Error('WRONG_DB');
     children.push(fork(resolve(root, 'apps', app.name, 'dist/main.js'), [], {
       cwd: root, env: appEnvironment(app, values), windowsHide: true, stdio: ['ignore','ignore','ignore','ipc'],
@@ -88,16 +135,53 @@ try {
   stage = 'preview';
   children.push(spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host',
     '127.0.0.1', '--port', new URL(origin).port, '--strictPort', '--bypass-lock', '--outDir', output], {
-    cwd: web, windowsHide: true, stdio: ['pipe','ignore','inherit'], env: { ...process.env, VITE_API_PROXY_TARGET: gateway },
+    cwd: web, windowsHide: true, stdio: ['pipe','ignore',live ? 'ignore' : 'inherit'], env: { ...process.env, VITE_API_PROXY_TARGET: gateway },
   }));
   await waitFor(origin + '/login');
   stage = 'browser';
-  await run(process.platform === 'win32' ? 'python' : 'python3',
-    ['scripts/paired-smoke.py', origin, infra.MAILPIT_UI_PORT], { cwd: root, timeout: 180000 });
+  if (live) {
+    const db = new pg.Client({ connectionString: databaseUrl(infra, 'identity') });
+    await db.connect();
+    try {
+      console.log('READY ' + origin + '/login — Google sign-in, reload, then log out (5 minutes).');
+      const until = Date.now() + 300000;
+      let signedIn = false, refreshed = false, loggedOut = false;
+      while (Date.now() < until) {
+        // Observe the same verified account and session family without logging any identifier.
+        const { rows } = await db.query(`SELECT s.family_id,
+          bool_or(s.replaced_by_session_id IS NOT NULL) AS rotated,
+          bool_and(s.revoked_at IS NOT NULL) AS revoked
+          FROM refresh_sessions s JOIN users u ON u.id=s.user_id
+          JOIN oauth_accounts a ON a.user_id=u.id AND a.provider='google'
+          WHERE u.email_verified_at IS NOT NULL AND u.status='ACTIVE'
+          GROUP BY s.family_id`);
+        if (rows.length && !signedIn) {
+          signedIn = true;
+          console.log('PASS live Google sign-in via Web-new, verified user, OAuth link and session');
+        }
+        if (rows.some(row => row.rotated) && !refreshed) {
+          refreshed = true;
+          console.log('PASS live Google session refresh');
+        }
+        if (rows.some(row => row.rotated && row.revoked)) {
+          loggedOut = true;
+          console.log('PASS live Google session family revoked after refresh');
+          break;
+        }
+        await sleep(1000);
+      }
+      if (!loggedOut) throw Error('INCOMPLETE_LIVE_BROWSER_CHECK');
+      await sleep(1500);
+    } finally { await db.end(); }
+  } else {
+    await run(process.platform === 'win32' ? 'python' : 'python3',
+      ['scripts/paired-smoke.py', origin, infra.MAILPIT_UI_PORT], { cwd: root, env: browserEnv, timeout: 240000 });
+  }
 } catch {
   console.error('FAIL isolated paired smoke at ' + stage);
   process.exitCode = 1;
 } finally {
+  await google?.close();
   for (const child of children) {
     if (child.connected) child.send('shutdown');
     else if (child.exitCode === null) child.kill();

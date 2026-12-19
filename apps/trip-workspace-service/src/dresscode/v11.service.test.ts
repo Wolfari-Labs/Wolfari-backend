@@ -79,6 +79,19 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     }
   }
 
+  // After a VM clock correction, wait only for timestamps already committed in
+  // this poll. Both the vote trigger and the LIST cutoff use the real DB clock.
+  async function waitForRoundClock(client: PoolClient | pg.Pool, roundId: unknown) {
+    await client.query(
+      `SELECT pg_sleep(least(2, extract(epoch FROM latest - statement_timestamp()))::double precision)
+       FROM (SELECT greatest(r.opened_at,
+         (SELECT max(updated_at) FROM dresscode_v11_votes WHERE poll_id=r.id)) AS latest
+         FROM dresscode_v11_rounds r WHERE r.id=$1) AS poll
+       WHERE latest > statement_timestamp()`,
+      [roundId],
+    );
+  }
+
   beforeAll(async () => {
     const helper = pathToFileURL(resolve('scripts/dresscode-v11-test-database.mjs')).href;
     const harness = (await import(/* @vite-ignore */ helper))
@@ -123,13 +136,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
                   throw new Error('ISOLATED_TEST_OUTBOX_FAILURE');
                 }
                 if (sql.startsWith('INSERT INTO dresscode_v11_votes')) {
-                  // A VM clock correction can put PostgreSQL before the poll it just opened.
-                  // Wait only for a backward step. The real vote trigger and checks still run.
-                  await client.query(
-                    `SELECT pg_sleep(least(2, extract(epoch FROM opened_at - statement_timestamp()))::double precision)
-                     FROM dresscode_v11_rounds WHERE id=$1 AND opened_at > statement_timestamp()`,
-                    [values![0]],
-                  );
+                  await waitForRoundClock(client, values![0]);
                 }
                 return client.query(sql, values);
               },
@@ -295,9 +302,14 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       await client.query(
         'ALTER TABLE dresscode_v11_rounds DISABLE TRIGGER dresscode_v11_round_lifecycle',
       );
+      // A VM clock step must not move the simulated deadline before committed votes or membership changes.
       await client.query(
-        `UPDATE dresscode_v11_rounds SET closes_at=date_trunc('milliseconds',clock_timestamp()+$2::double precision*interval '1 second')
-         WHERE id=$1 AND status='OPEN'`,
+        `UPDATE dresscode_v11_rounds r SET closes_at=date_trunc('milliseconds',
+           greatest(clock_timestamp(),r.opened_at,
+             (SELECT max(updated_at) FROM dresscode_v11_votes WHERE poll_id=r.id),
+             (SELECT max(greatest(joined_at,left_at)) FROM trip_members WHERE trip_id=r.trip_id))
+           + $2::double precision*interval '1 second')
+         WHERE r.id=$1 AND r.status='OPEN'`,
         [roundId, seconds],
       );
       await client.query(
@@ -367,6 +379,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   ) {
     const current = await state(work);
     const round = current.rounds.find((entry) => entry.id === roundId)!;
+    await waitForRoundClock(pool, roundId);
     for (const [attribute, optionId] of Object.entries(answers))
       await pool.query(
         `INSERT INTO dresscode_v11_votes(poll_id,trip_id,proposal_id,attribute,member_id,option_id)
@@ -375,14 +388,17 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       );
   }
 
-  async function join(work: Workspace): Promise<Actor> {
+  async function join(work: Workspace, timing: 'initial' | 'current' = 'current'): Promise<Actor> {
     const actor = { userId: randomUUID(), memberId: randomUUID() };
     await transaction(async (client) => {
       await client.query('SELECT id FROM trips WHERE id=$1 FOR UPDATE', [work.tripId]);
+      // Initial voters belong to the same cohort as the seeded members. Preserve
+      // real join times for cases that exercise changes during or after a poll.
       await client.query(
         `INSERT INTO trip_members(id,trip_id,user_id,role,joined_at)
-         VALUES($1,$2,$3,'MEMBER',clock_timestamp())`,
-        [actor.memberId, work.tripId, actor.userId],
+         VALUES($1,$2,$3,'MEMBER',CASE WHEN $4='initial'
+           THEN (SELECT joined_at FROM trip_members WHERE id=$5) ELSE clock_timestamp() END)`,
+        [actor.memberId, work.tripId, actor.userId, timing, work.owner.memberId],
       );
       await client.query('UPDATE trips SET membership_revision=membership_revision+1 WHERE id=$1', [
         work.tripId,
@@ -476,7 +492,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       const work = await workspace();
       const official = await initialOfficial(work);
       const actors = [work.owner, work.member];
-      while (actors.length < size) actors.push(await join(work));
+      while (actors.length < size) actors.push(await join(work, 'initial'));
       const proposed = await proposal(work, ['COLOR']);
       const roundId = await open(work, proposed);
       const selected = option(await state(work), proposed, roundId, 'COLOR');
@@ -573,7 +589,13 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   it('does not combine different member attribute majorities into one replacement decision', async () => {
     const work = await workspace();
     await initialOfficial(work);
-    const actors = [work.owner, work.member, await join(work), await join(work), await join(work)];
+    const actors = [
+      work.owner,
+      work.member,
+      await join(work, 'initial'),
+      await join(work, 'initial'),
+      await join(work, 'initial'),
+    ];
     const proposed = await proposal(work);
     const roundId = await open(work, proposed);
     const snapshot = await state(work);
@@ -645,8 +667,8 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   it('freezes replacement membership at the deadline, counting earlier joiners and excluding earlier leavers', async () => {
     const work = await workspace();
     await initialOfficial(work);
-    const third = await join(work);
-    const departed = await join(work);
+    const third = await join(work, 'initial');
+    const departed = await join(work, 'initial');
     const proposed = await proposal(work, ['COLOR']);
     const roundId = await open(work, proposed);
     const selected = option(await state(work), proposed, roundId, 'COLOR');
@@ -1667,6 +1689,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       details: { reason: 'ALL_ROUND_ANSWERS_REQUIRED' },
     });
     expect(await storedSnapshot(work)).toEqual(before);
+    await waitForRoundClock(pool, roundId);
     const listed = await execute(work, 'LIST', {}, work.member);
     expect(listed).toMatchObject({
       proposals: [{ id: proposed, rounds: [{ id: roundId, my_answers: { COLOR: color } }] }],
@@ -2527,7 +2550,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
 
   it('rejects a lower-ranked choice and nonowner confirmation without partially closing or applying', async () => {
     const work = await workspace();
-    const third = await join(work);
+    const third = await join(work, 'initial');
     const proposed = await proposal(work, ['COLOR']);
     const roundId = await open(work, proposed);
     let snapshot = await state(work);

@@ -43,21 +43,40 @@ export class IdentityCrypto {
     if (this.tokenKey.length !== 32) throw new Error('IDENTITY_TOKEN_KEY_INVALID');
   }
 
-  access(userId: string, familyId: string, role: string): string {
+  private signSessionToken(userId: string, familyId: string, purpose: { aud: 'wolfari.api'; role: string } | { aud: 'wolfari.reauth' }) {
     const now = Math.floor(Date.now() / 1000);
+    const exp = now + (purpose.aud === 'wolfari.api' ? 900 : 300);
     const head = encode({ alg: 'RS256', typ: 'JWT' });
-    const body = encode({ iss: 'wolfari.identity', aud: 'wolfari.api', sub: userId, sid: familyId, role, jti: randomUUID(), iat: now, exp: now + 900 });
+    const body = encode({ iss: 'wolfari.identity', ...purpose, sub: userId, sid: familyId, jti: randomUUID(), iat: now, exp });
     const data = `${head}.${body}`;
-    return `${data}.${sign('RSA-SHA256', Buffer.from(data), this.privateKey).toString('base64url')}`;
+    const token = `${data}.${sign('RSA-SHA256', Buffer.from(data), this.privateKey).toString('base64url')}`;
+    return { token, exp };
+  }
+
+  access(userId: string, familyId: string, role: string): string {
+    return this.signSessionToken(userId, familyId, { aud: 'wolfari.api', role }).token;
   }
 
   verifyAccess(token: string): { userId: string; familyId: string; expiresAt: Date } | null {
+    return this.verifySessionToken(token, 'wolfari.api');
+  }
+
+  reauth(userId: string, familyId: string) {
+    const { token, exp } = this.signSessionToken(userId, familyId, { aud: 'wolfari.reauth' });
+    return { reauthentication_token: token, expires_at: new Date(exp * 1000).toISOString() };
+  }
+
+  verifyReauth(token: string): { userId: string; familyId: string; expiresAt: Date } | null {
+    return this.verifySessionToken(token, 'wolfari.reauth');
+  }
+
+  private verifySessionToken(token: string, audience: 'wolfari.api' | 'wolfari.reauth'): { userId: string; familyId: string; expiresAt: Date } | null {
     try {
       const parts = token.split('.');
       if (parts.length !== 3) return null;
       const head = decode(parts[0]!);
       const body = decode(parts[1]!);
-      if (head.alg !== 'RS256' || head.typ !== 'JWT' || body.iss !== 'wolfari.identity' || body.aud !== 'wolfari.api') return null;
+      if (head.alg !== 'RS256' || head.typ !== 'JWT' || body.iss !== 'wolfari.identity' || body.aud !== audience) return null;
       if (typeof body.sub !== 'string' || typeof body.sid !== 'string' || typeof body.exp !== 'number' || body.exp <= Date.now() / 1000) return null;
       if (!verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`), this.publicKey, Buffer.from(parts[2]!, 'base64url'))) return null;
       return { userId: body.sub, familyId: body.sid, expiresAt: new Date(body.exp * 1000) };

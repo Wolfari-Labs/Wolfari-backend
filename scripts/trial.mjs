@@ -78,6 +78,7 @@ export async function initTrial(directory, { production = false, publicUrl } = {
       Object.assign(values, { WEB_ORIGIN: deploymentOrigin, GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER: '1' });
     if (app.name === 'identity-service')
       Object.assign(values, {
+        WEB_ORIGIN: deploymentOrigin,
         IDENTITY_LINK_BASE_URL: deploymentOrigin,
         ...(production ? { IDENTITY_REGISTRATION_MODE: 'closed' } : {}),
         IDENTITY_VERIFY_LINK_PATH: '/verify-email',
@@ -94,13 +95,13 @@ export async function initTrial(directory, { production = false, publicUrl } = {
       Object.assign(values, { MOMO_SANDBOX_MODE: 'disabled', FINANCE_OUTBOX_ENABLED: 'false' });
     if (app.name === 'automation-service')
       Object.assign(values, {
-        // Resend SMTP relay; SMTP_PASSWORD is a sending-only API key (re_...).
-        SMTP_HOST: 'smtp.resend.com',
-        SMTP_PORT: '587',
-        SMTP_SECURE: 'false',
-        SMTP_USER: 'resend',
+        // Verify the sending domain and supply a sending-only key separately.
+        SMTP_HOST: production ? 'smtp.resend.com' : '',
+        SMTP_PORT: production ? '465' : '587',
+        SMTP_SECURE: String(production),
+        SMTP_USER: production ? 'resend' : '',
         SMTP_PASSWORD: '',
-        SMTP_REQUIRE_TLS: 'true',
+        SMTP_REQUIRE_TLS: String(!production),
         SMTP_FROM: 'Wolfari <no-reply@' + new URL(deploymentOrigin).hostname + '>',
         PRICE_WATCH_WORKER_ENABLED: 'false',
         PRICE_WATCH_PROVIDER: production ? 'SEARCHAPI_GOOGLE_FLIGHTS' : 'TRAVELPAYOUTS_CACHE',
@@ -137,7 +138,7 @@ export async function initTrial(directory, { production = false, publicUrl } = {
   );
   console.log(
     production
-      ? 'Production config created. Registration closed. Set the Resend API key, optional providers and private storage.'
+      ? 'Production config created. Registration closed. Set the Resend sending key or configure another SMTP relay, optional providers and private storage.'
       : 'Trial config generated. Fill SMTP/allowlist and provision MinIO app users. No secrets printed.',
   );
 }

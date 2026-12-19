@@ -20,6 +20,7 @@
     "@wolfari/database": "workspace:*",
     "amqplib": "2.0.1",
     "argon2": "0.45.1",
+    "google-auth-library": "11.4.1",
     "minio": "8.0.7",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",

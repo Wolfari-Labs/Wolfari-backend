@@ -1,4 +1,4 @@
-# Identity đợt 1 — email auth, hồ sơ, phiên và avatar
+# Identity — email/Google auth, hồ sơ, phiên và avatar
 
 ## Cập nhật chính sách mật khẩu ngày 05/11/2026
 
@@ -8,7 +8,11 @@ Kiểm thử biên gồm 7/8/128/129 ký tự ASCII và Unicode; integration dù
 
 ## Phạm vi và quyết định
 
-Đợt này hiện thực các phần email của FR-ID01/FR-ID02 và dùng Identity V001. Phạm vi đã được đồng bộ vào bộ SRS v2.3, DDL/API/Event v1.1 và ERD v1.2 chính thức; xem [danh mục tài liệu](../README.md). OAuth Google, liên kết tài khoản, đổi email, xóa tài khoản, khóa/mở khóa bởi Admin, push notification và UI sản phẩm chưa được thực hiện. Không sửa V001 hay bổ sung migration.
+Identity hiện thực email auth và Google OAuth cho FR-ID01/FR-ID02 trên schema hiện có. Phạm vi nền được đồng bộ vào bộ SRS v2.3, DDL/API/Event v1.1 và ERD v1.2 chính thức; xem [danh mục tài liệu](../README.md). Đổi email, xóa tài khoản, unlink Google, khóa/mở khóa bởi Admin và Google Sign-In native trên mobile chưa thuộc phạm vi này. Web-new đã có callback và thao tác liên kết trong Hồ sơ. Không sửa V001 hay bổ sung migration cho OAuth.
+
+Google bổ sung API003 `POST /auth/google`, API170 `POST /auth/reauthenticate` và API169 `POST /me/oauth/google`. Mã Google được đổi qua adapter trước khi mở transaction; xác minh ID token, email đã xác minh và định danh `sub`. Email trùng với tài khoản chưa liên kết trả `409 STATE_CONFLICT`, `details.reason=GOOGLE_LINK_REQUIRED`; người dùng phải đăng nhập tài khoản cũ, xác thực lại rồi chủ động liên kết. Sau liên kết, email/password và Google truy cập cùng `user_id`. Tài khoản chỉ có Google có thể tạo mật khẩu qua flow quên mật khẩu. Gate đăng ký áp dụng cho user Google mới; user đã liên kết tiếp tục đăng nhập theo trạng thái tài khoản.
+
+Google OAuth là cấu hình tùy chọn. Thiếu cấu hình hoàn toàn thì API003/API169 và nhánh Google API170 trả `404 RESOURCE_NOT_FOUND`; nhánh mật khẩu API170 vẫn hoạt động. Reauthentication token sống 5 phút, gắn user và session family, audience `wolfari.reauth`, không thay access token. Khi liên kết, Identity kiểm tra lại phiên chưa thu hồi và user `ACTIVE`. [Hướng dẫn Google OAuth và bàn giao Web-new](google-oauth.md) mô tả cấu hình, hợp đồng và luồng giao diện. Việc dùng reauthentication cho API015/API163 nằm ngoài đợt này.
 
 Gateway cung cấp REST `/api/v1` và chỉ proxy danh sách route Identity được khai báo. Đây là ngoại lệ HTTP nội bộ cho Identity so với định hướng gRPC chung. Gateway không có credential database. Identity sở hữu `identity_db`, credential, phiên, token, outbox và bucket avatar private. Ba RPC của đợt 1 là `ValidateSession`, `GetProfiles`, `GetAccountEmailDelivery`; Invitations bổ sung `GetInvitationIdentity` chỉ cho Trip. Catalog hiện có 33 RPC, trong đó Identity có bốn. Caller được đối chiếu với catalog và service secret riêng. Metadata caller chỉ là khai báo, chưa thay thế TLS/mTLS cho production. Transport plaintext bị chặn khi `NODE_ENV=production`.
 
@@ -18,7 +22,7 @@ Automation đợt Identity xử lý `AccountEmailRequested`; Invitations bổ su
 
 `X-Client-Type: web|mobile` mặc định `web`. Web nhận access JWT trong JSON và refresh token chỉ ở cookie `HttpOnly; SameSite=Lax; Path=/api/v1/auth`; local HTTP loopback không dùng `Secure`, production cần HTTPS/Secure. Mobile nhận cả access và refresh trong JSON, không gửi cookie. Không được gửi đồng thời cookie và body refresh. Access token sống 15 phút; refresh rotation không kéo dài thời hạn tuyệt đối 30 ngày của family. Reuse token cũ thu hồi cả family, kể cả token mới vừa trả cho request đồng thời. Khi logout, đổi/reset mật khẩu hoặc thu hồi session, access token của family bị chặn từ request kế tiếp bởi `ValidateSession` kiểm tra database.
 
-Web gọi `GET /api/v1/auth/csrf` với refresh cookie, rồi gửi `X-CSRF-Token` và `Origin` hợp lệ cho refresh/logout. Cùng-origin mặc định local là `http://127.0.0.1:3000`. Access token của web chỉ nên giữ trong bộ nhớ ứng dụng, không lưu localStorage. Header `Authorization: Bearer <access_token>` cần cho `/me`, avatar, quản lý session và resend xác minh. `GET /api/v1/auth/local/verify|reset?token=...` chỉ là trang hỗ trợ local; GET không tiêu thụ token, người dùng phải nhấn xác nhận. Email có thể xem tại `http://127.0.0.1:8025`.
+Web gọi `GET /api/v1/auth/csrf` với refresh cookie, rồi gửi `X-CSRF-Token` và `Origin` hợp lệ cho refresh/logout. Cùng-origin mặc định local là `http://127.0.0.1:3000`. Access token của web chỉ nên giữ trong bộ nhớ ứng dụng, không lưu localStorage. Đăng nhập mật khẩu chỉ tạo phiên sau khi email được xác minh. Trước bước đó, gửi lại mã bằng `POST /auth/email-verifications` với `{email}` và không kèm Bearer. Khi đã đăng nhập, dùng Bearer và body rỗng. Header `Authorization: Bearer <access_token>` cần cho `/me`, avatar và quản lý session. `GET /api/v1/auth/local/verify|reset?token=...` chỉ là trang hỗ trợ local; GET không tiêu thụ token, người dùng phải nhấn xác nhận. Email có thể xem tại `http://127.0.0.1:8025`.
 
 Request/response, status, cookie, `expected_version`, allowlist và lỗi được mô tả trong [OpenAPI Identity](../api/identity.openapi.yaml). Auth và error response đặt `Cache-Control: no-store`, không trả hash, ciphertext, mật khẩu hay link một lần trong projection. `GET /me/avatar` là ảnh PNG private, không có object URL công khai. Upload JPEG/PNG tối đa 10 MiB trả `object_key`; sau đó `PATCH /me` với `expected_version` mới gắn ảnh vào hồ sơ. `GetProfiles` chưa trả avatar cho service khác.
 

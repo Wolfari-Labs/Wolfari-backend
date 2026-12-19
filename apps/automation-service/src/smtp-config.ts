@@ -26,6 +26,8 @@ export function smtpConfiguration(config: { get(name: string): unknown }): {
   };
   const secure = flag('SMTP_SECURE', port === 465);
   const requireTLS = flag('SMTP_REQUIRE_TLS', !secure && !local);
+  if (!local && ((port === 465 && !secure) || (port === 587 && secure)))
+    throw new Error('SMTP_SECURE does not match the submission port');
   if (!local && !secure && !requireTLS) throw new Error('Remote SMTP requires TLS');
   const user = value('SMTP_USER'),
     pass = String(config.get('SMTP_PASSWORD') ?? '');

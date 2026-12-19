@@ -25,10 +25,11 @@ export const apps = [
   { name: 'export-worker', portKey: 'EXPORT_WORKER_PORT', port: 3106 },
 ];
 
-export async function readEnv(path) {
+export async function readEnv(path, { optional = false } = {}) {
   try {
     return parseEnv(await readFile(path, 'utf8'));
   } catch (error) {
+    if (error.code === 'ENOENT' && optional) return {};
     if (error.code === 'ENOENT') throw new Error(`Thiếu cấu hình ${path}; chạy pnpm env:init.`);
     throw error;
   }
@@ -70,6 +71,16 @@ export function databaseUrl(env, service) {
   return url.href;
 }
 
+// A local developer may already keep the Web client in the root .env. Select a
+// single source so a partially configured app can never borrow a different secret.
+export async function localGoogleOAuth(appValues, loadRoot = () => readEnv(resolve(root, '.env'), { optional: true })) {
+  const keys = ['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET', 'GOOGLE_OAUTH_REDIRECT_URIS'];
+  const source = Object.keys(appValues).some(key => key.startsWith('GOOGLE_OAUTH_') && appValues[key])
+    ? appValues
+    : await loadRoot();
+  return Object.fromEntries(keys.filter(key => source[key] !== undefined).map(key => [key, source[key]]));
+}
+
 export function appEnvironment(app, values, inherited = process.env) {
   // Retain OS/tooling variables, never another app's credentials or Node injection flags.
   const clean = Object.fromEntries(
@@ -77,7 +88,7 @@ export function appEnvironment(app, values, inherited = process.env) {
       ([key]) =>
         (values.NODE_ENV !== 'production' ||
           /^(PATH|HOME|TMP|TMPDIR|TEMP|SystemRoot|WINDIR|LANG|LC_ALL|TZ|USERPROFILE)$/i.test(key)) &&
-        !/^(DRESSCODE_|BANK_WEBHOOK_|GEOAPIFY_|TRAVELPAYOUTS_|SEARCHAPI_|OSRM_|DSS_ROUTE_FIXTURE$|DSS_CAPABILITIES_ENABLED$|PLACE_SELECTION_|PRICE_WATCH_|DATABASE_|PG|POSTGRES_|IDENTITY_|TRIP_|TRAVEL_|FINANCE_|AUTOMATION_|RABBITMQ_|MINIO_|MOMO_|PAYOS_|GATEWAY_|SMTP_|WOLFARI_|WEB_ORIGIN$|NODE_OPTIONS$|EXPORT_WORKER_PORT$)/i.test(
+        !/^(DRESSCODE_|BANK_WEBHOOK_|GEOAPIFY_|GOOGLE_OAUTH_|TRAVELPAYOUTS_|SEARCHAPI_|OSRM_|DSS_ROUTE_FIXTURE$|DSS_CAPABILITIES_ENABLED$|PLACE_SELECTION_|PRICE_WATCH_|DATABASE_|PG|POSTGRES_|IDENTITY_|TRIP_|TRAVEL_|FINANCE_|AUTOMATION_|RABBITMQ_|MINIO_|MOMO_|PAYOS_|GATEWAY_|SMTP_|WOLFARI_|WEB_ORIGIN$|NODE_OPTIONS$|EXPORT_WORKER_PORT$)/i.test(
           key,
         ),
     ),
@@ -102,6 +113,12 @@ export function appEnvironment(app, values, inherited = process.env) {
     'IDENTITY_RESET_LINK_PATH',
     'IDENTITY_REGISTRATION_ALLOWLIST',
     'IDENTITY_REGISTRATION_MODE',
+    'GOOGLE_OAUTH_CLIENT_ID',
+    'GOOGLE_OAUTH_CLIENT_SECRET',
+    'GOOGLE_OAUTH_REDIRECT_URIS',
+    'GOOGLE_OAUTH_TOKEN_URL',
+    'GOOGLE_OAUTH_CERTS_URL',
+    'WEB_ORIGIN',
   ];
   const tripKeys = [
     'DRESSCODE_FEEDBACK_SECRET',

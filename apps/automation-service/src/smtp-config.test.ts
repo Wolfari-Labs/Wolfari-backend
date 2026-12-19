@@ -63,6 +63,9 @@ describe('SMTP delivery configuration', () => {
       { SMTP_FROM: 'sender@gmail.com\r\nBcc: victim@example.test' },
       { SMTP_PORT: '0' },
       { SMTP_SECURE: 'invalid' },
+      { SMTP_SECURE: 'false', SMTP_REQUIRE_TLS: 'true' },
+      { SMTP_PORT: '587', SMTP_SECURE: 'true' },
+      { SMTP_PORT: '587', SMTP_SECURE: 'false', SMTP_REQUIRE_TLS: 'false' },
       { SMTP_SECURE: 'false', SMTP_REQUIRE_TLS: 'false' },
     ])
       expect(() => smtpConfiguration(new ConfigService({ ...base, ...change }))).toThrow();

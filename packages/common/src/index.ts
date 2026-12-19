@@ -34,6 +34,7 @@ export {
   productionTransportBlocked,
   productionTransportBlockedFor,
   validateDeploymentEnvironment,
+  googleOAuthSettings,
   trialEmails,
   trialSmtpOptions,
   trialSmtpSender,

@@ -39,13 +39,14 @@ describe('trial configuration tooling', () => {
       }
       await writeFile(file, contents);
     };
-    const automationInit = await readFile(join(path, 'apps/automation-service/.env'), 'utf8');
-    expect(automationInit).toContain('SMTP_HOST="smtp.resend.com"');
-    expect(automationInit).toContain('SMTP_USER="resend"');
     await adjust('automation-service', { SMTP_PASSWORD: 'unit-password' });
     await expect(checkTrial(path)).rejects.toThrow('SMTP_RESEND_CREDENTIALS');
     await adjust('automation-service', { SMTP_PASSWORD: 're_unit_test_key_0001' });
     const initial = await checkTrial(path);
+    expect(initial.get('automation-service')).toMatchObject({
+      SMTP_HOST: 'smtp.resend.com', SMTP_USER: 'resend', SMTP_PORT: '465',
+      SMTP_SECURE: 'true', SMTP_REQUIRE_TLS: 'false',
+    });
     expect(() => confirmStorage(initial, ['PROVISION_TRIAL_STORAGE'])).toThrow('CONFIRMATION_REQUIRED');
     expect(() => confirmStorage(initial, ['PROVISION_PRODUCTION_STORAGE'])).not.toThrow();
     expect(initial.get('identity-service').IDENTITY_REGISTRATION_MODE).toBe('closed');
@@ -97,11 +98,14 @@ describe('trial configuration tooling', () => {
       ['identity-service', 'WOLFARI_DEPLOYMENT_PROFILE', 'single-host-trial', 'PROFILE_MISMATCH'],
       ['finance-service', 'MOMO_SANDBOX_MODE', 'remote', 'FINANCE_FEATURE_FLAGS'],
       ['finance-service', 'PAYOS_MODE', 'mock', 'FINANCE_FEATURE_FLAGS'],
-      ['automation-service', 'SMTP_HOST', 'localhost', 'SMTP_PROVIDER'],
-      ['automation-service', 'SMTP_HOST', 'smtp.gmail.com', 'SMTP_PROVIDER'],
+      ['automation-service', 'SMTP_HOST', 'localhost', 'SMTP_HOST'],
+      ['automation-service', 'SMTP_HOST', '127.0.0.1', 'SMTP_HOST'],
+      ['automation-service', 'SMTP_HOST', 'smtp://smtp.example.com', 'SMTP_HOST'],
+      ['automation-service', 'SMTP_HOST', 'smtp.example.com:587', 'SMTP_HOST'],
+      ['automation-service', 'SMTP_USER', '', 'SMTP_USER'],
       ['automation-service', 'SMTP_USER', 'apikey', 'SMTP_RESEND_CREDENTIALS'],
-      ['automation-service', 'SMTP_SECURE', 'true', 'SMTP_PROVIDER'],
-      ['automation-service', 'SMTP_REQUIRE_TLS', 'false', 'SMTP_TLS_AUTH'],
+      ['automation-service', 'SMTP_PASSWORD', 'change-me', 'SMTP_PASSWORD'],
+      ['automation-service', 'SMTP_SECURE', 'false', 'SMTP_TLS_AUTH'],
       ['automation-service', 'PRICE_WATCH_PROVIDER', 'MOCK_FLIGHT', 'PRICE_WATCH_PROVIDER'],
       ['travel-intelligence-service', 'GATEWAY_TRAVEL_SECRET', '', 'GATEWAY_TRAVEL_SECRET'],
       ['travel-intelligence-service', 'TRAVEL_WEATHER_MOCK', 'true', 'TRAVEL_FIXTURES'],
@@ -115,6 +119,13 @@ describe('trial configuration tooling', () => {
       await expect(checkTrial(path)).rejects.toThrow(error);
       await writeFile(file, before);
     }
+    await adjust('automation-service', {
+      SMTP_HOST: 'mail.example.org', SMTP_PORT: '587', SMTP_SECURE: 'false', SMTP_REQUIRE_TLS: 'true',
+      SMTP_USER: 'unit-smtp', SMTP_PASSWORD: 'unit-password',
+    });
+    await expect(checkTrial(path)).resolves.toBeInstanceOf(Map);
+    await adjust('automation-service', { SMTP_REQUIRE_TLS: 'false' });
+    await expect(checkTrial(path)).rejects.toThrow('SMTP_TLS_AUTH');
   }, 20_000);
   it('generates isolated secrets, refuses overwrites and fails until operator input', async () => {
     const temp = await mkdtemp(join(tmpdir(), 'wolfari-trial-test-'));
@@ -135,6 +146,7 @@ describe('trial configuration tooling', () => {
     await writeFile(
       automationPath,
       (await readFile(automationPath, 'utf8'))
+        .replace('SMTP_HOST=""', 'SMTP_HOST="smtp.example.com"')
         .replace('SMTP_USER=""', 'SMTP_USER="test-login"')
         .replace('SMTP_PASSWORD=""', 'SMTP_PASSWORD="test-only"'),
     );
