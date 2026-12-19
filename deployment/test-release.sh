@@ -29,7 +29,13 @@ for path in "$old" "$candidate"; do
 done
 # No root operations, host service, actual binary or provider is touched.
 systemctl() { echo "$*" >> "$base/operations"; }
-node() { [[ "$*" != "$fail_node" ]]; }
+node() {
+  [[ "$*" != "$fail_node" ]] || return 1
+  case "$*" in
+    'scripts/trial.mjs health') echo 'PASS app health; still verify SMTP delivery, storage permissions and public HTTPS' ;;
+    'scripts/production-readiness.mjs') echo 'PASS local VPS release checks. Verify public HTTPS and enabled providers separately.' ;;
+  esac
+}
 timeout() { shift; "$@"; }
 curl() {
   case "${!#}" in
@@ -42,6 +48,9 @@ curl() {
 fail_node=none
 api_status='401 application/json; charset=utf-8'
 smoke_once "$old"
+serve_release "$old" "$old" no
+[[ ! -e "$base/operations" && ! -L "$base/current" ]]
+if (node() { return 0; }; smoke_once "$old"); then exit 1; fi
 api_status='200 text/html'
 if smoke_once "$old"; then exit 1; fi
 api_status='401 application/json'
@@ -63,4 +72,28 @@ switch_release "$old"
 if activate_release "$candidate" "$old" yes; then exit 1; fi
 [[ $(readlink "$base/current") == "$old" ]]
 [[ $(tail -1 "$base/operations") == 'stop wolfari.target' ]]
+# Exercise the real main control flow against a disposable filesystem. No sudo or host calls.
+(
+  script=$(dirname -- "$0")/install-release.sh
+  sed -e 's/^  \[\[ \$EUID == 0 /  [[ 1 == 1 /' \
+      -e "s|/srv/wolfari|$base|g; s|/etc/wolfari-release|$base/control|g; s|/run/lock/wolfari-release.lock|$base/lock|g" \
+      -e 's|for dir in /srv |for dir in |' "$script" > "$base/isolated.sh"
+  source "$base/isolated.sh"
+  mkdir -p "$base"/{bin,releases,shared,incoming,control/approved,control/migrations}
+  check_host() { return 0; }
+  trusted_path() { return 0; }
+  install() { echo unexpected >> "$base/install"; return 1; }
+  approved() { [[ -e "$1" ]]; }
+  digest=$(printf 'a%.0s' {1..64})
+  commit=$(printf 'b%.0s' {1..40})
+  marker=$base/control/approved/$digest
+  attempt_install() { main "$base/incoming/release.tar.gz" "$digest" "$commit" "$commit"; }
+  flock() { return 1; }
+  touch "$marker"
+  if attempt_install; then exit 1; else [[ $? == 3 ]]; fi
+  # Simulate revocation between process start and lock acquisition.
+  flock() { rm -f -- "$marker"; }
+  if attempt_install; then exit 1; else [[ $? == 3 ]]; fi
+  [[ ! -e "$base/install" && ! -e "$marker" ]]
+)
 echo 'PASS offline smoke contract, activation, rollback and schema-change stop.'

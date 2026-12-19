@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isEntrypoint } from './cli-entrypoint.mjs';
 
 const backend = 'Wolfari-backend';
 const web = 'Wolfari-web-new';
@@ -169,7 +170,7 @@ export async function exportRelease(workspace, output, { backendSha, webSha, pre
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntrypoint(import.meta)) {
   const { values } = parseArgs({
     options: {
       'backend-sha': { type: 'string' },

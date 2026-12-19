@@ -5,6 +5,44 @@ on:
   pull_request:
 
 jobs:
+  paired-preflight:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Rehearse promotion, ownership and failure paths offline
+        run: |
+          node --test scripts/release-candidate.test.mjs scripts/release-ops.test.mjs
+          python3 -I deployment/test-release-window.py
+          python3 -I deployment/test-verify-release.py
+          for script in deployment/*.sh; do bash -n "$script"; done
+          bash deployment/test-release.sh
+          bash deployment/test-upload-candidate.sh
+      - name: Check read access to both main push workflows and the production review policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { backendRepo, webRepo, checkCI, mainSha, checkEnvironment } from './scripts/release-candidate.mjs';
+          for (const repo of [backendRepo, webRepo]) {
+            const head = await mainSha(repo);
+            const ci = await checkCI(repo, head, undefined, true);
+            console.log(repo, head, ci.status, ci.url);
+          }
+          await checkEnvironment();
+          console.log('PASS read-only production reviewer and branch policy check');
+          NODE
+
   contracts:
     strategy:
       fail-fast: false

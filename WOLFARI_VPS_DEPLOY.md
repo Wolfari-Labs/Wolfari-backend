@@ -1,10 +1,10 @@
 # Triển khai Wolfari trên một VPS AMD64
 
-Chỉ áp dụng cho Web-new và Backend tại `https://wolfari.thepiece.io.vn`, API cùng nguồn ở `/api/v1`. Quy trình này dành cho người vận hành sau khi được phép triển khai. Push lên main chỉ tạo bản ứng viên. Giữ `DEPLOY_ENABLED` trống hoặc `false` trong thời gian chuẩn bị.
+Chỉ áp dụng cho Web-new và Backend tại `https://wolfari.thepiece.io.vn`, API cùng nguồn ở `/api/v1`. Quy trình này dành cho người vận hành sau khi được phép triển khai. Push lên main chỉ tạo bản ứng viên. Đặt biến repo `DEPLOY_ENABLED=false` trong thời gian chuẩn bị. Với hệ thống đang chạy, dùng [quy trình phát hành thường ngày](deployment/PAIRED_RELEASE.md) và [lệnh vận hành](deployment/WOLFARI_OPS.md).
 
 ## 1. VPS · Kiểm kê trước khi thay đổi
 
-Theo người vận hành, máy đã tạo ở OCI ap-singapore-1, VM.Standard.E5.Flex, AMD EPYC 9J14, 4 OCPU / 8 vCPU, RAM 24 GB, swap 4 GB, boot volume 150 GB, Ubuntu 24.04.5 LTS x86_64. Chưa có container, volume, DB hay release Wolfari. Các thư mục quản trị bên dưới đã tạo trừ `incoming`. Xác nhận lại trực tiếp trước khi ghi. Đo tải khi chạy OSRM, nhập POI, tạo PDF và sao lưu.
+Theo người vận hành, máy đã tạo ở OCI ap-singapore-1, VM.Standard.E5.Flex, AMD EPYC 9J14, 4 OCPU / 8 vCPU, RAM 24 GB, swap 4 GB, boot volume 150 GB, Ubuntu 24.04.5 LTS x86_64. Mô tả khởi tạo dưới đây giả định chưa có container, volume, DB hay release Wolfari. Các thư mục quản trị bên dưới đã tạo trừ `incoming`. Xác nhận lại trực tiếp trước khi ghi. Đo tải khi chạy OSRM, nhập POI, tạo PDF và sao lưu.
 
 Phiên bản máy do người vận hành cung cấp gồm Docker Engine 29.10.2, Compose 5.8.1, Buildx 0.39.1, Node 24.24.0, npm 11.21.3, Corepack 0.37.0, pnpm 10.34.5, Caddy 2.11.9, Python 3.12.3 và age 1.1.1. Đặc biệt cần kiểm tra **MinIO Client** `mc` cho Linux AMD64 và đối chiếu checksum bản được duyệt. Gói cùng tên Midnight Commander không thực hiện được provisioning. Cần kết nối tải gói đã ghim, image, mã nguồn MinIO và extension postgres của DuckDB.
 
@@ -42,11 +42,11 @@ Tạo tài khoản dịch vụ hệ thống `wolfari` không đăng nhập và m
 
 ## 2. Windows và GitHub · Chuẩn bị cặp bản phát hành
 
-**Windows** — Kiểm tra diff, không đưa `.local`, `.env`, cache, `node_modules`, graph hay output Windows vào Git. Sau khi được phép, đưa Web-new lên main trước, đợi **CI** thành công rồi đưa Backend lên main. Nếu bảo vệ nhánh yêu cầu PR, dùng PR theo cùng thứ tự. Chỉ thay đổi Web-new sẽ không kích hoạt đóng gói Backend. Có thể chạy thủ công trên main với `deploy` bỏ chọn.
+**Cài đặt ban đầu trên máy trống.** Các bước chuyển gói và tạo marker thủ công trong mục này chỉ dành cho bootstrap có phê duyệt riêng. Sau đó dùng [CLI phát hành](deployment/PAIRED_RELEASE.md). Web có thể yêu cầu Backend đóng gói sau CI nếu được cấp quyền. Luôn kiểm tra hai SHA đã review.
 
 **GitHub** — Push Backend main kích hoạt **Paired AMD64 release**. Job `package` trên `ubuntu-24.04` kiểm tra kernel x86_64, Node 24 x64, cài riêng hai lockfile với pnpm 10.34.5 và 12.18.0. Web dùng `VITE_DATA_MODE=api` và `VITE_REQUIRE_VERIFIED_EMAIL=true`. Sau smoke test cô lập, exporter dùng `--prebuilt --platform linux/amd64`, tạo manifest `paired-prebuilt-v2`. Job xác minh từng file và thử cài Backend từ gói với lifecycle scripts bị tắt. Cần quyền đọc checkout, lịch sử CI cả hai repo và quy tắc Environment. Nếu thiếu quyền hãy dừng để kiểm tra quyền truy cập.
 
-Trong Backend, kiểm tra **Contracts and foundation** và **CI** của Web-new trên đúng hai SHA main. Tải artifact `paired-amd64` của **Paired AMD64 release**, giải nén lớp ZIP để lấy `release.tar.gz`. Lưu hai SHA đầy đủ và SHA-256 từ phần tóm tắt của cùng lượt chạy. Xác minh độc lập rồi lưu trữ riêng vì artifact trên Actions chỉ giữ 7 ngày. Không gửi khóa, dữ liệu POI riêng, graph, bản sao DB hoặc .env qua artifact.
+Trong Backend, kiểm tra **Contracts and foundation** và **CI** của Web-new trên đúng hai SHA main. Tải artifact `paired-amd64` của **Paired AMD64 release**, kiểm tra `candidate.json` và `release.tar.gz` bên trong ZIP. Lưu hai SHA đầy đủ và SHA-256 từ phần tóm tắt của cùng lượt chạy. Xác minh độc lập rồi lưu trữ riêng vì artifact trên Actions chỉ giữ 7 ngày. Không gửi khóa, dữ liệu POI riêng, graph, bản sao DB hoặc .env qua artifact.
 
 **Windows** — Từ thư mục đã giải nén artifact, đối chiếu SHA-256 của tar, khác với digest lớp ZIP. Chỉ chuyển sau khi người quản trị đã thiết lập tài khoản, host key và `incoming`. Gán `$Digest` từ summary và `$Target` là đích SSH đã xác minh. Dừng nếu đích đã có tệp chưa kiểm tra.
 
@@ -224,10 +224,7 @@ Trong Backend, tạo GitHub Environment `production` giới hạn main, bắt bu
 
 Với mỗi bản cập nhật, kiểm tra diff của hai script tin cậy, unit, Compose, Caddy và migration so với bản đang chạy. Nếu có thay đổi, quản trị viên xét duyệt và cập nhật riêng từ nguồn tin cậy trước khi duyệt job. Chạy lại `systemctl daemon-reload` khi thay unit. Không chạy lại init, provisioning hoặc nạp lại dữ liệu mặc định. Giữ bản trước, thử phục hồi và sao lưu trước thay đổi có ảnh hưởng. Kiểm tra dịch vụ phụ thuộc vì đổi symlink ứng dụng không thay container đang chạy.
 
-1. Khi được phép phát hành, đặt biến **cấp repo** `DEPLOY_ENABLED=true`, chạy thủ công workflow Backend trên main với `deploy=true`. Kiểm tra lại cả hai CI và SHA trong summary. Nếu digest khác gói đã chuẩn bị, dừng và xác minh lại trước khi duyệt.
-2. Trong lúc job đợi reviewer, tạo phê duyệt root đúng digest nếu chưa có. Với thay đổi migration cần bản sao đã kiểm tra phục hồi và phê duyệt bổ sung tại `/etc/wolfari-release/migrations/$DIGEST`, file rỗng root 0600. Sau đó reviewer mới duyệt trên GitHub.
-3. Workflow tải đúng gói, kiểm tra lại hai đầu main rồi cài đồng bộ. Chạy `node scripts/production-readiness.mjs` từ Backend dưới `current`, kiểm tra `systemctl --failed`, nhật ký, trang /app, asset và 401 JSON từ /api/v1/auth/csrf khi chưa đăng nhập. Hoàn tất [checklist](WOLFARI_MANUAL_CHECKLIST.md) trước khi mở truy cập.
-4. Đặt lại `DEPLOY_ENABLED=false` và thu hồi file phê duyệt đúng digest sau cửa sổ phát hành. Giữ bản cũ và asset đã băm để các tab cũ tiếp tục hoạt động.
+Trong một lần cập nhật, dùng [quy trình phát hành và đóng phiên](deployment/PAIRED_RELEASE.md). Chọn ứng viên từ đúng lượt package, đối chiếu bằng `plan`, xác nhận bằng `publish` và chờ CLI báo đúng run để duyệt trên GitHub. CLI quản lý biến repo và marker root. Không bật biến bằng tay hoặc chạy installer song song. Hoàn tất [checklist](WOLFARI_MANUAL_CHECKLIST.md) và xác nhận công tắc đã tắt.
 
 ## 6. VPS và máy phục hồi · Sao lưu và sự cố
 

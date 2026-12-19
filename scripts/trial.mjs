@@ -1,9 +1,10 @@
 import { access, chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve, isAbsolute, parse, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { isEntrypoint } from './cli-entrypoint.mjs';
+import { healthEndpoints, probeHealth } from './trial-health.mjs';
 import { apps, root, initEnvironment, readEnv, appEnvironment, services } from './config.mjs';
 import { databaseTargets, migrateAll, migrationFiles } from './migrations.mjs';
 
@@ -315,6 +316,34 @@ function run(command, args, env = process.env) {
     );
   });
 }
+export class HealthFailure extends Error {
+  constructor(service, endpoint, code) {
+    super(`HEALTH_FAILED:${service}:${endpoint}:${code}`);
+  }
+}
+
+async function checkHealth(directory) {
+  const configs = new Map();
+  const checked = new Set();
+  for (const app of apps) {
+    try {
+      configs.set(app.name, await readTrialApp(directory, app));
+    } catch {
+      throw new HealthFailure(app.name, 'config', 'INVALID_CONFIG');
+    }
+  }
+  for (const app of apps) {
+    for (const endpoint of healthEndpoints(app.name)) {
+      const result = await probeHealth(app.name, configs.get(app.name)[app.portKey], endpoint);
+      if (!result.ok) throw new HealthFailure(app.name, endpoint, result.code);
+      checked.add(app.name + '/' + endpoint);
+    }
+  }
+  // A partial or empty inventory must never yield a successful preflight.
+  if (checked.size !== 14) throw new Error('INCOMPLETE_HEALTH_CHECKS');
+  console.log('PASS app health; still verify SMTP delivery, storage permissions and public HTTPS');
+}
+
 export async function main(args = process.argv.slice(2)) {
   const [command, ...rest] = args;
   const directory = configDirectory();
@@ -359,14 +388,8 @@ export async function main(args = process.argv.slice(2)) {
     return;
   }
   if (rest.length || !['check', 'migrate', 'health'].includes(command)) throw new Error('UNKNOWN_TRIAL_COMMAND');
-  const configs =
-    command === 'health'
-      ? new Map(
-          await Promise.all(
-            apps.map(async (app) => [app.name, await readTrialApp(directory, app)]),
-          ),
-        )
-      : await checkTrial(directory);
+  if (command === 'health') return checkHealth(directory);
+  const configs = await checkTrial(directory);
   if (command === 'check') {
     const identity = configs.get('identity-service');
     console.log(`PASS ${identity.WOLFARI_DEPLOYMENT_PROFILE} config, paired secrets and migration checksums. Registration: ${identity.IDENTITY_REGISTRATION_MODE ?? 'allowlist'}.`);
@@ -380,28 +403,9 @@ export async function main(args = process.argv.slice(2)) {
     await migrateAll(targets);
     return;
   }
-  if (command === 'health') {
-    for (const app of apps) {
-      const env = configs.get(app.name);
-      for (const endpoint of ['live', ...(app.name === 'export-worker' ? [] : ['ready']),
-        ...(app.name === 'api-gateway' ? ['dependencies'] : [])]) {
-        const response = await fetch(`http://127.0.0.1:${env[app.portKey]}/health/${endpoint}`, {
-          signal: AbortSignal.timeout(5000),
-          redirect: 'error',
-        });
-        const body = await response.json().catch(() => null);
-        if (!response.ok || body?.status !== 'ok' || body?.service !== app.name)
-          throw new Error(`HEALTH_FAILED:${app.name}:${endpoint}`);
-      }
-    }
-    console.log(
-      'PASS app health; still verify SMTP delivery, storage permissions and public HTTPS',
-    );
-    return;
-  }
   throw new Error('UNKNOWN_TRIAL_COMMAND');
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isEntrypoint(import.meta)) {
   main().catch((error) => {
     console.error(
       /^(Invalid (trial|production) configuration: [A-Z_]+|[A-Z_]+(?::[\w-]+)*)$/.test(error.message)

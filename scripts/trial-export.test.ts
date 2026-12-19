@@ -18,6 +18,8 @@ async function fixture(workspace: string, name: string) {
   for (const path of [
     'package.json',
     'scripts/trial.mjs',
+    'scripts/cli-entrypoint.mjs',
+    'scripts/trial-health.mjs',
     'scripts/check-release-native.mjs',
     'pnpm-lock.yaml',
     '.env',
@@ -130,6 +132,8 @@ describe('paired release handoff', () => {
       expect(receipt.platform).toBe(linux ? platform : undefined);
       expect(receipt.repositories).toEqual({ [backend]: backendSha, [web]: webSha });
       expect(receipt.files[backend + '/.env.example']).toBeTruthy();
+      expect(receipt.files[backend + '/scripts/cli-entrypoint.mjs']).toBeTruthy();
+      expect(receipt.files[backend + '/scripts/trial-health.mjs']).toBeTruthy();
       expect(receipt.files[backend + '/.env']).toBeUndefined();
       expect(receipt.files[web + '/untracked.txt']).toBeUndefined();
       if (linux) {

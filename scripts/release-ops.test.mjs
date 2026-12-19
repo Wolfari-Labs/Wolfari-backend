@@ -1,0 +1,240 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { closeWindow, publish, requestPackage, secrets } from './release-ops.mjs';
+import { backendRepo, webRepo, clientFingerprint } from './release-candidate.mjs';
+
+function fixture(sequence = ['waiting', 'completed']) {
+  const state = {
+    backend: 'a'.repeat(40),
+    web: 'b'.repeat(40),
+    runId: '12',
+    artifactId: '43',
+    actor: 7,
+    number: 5,
+    session: 'c'.repeat(32),
+    grant: false,
+  };
+  let now = 0;
+  let index = -1;
+  const config = { DEPLOY_ENABLED: 'false' };
+  const events = [];
+  const repo = { full_name: backendRepo, id: 15 };
+  const io = {
+    api(path) {
+      if (path.endsWith('/runs?per_page=1')) return { workflow_runs: [{ run_number: 4 }] };
+      if (path.endsWith('/variables?per_page=100')) {
+        const variables = Object.entries(config).map(([name, value]) => ({ name, value }));
+        return { variables, total_count: variables.length };
+      }
+      if (path.endsWith('/pending_deployments'))
+        return [{ environment: { name: 'production' }, reviewers: [{}] }];
+      if (path.endsWith('/workflows/paired-release.yml'))
+        return { id: 91, path: '.github/workflows/paired-release.yml', state: 'active' };
+      if (path.endsWith('/runs/123'))
+        return {
+          repository: repo,
+          head_repository: repo,
+          id: 123,
+          run_number: 5,
+          run_attempt: io.attempt || 1,
+          path: '.github/workflows/paired-release.yml',
+          workflow_id: 91,
+          head_sha: io.head || state.backend,
+          head_branch: 'main',
+          actor: { id: 7 },
+          event: 'workflow_dispatch',
+          display_title: 'Promote ' + state.session + ' / 12 / 43',
+          status: sequence[index] || sequence.at(-1),
+          conclusion: io.conclusion,
+        };
+      throw Error('unexpected read');
+    },
+    write(method, path, body) {
+      if (path.endsWith('/dispatches')) {
+        assert.equal(config.DEPLOY_ENABLED, 'true');
+        assert.deepEqual(body, {
+          ref: 'main',
+          inputs: {
+            deploy: true,
+            candidate_run_id: '12',
+            candidate_artifact_id: '43',
+            session: state.session,
+          },
+        });
+        events.push('dispatch');
+        return { workflow_run_id: 123 };
+      }
+      if (method === 'DELETE') delete config.DEPLOY_SESSION;
+      else config[body.name] = body.value;
+    },
+    conclusion: 'success',
+    now: () => now,
+    wait: async () => {
+      now += 60000;
+      index++;
+    },
+    verify: async () => {},
+    runs: () => [],
+    host: (op) => {
+      events.push(op);
+      return { closed: true };
+    },
+    journal: () => {},
+    remove: () => events.push('clear'),
+    log: () => {},
+  };
+  return { state, io, events, config };
+}
+
+test('package-only dry run and dispatch use exact Web main and green push workflows', async () => {
+  const calls = [];
+  const api = (path) => {
+    const backend = path.includes(backendRepo);
+    const repo = { id: backend ? 1 : 2, full_name: backend ? backendRepo : webRepo };
+    const sha = (backend ? 'a' : 'b').repeat(40);
+    const workflow = '.github/workflows/' + (backend ? 'contracts.yml' : 'ci.yml');
+    if (path.endsWith('/commits/main')) return { sha };
+    if (path.endsWith('.yml')) return { id: 3, path: workflow, state: 'active' };
+    return {
+      workflow_runs: [
+        {
+          id: 4,
+          head_branch: 'main',
+          head_sha: sha,
+          path: workflow,
+          workflow_id: 3,
+          repository: repo,
+          head_repository: repo,
+          status: 'completed',
+          conclusion: 'success',
+          event: 'push',
+        },
+      ],
+    };
+  };
+  const write = (method, path, body) => {
+    calls.push(body);
+    return { workflow_run_id: 321 };
+  };
+  await requestPackage({ api, write, dry: true });
+  assert.equal(calls.length, 0);
+  await requestPackage({ api, write });
+  assert.deepEqual(calls, [
+    { ref: 'main', inputs: { deploy: false, web_sha: 'b'.repeat(40), rebuild: false } },
+  ]);
+});
+
+test('root approval only after review starts, revoke after success', async () => {
+  const { io, state, config, events } = fixture(['queued', 'waiting', 'in_progress', 'completed']);
+  await publish(state, {}, io);
+  assert.deepEqual(events, ['dispatch', 'open', 'close', 'clear']);
+  assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+});
+
+test('no other window or active run may be superseded', async () => {
+  for (const existing of [{ DEPLOY_SESSION: 'other' }, { DEPLOY_ENABLED: 'true' }, {}]) {
+    const { io, state, config, events } = fixture();
+    Object.assign(config, existing);
+    if (!Object.keys(existing).length) io.runs = () => ['23'];
+    await assert.rejects(publish(state, {}, io), /Busy/);
+    assert.deepEqual(events, []);
+  }
+});
+
+test('cancel after grant and review timeout revoke only this session', async () => {
+  for (const statuses of [['waiting', 'completed'], ['waiting']]) {
+    const { io, state, config, events } = fixture(statuses);
+    io.conclusion = 'cancelled';
+    await assert.rejects(publish(state, {}, io), /failed or canceled|Timeout/);
+    assert.deepEqual(events, ['dispatch', 'open', 'close', 'clear']);
+    assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+  }
+});
+
+test('main changes before grant or preflight fails: no grant and switch closed', async () => {
+  for (const sequence of [['completed'], ['waiting']]) {
+    const { io, state, config, events } = fixture(sequence);
+    let reads = 0;
+    io.verify = async () => {
+      if (++reads > 1) throw Error('Main changed');
+    };
+    await assert.rejects(publish(state, {}, io), /Main changed|failed or canceled/);
+    assert.deepEqual(events, ['dispatch', 'clear']);
+    assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+  }
+});
+
+test('lost SSH response is reconciled under the same ownership', async () => {
+  const { io, state, config, events } = fixture(['waiting']);
+  io.host = (op) => {
+    events.push(op);
+    if (op === 'open') throw Error('lost response');
+    return { closed: true };
+  };
+  await assert.rejects(publish(state, {}, io), /lost response/);
+  assert.deepEqual(events, ['dispatch', 'open', 'close', 'clear']);
+  assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+});
+
+test('busy installer at timeout keeps journal for recovery after terminal run', async () => {
+  const sequence = ['waiting', 'in_progress'];
+  const { io, state, config, events } = fixture(sequence);
+  await assert.rejects(publish(state, {}, io), /not reconciled/);
+  assert.deepEqual(events, ['dispatch', 'open']);
+  sequence.push('completed');
+  await closeWindow(state, io);
+  assert.deepEqual(events, ['dispatch', 'open', 'close', 'clear']);
+  assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+});
+
+test('recovery must never remove a foreign session or marker', async () => {
+  const { io, state, config, events } = fixture();
+  config.DEPLOY_SESSION = 'other';
+  state.grant = true;
+  await assert.rejects(closeWindow(state, io), /ownership/);
+  assert.deepEqual(events, []);
+});
+
+test('terminal main change or rerun blocks the grant but never strands the switch', async () => {
+  for (const change of [{ head: 'e'.repeat(40) }, { attempt: 2 }]) {
+    const { io, state, config, events } = fixture(['completed']);
+    Object.assign(io, change);
+    await assert.rejects(publish(state, {}, io), /Wrong repository|Unexpected deployment/);
+    assert.deepEqual(events, ['dispatch', 'clear']);
+    assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+  }
+});
+
+test('missing production secrets and changed Web build settings fail before publish', () => {
+  const names = ['DEPLOY_KNOWN_HOSTS'];
+  const api = (path) => {
+    if (path.endsWith('/secrets?per_page=100')) return { secrets: names.map((name) => ({ name })) };
+    if (path.endsWith('/variables?per_page=100'))
+      return {
+        variables: ['DEPLOY_HOST', 'DEPLOY_USER'].map((name) => ({ name, value: 'configured' })),
+      };
+    return { value: 'fixture-client' };
+  };
+  const candidate = { client: clientFingerprint('fixture-client') };
+  assert.throws(() => secrets(api, candidate), /Missing production/);
+  names.push('DEPLOY_SSH_KEY');
+  secrets(api, candidate);
+  assert.throws(() => secrets(api, { client: clientFingerprint('old') }), /OAuth/);
+});
+
+test('an unowned marker or lost SSH closes GitHub and preserves recovery ownership', async () => {
+  const { io, state, config, events } = fixture(['waiting']);
+  io.host = (op) => {
+    events.push(op);
+    if (op === 'close') assert.equal(config.DEPLOY_ENABLED, 'false');
+    throw Error(op === 'open' ? 'EXISTING_APPROVAL' : 'NOT_OUR_APPROVAL');
+  };
+  await assert.rejects(publish(state, {}, io), /not reconciled/);
+  assert.equal(config.DEPLOY_ENABLED, 'false');
+  assert.ok(config.DEPLOY_SESSION);
+  await assert.rejects(closeWindow(state, io), /NOT_OUR_APPROVAL/);
+  assert.deepEqual(events, ['dispatch', 'open', 'close', 'close']);
+  io.host = () => ({ closed: true });
+  await closeWindow(state, io);
+  assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+});

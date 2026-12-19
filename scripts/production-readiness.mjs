@@ -1,13 +1,13 @@
 // Release checks are deliberately read-only. Never print config, URLs, credentials or driver errors.
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Agent } from 'node:http';
 import amqp from 'amqplib';
 import { Client as Minio } from 'minio';
+import { isEntrypoint } from './cli-entrypoint.mjs';
 import { appNames, services, readEnv } from './config.mjs';
 import { databaseTargets, doctor } from './migrations.mjs';
 import { connectTravel } from './poi/poi-db.mjs';
-import { checkMarker, checkTrial, configDirectory, main, productionProject } from './trial.mjs';
+import { checkMarker, checkTrial, configDirectory, HealthFailure, main, productionProject } from './trial.mjs';
 
 const buckets = {
   'identity-service': ['wolfari-identity-avatars'],
@@ -94,9 +94,10 @@ async function run() {
     stage = 'application health';
     await main(['health']);
     console.log('PASS local VPS release checks. Verify public HTTPS and enabled providers separately.');
-  } catch {
-    console.error('FAIL production readiness at ' + stage);
+  } catch (error) {
+    const detail = error instanceof HealthFailure ? ' ' + error.message : '';
+    console.error('FAIL production readiness at ' + stage + detail);
     process.exitCode = 1;
   }
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await run();
+if (isEntrypoint(import.meta)) await run();
