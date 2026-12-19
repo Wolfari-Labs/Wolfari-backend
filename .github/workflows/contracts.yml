@@ -62,6 +62,11 @@ jobs:
       - run: corepack pnpm env:init
       # Workspace packages resolve to dist, so build them before running Vitest.
       - run: corepack pnpm build
+      - name: Check operator CLI and environment contracts with isolated fixtures
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: node --test scripts/env-audit.test.mjs scripts/env-sync.test.mjs scripts/release-discovery.test.mjs scripts/wolfari-cli.test.mjs scripts/wolfari-cli-windows.test.mjs
       - run: corepack pnpm contracts:lint
       - run: corepack pnpm contracts:check
       - run: corepack pnpm contracts:rest

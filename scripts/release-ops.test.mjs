@@ -238,3 +238,47 @@ test('an unowned marker or lost SSH closes GitHub and preserves recovery ownersh
   await closeWindow(state, io);
   assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
 });
+
+test('a changed configuration in the approval wait cannot open the marker', async () => {
+  const { io, state, events, config } = fixture(['waiting']);
+  let calls = 0;
+  io.verify = () => {
+    if (++calls === 2) throw Error('configuration drift');
+  };
+  await assert.rejects(() => publish(state, {}, io), /configuration drift/);
+  assert.deepEqual(events, ['dispatch', 'clear']);
+  assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+});
+
+for (const stage of ['verify', 'journal', 'open', 'enable'])
+  test('queued interrupt during ' + stage + ' cannot invite review', async () => {
+    const { io, state, events, config } = fixture(['waiting']);
+    let stopped = false,
+      verified = 0;
+    const interrupt = () =>
+      setImmediate(() => {
+        stopped = true;
+      });
+    io.interrupted = () => stopped;
+    const { host, write } = io;
+    io.verify = () => {
+      if (++verified === 2 && stage === 'verify') interrupt();
+    };
+    io.journal = () => {
+      if (state.grant && stage === 'journal') interrupt();
+    };
+    io.host = (op) => {
+      if (op === 'open' && stage === 'open') interrupt();
+      return host(op);
+    };
+    io.write = (method, path, body) => {
+      if (stage === 'enable' && body?.value === 'true') interrupt();
+      return write(method, path, body);
+    };
+    io.onReview = () => events.push('review');
+    await assert.rejects(() => publish(state, {}, io), /Interrupted/);
+    assert(!events.includes('review'));
+    if (stage === 'enable') assert(!events.includes('dispatch'));
+    if (stage !== 'open') assert(!events.includes('open'));
+    assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+  });
