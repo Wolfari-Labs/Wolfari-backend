@@ -110,21 +110,23 @@ def submit(page, path, status, button=None):
     return response
 
 
-def authenticated(page, response, email):
+def authenticated(page, response, email, *, destination="/app"):
     data = response.json()["data"]
     assert "refresh_token" not in data
     assert data["profile"]["email"] == email and data["profile"]["email_verified_at"]
-    page.wait_for_url("**/app**")
+    # Playwright 1.55 treats a trailing ** after "app" as a single path segment.
+    # A Google email collision goes directly to /app/profile after password login.
+    page.wait_for_url(origin + destination)
     assert any(c["name"] == "wolfari_refresh" and c["httpOnly"] for c in page.context.cookies())
     return data["profile"]["id"]
 
 
-def login(page, email, password, status=200):
+def login(page, email, password, status=200, *, destination="/app"):
     page.locator("input[autocomplete=email]").first.fill(email)
     page.locator("input[autocomplete=current-password]").fill(password)
     response = submit(page, "auth/login", status)
     if status == 200:
-        return authenticated(page, response, email)
+        return authenticated(page, response, email, destination=destination)
     assert not any(c["name"] == "wolfari_refresh" for c in page.context.cookies())
     if status == 403:
         assert response.json()["error"]["code"] == "EMAIL_VERIFICATION_REQUIRED"
@@ -194,9 +196,8 @@ def link_google(page, email, password, user_id):
     logout(page)
     google_login(page, email, 409)
     stage = "Google conflict return to profile"
-    restored = login(page, email, password)
+    restored = login(page, email, password, destination="/app/profile")
     assert restored == user_id
-    page.wait_for_url("**/app/profile**")
     stage = "Google authorize for explicit linking"
     page.get_by_role("button", name="Liên kết Google", exact=True).click()
     field = page.locator("input[autocomplete=current-password]")
@@ -213,7 +214,7 @@ def link_google(page, email, password, user_id):
         link = submit(page, "me/oauth/google", 200, confirm)
     profile = link.json()["data"]
     assert reauth.value.status == 200 and profile["id"] == user_id and profile["google_linked"] is True
-    page.wait_for_url("**/app/profile**")
+    page.wait_for_url(origin + "/app/profile")
     stage = "Google link persists after reload"
     with page.expect_response(origin + "/api/v1/auth/refresh") as restored:
         page.reload()
@@ -330,7 +331,7 @@ def smoke():
         stage = "accept invitation"
         recipient.goto(link)
         recipient.get_by_role("button", name="Tham gia chuyến đi", exact=True).first.click()
-        recipient.wait_for_url(trip_url + "**")
+        recipient.wait_for_url(trip_url + "/overview")
         recipient.reload()
         recipient.get_by_text(name, exact=True).first.wait_for()
         print("PASS Chromium", browser.version, "two accounts, email, refresh, trip, POI, invitation")
