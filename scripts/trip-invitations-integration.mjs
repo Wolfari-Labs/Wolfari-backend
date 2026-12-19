@@ -72,6 +72,13 @@ export async function runInvitationTests(ctx) {
     write(`/api/v1/invitations/${action}`, user, { token: value }, key);
   const inviteRow = async (id) =>
     (await query('trip', 'SELECT * FROM invitations WHERE id=$1', [id]))[0];
+  // account() must verify before login. Use the existing session to test both email states.
+  const setEmailVerified = (user, verified) =>
+    query(
+      'identity',
+      'UPDATE users SET email_verified_at = CASE WHEN $2 THEN clock_timestamp() ELSE NULL END WHERE id=$1',
+      [user.id, verified],
+    );
   const mail = async (email, count = 1) =>
     waitFor(async () => {
       const list = await (
@@ -409,13 +416,12 @@ export async function runInvitationTests(ctx) {
 
   // In-app pending list: an EMAIL invitation reaches its verified recipient without the email.
   const invitee = await account('Pending list invitee');
+  await setEmailVerified(invitee, false);
   const addressed = await create('EMAIL', invitee.email);
   assert.equal(addressed.status, 201);
   const mine = (user) => request('/api/v1/me/invitations', 'GET', undefined, bearer(user));
   assert.deepEqual((await mine(invitee)).body.data, { items: [] });
-  await query('identity', 'UPDATE users SET email_verified_at=clock_timestamp() WHERE id=$1', [
-    invitee.id,
-  ]);
+  await setEmailVerified(invitee, true);
   const pendingList = await mine(invitee);
   assert.equal(pendingList.status, 200);
   assert.equal(pendingList.body.data.items.length, 1);
@@ -504,6 +510,7 @@ export async function runInvitationTests(ctx) {
   pass('PostgreSQL blocked requests re-read expiry and Owner authority after locks');
 
   const emailUser = waitingUser;
+  await setEmailVerified(emailUser, false);
   const emailInvite = await create('EMAIL', `  ${emailUser.email.toUpperCase()}  `);
   assert.equal(emailInvite.status, 201);
   const emailLink = token(emailInvite),
@@ -515,9 +522,7 @@ export async function runInvitationTests(ctx) {
   assert.equal(mailToken(delivered.text), emailLink);
   await sent(emailId);
   assert.equal((await inviteRow(emailId)).delivery_token_ciphertext, null);
-  await query('identity', 'UPDATE users SET email_verified_at=clock_timestamp() WHERE id=$1', [
-    emailUser.id,
-  ]);
+  await setEmailVerified(emailUser, true);
   // Legacy V001 rows can retain mixed case/whitespace; V002 does not rewrite them.
   await query('trip', 'UPDATE invitations SET email=$2 WHERE id=$1', [
     emailId,
@@ -586,9 +591,6 @@ export async function runInvitationTests(ctx) {
     0,
   );
   const muted = admin;
-  await query('identity', 'UPDATE users SET email_verified_at=clock_timestamp() WHERE id=$1', [
-    muted.id,
-  ]);
   await query(
     'automation',
     'INSERT INTO notification_preferences(user_id,email_enabled) VALUES($1,false)',
