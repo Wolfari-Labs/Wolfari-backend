@@ -73,10 +73,10 @@ export class IdentityService {
     return rows[0];
   }
 
-  private async issueEmail(client: PoolClient, user: User, purpose: 'VERIFY_EMAIL' | 'RESET_PASSWORD', actorId: string | null): Promise<void> {
+  private async issueEmail(client: PoolClient, user: User, purpose: 'VERIFY_EMAIL' | 'RESET_PASSWORD', actorId: string | null, throttled = purpose === 'RESET_PASSWORD' || actorId !== null): Promise<void> {
     // Callers hold the user row lock. Throttle by recipient even if requests arrive
     // from different addresses. Keep both the response and prior valid code intact.
-    if (this.publicDeployment && (purpose === 'RESET_PASSWORD' || actorId !== null)) {
+    if (this.publicDeployment && throttled) {
       const recent = await client.query(
         `SELECT 1 FROM one_time_tokens WHERE user_id=$1 AND purpose=$2
          AND created_at > now() - interval '1 hour'
@@ -128,16 +128,25 @@ export class IdentityService {
     const { rows } = await this.db.query<User>('SELECT u.*,c.password_hash FROM users u JOIN credentials c ON c.user_id=u.id WHERE lower(u.email)=$1', [email]);
     const user = rows[0];
     if (!user || !(await verifyPassword(user.password_hash!, input.password)) || user.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
+    // Registration completes only after the emailed code or link is confirmed. Checked after
+    // the password, so the answer never reveals whether an address is registered.
+    if (!user.email_verified_at)
+      return fail('EMAIL_VERIFICATION_REQUIRED', 403, 'Vui lòng nhập mã xác minh đã gửi tới email để hoàn tất đăng ký.');
+    return this.db.withTransaction(async client => {
+      const locked = await client.query<User>('SELECT * FROM users WHERE id=$1 FOR UPDATE', [user.id]);
+      const credential = await client.query<{ password_hash: string }>('SELECT password_hash FROM credentials WHERE user_id=$1', [user.id]);
+      if (locked.rows[0]?.status !== 'ACTIVE' || credential.rows[0]?.password_hash !== user.password_hash) return fail('UNAUTHENTICATED', 401);
+      return this.startSession(client, locked.rows[0]);
+    });
+  }
+
+  /** Opens a new 30-day refresh family. The caller holds the user row lock. */
+  private async startSession(client: PoolClient, user: User) {
     const familyId = randomUUID();
     const sessionId = randomUUID();
     const refresh = newSecret();
     const expires = new Date(Date.now() + 30 * 24 * 3600_000);
-    await this.db.withTransaction(async client => {
-      const locked = await client.query<User>('SELECT * FROM users WHERE id=$1 FOR UPDATE', [user.id]);
-      const credential = await client.query<{ password_hash: string }>('SELECT password_hash FROM credentials WHERE user_id=$1', [user.id]);
-      if (locked.rows[0]?.status !== 'ACTIVE' || credential.rows[0]?.password_hash !== user.password_hash) return fail('UNAUTHENTICATED', 401);
-      await client.query('INSERT INTO refresh_sessions(id,user_id,family_id,token_hash,expires_at) VALUES($1,$2,$3,$4,$5)', [sessionId, user.id, familyId, digest(refresh), expires]);
-    });
+    await client.query('INSERT INTO refresh_sessions(id,user_id,family_id,token_hash,expires_at) VALUES($1,$2,$3,$4,$5)', [sessionId, user.id, familyId, digest(refresh), expires]);
     return { session_id: sessionId, access_token: this.crypto.access(user.id, familyId, user.system_role), refresh_token: refresh, token_type: 'Bearer', expires_in: 900, profile: this.projection(user) };
   }
 
@@ -201,6 +210,19 @@ export class IdentityService {
       const user = (await client.query<User>('SELECT * FROM users WHERE id=$1 FOR UPDATE', [userId])).rows[0];
       if (!user || user.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
       if (!user.email_verified_at) await this.issueEmail(client, user, 'VERIFY_EMAIL', userId);
+    });
+  }
+
+  /**
+   * Signed-out resend for an account that registered but has not verified yet. The same
+   * 202 is returned for unknown, verified or locked emails, and the recipient is throttled.
+   */
+  async requestEmailVerification(emailInput: unknown) {
+    const email = normalizeEmail(emailInput);
+    await this.db.withTransaction(async client => {
+      const user = (await client.query<User>('SELECT * FROM users WHERE lower(email)=$1 FOR UPDATE', [email])).rows[0];
+      if (user?.status === 'ACTIVE' && !user.email_verified_at)
+        await this.issueEmail(client, user, 'VERIFY_EMAIL', null, true);
     });
   }
 

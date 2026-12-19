@@ -186,20 +186,25 @@ async function main() {
   const registrations = await Promise.all([request('/api/v1/auth/register', 'POST', registerBody), request('/api/v1/auth/register', 'POST', registerBody)]);
   assert.deepEqual(registrations.map(item => item.status), [202, 202]);
   assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM users WHERE email=$1', [email]))[0].n, 1);
+  // Registration completes only after the emailed code/link: no session before that.
   const unverified = await request('/api/v1/auth/login', 'POST', { email, password: originalPassword }, { 'x-client-type': 'mobile' });
-  assert.equal(unverified.status, 200);
-  assert.equal(unverified.body.data.profile.email_verified_at, null);
+  assert.equal(unverified.status, 403);
+  assert.equal(unverified.body.error.code, 'EMAIL_VERIFICATION_REQUIRED');
+  assert.equal((await request('/api/v1/auth/login', 'POST', { email, password: 'Wrong123' }, { 'x-client-type': 'mobile' })).status, 401);
+  assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM refresh_sessions WHERE user_id=(SELECT id FROM users WHERE email=$1)', [email]))[0].n, 0);
   const verifyText = await mail(email, 'Xác minh');
   const verifyToken = tokenFromMail(verifyText);
   assert(verifyToken);
   const tokenPage = await request(`/api/v1/auth/local/verify?token=${verifyToken}`);
   assert.equal(tokenPage.status, 200);
-  assert.equal((await request('/api/v1/auth/email-verifications', 'POST', {}, { 'x-client-type': 'mobile', authorization: `Bearer ${unverified.body.data.access_token}` })).status, 202);
+  // Signed-out resend answers the same 202 for an unknown address and sends nothing for it.
+  assert.equal((await request('/api/v1/auth/email-verifications', 'POST', { email: `missing-${randomUUID()}@example.test` })).status, 202);
+  assert.equal((await request('/api/v1/auth/email-verifications', 'POST', { email })).status, 202);
   const replacementToken = tokenFromMail(await mail(email, 'Xác minh', 1));
   assert.equal((await request('/api/v1/auth/email-verifications/confirm', 'POST', { token: verifyToken })).status, 400);
   assert.equal((await request('/api/v1/auth/email-verifications/confirm', 'POST', { token: replacementToken })).status, 200);
   assert.equal((await request('/api/v1/auth/email-verifications/confirm', 'POST', { token: replacementToken })).status, 400);
-  pass('parallel register, unverified login, resend revokes old link, scanner-safe GET');
+  pass('parallel register, unverified login refused, signed-out resend revokes old link, scanner-safe GET');
 
   const web = await request('/api/v1/auth/login', 'POST', { email, password: originalPassword });
   assert.equal(web.status, 200);
@@ -222,7 +227,8 @@ async function main() {
   assert.equal((await request('/api/v1/me', 'GET', undefined, { authorization: `Bearer ${rotated.body.data.access_token}` })).status, 401);
   pass('web cookie, CSRF and refresh reuse revokes family');
 
-  const raced = unverified;
+  const raced = await request('/api/v1/auth/login', 'POST', { email, password: originalPassword }, { 'x-client-type': 'mobile' });
+  assert.equal(raced.status, 200);
   const raceResults = await Promise.all([0, 1].map(() => request('/api/v1/auth/refresh', 'POST', { refresh_token: raced.body.data.refresh_token }, { 'x-client-type': 'mobile' })));
   assert.deepEqual(raceResults.map(item => item.status).sort(), [200, 401]);
   const raceAccess = raceResults.find(item => item.status === 200).body.data.access_token;
@@ -295,6 +301,8 @@ async function main() {
 
   const otherEmail = `other-${randomUUID()}@example.test`;
   assert.equal((await request('/api/v1/auth/register', 'POST', { email: otherEmail, password: originalPassword, full_name: 'Other user' })).status, 202);
+  // Fixture shortcut: keep this account's verification token unused for the operator replay below.
+  await query('identity', 'UPDATE users SET email_verified_at=now() WHERE email=$1', [otherEmail]);
   const other = await request('/api/v1/auth/login', 'POST', { email: otherEmail, password: originalPassword }, mobileHeaders);
   assert.equal(other.status, 200);
   const otherAuth = { ...mobileHeaders, authorization: `Bearer ${other.body.data.access_token}` };

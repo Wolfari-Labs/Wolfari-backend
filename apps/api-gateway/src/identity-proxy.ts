@@ -214,11 +214,13 @@ export class IdentityProxy {
     const ratePath = path.startsWith('/api/v1/me/sessions/') ? '/api/v1/me/sessions' : path;
     if (!this.limiter.check(`${ip}:${ratePath}`, limit[0]! * this.limitMultiplier, limit[1]!))
       return error(response, 429, 'RESOURCE_EXHAUSTED');
+    const bearer = request.headers.authorization;
+    // A resend without a bearer is the signed-out form ({ email }) used right after
+    // registration; Identity answers it uniformly. With a bearer it stays account-bound.
     const protectedPath =
       path.startsWith('/api/v1/me') ||
       path === '/api/v1/auth/logout' ||
-      path === '/api/v1/auth/email-verifications';
-    const bearer = request.headers.authorization;
+      (path === '/api/v1/auth/email-verifications' && bearer !== undefined);
     if (protectedPath) {
       if (!bearer?.startsWith('Bearer ')) return error(response, 401, 'UNAUTHENTICATED');
       // Identity HTTP validates the bearer itself. These three operations must remain

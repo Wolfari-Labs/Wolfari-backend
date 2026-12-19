@@ -118,6 +118,9 @@ components:
     Unauthorized:
       description: Invalid credentials, expired token or revoked session.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    VerificationRequired:
+      description: EMAIL_VERIFICATION_REQUIRED; confirm the emailed code or link, then log in again.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Conflict:
       description: VERSION_CONFLICT.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -153,7 +156,11 @@ paths:
   /auth/login:
     post:
       tags: [Auth]
-      summary: Log in an ACTIVE account; email verification is not required.
+      summary: Log in an ACTIVE account whose email has been verified.
+      description: >-
+        Registration completes only after the emailed code or link is confirmed. A correct password for an
+        unverified account answers 403 EMAIL_VERIFICATION_REQUIRED and creates no session; wrong credentials
+        still answer 401, so the response does not reveal whether an email is registered.
       parameters: [{ $ref: '#/components/parameters/clientType' }]
       requestBody:
         required: true
@@ -174,6 +181,7 @@ paths:
               { application/json: { schema: { $ref: '#/components/schemas/AuthResponse' } } },
           }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/VerificationRequired' }
         '429': { $ref: '#/components/responses/BadRequest' }
   /auth/csrf:
     get:
@@ -232,15 +240,35 @@ paths:
   /auth/email-verifications:
     post:
       tags: [Auth]
-      summary: Resend verification email to the authenticated account.
-      security: [{ bearer: [] }]
+      summary: Resend the verification email, signed in or right after registration.
+      description: >-
+        With a bearer token the body is empty and the email goes to that account. Without one the body
+        carries the registered email; the same 202 is returned for unknown, verified or locked emails.
+        Limited to 5 requests per hour per IP; production also throttles each recipient.
+      security: [{ bearer: [] }, {}]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  description: Signed in.
+                - type: object
+                  additionalProperties: false
+                  required: [email]
+                  description: Signed out, before the first login.
+                  properties:
+                    email: { type: string, format: email }
       responses:
         '202':
           {
             description: Accepted,
             content: { application/json: { schema: { $ref: '#/components/schemas/Accepted' } } },
           }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/BadRequest' }
   /auth/email-verifications/confirm:
     post:
       tags: [Auth]

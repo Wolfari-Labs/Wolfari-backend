@@ -54,6 +54,11 @@ export class IdentityController {
 
   @Post('auth/email-verifications') @HttpCode(202)
   async resend(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {
+    // Signed out (right after registration, before the first login): { email }, always accepted.
+    if (authorization === undefined) {
+      await this.identity.requestEmailVerification(strict(input, ['email']).email);
+      return accepted();
+    }
     strict(input ?? {}, []);
     const { user } = await this.current(authorization, true);
     await this.identity.emailVerification(user.id);
