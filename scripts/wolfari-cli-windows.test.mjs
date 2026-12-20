@@ -48,6 +48,9 @@ test(
       HOME: root,
       APPDATA: root,
       LOCALAPPDATA: root,
+      // PowerShell 5.1 can otherwise write its cache into the detached checkout
+      // when this synthetic user has no registered LocalAppData shell folder.
+      PSModuleAnalysisCachePath: join(root, 'ModuleAnalysisCache'),
       TMP: root,
       TEMP: root,
       PATH: [tools, dirname(process.execPath), dirname(git), system, windows, dirname(ps)].join(
