@@ -15,3 +15,6 @@ coverage/
 data/poi/.nominatim-cache.json
 data/poi/.overpass-cache.json
 docs/agents
+
+# Local README captures, drafts and QA previews
+/.readme-work/

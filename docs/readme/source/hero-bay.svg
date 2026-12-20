@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="288" viewBox="0 0 1440 288">
+  <clipPath id="crop"><rect width="1440" height="288" rx="36"/></clipPath>
+  <g clip-path="url(#crop)">
+    <defs>
+      <linearGradient id="sky" x2="1" y2=".25"><stop stop-color="#fbfaf7"/><stop offset=".56" stop-color="#f8f3e7"/><stop offset="1" stop-color="#fdf1d6"/></linearGradient>
+      <linearGradient id="water" x2="0" y2="1"><stop stop-color="#8bcec3"/><stop offset="1" stop-color="#54b4ae"/></linearGradient>
+      <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#f4b740"/><stop offset="1" stop-color="#f18448"/></linearGradient>
+      <!-- Flight starts beside the compass and ends over the bay. -->
+      <path id="flight" d="M226 78C381 1 480 77 602 60C671 49 649 15 623 30C584 54 676 86 739 68Q836 41 889 119"/>
+      <mask id="trail" maskUnits="userSpaceOnUse" x="210" y="0" width="720" height="140">
+        <use id="reveal" href="#flight" fill="none" stroke="white" stroke-width="10"/>
+      </mask>
+      <path id="glint" d="M0-17C2-5 4-3 14 0C4 2 2 5 0 17C-2 5-4 2-14 0C-4-3-2-5 0-17Z"/>
+    </defs>
+    <rect width="1440" height="288" fill="url(#sky)"/>
+    <circle cx="1178" cy="121" r="87" fill="url(#sun)"/>
+    <g id="clouds" fill="#fffef8">
+      <path d="M894 103h226c-4-6-11-9-20-9-5-20-32-22-43-11-4-38-62-38-73-7-24-10-47 4-50 15-16-1-29 1-40 12Z"/>
+      <path d="M1200 75h183q-14-8-36-9c-5-16-22-21-35-15-19-33-53-15-56 4q-22-3-28 12-25 3-28 8Z"/>
+    </g>
+    <!-- Karst islands -->
+    <path fill="#b5dcd0" d="M234 288Q552 250 690 233L720 224L737 224L747 217L763 219L797 210L829 205L850 189Q865 180 885 189C896 184 901 177 904 172Q920 158 939 164C947 154 954 146 970 145C977 135 988 131 997 130L1012 126L1026 135L1032 148L1047 151Q1061 149 1076 154L1091 167Q1100 169 1110 162C1126 152 1146 151 1156 157L1174 150Q1191 130 1209 133Q1235 132 1245 145L1260 137L1280 136L1377 166L1440 108V288H433Z"/>
+    <path fill="#73b8a6" d="M810 225Q888 213 906 206Q910 187 923 178L937 174L949 179L954 185L959 183L978 191L999 181Q1000 154 1008 151L1013 150L1024 124L1034 121L1042 110L1051 112L1055 107L1068 110L1078 126L1082 153L1089 158L1094 172L1103 180L1109 191L1119 192L1125 209Q1155 202 1182 186L1192 170L1203 167L1213 156L1227 159L1230 146L1243 140L1270 147L1290 166L1301 195L1440 177V251H810Z"/>
+    <path fill="#318f85" d="M720 231Q760 220 794 218L826 211L847 208Q851 201 856 202L864 196L881 200L898 191L905 198L917 201Q930 202 939 218L952 214L960 219L977 212L985 205L993 205L1009 193L1035 200L1046 208L1067 217H1163L1183 206L1200 200L1212 190L1221 167L1233 162L1246 141L1256 137L1260 128L1268 132L1282 131L1290 150L1302 151L1334 174L1440 170V246H720Z"/>
+    <!-- Bay and cliffs -->
+    <path d="M452 288Q620 246 785 226L858 222H1440V288Z" fill="url(#water)"/>
+    <path fill="#10665f" d="M1198 231L1226 224L1248 220L1266 194L1270 174L1277 167L1285 169L1292 160L1301 164L1310 152L1317 143L1321 120L1337 108L1340 89L1348 84L1352 72L1366 67L1375 72L1381 68L1397 77L1404 95L1413 101L1422 131L1430 138L1440 124V246L1419 242L1366 240L1319 232Z"/>
+    <path fill="#0f3a45" d="M1440 166L1422 179L1412 167L1400 170L1383 192L1378 215L1371 223L1349 226L1339 240L1312 244L1339 247L1366 247L1398 256L1440 258Z"/>
+    <path fill="#318f85" d="M235 288L390 277L497 261L512 253L552 243L580 243L598 235L615 239L629 234L644 238L657 243L686 247L721 261L796 288Z"/>
+    <path fill="#0c7560" d="M507 288L612 257L696 247L729 227L750 218L778 215L792 208L805 209L823 202L833 204L847 199L852 196L870 199L882 211L894 213L907 225L941 235L816 235L790 252Z"/>
+    <path fill="#0f3a45" d="M368 288L481 275L523 271L541 264L555 263L568 256L588 259L622 267L642 268L655 261L675 262L689 255L711 245L723 245L743 234L761 239L771 233L775 235L798 244L813 243L832 255L861 258L873 268L945 288Z"/>
+    <!-- Reflections -->
+    <g id="sunlight" stroke-linecap="round" stroke-width="4" fill="none" stroke="#fff0c1">
+      <path d="M1129 228h57m6 0h17m-102 6h62m10 0h51"/>
+      <path d="M1121 241h16m11 0h60m-86 8h65m8 0h26"/>
+      <path d="M1149 258h63m-93 12h72m-8 10h44"/>
+    </g>
+    <path id="ripples" stroke="#c2e5d5" stroke-width="3" stroke-linecap="round" d="M910 250h53m-1-12h61m27-10h28m161 18h34m-17 24h75m32-3h29M968 276h37"/>
+    <!-- Moored junk -->
+    <g id="boat" transform="translate(1058 251)">
+      <path fill="#307e77" opacity=".55" d="M-68 9H69L32 15H-28Z"/>
+      <path stroke="#0f3a45" stroke-width="3" d="M-24 -8V-93M12-10V-120"/>
+      <path fill="#e2603f" d="M-27-89Q-62-67-65-24L-27-30ZM15-117Q59-94 57-23L15-37Z"/>
+      <path fill="#f4b740" d="M-20-85Q-2-68 2-31L-20-33ZM9-116Q-17-86-5-45L9-40Z"/>
+      <path fill="none" stroke="#9c3519" stroke-width="2" d="M-28-47L-60-40M-28-66L-51-58M16-94L39-86M16-72L50-61M16-53L54-41"/>
+      <path fill="#0f3a45" d="M-75-19Q-6-10 71-20L55-2Q18 8-50 1ZM-42-25H26L38-18H-49Z"/>
+      <path stroke="#f4b740" stroke-width="3" d="M-56-10H51"/>
+    </g>
+    <g id="gulls" fill="none" stroke="#0f3a45" stroke-width="3.5" stroke-linecap="round">
+      <path d="M909 59q11-3 16 6q2-11 14-13"/>
+      <path d="M945 40q9-2 14 6q2-10 13-11"/>
+      <path d="M958 82q6-4 15 3q2-8 11-10"/>
+    </g>
+    <g id="journey">
+      <use href="#flight" stroke="#efa52d" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="6 12" mask="url(#trail)"/>
+      <!-- Plane from the Web logo hover animation, src/components/brand/logo.tsx -->
+      <g id="plane" transform="translate(889 119) rotate(50)">
+        <path fill="#0c918a" d="M39 22.3c2 0 3.6.8 3.6 1.7s-1.6 1.7-3.6 1.7H29.2l-7.6 10.6h-3.9l3.6-10.6h-6.6l-3 3.8H8.4l1.8-5.5-1.8-5.5h3.3l3 3.8h6.6l-3.6-10.6h3.9l7.6 10.6z" transform="scale(1.38) translate(-25 -24)"/>
+      </g>
+    </g>
+    <g id="gleams">
+      <use href="#glint" x="62" y="73" fill="#f4b740"/>
+      <use href="#glint" x="39" y="101" fill="#25b8b3"/>
+      <use href="#glint" x="273" y="217" fill="#f4b740"/>
+      <use href="#glint" x="305" y="201" fill="#e2603f"/>
+      <use href="#glint" x="578" y="205" fill="#1ba6a8"/>
+      <use href="#glint" x="1216" y="244" fill="#fffef8"/>
+      <use href="#glint" x="1274" y="263" fill="#fffef8"/>
+      <use href="#glint" x="952" y="248" fill="#fffef8"/>
+    </g>
+  </g>
+</svg>
