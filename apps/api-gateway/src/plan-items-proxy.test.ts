@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { planItemRoute } from './plan-items-proxy';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { CorrelationMiddleware } from '@wolfari/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PlanItemsProxy, planItemRoute } from './plan-items-proxy';
+import { TripClient } from './trip-client';
 const root = '/api/v1/trips/10000000-0000-4000-8000-000000000001';
 const id = '20000000-0000-4000-8000-000000000001';
 describe('Plan collection Gateway routes', () => {
@@ -19,5 +22,163 @@ describe('Plan collection Gateway routes', () => {
     expect(planItemRoute('POST', root + '/dress-codes')).toBeNull();
     expect(planItemRoute('PATCH', root + '/packing-items')).toBeNull();
     expect(() => planItemRoute('POST', '/api/v1/trips/invalid/packing-items')).toThrow();
+  });
+});
+
+describe('PUT selected-locations/order', () => {
+  const trip = root.split('/').at(-1)!;
+  const actor = '30000000-0000-4000-8000-000000000001';
+  const operation = '40000000-0000-4000-8000-000000000001';
+  const other = 'aa000000-0000-4000-8000-000000000002';
+  const path = root + '/selected-locations/order';
+  const order = { expected_plan_version: 4, location_ids: [other.toUpperCase(), id] };
+  const version = { trip_id: trip, plan_version: 5, export_revision: 8 };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  function setup(
+    options: {
+      method?: string;
+      url?: string;
+      body?: unknown;
+      key?: string | null;
+      auth?: boolean;
+    } = {},
+  ) {
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('TRIP_GRPC_TARGET', '127.0.0.1:3202');
+    vi.stubEnv('GATEWAY_TRIP_SECRET', 't'.repeat(64));
+    const proxy = new PlanItemsProxy(async () => ({ user_id: actor }));
+    const rpc = vi.spyOn(TripClient.prototype, 'call').mockResolvedValue({ version });
+    const request = {
+      method: options.method ?? 'PUT',
+      url: options.url ?? path,
+      headers: {
+        'content-type': 'application/json',
+        ...(options.auth === false ? {} : { authorization: 'Bearer fixture' }),
+        ...(options.key === null ? {} : { 'idempotency-key': options.key ?? operation }),
+      },
+      body: options.body ?? order,
+    } as unknown as IncomingMessage;
+    const end = vi.fn();
+    const response = { setHeader: vi.fn(), end } as unknown as ServerResponse;
+    async function run() {
+      try {
+        expect(proxy.matches(request)).toBe(true);
+        await new Promise<void>((resolve, reject) => {
+          new CorrelationMiddleware().use(request, response, () => {
+            proxy.handle(request, response).then(resolve, reject);
+          });
+        });
+        expect(end).toHaveBeenCalledTimes(1);
+        return { status: response.statusCode, body: JSON.parse(end.mock.calls[0]![0]) };
+      } finally {
+        proxy.close();
+      }
+    }
+    return { run, rpc };
+  }
+
+  it('reserves the named collection action for PUT only', () => {
+    expect(planItemRoute('PUT', path)).toEqual({
+      trip_id: trip,
+      entity_type: 'SELECTED_LOCATION',
+      action: 'REORDER',
+    });
+    for (const method of ['POST', 'GET', 'PATCH', 'DELETE'])
+      expect(planItemRoute(method, path)).toBeNull();
+    expect(planItemRoute('PUT', root + '/selected-locations/' + id)).toBeNull();
+    expect(() => planItemRoute('PUT', root + '/packing-items/order')).toThrow();
+  });
+
+  it('passes normalized IDs in the requested order and returns only the trip version envelope', async () => {
+    const { rpc, run } = setup();
+    const result = await run();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith(
+      'ReorderSelectedLocations',
+      {
+        operation_id: operation,
+        actor_user_id: actor,
+        trip_id: trip,
+        expected_plan_version: 4,
+        location_ids: [other, id],
+      },
+      expect.any(String),
+    );
+    expect(result).toEqual({
+      status: 200,
+      body: { data: version, meta: { correlation_id: rpc.mock.calls[0]![2], export_revision: 8 } },
+    });
+  });
+
+  it.each([
+    { expected_plan_version: 0 },
+    { expected_plan_version: 2147483648 },
+    { expected_plan_version: 1.5 },
+    { expected_plan_version: '4' },
+    { location_ids: null },
+    { location_ids: [] },
+    { location_ids: [id, 7] },
+    { location_ids: [other, other.toUpperCase()] },
+    { location_ids: ['bogus'] },
+    { location_ids: id },
+    { actor_user_id: actor },
+    { trip_id: trip },
+    { position: 1 },
+  ])('rejects %j before calling Trip', async (patch) => {
+    const { run, rpc } = setup({ body: { ...order, ...patch } });
+    expect(await run()).toMatchObject({
+      status: 400,
+      body: { error: { code: 'VALIDATION_FAILED' } },
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { options: { auth: false }, status: 401 },
+    { options: { key: null }, status: 400 },
+    { options: { key: 'bad' }, status: 400 },
+    { options: { method: 'PATCH' }, status: 404 },
+    { options: { url: path + '?position=0' }, status: 400 },
+  ])('returns $status without dispatching $options', async ({ options, status }) => {
+    const { run, rpc } = setup(options);
+    expect((await run()).status).toBe(status);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { code: 'VALIDATION_FAILED', status: 400 },
+    { code: 'PERMISSION_DENIED', status: 403 },
+    { code: 'RESOURCE_NOT_FOUND', status: 404 },
+    { code: 'STATE_CONFLICT', status: 409 },
+    { code: 'IDEMPOTENCY_CONFLICT', status: 409 },
+    { code: 'VERSION_CONFLICT', status: 409 },
+  ])('maps $code to $status and exposes only safe conflict details', async ({ code, status }) => {
+    const { rpc, run } = setup();
+    rpc.mockRejectedValueOnce({
+      details: JSON.stringify({
+        code,
+        details: code === 'VERSION_CONFLICT' ? { plan_version: 9, internal: 'private' } : null,
+      }),
+    });
+    const result = await run();
+    expect(result).toMatchObject({ status, body: { error: { code, retryable: false } } });
+    expect(result.body.error.details).toEqual(
+      code === 'VERSION_CONFLICT' ? { plan_version: 9 } : null,
+    );
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('never reports a cross-trip acknowledgement as a successful reorder', async () => {
+    const { rpc, run } = setup();
+    rpc.mockResolvedValueOnce({ version: { ...version, trip_id: actor } });
+    expect(await run()).toMatchObject({
+      status: 503,
+      body: { error: { code: 'SERVICE_UNAVAILABLE', retryable: true } },
+    });
   });
 });

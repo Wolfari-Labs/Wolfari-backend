@@ -62,6 +62,7 @@ export async function runDressCodeScenarios({ request, query, bearer, tripBody, 
     dress_code_images_write: true,
     packing_write: true,
     locations_write: true,
+    locations_reorder: true,
   });
   const activity = await send('POST', 'activities', {
     title: 'Temple',

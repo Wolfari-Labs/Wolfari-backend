@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
+import { performance } from 'node:perf_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const require = createRequire(import.meta.url);
 const sharp = createRequire(
@@ -424,6 +426,21 @@ export async function runDresscodeWorkflowScenarios({
       5_000,
     );
   }
+  // A VM clock correction can put LIST before the deadline even after the DB
+  // first reports it as due. Retry only an OPEN response for this exact round.
+  async function readClosedRound(item, round) {
+    const limit = performance.now() + 5_000;
+    for (;;) {
+      const snapshot = await read();
+      const current = roundOf(snapshot, item);
+      assert.equal(current.id, round.id);
+      if (current.status !== 'OPEN' || performance.now() >= limit) {
+        assert.equal(current.status, 'CLOSED');
+        return snapshot;
+      }
+      await delay(100);
+    }
+  }
   const active = (state, key) => state.decisions.find((d) => d.scope_key === key && d.active);
   const effective = (state) => state.effective_by_activity[activityId];
   const expectColor = (state, item, index) => {
@@ -504,6 +521,7 @@ export async function runDresscodeWorkflowScenarios({
         version,
         correlationId: randomUUID(),
         changedIds: [],
+        deletedActivityIds: [],
         relevant: true,
         fingerprint: 'a'.repeat(64),
       };
@@ -649,7 +667,7 @@ export async function runDresscodeWorkflowScenarios({
     false,
   );
   await expire(round);
-  state = await read();
+  state = await readClosedRound(nextProposal, round);
   const closed = roundOf(state, nextProposal);
   assert.equal(closed.status, 'CLOSED');
   assert.equal(closed.cutoff_at, closed.closes_at);
@@ -699,7 +717,7 @@ export async function runDresscodeWorkflowScenarios({
   pass(
     'Clothing preview leaves expired rounds, decisions, ballots, manual text, receipts, audit and revisions unchanged',
   );
-  state = await read();
+  state = await readClosedRound(empty, emptyPoll);
   assert.equal(roundOf(state, empty).status, 'CLOSED');
   assert.equal(roundOf(state, empty).tally.COLOR.total_votes, 0);
   conflict(await decide(empty, 0, 1), 'MISSING_QUESTION_RESULT');
@@ -723,7 +741,7 @@ export async function runDresscodeWorkflowScenarios({
   check(await cast(tiePoll, owner, 0), 200);
   check(await cast(tiePoll, late, 1), 200);
   await expire(tiePoll);
-  state = await read();
+  state = await readClosedRound(tie, tiePoll);
   assert.equal(roundOf(state, tie).tally.COLOR.tied, true);
   assert.equal(roundOf(state, tie).tally.GARMENT.tied, true);
   assert.equal(findProposal(state, tie.id).replacement_vote.has_majority, false);

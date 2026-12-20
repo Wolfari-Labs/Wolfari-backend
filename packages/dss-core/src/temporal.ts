@@ -39,27 +39,34 @@ function validateActivities(rows: readonly ValidationActivity[]) {
 function adjacency(rows: readonly ValidationActivity[]) {
   validateActivities(rows);
   const pairs: (Pair & { reason?: string })[] = [];
+  // Positions are global and days can interleave. Keep each day's saved order and
+  // the original indices so Trip and Travel address exactly the same occurrences.
+  const days = new Map<string, number[]>();
+  for (const [index, row] of rows.entries()) {
+    const day = days.get(row.date);
+    if (day) day.push(index);
+    else days.set(row.date, [index]);
+  }
   // A nonlocal inversion makes every intervening adjacency ambiguous, even when its
   // own two timestamps happen to be ordered. Overnight continuity is never implicit.
-  for (let first = 0; first < rows.length;) {
-    let end = first + 1;
-    while (end < rows.length && rows[end].date === rows[first].date) end++;
+  for (const day of days.values()) {
     let maxBefore = -Infinity;
-    const minAfter = Array<number>(end - first + 1).fill(Infinity);
-    for (let i = end - 1; i >= first; i--) {
-      minAfter[i - first] = Math.min(rows[i].startMs ?? Infinity, minAfter[i - first + 1]);
+    const minAfter = Array<number>(day.length + 1).fill(Infinity);
+    for (let i = day.length - 1; i >= 0; i--) {
+      minAfter[i] = Math.min(rows[day[i]].startMs ?? Infinity, minAfter[i + 1]);
     }
-    for (let i = first + 1; i < end; i++) {
-      const a = rows[i - 1],
-        b = rows[i];
+    for (let i = 1; i < day.length; i++) {
+      const from = day[i - 1],
+        to = day[i],
+        a = rows[from],
+        b = rows[to];
       maxBefore = Math.max(maxBefore, a.startMs ?? -Infinity);
       let reason: string | undefined;
-      if (maxBefore > minAfter[i - first]) reason = 'AMBIGUOUS_ORDER';
+      if (maxBefore > minAfter[i]) reason = 'AMBIGUOUS_ORDER';
       else if (a.endMs === null || b.startMs === null) reason = 'MISSING_ACTIVITY_TIME';
       else if (a.endMs > b.startMs) continue; // The overlap scan already accounts for this pair.
-      pairs.push({ from: i - 1, to: i, reason });
+      pairs.push({ from, to, reason });
     }
-    first = end;
   }
   return pairs;
 }

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import pg, { type PoolClient } from 'pg';
@@ -421,12 +422,34 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
   }
 
   async function waitUntilDeadline(roundId: string): Promise<void> {
-    await pool.query(
-      `SELECT pg_sleep(greatest(0,extract(epoch FROM
-        (closes_at-clock_timestamp())))::double precision+0.03)
-       FROM dresscode_v11_rounds WHERE id=$1`,
-      [roundId],
-    );
+    const limit = performance.now() + 5_000;
+    for (;;) {
+      const { rows } = await pool.query<{ remaining_ms: number }>(
+        `SELECT extract(epoch FROM (closes_at-clock_timestamp()))::double precision * 1000
+           AS remaining_ms FROM dresscode_v11_rounds WHERE id=$1`,
+        [roundId],
+      );
+      const remaining = rows[0]!.remaining_ms;
+      if (remaining <= 0) return;
+      expect(performance.now(), `Poll ${roundId} has not reached its deadline`).toBeLessThan(limit);
+      await delay(Math.min(remaining + 30, 250));
+    }
+  }
+
+  async function readClosedRound(work: Workspace, roundId: string): Promise<V11State> {
+    // A VM clock correction can occur between the deadline check and LIST.
+    // Repeat only an OPEN read. Surface command failures and other states immediately.
+    const limit = performance.now() + 5_000;
+    for (;;) {
+      await execute(work, 'LIST');
+      const snapshot = await state(work);
+      const round = snapshot.rounds.find((item) => item.id === roundId)!;
+      if (round.status !== 'OPEN' || performance.now() >= limit) {
+        expect(round.status).toBe('CLOSED');
+        return snapshot;
+      }
+      await delay(100);
+    }
   }
 
   async function initialOfficial(work: Workspace) {
@@ -2394,7 +2417,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       code: 'STATE_CONFLICT',
       details: { reason: 'REPLACEMENT_PENDING' },
     });
-    const firstRound = await open(work, proposed, ['COLOR', 'GARMENT'], 1.2);
+    const firstRound = await open(work, proposed, ['COLOR', 'GARMENT']);
     let snapshot = await state(work);
     const color = option(snapshot, proposed, firstRound, 'COLOR');
     const garment = option(snapshot, proposed, firstRound, 'GARMENT');
@@ -2404,9 +2427,8 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
       code: 'STATE_CONFLICT',
       details: { reason: 'REPLACEMENT_VOTE_OPEN' },
     });
-    await waitUntilDeadline(firstRound);
-    await execute(work, 'LIST');
-    snapshot = await state(work);
+    await expireReplacementRound(work, firstRound);
+    snapshot = await readClosedRound(work, firstRound);
     expect(
       snapshot.proposals.find((item) => item.id === proposed)!.ready_results.COLOR,
     ).toMatchObject({ poll_id: firstRound, total_votes: 2 });
@@ -2530,8 +2552,7 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     await waitUntilDeadline(roundId);
     await leave(work, work.member);
     const afterDeadline = await join(work);
-    await execute(work, 'LIST');
-    snapshot = await state(work);
+    snapshot = await readClosedRound(work, roundId);
     const closed = snapshot.rounds.find((item) => item.id === roundId)!;
     expect(closed.status).toBe('CLOSED');
     expect(new Date(closed.cutoff_at!).getTime()).toBe(new Date(closed.closes_at).getTime());
@@ -3068,13 +3089,13 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     for (const validVotes of [0, 1]) {
       const work = await workspace();
       const proposed = await proposal(work, ['COLOR']);
-      const roundId = await open(work, proposed, ['COLOR'], 0.8);
+      const roundId = await open(work, proposed, ['COLOR']);
       let snapshot = await state(work);
       const selected = option(snapshot, proposed, roundId, 'COLOR');
       if (validVotes) await vote(work, roundId, work.owner, { COLOR: selected });
+      await fixtureDeadline(roundId, 0.1);
       await waitUntilDeadline(roundId);
-      await execute(work, 'LIST');
-      snapshot = await state(work);
+      snapshot = await readClosedRound(work, roundId);
       const closed = snapshot.rounds.find((item) => item.id === roundId)!;
       expect(closed.status).toBe('CLOSED');
       expect(closed.results.COLOR!.total_votes).toBe(validVotes);

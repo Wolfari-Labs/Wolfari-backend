@@ -15,6 +15,15 @@ const id = '10000000-0000-4000-8000-000000000001';
 const validate = (name: string, value: unknown) =>
   ajv.compile({ $ref: '#/components/schemas/' + name, components: spec.components })(value);
 describe('shared Plan collection OpenAPI', () => {
+  it.each(['plan', 'plan-items'])('allows only public attribution in %s location metadata', (name) => {
+    const doc = JSON.parse(readFileSync(resolve(process.cwd(), 'docs/api/' + name + '.openapi.json'), 'utf8'));
+    const valid = ajv.compile(doc.components.schemas.Location.properties.metadata);
+    expect(valid({})).toBe(true);
+    expect(valid({ attribution: '© OpenStreetMap contributors' })).toBe(true);
+    expect(valid({ attribution: [{ text: 'OSM', url: 'https://www.openstreetmap.org' }] })).toBe(true);
+    expect(valid({ categories: ['tourism'] })).toBe(false);
+    expect(valid({ attribution: [{ text: 'OSM' }] })).toBe(false);
+  });
   it('maps all documented collection actions to the actual Gateway router', () => {
     let count = 0;
     for (const [path, item] of Object.entries(spec.paths))
@@ -22,7 +31,7 @@ describe('shared Plan collection OpenAPI', () => {
         expect(planItemRoute(method.toUpperCase(), path.replace(/\{[^}]+\}/g, id))).not.toBeNull();
         count++;
       }
-    expect(count).toBe(7);
+    expect(count).toBe(8);
     for (const name of Object.keys(spec.components.schemas))
       ajv.compile({ $ref: '#/components/schemas/' + name, components: spec.components });
   });

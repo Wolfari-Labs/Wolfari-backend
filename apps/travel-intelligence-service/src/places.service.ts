@@ -14,13 +14,17 @@ import {
 import { createHash } from 'node:crypto';
 import { TravelV1 } from '@wolfari/contracts/grpc';
 import {
+  DEFAULT_BBOX_LIMIT,
   DEFAULT_LIMIT,
   GOOD_SIMILARITY,
   MAX_BBOX_DEGREES,
   MAX_LIMIT,
+  VIEWPORT_LIMIT,
+  catalogReader,
   catalogSnapshot,
   duplicatesCatalog,
   searchCatalog,
+  type CatalogQuery,
   type CatalogPoi,
   type CatalogResult,
 } from './poi-catalog';
@@ -45,6 +49,8 @@ export const PLACE_CATEGORIES: Record<PlaceSearchCategory, string> = {
 const attribution = 'Powered by Geoapify | © OpenStreetMap contributors';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Cached = { payload: PlaceSnapshot[]; fetched_at: Date; expires_at: Date; status: string };
+type ExternalResult = { rows: PlaceSnapshot[]; fetched: Date; stale: boolean; warning?: string };
+type PendingLookup = { result: Promise<ExternalResult>; abort: AbortController; waiters: number };
 
 /**
  * Groups searched when the client sends no `category`. Kept at tourism (the pre-POI-OVERTURE
@@ -74,6 +80,13 @@ export function bboxProblem(
 }
 export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
   const query = request.query?.normalize('NFKC').trim() ?? '';
+  const scope = request.scope;
+  if (
+    (scope !== undefined && scope !== 'viewport' && scope !== 'nationwide') ||
+    (scope === 'viewport' && !request.bbox) ||
+    (scope === 'nationwide' && (request.bbox || !query)) ||
+    (scope && (request.geocode || (request.query !== undefined && [...query].length < 2)))
+  ) throw new Error('VALIDATION_FAILED');
   if (request.bbox && bboxProblem(request.bbox)) throw new Error('VALIDATION_FAILED');
   const bbox = request.bbox
     ? ([
@@ -83,12 +96,13 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
         request.bbox.max_latitude,
       ] as [number, number, number, number])
     : undefined;
-  const lat = request.coordinates?.latitude ?? (bbox ? (bbox[1] + bbox[3]) / 2 : undefined),
-    lon = request.coordinates?.longitude ?? (bbox ? (bbox[0] + bbox[2]) / 2 : undefined);
+  // Coordinates are never read by the nationwide SQL branch. Never supply a city as a bias.
+  const lat = request.coordinates?.latitude ?? (bbox ? (bbox[1] + bbox[3]) / 2 : scope === 'nationwide' ? 0 : undefined),
+    lon = request.coordinates?.longitude ?? (bbox ? (bbox[0] + bbox[2]) / 2 : scope === 'nationwide' ? 0 : undefined);
   const radius = request.radius_m ?? 5000;
   const category = request.category ?? '';
   const groups = placeSearchGroups(category);
-  const limit = request.limit ?? undefined;
+  const limit = request.limit ?? (scope === 'viewport' ? VIEWPORT_LIMIT : undefined);
   if (
     !uuid.test(request.actor_user_id ?? '') ||
     !uuid.test(request.trip_id ?? '') ||
@@ -102,6 +116,7 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     radius > 20000 ||
     !groups ||
     (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT)) ||
+    (scope === 'viewport' && limit! > VIEWPORT_LIMIT) ||
     (request.geocode && query.length < 2) ||
     (request.geocode && bbox)
   )
@@ -110,7 +125,8 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     ...new Set(groups.flatMap((g) => PLACE_CATEGORIES[g].split(',')).filter(Boolean)),
   ];
   return {
-    query: bbox ? '' : query,
+    scope: scope as CatalogQuery['scope'],
+    query: bbox && !scope ? '' : query,
     latitude: Number(lat!.toFixed(4)),
     longitude: Number(lon!.toFixed(4)),
     radius,
@@ -184,37 +200,42 @@ export function sourceAttribution(
 
 @Injectable()
 export class PlacesService {
-  private pending = new Map<
-    string,
-    Promise<{ rows: PlaceSnapshot[]; fetched: Date; stale: boolean; warning?: string }>
-  >();
+  private pending = new Map<string, PendingLookup>();
   private readonly logger = new Logger(PlacesService.name);
   constructor(
     private readonly database: DatabaseProvider,
     private readonly config: ConfigService,
   ) {}
-  async search(request: TravelV1.SearchPlacesRequest): Promise<TravelV1.SearchPlacesResponse> {
+  async search(
+    request: TravelV1.SearchPlacesRequest,
+    signal?: AbortSignal,
+  ): Promise<TravelV1.SearchPlacesResponse> {
+    signal?.throwIfAborted();
     const query = normalizePlaceSearch(request);
-    const limit = query.limit ?? DEFAULT_LIMIT;
+    const limit = query.limit ?? (query.bbox ? DEFAULT_BBOX_LIMIT : DEFAULT_LIMIT);
+    const catalogOnly = Boolean(query.bbox || query.scope);
     // Wolfari catalogue first (not for address geocoding); Geoapify only when it falls short.
     const found: CatalogResult = query.geocode
       ? { snapshot: null, rows: [], truncated: false }
-      : await this.catalog(query);
+      : await this.catalog(query, signal);
+    signal?.throwIfAborted();
     const catalog = found.rows;
     const good = query.query
       ? catalog.filter((p) => p.golden_hit || p.exact || (p.sim ?? 0) >= GOOD_SIMILARITY).length
       : catalog.length;
     const wantsExternal =
       query.geocode ||
-      (!query.bbox && query.geoapify !== '' && (query.query ? good < 3 : good === 0));
-    const external = wantsExternal ? await this.external(query) : null;
+      (!catalogOnly && query.geoapify !== '' && (query.query ? good < 3 : good === 0));
+    const external = wantsExternal ? await this.external(query, signal) : null;
+    signal?.throwIfAborted();
     const secret = this.config.get<string>('PLACE_SELECTION_SECRET') ?? '';
     if (secret.length < 32)
       return {
         data: [],
         meta: {
           status: TravelV1.ProviderStatus.PROVIDER_STATUS_ERROR,
-          provider: 'GEOAPIFY',
+          provider: catalogOnly ? 'WOLFARI' : 'GEOAPIFY',
+          ...(query.scope ? { scope: query.scope } : {}),
           stale: false,
           is_mock: false,
           warnings: ['PROVIDER_NOT_CONFIGURED'],
@@ -239,10 +260,14 @@ export class PlacesService {
       nanos: 0,
     });
     // POI-IMAGES: photos are optional; a storage or batch problem never fails the search.
-    const heroes = await heroImages(this.database, catalog.slice(0, limit).map((poi) => poi.poi_id)).catch((error) => {
+    let photoWarning = false;
+    const heroes = await heroImages(catalogReader(this.database, signal), catalog.slice(0, limit).map((poi) => poi.poi_id)).catch((error) => {
+      signal?.throwIfAborted();
+      photoWarning = true;
       this.logger.warn(`POI photos unavailable: ${error instanceof Error ? error.message : 'error'}`);
       return new Map<string, TravelV1.PlaceImage>();
     });
+    signal?.throwIfAborted();
     const curated: TravelV1.Place[] = catalog.slice(0, limit).map((poi) => {
       const place = catalogSnapshot(poi);
       const golden = !poi.source_dataset || poi.source_dataset === 'golden';
@@ -278,6 +303,7 @@ export class PlacesService {
     const boundary = needsBoundary
       ? await loadConfiguredDssBoundary(this.config.get<string>('DSS_BOUNDARY_DIR')).catch(() => null)
       : null;
+    signal?.throwIfAborted();
     const externalRows = scopeExternalPlaces(
       external?.rows ?? [],
       query.dssRegions,
@@ -311,7 +337,13 @@ export class PlacesService {
         fetched_at: place.fetched_at ? timestamp(new Date(place.fetched_at)) : undefined,
       }));
     const data = [...curated, ...extra];
-    const warning = external?.warning ?? (needsBoundary && !boundary ? 'DSS_BOUNDARY_UNAVAILABLE' : undefined);
+    const warnings = [
+      ...(external?.warning ? [external.warning] : []),
+      ...(needsBoundary && !boundary ? ['DSS_BOUNDARY_UNAVAILABLE'] : []),
+      ...(!query.geocode && !found.snapshot && (catalogOnly || !external?.rows.length && !external?.warning)
+        ? ['POI_CATALOG_UNAVAILABLE'] : []),
+      ...(photoWarning ? ['POI_IMAGES_UNAVAILABLE'] : []),
+    ];
     const fetched =
       extra.length || !curated.length
         ? (external?.fetched ?? new Date())
@@ -321,19 +353,20 @@ export class PlacesService {
       meta: {
         status: data.length
           ? TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS
-          : warning
+          : warnings.length
             ? TravelV1.ProviderStatus.PROVIDER_STATUS_ERROR
             : TravelV1.ProviderStatus.PROVIDER_STATUS_NO_RESULT,
         provider:
           curated.length && extra.length
             ? 'WOLFARI+GEOAPIFY'
-            : curated.length
+            : curated.length || catalogOnly
               ? 'WOLFARI'
               : 'GEOAPIFY',
         fetched_at: timestamp(fetched),
         stale: extra.length > 0 && external?.stale === true,
         is_mock: false,
-        warnings: warning ? [warning] : [],
+        warnings,
+        ...(query.scope ? { scope: query.scope } : {}),
         attribution: sourceAttribution(
           curated.some((place) => place.source_dataset === 'overture'),
           extra.length > 0,
@@ -345,36 +378,56 @@ export class PlacesService {
     };
   }
   /** Catalogue failure (e.g. migrations missing) degrades to the Geoapify-only behaviour. */
-  private async catalog(query: ReturnType<typeof normalizePlaceSearch>): Promise<CatalogResult> {
+  private async catalog(
+    query: ReturnType<typeof normalizePlaceSearch>,
+    signal?: AbortSignal,
+  ): Promise<CatalogResult> {
     try {
-      return await searchCatalog(this.database, query);
+      return await searchCatalog(catalogReader(this.database, signal), query, signal);
     } catch (error) {
+      signal?.throwIfAborted();
       this.logger.warn(
         `POI_CATALOG_UNAVAILABLE ${error instanceof Error ? error.message.slice(0, 120) : ''}`,
       );
       return { snapshot: null, rows: [] as CatalogPoi[], truncated: false };
     }
   }
-  private async external(query: ReturnType<typeof normalizePlaceSearch>) {
+  private async external(query: ReturnType<typeof normalizePlaceSearch>, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     const key = createHash('sha256').update(JSON.stringify(query)).digest('hex');
-    let promise = this.pending.get(key);
-    if (!promise) {
-      promise = this.load(key, query);
-      this.pending.set(key, promise);
+    let pending = this.pending.get(key);
+    if (!pending) {
+      const abort = new AbortController();
+      pending = { result: this.load(key, query, abort.signal), abort, waiters: 0 };
+      this.pending.set(key, pending);
     }
+    const job = pending;
+    job.waiters++;
+    let cancel: (() => void) | undefined;
     try {
-      return await promise;
+      if (!signal) return await job.result;
+      return await new Promise<ExternalResult>((resolve, reject) => {
+        cancel = () => reject(signal.reason);
+        signal.addEventListener('abort', cancel, { once: true });
+        job.result.then(resolve, reject);
+        if (signal.aborted) cancel();
+      });
     } finally {
-      if (this.pending.get(key) === promise) this.pending.delete(key);
+      if (cancel) signal?.removeEventListener('abort', cancel);
+      if (--job.waiters === 0) {
+        if (this.pending.get(key) === job) this.pending.delete(key);
+        if (signal?.aborted) job.abort.abort();
+      }
     }
   }
-  private async load(key: string, query: ReturnType<typeof normalizePlaceSearch>) {
+  private async load(key: string, query: ReturnType<typeof normalizePlaceSearch>, signal: AbortSignal) {
     const cached = (
-      await this.database.query<Cached>(
+      await catalogReader(this.database, signal).query<Cached>(
         "SELECT payload,fetched_at,expires_at,status FROM provider_cache WHERE provider='GEOAPIFY' AND data_type='PLACES' AND canonical_key=$1",
         [key],
       )
     ).rows[0];
+    signal.throwIfAborted();
     if (cached && cached.expires_at > new Date())
       return { rows: cached.payload, fetched: cached.fetched_at, stale: false };
     try {
@@ -389,6 +442,7 @@ export class PlacesService {
         usage_day=EXCLUDED.usage_day,last_call_at=EXCLUDED.last_call_at
         WHERE (provider_usage.usage_day<>EXCLUDED.usage_day OR provider_usage.calls<1000)
           AND provider_usage.last_call_at<=clock_timestamp()-interval '500 milliseconds' RETURNING calls`);
+      signal.throwIfAborted();
       if (!permit.rowCount) throw new Error('PROVIDER_RATE_LIMITED');
       const url = new URL(
         query.geocode
@@ -410,7 +464,10 @@ export class PlacesService {
         );
         if (query.query) url.searchParams.set('name', query.query);
       }
-      const response = await fetch(url, { signal: AbortSignal.timeout(5000), redirect: 'error' });
+      const response = await fetch(url, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        redirect: 'error',
+      });
       if (!response.ok)
         throw new Error(
           response.status === 429
@@ -421,6 +478,7 @@ export class PlacesService {
         );
       const fetched = new Date();
       const rows = geoapifyPlaces(await response.json(), fetched.toISOString());
+      signal.throwIfAborted();
       await this.database.query(
         `INSERT INTO provider_cache(provider,data_type,canonical_key,payload,status,fetched_at,expires_at)
         VALUES('GEOAPIFY','PLACES',$1,$2::jsonb,$3,$4,$5) ON CONFLICT(provider,data_type,canonical_key) DO UPDATE
@@ -435,6 +493,7 @@ export class PlacesService {
       );
       return { rows, fetched, stale: false };
     } catch (error) {
+      signal.throwIfAborted();
       const code =
         error instanceof Error && /^PROVIDER_[A-Z_]+$/.test(error.message)
           ? error.message

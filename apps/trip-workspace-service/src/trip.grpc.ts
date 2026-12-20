@@ -186,6 +186,11 @@ export class TripGrpcController implements TripV1.TripServiceController {
     const id = this.authorize('SaveSelectedLocation', metadata);
     return this.execute(() => this.locations.mutate(request, false, id));
   }
+  reorderSelectedLocations(request: TripV1.ReorderSelectedLocationsRequest, metadata?: Metadata) {
+    const id = this.authorize('ReorderSelectedLocations', metadata);
+    return this.execute(() => this.locations.reorder(request, id));
+  }
+
   deleteSelectedLocation(request: TripV1.DeleteSelectedLocationRequest, metadata?: Metadata) {
     const id = this.authorize('DeleteSelectedLocation', metadata);
     return this.execute(() => this.locations.mutate(request, true, id));

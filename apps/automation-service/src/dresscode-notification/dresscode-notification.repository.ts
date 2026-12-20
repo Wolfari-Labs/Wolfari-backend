@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
+import { LOCK_ACTIVITY_REMINDER_DELETE } from '../delivery/activity-reminder-lock';
 import {
   DRESSCODE_NOTIFICATION_CONSUMER as consumer,
   InvalidDresscodeNotificationEvent,
@@ -41,6 +42,19 @@ export class DresscodeNotificationRepository {
         if (old.result?.event_hash !== event.fingerprint)
           throw new InvalidDresscodeNotificationEvent();
         return 'DUPLICATE' as const;
+      }
+      if (event.deletedActivityIds.length) {
+        await client.query(LOCK_ACTIVITY_REMINDER_DELETE, [event.tripId, event.deletedActivityIds]);
+        // The delivery worker locks and rechecks status and claim_owner before sending.
+        // A delayed delete must not cancel a reminder from the same or a newer revision.
+        await client.query(
+          `UPDATE reminders
+           SET status='CANCELLED', cancelled_at=COALESCE(cancelled_at,clock_timestamp()),
+               claim_owner=NULL, claim_until=NULL, updated_at=clock_timestamp()
+           WHERE trip_id=$1 AND type='ACTIVITY' AND source_id=ANY($2::text[])
+             AND source_revision < $3 AND status IN ('PENDING','PROCESSING')`,
+          [event.tripId, event.deletedActivityIds, event.version],
+        );
       }
       if (cancelledSources.length) {
         await client.query(

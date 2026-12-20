@@ -137,6 +137,8 @@ jobs:
         env:
           VITE_REQUIRE_VERIFIED_EMAIL: 'true'
           VITE_DATA_MODE: api
+          VITE_TRAVEL_DSS_OPTIMIZE: 'true'
+          VITE_TRAVEL_DSS_VALIDATE: 'true'
           VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
         run: |
           set -euo pipefail

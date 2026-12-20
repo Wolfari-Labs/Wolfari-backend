@@ -62,7 +62,11 @@ export interface ProviderMetadata {
     | string
     | undefined;
   /** More POIs in the map frame than `limit`. */
-  bbox_truncated?: boolean | undefined;
+  bbox_truncated?:
+    | boolean
+    | undefined;
+  /** Travel confirms the explicit Places search scope it applied. */
+  scope?: string | undefined;
 }
 
 export interface ProviderAttribution {
@@ -204,10 +208,14 @@ export interface SearchPlacesRequest {
   geocode?:
     | boolean
     | undefined;
-  /** POI-OVERTURE: when set, radius_m and query are ignored. */
+  /** Legacy bbox ignores radius and text. viewport also filters by name. */
   bbox?: BoundingBox | undefined;
   limit?: number | undefined;
-  dss_region_codes?: string[] | undefined;
+  dss_region_codes?:
+    | string[]
+    | undefined;
+  /** viewport or nationwide, catalog only. Omit for legacy search. */
+  scope?: string | undefined;
 }
 
 export interface SearchPlacesResponse {

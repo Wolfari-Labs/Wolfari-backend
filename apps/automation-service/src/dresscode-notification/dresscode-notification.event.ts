@@ -32,7 +32,34 @@ export interface DresscodeNotificationEvent {
   changedIds: string[];
   relevant: boolean;
   fingerprint: string;
+  deletedActivityIds: readonly string[];
 }
+
+type PlanChange = { type: string; id: string; action: string };
+type Tombstone = { type: string; id: string; source_version: number };
+
+// A removed dress code, a reordered activity or a tombstone alone cannot cancel a reminder.
+// Ignore contradictory evidence for that ID while preserving independent dresscode effects.
+function deletedActivities(
+  changes: readonly PlanChange[],
+  tombstones: readonly Tombstone[],
+  version: number,
+): string[] {
+  const deleted = new Set<string>();
+  const keep = new Set<string>();
+  for (const change of changes) {
+    if (change.type !== 'ACTIVITY') continue;
+    (change.action === 'DELETE' ? deleted : keep).add(recipientUuid(change.id));
+  }
+  if (!deleted.size) return [];
+  const confirmed = new Set<string>();
+  for (const row of tombstones) {
+    if (row.type !== 'ACTIVITY') continue;
+    (row.source_version === version ? confirmed : keep).add(recipientUuid(row.id));
+  }
+  return [...deleted].filter((id) => confirmed.has(id) && !keep.has(id)).sort();
+}
+
 export function dresscodeNotificationEvent(value: unknown): DresscodeNotificationEvent {
   try {
     const event = parseEventForConsume(value);
@@ -42,11 +69,7 @@ export function dresscodeNotificationEvent(value: unknown): DresscodeNotificatio
       event.aggregate_type !== 'Plan'
     )
       throw new InvalidDresscodeNotificationEvent();
-    const changed = event.payload.changed_entities as {
-      type: string;
-      id: string;
-      action: string;
-    }[];
+    const changed = event.payload.changed_entities as PlanChange[];
     const projection = {
       eventId: recipientUuid(event.event_id),
       tripId: recipientUuid(event.trip_id),
@@ -71,6 +94,11 @@ export function dresscodeNotificationEvent(value: unknown): DresscodeNotificatio
           ]),
         )
         .digest('hex'),
+      // Keep the historical fingerprint input byte-for-byte unchanged for inbox replays.
+      deletedActivityIds:
+        event.payload.source_version === projection.version
+          ? deletedActivities(changed, event.payload.tombstones as Tombstone[], projection.version)
+          : [],
     };
   } catch {
     throw new InvalidDresscodeNotificationEvent();

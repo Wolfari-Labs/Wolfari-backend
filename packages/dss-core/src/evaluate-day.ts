@@ -325,12 +325,20 @@ export function renderDay(
     unplaced: counts.unplaced,
   };
   const order = [...best.seq.order];
-  // Preserve even unscheduled existing rows in logical global ordering for Apply.
-  for (const { v, i } of visits)
-    if (v.identity.activity_id && !order.includes(i)) {
-      const next = order.findIndex((j) => j > i);
-      order.splice(next === -1 ? order.length : next, 0, i);
+  // A scheduled visit can move ahead of an earlier fixed appointment. Reinsert
+  // missing rows only after the previous protected row, even across midnight.
+  let firstSlot = 0;
+  for (const { v, i } of visits) {
+    if (!v.identity.activity_id || best.seq.active.has(i)) continue;
+    const slot = order.indexOf(i, firstSlot);
+    if (slot >= 0) {
+      firstSlot = slot + 1;
+      continue;
     }
+    while (firstSlot < order.length && order[firstSlot] < i) firstSlot++;
+    order.splice(firstSlot, 0, i);
+    firstSlot++;
+  }
   const warnings = best.hard.map((n) => note(n.reason, n.indices, n.evidence));
   const unchecked = best.unknown.map((n) => note(n.reason, n.indices, n.evidence));
   let resulting: Assessment = { ...proposal };

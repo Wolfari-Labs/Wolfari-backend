@@ -182,7 +182,12 @@ describe('Gateway clients that check their target late, in container network mod
     type Rpc = (input: object, correlation: string, name?: string) => Promise<unknown>;
     // Started one at a time, so no rejection is left unhandled while another is awaited.
     const calls = [
-      () => (places as unknown as { search: Rpc }).search({}, 'c'),
+      () =>
+        (
+          places as unknown as {
+            search: (input: object, correlation: string, signal: AbortSignal) => Promise<unknown>;
+          }
+        ).search({}, 'c', new AbortController().signal),
       () => (travel as unknown as { getRoute: Rpc }).getRoute({}, 'c', 'GetRoute'),
       () => (travel as unknown as { getRoute: Rpc }).getRoute({}, 'c', 'GetWeather'),
     ];

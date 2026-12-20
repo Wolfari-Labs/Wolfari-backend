@@ -130,6 +130,34 @@ describe('day evaluation and bounded scheduling', () => {
     expect(r.ordered_occurrence_ids).toEqual(['m', 'visit', 'barrier', 'later']);
     expect(r.unchecked_constraints.some((n) => n.reason === 'UNTIMED_CONTEXT_BARRIER')).toBe(true);
   });
+  it.each(['ORDER_ONLY', 'ORDER_AND_TIME'] as const)(
+    'preserves fixed appointments and unplaced rows when a later visit moves ahead in %s',
+    (applyMode) => {
+      const d = setup([
+        visit('overnight', 0, { requested: false, interval: range(-20, 15), hours: null }),
+        visit('fixed', 1, { interval: range(120, 180) }),
+        visit('missing', 2, { node: null, unavailableReason: 'MISSING_COORDINATE' }),
+        visit('unknown', 3, { taxonomy: 'cave', savedMinutes: null }),
+        visit('early', 4, { savedMinutes: 30 }),
+      ]);
+      const r = solveRouteDay({ ...d, applyMode }).result;
+      expect(r.ordered_occurrence_ids).toEqual([
+        'overnight',
+        'early',
+        'fixed',
+        'missing',
+        'unknown',
+      ]);
+      expect(r.outcomes.map((o) => o.status)).toEqual([
+        'RETAINED_FIXED',
+        'UNPLACED',
+        'UNPLACED',
+        'SCHEDULED_CHECKED',
+      ]);
+      expect(r.outcomes[0].timing?.starts_at).toBe(new Date(range(120, 180).startMs).toISOString());
+      expect(r.resulting_plan_assessment.feasibility).toBe('INDETERMINATE');
+    },
+  );
   it('honors inbound/outbound anchor routes, distinguishes missing anchors from unprovided ones', () => {
     const d = setup([visit('x', 0)]);
     d.startAnchor = 1;

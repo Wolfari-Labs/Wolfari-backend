@@ -174,8 +174,9 @@ export async function pinDssCatalog(
       return inputs.map(({ occurrenceId, facts: saved }) => {
         const live = saved.canonical_key ? (catalog.get(saved.canonical_key) ?? null) : null;
         const merged = resolveFacts(saved, live);
-        const protectedPoint =
-          saved.coordinates.origin !== 'PROVIDER' && saved.coordinates.value !== null;
+        // A user can deliberately clear a pin. Do not recover a provider region by identity.
+        const protectedPoint = saved.coordinates.origin === 'USER_OVERRIDE' ||
+          (saved.coordinates.origin === 'LEGACY_UNVERIFIED' && saved.coordinates.value !== null);
         const userRegion = saved.region.origin === 'USER_OVERRIDE';
         const mayBorrow = !protectedPoint && !userRegion;
         const oldRegion = (!protectedPoint || userRegion) && supportedRegion(saved, boundary);

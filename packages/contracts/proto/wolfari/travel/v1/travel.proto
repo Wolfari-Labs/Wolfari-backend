@@ -47,6 +47,7 @@ message ProviderMetadata {
   string snapshot_id = 8;
   string data_release = 9;
   bool bbox_truncated = 10; // More POIs in the map frame than `limit`.
+  optional string scope = 11; // Travel confirms the explicit Places search scope it applied.
 }
 message ProviderAttribution { string text = 1; string url = 2; }
 message Place {
@@ -115,9 +116,10 @@ message SearchPlacesRequest {
   string trip_id = 5;
   string category = 6;
   bool geocode = 7;
-  BoundingBox bbox = 8; // POI-OVERTURE: when set, radius_m and query are ignored.
+  BoundingBox bbox = 8; // Legacy bbox ignores radius and text. viewport also filters by name.
   optional int32 limit = 9;
   repeated string dss_region_codes = 10;
+  optional string scope = 11; // viewport or nationwide, catalog only. Omit for legacy search.
 }
 message SearchPlacesResponse {
   repeated Place data = 1;

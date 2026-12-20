@@ -534,6 +534,42 @@ describe('typed Dresscode context synchronization on isolated PostgreSQL', () =>
     );
   });
 
+  it.each(['CONTEXT_CHANGED', 'SET_SESSION'])(
+    'uses the committed Plan version for %s when transaction start times are reversed',
+    async (action) => {
+      const work = await workspace();
+      const previous = randomUUID();
+      const current = randomUUID();
+      // now() is fixed at BEGIN. Pin the inversion in one statement so the test does
+      // not depend on worker scheduling or elapsed time on the Docker host.
+      await transaction(async (client) => {
+        await client.query('UPDATE trips SET plan_version=3 WHERE id=$1', [work.tripId]);
+        await client.query(
+          `INSERT INTO trip_audit_logs(id,trip_id,actor_user_id,action,entity_type,entity_id,
+             from_version,to_version,details,correlation_id,occurred_at)
+           VALUES ($1,$3,$4,$5,'DRESS_CODE',$6,1,2,$7,$8,now()),
+                  ($2,$3,$4,$5,'DRESS_CODE',$6,2,3,$7,$9,now()-interval '1 second')`,
+          [
+            previous,
+            current,
+            work.tripId,
+            work.owner,
+            'DRESSCODE_V11_' + action,
+            action === 'SET_SESSION' ? work.activityIds[0] : work.tripId,
+            JSON.stringify({ schema_version: 2, effective_changed: true }),
+            randomUUID(),
+            randomUUID(),
+          ],
+        );
+      });
+      const latest = await notices.get({ tripId: work.tripId, sourceVersion: 3 });
+      expect(latest.notifications).toMatchObject([{ source_id: current }]);
+      expect(latest.cancelled_source_ids).toEqual([previous]);
+      expect(await allowed(work, current)).toBe(true);
+      expect(await allowed(work, previous)).toBe(false);
+    },
+  );
+
   it.each(['context', 'decision', 'session'])(
     'retires a delayed context notice after a later meaningful %s change',
     async (next) => {

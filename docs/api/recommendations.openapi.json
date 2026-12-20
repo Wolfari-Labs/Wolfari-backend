@@ -13,9 +13,6 @@
   "security": [
     {
       "bearer": []
-    },
-    {
-      "cookie": []
     }
   ],
   "paths": {
@@ -208,6 +205,18 @@
     "/api/v1/recommendations/{id}/ignore": {
       "post": {
         "operationId": "ignoreRecommendation",
+        "description": "Dismiss a preview explicitly. For route order, only its requester or a trip editor can dismiss it.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "name": "id",
@@ -254,6 +263,9 @@
             "$ref": "#/components/responses/Error"
           },
           "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
             "$ref": "#/components/responses/Error"
           },
           "404": {
@@ -410,61 +422,7 @@
         }
       },
       "RouteOrderRecommendation": {
-        "allOf": [
-          {
-            "$ref": "./travel-dss.openapi.json#/components/schemas/Preview"
-          },
-          {
-            "type": "object",
-            "required": ["id", "type", "status", "can_apply"],
-            "properties": {
-              "id": {
-                "type": "string",
-                "format": "uuid"
-              },
-              "type": {
-                "const": "ROUTE_ORDER"
-              },
-              "status": {
-                "enum": ["PREVIEWED", "APPLIED", "REJECTED", "EXPIRED"]
-              },
-              "can_apply": {
-                "type": "boolean"
-              },
-              "applied": {
-                "type": "object",
-                "properties": {
-                  "outcome": {
-                    "enum": ["NO_CHANGE", "APPLIED"]
-                  },
-                  "item_ids": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "created": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "required": ["candidate_visit_id", "activity_id"],
-                      "properties": {
-                        "activity_id": {
-                          "type": "string",
-                          "format": "uuid"
-                        },
-                        "candidate_visit_id": {
-                          "type": "string",
-                          "format": "uuid"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "$ref": "./travel-dss.openapi.json#/components/schemas/Preview"
       }
     }
   }

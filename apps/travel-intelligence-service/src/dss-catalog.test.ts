@@ -148,6 +148,17 @@ describe('DSS boundary + pinned catalog (TEST_FIXTURE)', () => {
     expect(result.resolvedRegion).toBeNull();
     expect(result.facts).toEqual(a);
   });
+  it('does not restore a cleared user pin or its region from a fresh catalog', async () => {
+    const catalog = await pinDssCatalog(storage(fixture()).db, boundary);
+    const saved = fixture();
+    saved.coordinates = { ...unknown, origin: 'USER_OVERRIDE' };
+    saved.region = unknown;
+    const [result] = await catalog.resolve([{ occurrenceId: 'cleared', facts: saved }]);
+    expect(result.facts.coordinates).toEqual(saved.coordinates);
+    expect(result.facts.region.value).toBeNull();
+    expect(result.resolvedRegion).toBeNull();
+    expect(result.regionSource).toBe('UNRESOLVED');
+  });
   it('rejects mismatched identities and unavailable/pruned snapshots', async () => {
     const malformed = fixture();
     malformed.canonical_key = 'wrong';

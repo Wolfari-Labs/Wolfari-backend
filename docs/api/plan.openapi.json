@@ -1958,6 +1958,25 @@
           },
           "metadata": {
             "type": "object",
+            "properties": {
+              "attribution": {
+                "oneOf": [
+                  { "type": "string" },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["text", "url"],
+                      "properties": {
+                        "text": { "type": "string" },
+                        "url": { "type": "string" }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
             "additionalProperties": false
           },
           "planning_facts": {
@@ -2238,6 +2257,10 @@
               },
               "locations_write": {
                 "type": "boolean"
+              },
+              "locations_reorder": {
+                "type": "boolean",
+                "description": "True when the trip service supports a separate persisted order for selected locations."
               },
               "dress_code_images_write": {
                 "type": "boolean"

@@ -27,6 +27,7 @@ import {
 } from './plan.projection';
 import { isPlanEditor } from './plan.service';
 import { insertPlanUpdated } from './plan.events';
+import { movedPinFacts } from './dss-selection';
 
 export type ItemKind = 'DRESS_CODE' | 'PACKING_ITEM' | 'SELECTED_LOCATION';
 export type ItemAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'COMPLETE';
@@ -50,7 +51,7 @@ const packingFields = [
 ];
 const locationFields = ['name', 'address', 'latitude', 'longitude', 'attribution'];
 const locationColumns =
-  'id,trip_id,name,address,latitude::text,longitude::text,provider,provider_place_id,source,opening_hours,fetched_at,metadata';
+  'id,trip_id,name,address,latitude::text,longitude::text,provider,provider_place_id,source,opening_hours,fetched_at,metadata,planning_facts';
 const dressColumns =
   "id,trip_id,scope_type,to_char(plan_date,'YYYY-MM-DD') AS plan_date,activity_id,label,description,public_description,reference_image_key,source";
 const packingColumns =
@@ -256,6 +257,11 @@ export class PlanItemsService {
       if (kind === 'SELECTED_LOCATION') {
         if (action !== 'DELETE' && (merged.latitude == null) !== (merged.longitude == null))
           return fail('VALIDATION_FAILED', 400);
+        if (action === 'UPDATE' && existing &&
+            (Object.hasOwn(fields, 'latitude') || Object.hasOwn(fields, 'longitude'))) {
+          const facts = movedPinFacts(existing, merged.latitude ?? null, merged.longitude ?? null);
+          if (facts) fields.planning_facts = JSON.stringify(facts);
+        }
         if (
           action === 'DELETE' &&
           (
@@ -332,8 +338,13 @@ export class PlanItemsService {
         );
       else {
         const keys = Object.keys(fields);
+        // Only attribution is editable. Keep provider categories used by the DSS snapshot.
+        const assignments = keys.map((key, index) => {
+          const value = '$' + (index + 3);
+          return key === 'metadata' ? 'metadata=metadata || ' + value + '::jsonb' : key + '=' + value;
+        });
         await client.query(
-          `UPDATE ${table} SET ${keys.map((key, i) => `${key}=$${i + 3}`).join(',')},updated_at=now() WHERE id=$1 AND trip_id=$2`,
+          `UPDATE ${table} SET ${assignments.join(',')},updated_at=now() WHERE id=$1 AND trip_id=$2`,
           [id, tripId, ...Object.values(fields)],
         );
       }

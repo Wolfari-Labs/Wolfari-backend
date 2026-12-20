@@ -72,6 +72,9 @@ function harness(
     if (sql.includes('AS valid')) return { rows: [{ valid: true }], rowCount: 1 };
     if (sql.includes('FROM dress_codes') || sql.includes('FROM packing_items'))
       return { rows: [row], rowCount: 1 };
+    if (sql.includes('FROM selected_locations'))
+      return { rows: [{ ...row, latitude: '16.060000', longitude: '108.240000', provider: 'WOLFARI',
+        source: 'PROVIDER', provider_place_id: 'fixture-place', opening_hours: null, metadata: {}, fetched_at: null }], rowCount: 1 };
     if (sql.startsWith('INSERT INTO dress_codes') || sql.startsWith('INSERT INTO packing_items'))
       return { rows: [{ id: item }], rowCount: 1 };
     if (sql.startsWith('UPDATE trips SET'))
@@ -85,6 +88,42 @@ function harness(
   return { service: new PlanItemsService(db as unknown as DatabaseProvider), query };
 }
 describe('shared Plan collections', () => {
+  it('patches attribution without replacing the location category or other provider data', async () => {
+    const { service, query } = harness();
+    const attribution = [{ text: 'OpenStreetMap', url: 'https://www.openstreetmap.org/copyright' }];
+    await service.mutate({
+      ...command, item_id: item, entity_type: 'SELECTED_LOCATION', action: 'UPDATE',
+      fields_json: JSON.stringify({ attribution }),
+    }, operation);
+    const update = query.mock.calls.find(([sql]) =>
+      sql.startsWith('UPDATE selected_locations')) as unknown as [string, unknown[]];
+    expect(update[0]).toContain('metadata=metadata || $3::jsonb');
+    expect(JSON.parse(String(update[1][2]))).toEqual({ attribution });
+    expect(update[0]).not.toContain('planning_facts=');
+  });
+  it.each([
+    [{ name: 'Another label' }, false],
+    [{ latitude: '16.06', longitude: '108.2400' }, false],
+    [{ latitude: '21.03', longitude: '105.85' }, true],
+    [{ latitude: null, longitude: null }, true],
+  ] as const)('writes planning facts in the same UPDATE only when the pin changes %j', async (fields, changed) => {
+    const { service, query } = harness();
+    await service.mutate({
+      ...command, item_id: item, entity_type: 'SELECTED_LOCATION', action: 'UPDATE',
+      fields_json: JSON.stringify(fields),
+    }, operation);
+    const updates = query.mock.calls.filter(([sql]) =>
+      sql.startsWith('UPDATE selected_locations')) as unknown as [string, unknown[]][];
+    expect(updates).toHaveLength(1);
+    const [sql, args] = updates[0]!;
+    expect(sql.includes('planning_facts=')).toBe(changed);
+    if (changed) {
+      const facts = JSON.parse(String(args.at(-1)));
+      expect(facts.coordinates.origin).toBe('USER_OVERRIDE');
+      expect(facts.coordinates.value?.latitude ?? null).toBe(args[2] === null ? null : Number(args[2]));
+      expect(facts.canonical_key).toBe('fixture-place');
+    }
+  });
   it('protects active workflow mirrors from generic dresscode writes', async () => {
     for (const action of ['UPDATE', 'DELETE']) {
       const { service, query } = harness({}, undefined, true, true);

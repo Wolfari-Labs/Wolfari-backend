@@ -1,4 +1,4 @@
-import { DssRouteService, routeReceiptView } from './dss-route.service';
+import { DssRouteService, ignoreRouteIfPresent } from './dss-route.service';
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { TravelV1, TripV1 } from '@wolfari/contracts/grpc';
@@ -531,10 +531,12 @@ export class RecommendationService {
     const actor = uuid(raw.actor_user_id),
       recommendationId = uuid(raw.recommendation_id);
     return this.database.withTransaction(async (client) => {
+      const route = await ignoreRouteIfPresent(client, recommendationId, actor);
+      if (route) return route;
       const receipt =
         (
           await client.query<ReceiptRow>(
-            `SELECT ${RECEIPT_COLUMNS} FROM recommendation_receipts WHERE id=$1 FOR UPDATE`,
+            `SELECT ${RECEIPT_COLUMNS} FROM recommendation_receipts WHERE id=$1 AND recommendation_type<>'ROUTE_ORDER' FOR UPDATE`,
             [recommendationId],
           )
         ).rows[0] ?? fail('RESOURCE_NOT_FOUND', 404);
@@ -553,7 +555,6 @@ export class RecommendationService {
               )
             ).rows[0]!
           : receipt;
-      if (row.recommendation_type === 'ROUTE_ORDER') return routeReceiptView(row, editor);
       return projectRecommendation(row, editor);
     });
   }
