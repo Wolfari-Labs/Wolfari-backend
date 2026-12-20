@@ -10,6 +10,13 @@ const ACTIONS = [
   'DRESSCODE_V11_SET_SESSION',
   'DRESSCODE_V11_CONTEXT_CHANGED',
 ];
+// Plan revisions advance under the Trip lock. occurred_at defaults to the
+// transaction start, which can precede a transaction that commits first.
+// Keep the historical tie-break for equal or missing revisions.
+const NEWER_AUDIT = `CASE WHEN newer.to_version <> a.to_version
+  THEN newer.to_version > a.to_version
+  ELSE (newer.occurred_at,newer.id) > (a.occurred_at,a.id) END`;
+
 // A copied, unchanged attribute retains its confirmation source when its aggregate is replaced.
 const CURRENT = `CASE a.action
   WHEN 'DRESSCODE_V11_DECIDE' THEN EXISTS(
@@ -25,13 +32,13 @@ const CURRENT = `CASE a.action
     AND NOT EXISTS(SELECT 1 FROM trip_audit_logs newer
       WHERE newer.trip_id=a.trip_id AND newer.entity_id=a.entity_id AND newer.action=a.action
         AND newer.details->>'effective_changed'='true'
-        AND (newer.occurred_at,newer.id)>(a.occurred_at,a.id))
+        AND (${NEWER_AUDIT}))
   WHEN 'DRESSCODE_V11_CONTEXT_CHANGED' THEN a.details->>'effective_changed'='true'
     AND NOT EXISTS(SELECT 1 FROM trip_audit_logs newer
       WHERE newer.trip_id=a.trip_id
         AND newer.action IN ('DRESSCODE_V11_CONTEXT_CHANGED','DRESSCODE_V11_DECIDE','DRESSCODE_V11_SET_SESSION')
         AND (newer.action<>'DRESSCODE_V11_SET_SESSION' OR newer.details->>'effective_changed'='true')
-        AND (newer.occurred_at,newer.id)>(a.occurred_at,a.id))
+        AND (${NEWER_AUDIT}))
   ELSE false END`;
 
 export async function typedDresscodeSourceAllowed(

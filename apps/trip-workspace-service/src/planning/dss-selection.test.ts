@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Coordinates, Field, Hours, PlanningFacts, Region } from '@wolfari/dss-core';
 import type { QueryClient } from '../trip-common';
-import { savedPlanningFacts } from './dss-selection';
+import { movedPinFacts, savedPlanningFacts } from './dss-selection';
 import {
   projectLocation,
   readPlanLists,
@@ -81,6 +81,28 @@ function occurrence(id: string, startsAt: string): ActivityRow {
 }
 
 describe('DSS selection compatibility with the Dresscode integration', () => {
+  it('stores only a real move as a user override and invalidates the former polygon', () => {
+    const original = facts();
+    const row = location({ planning_facts: original });
+    expect(movedPinFacts(row, '16.06', '108.240000')).toBeUndefined();
+    const moved = movedPinFacts(row, '21.030000', '105.850000')!;
+    expect(moved.coordinates).toMatchObject({
+      origin: 'USER_OVERRIDE', status: 'UNKNOWN', evidence: null,
+      value: { latitude: 21.03, longitude: 105.85, quality: 'USER_REPORTED', pileup: false },
+    });
+    expect(moved.region.value).toBeNull();
+    expect(moved.canonical_key).toBe(original.canonical_key);
+    expect(moved.duration_minutes).toEqual(original.duration_minutes);
+    expect(moved.hours).toEqual(original.hours);
+    expect(original.region.value?.code).toBe('48');
+    const cleared = movedPinFacts(row, null, null)!;
+    expect(cleared.coordinates).toMatchObject({ origin: 'USER_OVERRIDE', value: null });
+    const restored = movedPinFacts(location({ latitude: null, longitude: null, planning_facts: cleared }),
+      '16.060000', '108.240000')!;
+    expect(restored.coordinates.value?.latitude).toBe(16.06);
+    expect(restored.coordinates.origin).toBe('USER_OVERRIDE');
+    expect(restored.region.value).toBeNull();
+  });
   it('preserves archived-source facts, duration and nullable acquisition time in Plan projection', () => {
     const saved = facts();
     const row = location({ planning_facts: saved });

@@ -93,6 +93,7 @@ function plan(value: PlanView): TripV1.Plan {
     dress_codes_write: false,
     packing_write: true,
     locations_write: true,
+    locations_reorder: true,
     dress_code_images_write: true,
     effective_dresscode_json: value.effective_dresscode
       ? JSON.stringify(value.effective_dresscode)

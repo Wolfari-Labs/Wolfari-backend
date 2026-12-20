@@ -48,6 +48,7 @@ service TripService {
   rpc CreateActivity(CreateActivityRequest) returns (CreateActivityResponse);
   rpc UpdateActivity(UpdateActivityRequest) returns (UpdateActivityResponse);
   rpc DeleteActivity(DeleteActivityRequest) returns (DeleteActivityResponse);
+  rpc ReorderSelectedLocations(ReorderSelectedLocationsRequest) returns (ReorderSelectedLocationsResponse);
   rpc ReorderActivities(ReorderActivitiesRequest) returns (ReorderActivitiesResponse);
   rpc SetActivityCompletion(SetActivityCompletionRequest) returns (SetActivityCompletionResponse);
   rpc UploadDressCodeImage(UploadDressCodeImageRequest) returns (UploadDressCodeImageResponse);
@@ -596,6 +597,7 @@ message Plan {
   bool dress_code_images_write = 12;
   // Canonical, read-only per-activity color/garment projection from typed Dresscode.
   optional string effective_dresscode_json = 13;
+  bool locations_reorder = 14;
 }
 message PlanVersion { string trip_id = 1; int32 plan_version = 2; int32 export_revision = 3; }
 
@@ -645,6 +647,12 @@ message DeleteActivityRequest {
   int32 expected_plan_version = 5; bool confirmed = 6;
 }
 message DeleteActivityResponse { PlanVersion version = 1; }
+
+message ReorderSelectedLocationsRequest {
+  string operation_id = 1; string actor_user_id = 2; string trip_id = 3;
+  int32 expected_plan_version = 4; repeated string location_ids = 5;
+}
+message ReorderSelectedLocationsResponse { PlanVersion version = 1; }
 
 message ReorderActivitiesRequest {
   string operation_id = 1; string actor_user_id = 2; string trip_id = 3;

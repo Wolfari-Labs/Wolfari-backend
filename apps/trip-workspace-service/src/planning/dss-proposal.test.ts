@@ -125,6 +125,85 @@ describe('Trip typed decision verification', () => {
     expect(projectGroups(s, d.apply_groups).order).toEqual([id]);
     expect(s.activities[0].starts_at).toBeNull();
   });
+  it('requires each scheduled visit to fit a single requested window, including simulated times', () => {
+    const withWindows = (...windows: [string, string][]): RouteOrderRequest => ({
+      ...scope,
+      days: [
+        {
+          ...scope.days[0],
+          available_windows: windows.map(([start, end]) => ({
+            starts_at: dateTime(first, start),
+            ends_at: dateTime(first, end),
+          })),
+        },
+      ],
+    });
+    const timed = {
+      ...decision,
+      apply_groups: [
+        {
+          ...decision.apply_groups[0],
+          operations: [
+            {
+              type: 'SET_TIME',
+              activity_id: id,
+              starts_at: dateTime(first, '09:00'),
+              ends_at: dateTime(first, '10:00'),
+            },
+          ],
+        },
+      ],
+    };
+    for (const request of [
+      withWindows(['10:00', '11:00']),
+      withWindows(['08:00', '09:30'], ['09:45', '11:00']),
+    ]) {
+      expect(() => validateDecision(decision, request, s)).toThrow('SERVICE_UNAVAILABLE');
+      expect(() =>
+        validateDecision(timed, { ...request, apply_mode: 'ORDER_AND_TIME' }, s),
+      ).toThrow('SERVICE_UNAVAILABLE');
+    }
+    expect(() =>
+      validateDecision(
+        timed,
+        { ...withWindows(['09:00', '10:00']), apply_mode: 'ORDER_AND_TIME' },
+        s,
+      ),
+    ).not.toThrow();
+  });
+  it('allows an unchanged fixed appointment outside the requested windows', () => {
+    const fixedCounts = { ...counts, scheduled_conditional: 0, retained_fixed: 1 };
+    const fixedAssessment = { ...assessment, scheduled: 0, retained_fixed: 1 };
+    const summary = {
+      counts: fixedCounts,
+      proposal_assessment: fixedAssessment,
+      resulting_plan_assessment: fixedAssessment,
+    };
+    const fixedDay = {
+      ...day,
+      ...summary,
+      outcomes: [
+        {
+          activity_id: id,
+          status: 'RETAINED_FIXED',
+          timing: {
+            starts_at: dateTime(first, '07:00'),
+            ends_at: dateTime(first, '08:00'),
+            duration_minutes: 60,
+            duration_origin: 'INTERVAL',
+            duration_policy_version: null,
+          },
+        },
+      ],
+    };
+    expect(() =>
+      validateDecision(
+        { ...decision, ...summary, day_results: [fixedDay], apply_groups: [] },
+        scope,
+        snapshot([at(id, first, '07:00', '08:00', 0)]),
+      ),
+    ).not.toThrow();
+  });
   it('rejects an inconsistent aggregate, missing hash, extra patched activity and missing outcome', () => {
     for (const malformed of [
       { ...decision, counts: { ...counts, requested: 0 } },

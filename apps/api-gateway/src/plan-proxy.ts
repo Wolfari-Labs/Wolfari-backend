@@ -222,6 +222,7 @@ export function projectPlan(value: unknown) {
     },
     capabilities: {
       ...PLAN_CAPABILITIES,
+      ...(row.locations_reorder === true ? { locations_reorder: true } : {}),
       dress_codes_write: row.dress_codes_write === true,
       ...(row.dress_code_images_write === true ? { dress_code_images_write: true } : {}),
     },

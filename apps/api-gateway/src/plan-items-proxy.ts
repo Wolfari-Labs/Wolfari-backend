@@ -25,7 +25,18 @@ export function planItemRoute(method: string, path: string) {
     );
   if (!match) return null;
   const [, tripId, collection, itemId, completion] = match;
-  if (!uuid.test(tripId!) || (itemId && !uuid.test(itemId))) throw new RequestError('Invalid ID');
+  if (!uuid.test(tripId!)) throw new RequestError('Invalid ID');
+  // A named collection action, never a location UUID.
+  if (collection === 'selected-locations' && itemId === 'order' && !completion) {
+    return method === 'PUT'
+      ? ({
+          trip_id: tripId!.toLowerCase(),
+          entity_type: 'SELECTED_LOCATION',
+          action: 'REORDER',
+        } as const)
+      : null;
+  }
+  if (itemId && !uuid.test(itemId)) throw new RequestError('Invalid ID');
   const entity_type = collection === 'selected-locations' ? 'SELECTED_LOCATION' : 'PACKING_ITEM';
   const action =
     !itemId && method === 'POST'
@@ -38,8 +49,31 @@ export function planItemRoute(method: string, path: string) {
             ? 'DELETE'
             : null;
   return action
-    ? { trip_id: tripId!.toLowerCase(), item_id: itemId?.toLowerCase(), entity_type, action }
+    ? ({
+        trip_id: tripId!.toLowerCase(),
+        item_id: itemId?.toLowerCase(),
+        entity_type,
+        action,
+      } as const)
     : null;
+}
+
+export function locationOrder(body: Record<string, unknown>) {
+  onlyKeys(body, ['expected_plan_version', 'location_ids']);
+  const revision = body.expected_plan_version;
+  if (
+    typeof revision !== 'number' ||
+    !Number.isInteger(revision) ||
+    revision < 1 ||
+    revision > 2147483647 ||
+    !Array.isArray(body.location_ids) ||
+    body.location_ids.length === 0 ||
+    body.location_ids.some((id) => typeof id !== 'string' || !uuid.test(id))
+  )
+    throw new RequestError('Invalid location order');
+  const ids = (body.location_ids as string[]).map((id) => id.toLowerCase());
+  if (new Set(ids).size !== ids.length) throw new RequestError('Duplicate location ids');
+  return { expected_plan_version: revision, location_ids: ids };
 }
 
 export class PlanItemsProxy {
@@ -109,6 +143,25 @@ export class PlanItemsProxy {
       if (!auth) return;
       ensureQuery(url, []);
       const body = record(await requestBody(request));
+      if (route.action === 'REORDER') {
+        const input = locationOrder(body);
+        const result = await this.client.call(
+          'ReorderSelectedLocations',
+          {
+            ...input,
+            trip_id: route.trip_id,
+            operation_id: idempotencyKey(request, true),
+            actor_user_id: auth.actorUserId,
+          },
+          auth.correlationId,
+        );
+        const data = projectPlanVersion(result.version);
+        if (data.trip_id !== route.trip_id) throw new Error('Invalid location order response');
+        return json(response, 200, {
+          data,
+          meta: { correlation_id: auth.correlationId, export_revision: data.export_revision },
+        });
+      }
       if (
         route.entity_type === 'SELECTED_LOCATION' &&
         route.action === 'CREATE' &&
@@ -167,12 +220,18 @@ export class PlanItemsProxy {
         route.action === 'DELETE'
           ? { ...version, deleted: true }
           : route.entity_type === 'SELECTED_LOCATION'
-            ? projectLocation({
-                ...enumRow,
-                metadata_json: JSON.stringify(item?.metadata ?? {}),
-                fetched_at: undefined,
-                opening_hours_json: undefined,
-              })
+            ? {
+                ...projectLocation({
+                  ...enumRow,
+                  metadata_json: JSON.stringify(item?.metadata ?? {}),
+                  fetched_at: undefined,
+                  planning_facts_json: item?.planning_facts
+                    ? JSON.stringify(item.planning_facts)
+                    : undefined,
+                  opening_hours_json: JSON.stringify(item?.opening_hours ?? null),
+                }),
+                fetched_at: item?.fetched_at ?? null,
+              }
             : {
                 ...projectPackingItem({ ...enumRow, due_at: undefined, completed_at: undefined }),
                 due_at: item?.due_at ?? null,

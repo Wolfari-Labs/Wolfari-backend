@@ -207,15 +207,32 @@ describe('typed Dresscode notification sources on isolated PostgreSQL', () => {
         await client.query(
           'ALTER TABLE dresscode_v11_rounds DISABLE TRIGGER dresscode_v11_round_lifecycle',
         );
+        // As in the poll lifecycle suite, preserve committed votes even after a VM clock step.
         await client.query(
-          `UPDATE dresscode_v11_rounds SET closes_at=date_trunc('milliseconds',clock_timestamp())
-           WHERE id=$1`,
+          `UPDATE dresscode_v11_rounds r SET closes_at=date_trunc('milliseconds',
+             greatest(clock_timestamp(),r.opened_at,
+               (SELECT max(updated_at) FROM dresscode_v11_votes WHERE poll_id=r.id),
+               (SELECT max(greatest(joined_at,left_at)) FROM trip_members WHERE trip_id=r.trip_id))
+             + interval '60 milliseconds')
+           WHERE r.id=$1 AND r.status='OPEN'`,
           [pollId],
         );
         await client.query(
           'ALTER TABLE dresscode_v11_rounds ENABLE TRIGGER dresscode_v11_round_lifecycle',
         );
       });
+      // Wait after releasing the table lock, using the same database clock as DECIDE.
+      await pool.query(
+        `SELECT pg_sleep(greatest(0,extract(epoch FROM
+           (closes_at-clock_timestamp())))::double precision+0.1)
+         FROM dresscode_v11_rounds WHERE id=$1`,
+        [pollId],
+      );
+      const deadline = await pool.query<{ reached: boolean }>(
+        "SELECT clock_timestamp() >= closes_at AS reached FROM dresscode_v11_rounds WHERE id=$1 AND status='OPEN'",
+        [pollId],
+      );
+      expect(deadline.rows[0]?.reached).toBe(true);
     }
     const result = await execute(work, 'DECIDE', {
       proposal_id: proposalId,

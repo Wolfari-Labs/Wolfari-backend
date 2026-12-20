@@ -41,6 +41,63 @@ export type CatalogPoi = {
 };
 type Queryable = Pick<DatabaseProvider, 'query'> & Partial<Pick<DatabaseProvider, 'withTransaction'>>;
 
+/**
+ * pg's pool.query has no AbortSignal. Lease only this read's connection so that an abandoned
+ * viewport never returns a busy client to the pool. statement_timeout also bounds server work
+ * if PostgreSQL notices the disconnected socket only after the current statement finishes.
+ * Only catalogue reads use this lease. The fuzzy fallback sets a transaction-local threshold
+ * in a read-only transaction, which PostgreSQL rolls back on a discarded connection.
+ */
+export function catalogReader(database: DatabaseProvider, signal?: AbortSignal): Queryable {
+  if (!signal || !database.pool) return database;
+  type ReadClient = Parameters<Parameters<DatabaseProvider['withTransaction']>[0]>[0];
+  const read = async <T>(work: (client: ReadClient) => Promise<T>): Promise<T> => {
+    signal.throwIfAborted();
+    const client = await database.pool.connect();
+    if (signal.aborted) {
+      client.release();
+      signal.throwIfAborted();
+    }
+    let discarded = false;
+    const discard = () => {
+      if (discarded) return;
+      discarded = true;
+      client.release(true);
+    };
+    // pg-pool removes its idle error listener on checkout. A dead socket also rejects
+    // the in-flight query, but its separate error event needs a listener until release.
+    client.once('error', discard);
+    signal.addEventListener('abort', discard, { once: true });
+    try {
+      const result = await work(client);
+      signal.throwIfAborted();
+      return result;
+    } catch (error) {
+      discard();
+      throw error;
+    } finally {
+      signal.removeEventListener('abort', discard);
+      client.removeListener('error', discard);
+      if (!discarded) client.release();
+    }
+  };
+  return {
+    query<T extends Record<string, unknown>>(sql: string, values: unknown[] = []) {
+      return read((client) => client.query<T>(sql, values));
+    },
+    withTransaction(work) {
+      return read(async (client) => {
+        await client.query('BEGIN READ ONLY');
+        signal.throwIfAborted();
+        const result = await work(client);
+        signal.throwIfAborted();
+        await client.query('COMMIT');
+        return result;
+      });
+    },
+  };
+}
+
 export type ActiveSnapshot = { id: string; version: string; created_at: Date; release: string | null };
 
 export const CATALOG_ATTRIBUTION = '© OpenStreetMap contributors';
@@ -50,6 +107,7 @@ export const GOOD_SIMILARITY = 0.3;
 export const LOCAL_TEXT_RADIUS_M = 50_000;
 export const DEFAULT_LIMIT = 20;
 export const DEFAULT_BBOX_LIMIT = 150;
+export const VIEWPORT_LIMIT = 10;
 export const MAX_LIMIT = 300;
 /** A map frame may span at most this many degrees in each direction. */
 export const MAX_BBOX_DEGREES = 2;
@@ -80,26 +138,90 @@ export const FUZZY_WORD_SIMILARITY = 0.7;
  * contains: accent-folded substring (LIKE), served by GIN (snapshot_id, search_text).
  * fuzzy: word similarity `<%` (pg_trgm.word_similarity_threshold), also GIN; only as a fallback.
  */
-function textSql(boxed: boolean, regions: readonly string[] | undefined, fuzzy = false) {
-  return `WITH q AS (
+function textSql(boxed: boolean, regions: readonly string[] | undefined, short: boolean, fuzzy = false) {
+  // A two-letter substring has no complete trigram for the LIKE index. strpos checks the same
+  // literal without a full GIN scan. pg_trgm's word_similarity maximises over all extents,
+  // including the whole text, so a second similarity pass cannot raise this short word's score.
+  // Keep all matching candidates. Sort only their keys and join the wide fields after LIMIT.
+  const literal = short ? 'strpos(p.search_text, q.t) > 0' : "p.search_text LIKE '%' || q.pattern || '%'";
+  const score = short
+    ? 'word_similarity(q.t, p.search_text)'
+    : 'GREATEST(similarity(p.search_text, q.t), word_similarity(q.t, p.search_text))';
+  const rank = 'golden_hit DESC, exact DESC, golden_tier DESC, sim DESC, distance_m, confidence DESC, wolfari_key';
+  return `WITH q AS (${short ? 'SELECT lower($1::text) AS t' : `
   SELECT t, replace(replace(replace(t, '\\', '\\\\'), '%', '\\%'), '_', '\\_') AS pattern
-  FROM (SELECT lower(unaccent($1::text)) AS t) raw
-)
-SELECT *, (tier IN (1, 2, 3) AND (exact OR contains)) AS golden_hit FROM (
-  SELECT ${COLUMNS},
-    GREATEST(similarity(p.search_text, q.t), word_similarity(q.t, p.search_text))::float8 AS sim,
+  FROM (SELECT lower(unaccent($1::text)) AS t) raw`}
+), best AS MATERIALIZED (
+SELECT *, (golden_tier${fuzzy ? ' AND (exact OR contains)' : ''}) AS golden_hit FROM (
+  SELECT p.id, p.wolfari_key, p.tier IN (1, 2, 3) AS golden_tier, p.confidence::float8 AS confidence,
+    ${score}::float8 AS sim,
     ${DISTANCE_SQL.replaceAll('$LAT', '$3').replaceAll('$LON', '$4')} AS distance_m,
-    p.search_text LIKE '%' || q.pattern || '%' AS contains,
-    EXISTS (SELECT 1 FROM unnest(p.aliases || ARRAY[p.name_vi::text, coalesce(p.name_en, '')::text]) n
-            WHERE lower(unaccent(n)) = q.t) AS exact
+    ${fuzzy ? literal : 'true'} AS contains,
+    (lower(unaccent(p.name_vi)) = q.t OR
+      (p.name_en IS NOT NULL AND lower(unaccent(p.name_en)) = q.t) OR
+      (cardinality(p.aliases) > 0 AND EXISTS (
+        SELECT 1 FROM unnest(p.aliases) n WHERE lower(unaccent(n)) = q.t
+      ))) AS exact
   FROM pois p CROSS JOIN q
   WHERE p.discoverable AND p.snapshot_id = $5 AND p.category = ANY($2::text[])
     ${dssCatalogScopeSql(regions, boxed ? 11 : 7)}
     ${boxed ? 'AND p.latitude BETWEEN $7 AND $8 AND p.longitude BETWEEN $9 AND $10' : ''}
-    AND ${fuzzy ? 'q.t <% p.search_text' : "p.search_text LIKE '%' || q.pattern || '%'"}
+    AND ${fuzzy ? 'q.t <% p.search_text' : literal}
 ) hit
-ORDER BY golden_hit DESC, exact DESC, (tier IN (1, 2, 3)) DESC, sim DESC, distance_m, confidence DESC, wolfari_key
-LIMIT $6`;
+ORDER BY ${rank}
+LIMIT $6
+)
+SELECT ${COLUMNS}, b.sim, b.distance_m, b.contains, b.exact, b.golden_hit
+FROM best b JOIN pois p ON p.id = b.id
+ORDER BY b.${rank.replaceAll(', ', ', b.')}`;
+}
+
+/**
+ * A scoped search is literal, not fuzzy. search_text includes short addresses, so use it only
+ * as an indexed prefilter. Rank actual names and aliases, then fetch the wide POI rows. In
+ * particular a two-character search never runs trigram scoring over all matching addresses.
+ * The nationwide branch deliberately has no reference point.
+ */
+function scopedNameSql(viewport: boolean, regions: readonly string[] | undefined, short: boolean) {
+  // A two-character infix contains no complete trigram. Check the folded literal
+  // directly instead of walking the entire trigram index for a nationwide lookup.
+  // Most rows only have a Vietnamese name. Expand alternative labels only when present.
+  // PostgreSQL LEAST ignores nulls, preserving matches found exclusively in an alias.
+  const filter = short ? 'strpos(p.search_text, q.t) > 0' : "p.search_text LIKE '%' || q.pattern || '%'";
+  return `WITH q AS MATERIALIZED (
+  SELECT t, replace(replace(replace(t, '\\', '\\\\'), '%', '\\%'), '_', '\\_') AS pattern
+  FROM (SELECT lower(unaccent($1::text)) AS t) raw
+), best AS MATERIALIZED (
+  SELECT p.id, p.wolfari_key, p.tier, p.confidence, hit.name_rank
+  FROM pois p CROSS JOIN q
+  CROSS JOIN LATERAL (
+    SELECT LEAST(
+      CASE WHEN vi = q.t THEN 0 WHEN starts_with(vi, q.t) THEN 1
+           WHEN strpos(vi, q.t) > 0 THEN 2 END,
+      CASE WHEN p.name_en IS NOT NULL OR cardinality(p.aliases) > 0 THEN (
+        SELECT min(CASE WHEN n = q.t THEN 0 WHEN starts_with(n, q.t) THEN 1
+                        WHEN strpos(n, q.t) > 0 THEN 2 END)
+        FROM (SELECT lower(unaccent(name)) AS n
+              FROM unnest(ARRAY[p.name_en::text] || p.aliases) AS labels(name)
+              WHERE name IS NOT NULL OFFSET 0) names
+      ) END
+    ) AS name_rank
+    FROM (SELECT lower(unaccent(p.name_vi)) AS vi OFFSET 0) primary_label
+    OFFSET 0
+  ) hit
+  WHERE p.discoverable AND p.snapshot_id = $2 AND p.category = ANY($3::text[])
+    ${dssCatalogScopeSql(regions, viewport ? 9 : 5)}
+    ${viewport ? `AND p.latitude BETWEEN $5 AND $6 AND p.longitude BETWEEN $7 AND $8
+    AND (NOT p.coord_pileup OR p.tier IN (1, 2, 3))` : ''}
+    AND ${filter}
+    AND hit.name_rank IS NOT NULL
+  ORDER BY hit.name_rank, p.tier, p.confidence DESC, p.wolfari_key
+  LIMIT $4
+)
+SELECT ${COLUMNS}, NULL::float8 AS sim, (b.name_rank = 0) AS exact,
+       (b.tier IN (1, 2, 3)) AS golden_hit, 0::float8 AS distance_m
+FROM best b JOIN pois p ON p.id = b.id
+ORDER BY b.name_rank, b.tier, b.confidence DESC, b.wolfari_key`;
 }
 
 /** No text: catalogue points within radius_m of the centre, by tier then distance. */
@@ -127,6 +249,7 @@ const bboxSql = (regions: readonly string[] | undefined) => `SELECT ${COLUMNS}, 
   LIMIT $9`;
 
 export interface CatalogQuery {
+  scope?: 'viewport' | 'nationwide';
   query: string;
   latitude: number;
   longitude: number;
@@ -135,7 +258,7 @@ export interface CatalogQuery {
   codes: readonly string[];
   dssRegions?: readonly string[];
   limit?: number;
-  /** Map frame [minLon, minLat, maxLon, maxLat]; when set, radius and query are ignored. */
+  /** Map frame [minLon, minLat, maxLon, maxLat]. Only explicit viewport keeps the text. */
   bbox?: readonly [number, number, number, number];
 }
 export interface CatalogResult {
@@ -165,10 +288,16 @@ function box(latitude: number, meters: number) {
   return { dLat, dLon };
 }
 
-export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise<CatalogResult> {
+export async function searchCatalog(
+  db: Queryable,
+  input: CatalogQuery,
+  signal?: AbortSignal,
+): Promise<CatalogResult> {
+  signal?.throwIfAborted();
   const empty = { snapshot: null, rows: [], truncated: false };
   if (!input.codes.length) return empty;
   const snapshot = await activeSnapshot(db);
+  signal?.throwIfAborted();
   if (!snapshot) return empty;
   const codes = [...input.codes];
   const regions = input.dssRegions;
@@ -176,8 +305,26 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
   const at = (rows: Omit<CatalogPoi, 'snapshot_at'>[]) =>
     rows.map((row) => ({ ...row, snapshot_version: snapshot.version, snapshot_at: snapshot.created_at }) as CatalogPoi);
 
+  const text = input.query.replace(/\s+/g, ' ').trim();
+  const viewport = input.scope === 'viewport';
+  if ((viewport && !input.bbox) || (input.scope === 'nationwide' && (!text || input.bbox)))
+    throw new Error('VALIDATION_FAILED');
+  const limit = viewport
+    ? Math.min(input.limit ?? VIEWPORT_LIMIT, VIEWPORT_LIMIT)
+    : Math.min(input.limit ?? (input.bbox ? DEFAULT_BBOX_LIMIT : DEFAULT_LIMIT), MAX_LIMIT);
+  if (text && input.scope) {
+    const bbox = input.bbox;
+    const { rows } = await db.query<CatalogPoi>(scopedNameSql(viewport, regions, [...text].length === 2), [
+      text,
+      snapshot.id,
+      codes,
+      viewport ? limit + 1 : limit,
+      ...(bbox ? [bbox[1], bbox[3], bbox[0], bbox[2]] : []),
+      ...scopeParam,
+    ]);
+    return { snapshot, rows: at(rows.slice(0, limit)), truncated: viewport && rows.length > limit };
+  }
   if (input.bbox) {
-    const limit = Math.min(input.limit ?? DEFAULT_BBOX_LIMIT, MAX_LIMIT);
     const [minLon, minLat, maxLon, maxLat] = input.bbox;
     const rows = at(
       (
@@ -198,15 +345,14 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
     return { snapshot, rows: rows.slice(0, limit), truncated: rows.length > limit };
   }
 
-  const limit = Math.min(input.limit ?? DEFAULT_LIMIT, MAX_LIMIT);
-  const text = input.query.replace(/\s+/g, ' ').trim();
   if (text) {
     // Spatial filter first (50 km around the centre); nationwide only when that finds < 3 good hits.
     const { dLat, dLon } = box(input.latitude, LOCAL_TEXT_RADIUS_M);
     const base = [text, codes, input.latitude, input.longitude, snapshot.id, limit];
+    const short = /^[a-z0-9]{2}$/i.test(text);
     const local = at(
       (
-        await db.query<CatalogPoi>(textSql(true, regions), [
+        await db.query<CatalogPoi>(textSql(true, regions, short), [
           ...base,
           input.latitude - dLat,
           input.latitude + dLat,
@@ -216,6 +362,7 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
         ])
       ).rows,
     );
+    signal?.throwIfAborted();
     const merged = new Map<string, CatalogPoi>();
     const add = (rows: CatalogPoi[]) => {
       for (const row of rows) if (!merged.has(row.wolfari_key)) merged.set(row.wolfari_key, row);
@@ -228,12 +375,15 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery): Promise
     });
     if (add(local)) return done();
     const nationalParams = [...base, ...scopeParam];
-    if (add(at((await db.query<CatalogPoi>(textSql(false, regions), nationalParams)).rows))) return done();
+    if (add(at((await db.query<CatalogPoi>(textSql(false, regions, short), nationalParams)).rows))) return done();
+    signal?.throwIfAborted();
     // Last resort before Geoapify: fuzzy word match nationwide, stricter threshold for this statement.
-    const fuzzySql = textSql(false, regions, true);
+    const fuzzySql = textSql(false, regions, short, true);
     const fuzzy = db.withTransaction
       ? await db.withTransaction(async (client) => {
+          signal?.throwIfAborted();
           await client.query(`SET LOCAL pg_trgm.word_similarity_threshold = ${FUZZY_WORD_SIMILARITY}`);
+          signal?.throwIfAborted();
           return (await client.query<CatalogPoi>(fuzzySql, nationalParams)).rows;
         })
       : (await db.query<CatalogPoi>(fuzzySql, nationalParams)).rows;

@@ -22,9 +22,16 @@
     "/api/v1/trips/{tripId}/places/search": {
       "get": {
         "operationId": "searchTripPlaces",
-        "description": "Authenticated trip reader only. Explicit submit; no autocomplete. Wolfari POI catalogue first: the active snapshot holds the curated golden list plus (POI-OVERTURE) nationwide Overture Places. With q, the search looks within 50 km of latitude/longitude first and widens nationwide when that yields fewer than 3 good matches; golden POIs always rank first on an exact or contained name. Without q, points within radius_m. With bbox (map exploration), up to limit points in the frame by tier then confidence; radius_m and q are ignored, Geoapify is never called and coordinate pile-ups (≥ 20 POIs on one exact coordinate) are hidden. Geoapify is consulted only when the catalogue falls short (fewer than 3 good matches, none nearby, or geocode=true) and its results are appended without duplicates. Without category only tourism is searched (unchanged default until the web ships the 4-group UI; then tourism, restaurant, cafe and accommodation).",
+        "description": "Authenticated trip reader only. Explicit submit. With no scope, q first searches near latitude/longitude and widens nationwide if fewer than 3 good matches. Without q it searches within radius_m. Legacy bbox ignores q and radius_m and orders by tier then confidence. Neither bbox nor an explicit scope calls Geoapify. All bbox searches hide coordinate pile-ups. A scoped name search matches Vietnamese and English names and aliases in the active catalogue, ignoring accents and case. No implicit change of scope. Check meta.status and meta.scope before presenting a scoped result. Only unscoped text or nearby searches can fall back to Geoapify. geocode=true bypasses the catalogue.",
         "parameters": [
           {"name":"dss_region_codes","in":"query","description":"Restrict all search branches to these DSS provinces.","style":"form","explode":false,"schema":{"type":"array","uniqueItems":true,"items":{"enum":["01","22","31","46","48","79"]}}},
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "description": "Opt in to catalogue-only search. viewport requires bbox and accepts an optional name. nationwide requires a name, rejects bbox and never biases results toward a default centre. Neither scope accepts geocode=true. Scoped q must contain at least two characters after normalization and trimming when supplied. Omit scope to retain the original search behavior.",
+            "schema": { "type": "string", "enum": ["viewport", "nationwide"] }
+          },
           {
             "name": "tripId",
             "in": "path",
@@ -121,7 +128,7 @@
             "name": "limit",
             "in": "query",
             "required": false,
-            "description": "Maximum results: default 20 (q/nearby) or 150 (bbox).",
+            "description": "Maximum results. viewport defaults to 10 and accepts 1–10. Legacy bbox defaults to 150. Other searches default to 20.",
             "schema": {
               "type": "integer",
               "minimum": 1,
@@ -156,7 +163,7 @@
             "description": "Validation, authentication, authorization, state/version conflict or unavailable service. No upstream secrets."
           },
           "503": {
-            "description": "Validation, authentication, authorization, state/version conflict or unavailable service. No upstream secrets."
+            "description": "Service unavailable, including PLACES_SCOPE_UNSUPPORTED when Travel does not confirm the requested scope."
           }
         }
       }
@@ -417,7 +424,7 @@
             "properties": {
               "provider": {
                 "enum": ["WOLFARI", "GEOAPIFY", "WOLFARI+GEOAPIFY"],
-                "description": "Sources that contributed data; GEOAPIFY also when nothing was found."
+                "description": "Source of the results. Catalogue-only searches return WOLFARI even when empty."
               },
               "status": {
                 "enum": ["SUCCESS", "NO_RESULT", "ERROR"]
@@ -449,6 +456,11 @@
               "bbox_truncated": {
                 "type": "boolean",
                 "description": "bbox search: more points in the frame than limit."
+              },
+              "scope": {
+                "type": "string",
+                "enum": ["viewport", "nationwide"],
+                "description": "Returned only when Travel confirms the requested catalogue scope."
               }
             }
           }

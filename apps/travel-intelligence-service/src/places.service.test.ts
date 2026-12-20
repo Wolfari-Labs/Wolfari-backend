@@ -87,6 +87,42 @@ describe('Geoapify adapter', () => {
     expect(result.data).toEqual([]);
     expect(result.meta?.warnings).toHaveLength(1);
   });
+  it.each([false, true])('keeps a shared provider request alive only while someone waits (cancel both %s)', async (both) => {
+    const db = { query: vi.fn(async () => ({ rows: [], rowCount: 1 })) };
+    const svc = new PlacesService(db as unknown as DatabaseProvider, new ConfigService({
+      GEOAPIFY_API_KEY: 'unit-private', PLACE_SELECTION_SECRET: 's'.repeat(64),
+    }));
+    let resolveFetch!: (value: Response) => void;
+    let providerSignal!: AbortSignal;
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => { markStarted = resolve; });
+    const fetcher = vi.fn((_url: URL, options: { signal: AbortSignal }) =>
+      new Promise<Response>((resolve, reject) => {
+        resolveFetch = resolve;
+        providerSignal = options.signal;
+        providerSignal.addEventListener('abort', () => reject(providerSignal.reason), { once: true });
+        markStarted();
+      }),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const first = new AbortController(), second = new AbortController();
+    const input = { ...request, query: 'Hội An', geocode: true };
+    const one = svc.search(input, first.signal);
+    const two = svc.search(input, second.signal);
+    await started;
+    first.abort();
+    await expect(one).rejects.toMatchObject({ name: 'AbortError' });
+    expect(providerSignal.aborted).toBe(false);
+    if (both) {
+      second.abort();
+      await expect(two).rejects.toMatchObject({ name: 'AbortError' });
+      expect(providerSignal.aborted).toBe(true);
+    } else {
+      resolveFetch(new Response(JSON.stringify({ features: [{ properties: item }] })));
+      expect((await two).data).toHaveLength(1);
+    }
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('MAP-POI catalogue merge', () => {
@@ -221,6 +257,83 @@ describe('MAP-POI catalogue merge', () => {
     const many = Array.from({ length: 20 }, (_, i) => poi(`dn-${i}`, 0.2));
     const svc = service(many, async () => geoapify('extra', 16.1, 108.3));
     expect((await svc.search({ ...request, query: 'x' })).data).toHaveLength(20);
+  });
+
+  const bbox = { min_longitude: 108.1, min_latitude: 16, max_longitude: 108.3, max_latitude: 16.1 };
+  it('preserves signed POIs with a separate warning when photo lookup fails', async () => {
+    const db = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM poi_snapshots'))
+          return { rows: [{ id: 'snap', version: 'test-v1', created_at: new Date() }] };
+        if (sql.includes('FROM poi_media_batches')) return { rows: [{ id: 'photo-batch' }] };
+        if (sql.includes('JOIN poi_media')) throw Error('photo statement timeout');
+        if (sql.includes('FROM pois')) return { rows: [poi('dn-cho-han', 1, { poi_id: 'one' })] };
+        throw Error('unexpected lookup');
+      }),
+    };
+    const svc = new PlacesService(
+      db as unknown as DatabaseProvider,
+      new ConfigService({ PLACE_SELECTION_SECRET: secret }),
+    );
+    const result = await svc.search({ ...request, scope: 'viewport', bbox, query: undefined });
+    expect(result.meta).toMatchObject({
+      status: TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS,
+      warnings: ['POI_IMAGES_UNAVAILABLE'],
+    });
+    expect(result.data).toHaveLength(1);
+    expect(result.data![0]!.hero_image).toBeUndefined();
+    const selection = readPlaceSelection(
+      result.data![0]!.selection_token!, secret, request.actor_user_id, request.trip_id,
+    );
+    expect(selection.place.provider_place_id).toBe('dn-cho-han');
+  });
+  it.each([
+    { scope: 'viewport', query: 'ph' },
+    { scope: 'viewport', bbox, query: ' p ' },
+    { scope: 'viewport', bbox, query: '   ' },
+    { scope: 'viewport', bbox, limit: 11 },
+    { scope: 'nationwide', query: ' ' },
+    { scope: 'nationwide', query: 'ph', bbox },
+    { scope: 'nationwide', query: 'ph', geocode: true },
+    { scope: 'unknown', query: 'ph' },
+  ])('rejects invalid explicit scope %j', (patch) => {
+    expect(() => normalizePlaceSearch({ ...request, ...patch })).toThrow('VALIDATION_FAILED');
+  });
+  it('keeps the legacy bbox default of 150 while viewport defaults to ten signed results', async () => {
+    const many = Array.from({ length: 50 }, (_, i) => poi('dn-' + i, 0.9));
+    const svc = service(many, async () => { throw Error('unexpected provider'); });
+    const legacy = await svc.search({ ...request, query: 'ignored', bbox });
+    expect(legacy.data).toHaveLength(50);
+    expect(legacy.meta).not.toHaveProperty('scope');
+    expect(legacy.meta?.bbox_truncated).toBe(false);
+    expect(normalizePlaceSearch({ ...request, query: 'ignored', bbox }).query).toBe('');
+    const scoped = await svc.search({ ...request, query: undefined, bbox, scope: 'viewport' });
+    expect(scoped.data).toHaveLength(10);
+    expect(scoped.meta).toMatchObject({ scope: 'viewport', bbox_truncated: true, provider: 'WOLFARI' });
+    const token = scoped.data![0]!.selection_token!;
+    expect(readPlaceSelection(token, secret, request.actor_user_id, request.trip_id).place.provider_place_id).toBe('dn-0');
+    expect(() => readPlaceSelection(token, secret, request.trip_id, request.actor_user_id)).toThrow();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+  it.each(['viewport', 'nationwide'])('keeps %s empty, missing and failed snapshots distinct', async (scope) => {
+    const input = { ...request, coordinates: undefined, scope, query: 'ph', ...(scope === 'viewport' ? { bbox } : {}) };
+    const fetcher = async () => { throw Error('unexpected provider'); };
+    const empty = await service([], fetcher).search(input);
+    expect(empty.meta).toMatchObject({
+      status: TravelV1.ProviderStatus.PROVIDER_STATUS_NO_RESULT, provider: 'WOLFARI', warnings: [], scope,
+    });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    const missing = new PlacesService({ query: async () => ({ rows: [] }) } as unknown as DatabaseProvider,
+      new ConfigService({ PLACE_SELECTION_SECRET: secret }));
+    for (const svc of [missing, service(Error('statement timeout'), fetcher)]) {
+      const result = await svc.search(input);
+      expect(result.data).toEqual([]);
+      expect(result.meta).toMatchObject({
+        status: TravelV1.ProviderStatus.PROVIDER_STATUS_ERROR, provider: 'WOLFARI',
+        warnings: ['POI_CATALOG_UNAVAILABLE'], scope,
+      });
+    }
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 });
 

@@ -23,7 +23,7 @@ const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)[
 const PLACE_PROVIDERS = ['WOLFARI', 'GEOAPIFY'];
 const SEARCH_PROVIDERS = ['WOLFARI', 'GEOAPIFY', 'WOLFARI+GEOAPIFY'];
 const SOURCE_DATASETS = ['golden', 'overture', 'geoapify', 'osm'];
-/** POI-OVERTURE §4.1 `category` values; absent = the 4 default groups. */
+/** POI-OVERTURE §4.1 `category` values. Omitting the group keeps the tourism default. */
 export const PLACE_SEARCH_GROUPS = [
   'tourism',
   'restaurant',
@@ -137,7 +137,9 @@ export class PlacesProxy {
   private search(
     input: Record<string, unknown>,
     correlation: string,
+    signal: AbortSignal,
   ): Promise<Record<string, unknown>> {
+    signal.throwIfAborted();
     const target = process.env.TRAVEL_GRPC_TARGET ?? '127.0.0.1:3203';
     const secret = process.env.GATEWAY_TRAVEL_SECRET ?? '';
     if (!isInternalGrpcTarget(target) || secret.length < 32)
@@ -151,21 +153,31 @@ export class PlacesProxy {
     metadata.set('x-caller-service', 'ApiGateway');
     metadata.set('x-service-secret', secret);
     metadata.set('x-correlation-id', correlation);
-    return new Promise((resolve, reject) =>
-      this.travel!.makeUnaryRequest(
+    return new Promise((resolve, reject) => {
+      const cancel = () => call.cancel();
+      const call = this.travel!.makeUnaryRequest(
         method.path,
         method.requestSerialize,
         method.responseDeserialize,
         input,
         metadata,
         { deadline: Date.now() + 8000 },
-        (error: ServiceError | null, result?: Record<string, unknown>) =>
-          error ? reject(error) : resolve(result!),
-      ),
-    );
+        (error: ServiceError | null, result?: Record<string, unknown>) => {
+          signal.removeEventListener('abort', cancel);
+          if (error) reject(error);
+          else resolve(result!);
+        },
+      );
+      signal.addEventListener('abort', cancel, { once: true });
+      if (signal.aborted) cancel();
+    });
   }
   async handle(request: IncomingMessage & { originalUrl?: string }, response: ServerResponse) {
     response.setHeader('Cache-Control', 'no-store');
+    const controller = new AbortController();
+    const { signal } = controller;
+    const cancel = () => controller.abort();
+    response.once?.('close', cancel);
     try {
       const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
       // Saving a picked place goes through PlanItemsProxy (POST selected-locations + selection_token).
@@ -174,9 +186,12 @@ export class PlacesProxy {
         return fail(response, 404, 'RESOURCE_NOT_FOUND');
       const tripId = match[1]!.toLowerCase();
       const auth = await authenticate(request, response, this.validate, false);
-      if (!auth) return;
-      // Membership check; the Travel service trusts the Gateway.
-      await this.trip.getPlan({ actor_user_id: auth.actorUserId, trip_id: tripId }, auth.correlationId);
+      if (!auth || response.destroyed || signal.aborted) return;
+      // GetTrip checks the same active membership and non-deleted trip as GetPlan, including
+      // archived trips. No need to read every activity, location, outfit and packing item.
+      await this.trip.call('GetTrip', { actor_user_id: auth.actorUserId, trip_id: tripId },
+        auth.correlationId, signal);
+      if (signal.aborted) return;
       {
         ensureQuery(url, [
           'q',
@@ -188,6 +203,7 @@ export class PlacesProxy {
           'dss_region_codes',
           'bbox',
           'limit',
+          'scope',
         ]);
         const regions = url.searchParams.get('dss_region_codes')?.split(',');
         if (regions && (regions.length > DSS_SCOPE.length || new Set(regions).size !== regions.length ||
@@ -195,7 +211,18 @@ export class PlacesProxy {
           return fail(response, 422, 'UNSUPPORTED_DSS_SCOPE');
         const bbox = parseBbox(url.searchParams.get('bbox'));
         const limitText = url.searchParams.get('limit');
-        if (limitText !== null && (!/^\d{1,3}$/.test(limitText) || +limitText < 1 || +limitText > 300))
+        const scope = url.searchParams.get('scope');
+        const query = url.searchParams.get('q');
+        const term = query?.normalize('NFKC').trim() ?? '';
+        if (
+          (scope !== null && scope !== 'viewport' && scope !== 'nationwide') ||
+          (scope === 'viewport' && !bbox) ||
+          (scope === 'nationwide' && (bbox || !term)) ||
+          (scope && (url.searchParams.get('geocode') === 'true' ||
+            (query !== null && ([...term].length < 2 || term.length > 200))))
+        ) throw new RequestError('Invalid scoped search');
+        const maxLimit = scope === 'viewport' ? 10 : 300;
+        if (limitText !== null && (!/^\d{1,3}$/.test(limitText) || +limitText < 1 || +limitText > maxLimit))
           throw new RequestError('Invalid limit');
         const category = url.searchParams.get('category') ?? '';
         if (category && !PLACE_SEARCH_GROUPS.includes(category))
@@ -219,11 +246,12 @@ export class PlacesProxy {
           {
             actor_user_id: auth.actorUserId,
             trip_id: tripId,
-            query: url.searchParams.get('q') ?? '',
-            coordinates: {
-              latitude: number('latitude', 16.0544),
-              longitude: number('longitude', 108.2022),
-            },
+            ...(scope ? { scope } : {}),
+            ...(query !== null ? { query } : {}),
+            ...(!scope ? { coordinates: {
+                latitude: number('latitude', 16.0544),
+                longitude: number('longitude', 108.2022),
+              }} : {}),
             radius_m: radius,
             ...(regions ? { dss_region_codes: regions } : {}),
             category,
@@ -232,12 +260,18 @@ export class PlacesProxy {
             ...(limitText !== null ? { limit: Number(limitText) } : {}),
           },
           auth.correlationId,
+          signal,
         );
+        if (signal.aborted) return;
         const meta = responseRecord(result.meta);
+        if (scope && meta.scope !== scope)
+          return fail(response, 503, 'PLACES_SCOPE_UNSUPPORTED', { retryable: false });
+        if (![1, 2, 3].includes(Number(meta.status))) throw new Error('Invalid Places status');
         const rows = Array.isArray(result.data) ? result.data : [];
         return json(response, 200, {
           data: rows.map(publicPlace),
           meta: {
+            ...(scope ? { scope } : {}),
             provider: SEARCH_PROVIDERS.includes(String(meta.provider)) ? meta.provider : 'GEOAPIFY',
             status: { 1: 'SUCCESS', 2: 'NO_RESULT', 3: 'ERROR' }[Number(meta.status)],
             fetched_at: meta.fetched_at ? timestampToIso(meta.fetched_at) : null,
@@ -253,9 +287,12 @@ export class PlacesProxy {
         });
       }
     } catch (error) {
+      if (signal.aborted) return;
       if (error instanceof BboxError) return fail(response, 400, error.message);
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
       return grpcFailure(response, error, request.method !== 'GET');
+    } finally {
+      response.removeListener?.('close', cancel);
     }
   }
   close() {

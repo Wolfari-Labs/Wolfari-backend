@@ -11,6 +11,12 @@ describe('database provider configuration', () => {
     }
     expect(() => databaseConfig({ DATABASE_URL: url, DATABASE_POOL_MAX: '0' }, 'identity')).toThrow('DATABASE_POOL_MAX');
   });
+  it('enables disconnect detection only for the Travel pool and preserves its statement timeout', () => {
+    const travel = databaseConfig({ DATABASE_URL: url.replaceAll('identity', 'travel') }, 'travel');
+    expect(travel.options).toBe('-c client_connection_check_interval=250ms');
+    expect(travel.statement_timeout).toBe(5000);
+    expect(databaseConfig({ DATABASE_URL: url }, 'identity').options).toBeUndefined();
+  });
   it('rolls back and releases a transaction exactly once, including rollback failure', async () => {
     const client = { query: vi.fn().mockResolvedValue({}), release: vi.fn() };
     const pool = { connect: vi.fn().mockResolvedValue(client), on: vi.fn(), end: vi.fn() };

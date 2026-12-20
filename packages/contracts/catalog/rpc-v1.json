@@ -646,6 +646,16 @@
   {
     "package": "wolfari.trip.v1",
     "service": "TripService",
+    "method": "ReorderSelectedLocations",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "FR-PL02 selected locations order"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
     "method": "ReorderActivities",
     "callers": [
       "ApiGateway"

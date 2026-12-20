@@ -7,6 +7,7 @@ import { isCalendarDate } from '@wolfari/common';
 import { notificationUuid } from '../notification/notification.domain';
 import { notificationFail } from '../notification/notification.errors';
 import { PriceWatchAccessService } from '../price-watch/price-watch-access.service';
+import { LOCK_ACTIVITY_REMINDER_CREATE } from './activity-reminder-lock';
 import { DeliveryContextClient } from './delivery-context.client';
 
 type ReminderRow = {
@@ -107,6 +108,9 @@ export class ReminderService {
           return notificationFail('STATE_CONFLICT');
         return reminderView(old);
       }
+      // Take the source lock before the existing, deadline-bound Trip lookup.
+      if (type === 'ACTIVITY')
+        await client.query(LOCK_ACTIVITY_REMINDER_CREATE, [trip, [source]]);
       const context = await this.context.source(
         { trip_id: trip, user_id: actor, source_type: type, source_id: source },
         correlation,

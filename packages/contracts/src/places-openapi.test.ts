@@ -1,9 +1,28 @@
 import { readFileSync } from 'node:fs';
+import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
+import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from './grpc';
 import { afterEach, it, expect, vi } from 'vitest';
 import { PlacesProxy, publicPlace } from '../../../apps/api-gateway/src/places-proxy';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 const spec = JSON.parse(readFileSync('docs/api/places.openapi.json', 'utf8'));
 afterEach(() => vi.unstubAllEnvs());
+it('round-trips the opt-in scopes through the Travel wire contract without changing legacy replies', () => {
+  const get = spec.paths['/api/v1/trips/{tripId}/places/search'].get;
+  const parameter = get.parameters.find((p: { name: string }) => p.name === 'scope');
+  expect(parameter.required).toBe(false);
+  expect(parameter.schema.enum).toEqual(['viewport', 'nationwide']);
+  const meta = spec.components.schemas.SearchResponse.properties.meta;
+  expect(meta.properties.scope.enum).toEqual(parameter.schema.enum);
+  expect(meta.required).not.toContain('scope');
+  const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)['wolfari.travel.v1.TravelService'] as ServiceDefinition;
+  const rpc = service.SearchPlaces as MethodDefinition<Record<string, unknown>, { meta?: { scope?: string } }>;
+  for (const scope of [undefined, 'viewport', 'nationwide']) {
+    const request = rpc.requestDeserialize(rpc.requestSerialize({ query: 'huế', scope }));
+    const response = rpc.responseDeserialize(rpc.responseSerialize({ meta: { scope } }));
+    expect(request.scope).toBe(scope);
+    expect(response.meta?.scope).toBe(scope);
+  }
+});
 it('the documented Places search reaches real router auth; no network call', async () => {
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('GATEWAY_TRIP_SECRET', 's'.repeat(64));

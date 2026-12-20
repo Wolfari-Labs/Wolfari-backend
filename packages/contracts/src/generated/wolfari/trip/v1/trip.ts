@@ -736,6 +736,7 @@ export interface Plan {
     | undefined;
   /** Canonical, read-only per-activity color/garment projection from typed Dresscode. */
   effective_dresscode_json?: string | undefined;
+  locations_reorder?: boolean | undefined;
 }
 
 export interface PlanVersion {
@@ -828,6 +829,18 @@ export interface DeleteActivityRequest {
 }
 
 export interface DeleteActivityResponse {
+  version?: PlanVersion | undefined;
+}
+
+export interface ReorderSelectedLocationsRequest {
+  operation_id?: string | undefined;
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  expected_plan_version?: number | undefined;
+  location_ids?: string[] | undefined;
+}
+
+export interface ReorderSelectedLocationsResponse {
   version?: PlanVersion | undefined;
 }
 
@@ -1210,6 +1223,11 @@ export interface TripServiceClient {
 
   deleteActivity(request: DeleteActivityRequest, metadata?: Metadata): Observable<DeleteActivityResponse>;
 
+  reorderSelectedLocations(
+    request: ReorderSelectedLocationsRequest,
+    metadata?: Metadata,
+  ): Observable<ReorderSelectedLocationsResponse>;
+
   reorderActivities(request: ReorderActivitiesRequest, metadata?: Metadata): Observable<ReorderActivitiesResponse>;
 
   setActivityCompletion(
@@ -1462,6 +1480,14 @@ export interface TripServiceController {
     metadata?: Metadata,
   ): Promise<DeleteActivityResponse> | Observable<DeleteActivityResponse> | DeleteActivityResponse;
 
+  reorderSelectedLocations(
+    request: ReorderSelectedLocationsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ReorderSelectedLocationsResponse>
+    | Observable<ReorderSelectedLocationsResponse>
+    | ReorderSelectedLocationsResponse;
+
   reorderActivities(
     request: ReorderActivitiesRequest,
     metadata?: Metadata,
@@ -1558,6 +1584,7 @@ export function TripServiceControllerMethods() {
       "createActivity",
       "updateActivity",
       "deleteActivity",
+      "reorderSelectedLocations",
       "reorderActivities",
       "setActivityCompletion",
       "uploadDressCodeImage",

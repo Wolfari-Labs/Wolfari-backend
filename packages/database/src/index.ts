@@ -18,7 +18,7 @@ export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | '
 // Only the migration job performs full checks. Readiness stays a single version query.
 export const requiredMigrationCounts = {
   identity: 3,
-  trip: 25,
+  trip: 26,
   travel: 10,
   finance: 9,
   automation: 11,
@@ -59,6 +59,9 @@ export function databaseConfig(
   return {
     connectionString: url.href,
     application_name: `wolfari-${service}`,
+    // Travel discards a busy POI read when the browser disconnects. Let PostgreSQL
+    // detect that closed socket during a long query as well as between statements.
+    ...(service === 'travel' ? { options: '-c client_connection_check_interval=250ms' } : {}),
     max: integer('DATABASE_POOL_MAX', 5, 50),
     connectionTimeoutMillis: integer('DATABASE_CONNECT_TIMEOUT_MS', 2000, 30000),
     idleTimeoutMillis: integer('DATABASE_IDLE_TIMEOUT_MS', 30000, 300000),

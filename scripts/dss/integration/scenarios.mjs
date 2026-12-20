@@ -166,6 +166,8 @@ export async function runDssScenarios({
       { expected_plan_version: p.input_plan_version, item_ids: items },
       { ...bearer(user), 'idempotency-key': key },
     );
+  const ignore = (p, user = owner) =>
+    request('/api/v1/recommendations/' + p.recommendation_id + '/ignore', 'POST', {}, bearer(user));
   const validate = (t, body, user = owner) =>
     request(
       '/api/v1/trips/' + t.id + '/schedule-validation',
@@ -405,6 +407,108 @@ export async function runDssScenarios({
     );
   }
   {
+    const t = await trip('DSS trip bounds');
+    const loc = await place(t, 41);
+    const nextDate = new Date(Date.parse(secondDate) + day).toISOString().slice(0, 10);
+    const visit = createIntent(loc);
+    const start = time(firstDate, '09:00');
+    const end = time(secondDate, '17:00');
+    await db('UPDATE trips SET start_at=$2,end_at=$3 WHERE id=$1', [t.id, start, end]);
+    const before = await effects(t);
+    const window = (date, lo, hi) => ({
+      ...scope(date, [visit]),
+      available_windows: [{ starts_at: lo, ends_at: hi }],
+    });
+    for (const [input, reason] of [
+      [scope(firstDate, [visit]), 'OUTSIDE_TRIP'],
+      [scope(secondDate, [visit]), 'OUTSIDE_TRIP'],
+      [scope(nextDate, [visit]), 'OUTSIDE_TRIP'],
+      [window(firstDate, start, time(secondDate, '00:01')), 'INVALID_AVAILABLE_WINDOWS'],
+    ]) {
+      const rejected = await request(
+        '/api/v1/trips/' + t.id + '/recommendations/route-order',
+        'POST',
+        { expected_plan_version: t.plan_version, travel_mode: 'DRIVING', apply_mode: 'ORDER_ONLY', days: [input] },
+        bearer(owner),
+      );
+      status(rejected, 400);
+      assert.equal(rejected.body.error.details.reason, reason);
+    }
+    assert.equal((await db('SELECT id FROM recommendation_receipts WHERE trip_id=$1', [t.id])).length, 0);
+    const exact = await preview(t, [window(firstDate, start, time(secondDate, '00:00'))]);
+    const timed = await preview(t, [window(secondDate, time(secondDate, '08:00'), end)], owner, 'ORDER_AND_TIME');
+    assert.equal(exact.apply_groups.length, 1);
+    assert.ok(timed.apply_groups[0].operations.some((op) => op.type === 'SET_TIME'));
+    // Simulate a legacy receipt after trip dates changed without a plan version bump.
+    await db('UPDATE trips SET start_at=$2,end_at=$3 WHERE id=$1', [
+      t.id, time(secondDate, '12:00'), end,
+    ]);
+    for (const p of [exact, timed]) {
+      const declined = await apply(p, [p.apply_groups[0].item_id], randomUUID());
+      status(declined, 409);
+      assert.equal(declined.body.error.details.reason, 'NEW_PREVIEW_REQUIRED');
+      assert.equal((await seenReceipt(p.recommendation_id)).status, 'PREVIEWED');
+    }
+    assert.deepEqual(await effects(t), before);
+    const candidate = randomUUID();
+    const create = {
+      type: 'CREATE_ACTIVITY', candidate_visit_id: candidate, selected_location_id: loc,
+      duration_minutes: 30, scheduled_date: secondDate,
+    };
+    for (const proposed_changes of [
+      [{ ...create, scheduled_date: firstDate }],
+      [create, { type: 'SET_TIME', activity_id: candidate, starts_at: time(secondDate, '11:59'), ends_at: end }],
+      [create, { type: 'SET_TIME', activity_id: candidate, starts_at: end, ends_at: time(secondDate, '17:01') }],
+    ]) {
+      const rejected = await validate(t, { dates: [firstDate, secondDate], proposed_changes });
+      status(rejected, 400);
+      assert.equal(rejected.body.error.details.reason, 'OUTSIDE_TRIP');
+    }
+    status(await validate(t, { dates: [firstDate] }), 200);
+    status(await validate(t, {
+      dates: [secondDate],
+      proposed_changes: [create, {
+        type: 'SET_TIME', activity_id: candidate, starts_at: time(secondDate, '12:00'), ends_at: end,
+      }],
+    }), 200);
+    assert.deepEqual(await effects(t), before);
+    pass('DS02 and DS04 respect local dates and exact Trip boundaries without mutating stale proposals or drafts');
+  }
+  {
+    const t = await trip('DSS Ignore authority');
+    const loc = await place(t, 42);
+    const make = (actor) => preview(t, [scope(firstDate, [createIntent(loc)])], actor);
+    const p = await make(owner);
+    status(await ignore(p, member), 404);
+    const rights = await grant(t);
+    const prior = await effects(t);
+    status(await ignore(p, member), 403);
+    assert.equal((await seenReceipt(p.recommendation_id)).status, 'PREVIEWED');
+    const mine = await make(member);
+    assert.equal(mine.can_apply, false);
+    for (const result of await Promise.all([ignore(mine, member), ignore(mine, member)])) {
+      status(result, 200);
+      assert.equal(result.body.data.status, 'REJECTED');
+    }
+    await rights.edit();
+    status(await ignore(p, member), 200);
+    await rights.revoke();
+    status(await ignore(p, member), 403);
+    assert.deepEqual(await effects(t), prior);
+    const race = await make(member);
+    const [a, b] = await Promise.all([
+      apply(race, [race.apply_groups[0].item_id], randomUUID()),
+      ignore(race, member),
+    ]);
+    assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+    const won = a.status === 200;
+    assert.equal((await seenReceipt(race.recommendation_id)).status, won ? 'APPLIED' : 'REJECTED');
+    const after = await effects(t);
+    for (const field of ['plan_version', 'activities', 'events', 'receipts', 'audits'])
+      assert.equal(after[field] - prior[field], won ? 1 : 0);
+    pass('DS02 Ignore authorizes requester or current editor, rechecks replay, serializes with Apply');
+  }
+  {
     const t = await trip('no change');
     const loc = await place(t, 0),
       a = await addActivity(t, loc, 0, firstDate);
@@ -474,6 +578,10 @@ export async function runDssScenarios({
     const expiredApply = await apply(expired, [expired.apply_groups[0].item_id], randomUUID());
     status(expiredApply, 409);
     assert.equal(expiredApply.body.error.details.reason, 'EXPIRED');
+    const expiredIgnore = await ignore(expired);
+    status(expiredIgnore, 409);
+    assert.equal(expiredIgnore.body.error.details.reason, 'EXPIRED');
+    assert.equal((await seenReceipt(expired.recommendation_id)).status, 'PREVIEWED');
     assert.deepEqual(await effects(t), before);
     const stale = await preview(t, [scope(firstDate, [createIntent(loc)])]);
     await db('UPDATE trips SET plan_version=plan_version+1 WHERE id=$1', [t.id]);
@@ -544,6 +652,37 @@ export async function runDssScenarios({
     pass(
       'E2-19 manual Plan edit commits while provider is paused; Trip rejects stale preview before inserting a receipt',
     );
+  }
+  {
+    const t = await trip('DS04 interleaved dates');
+    const p1 = await place(t, 43), p2 = await place(t, 44);
+    const a = await addActivity(t, p1, 0, firstDate, '14:00', '15:00');
+    await addActivity(t, p2, 1, secondDate, '09:00', '10:00');
+    const b = await addActivity(t, p2, 2, firstDate, '15:10', '16:00');
+    const before = await effects(t);
+    for (const dates of [[firstDate], [firstDate, secondDate]]) {
+      const response = await validate(t, { dates, travel_mode: 'DRIVING' });
+      status(response, 200);
+      const deficit = response.body.data.warnings.find((w) => w.reason === 'INSUFFICIENT_TRAVEL_TIME');
+      assert.deepEqual(deficit?.activity_ids, [a, b]);
+      assert.equal(deficit.missing_ms, 35 * minute);
+    }
+    assert.deepEqual(await effects(t), before);
+    const overnight = await trip('DS04 two sides of midnight');
+    const ids = [randomUUID(), randomUUID()];
+    await db(
+      `INSERT INTO activities(id,trip_id,title,position,starts_at,ends_at,created_by_user_id)
+       VALUES($1,$3,'Across midnight',0,$4,$5,$8),($2,$3,'After midnight',1,$6,$7,$8)`,
+      [...ids, overnight.id, time(firstDate, '23:00'), time(secondDate, '01:00'),
+        time(secondDate, '00:30'), time(secondDate, '01:30'), owner.id],
+    );
+    for (const dates of [[firstDate], [secondDate], [firstDate, secondDate]]) {
+      const response = await validate(overnight, { dates });
+      status(response, 200);
+      const overlaps = response.body.data.warnings.filter((w) => w.reason === 'OVERLAP');
+      assert.deepEqual(overlaps.map((w) => w.activity_ids), [ids]);
+    }
+    pass('DS04 preserves interleaved same-day legs and finds midnight overlap from either date');
   }
   {
     const t = await trip('changing provider pages');
@@ -748,6 +887,15 @@ export async function runDssScenarios({
     status(await validate(worst, { dates: [firstDate], page_size: DSS_POLICY.maxPage + 1 }), 400);
     assert.deepEqual(await effects(worst), beforeWorst);
     status(await validate(worst, next, member), 404);
+    const rights = await grant(worst);
+    await rights.edit();
+    status(await validate(worst, next, member), 404);
+    const ownPage = await validate(worst, { dates: [firstDate], page_size: 1 }, member);
+    status(ownPage, 200);
+    status(await validate(worst, {
+      validation_id: ownPage.body.data.validation_id, cursor: ownPage.body.data.next_cursor,
+    }, owner), 404);
+    status(await validate(worst, next), 200);
     status(await validate(worst, { ...next, dates: [firstDate] }), 400);
     await db('UPDATE trips SET plan_version=plan_version+1 WHERE id=$1', [worst.id]);
     status(await validate(worst, next), 409);

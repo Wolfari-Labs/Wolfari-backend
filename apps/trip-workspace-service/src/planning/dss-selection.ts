@@ -1,6 +1,40 @@
 import type { Field, Hours, PlanningFacts } from '@wolfari/dss-core';
 import type { LocationRow } from './plan.projection';
 
+/**
+ * A pin edit is not a fresh observation by the original provider. Keep the original place
+ * identity and unrelated facts, but never use the old coordinates or their province again.
+ * A deliberately cleared point is an override too, including after a catalog refresh.
+ */
+export function movedPinFacts(
+  row: LocationRow,
+  latitude: string | null,
+  longitude: string | null,
+): PlanningFacts | undefined {
+  const same = (a: string | null, b: string | null) =>
+    a === null || b === null ? a === b : Number(a) === Number(b);
+  if (same(row.latitude, latitude) && same(row.longitude, longitude)) return undefined;
+  const facts = savedPlanningFacts(row);
+  return {
+    ...facts,
+    coordinates: {
+      value: latitude === null || longitude === null ? null : {
+        latitude: Number(latitude),
+        longitude: Number(longitude),
+        quality: 'USER_REPORTED',
+        pileup: false,
+      },
+      status: 'UNKNOWN',
+      origin: 'USER_OVERRIDE',
+      evidence: null,
+      stale: null,
+    },
+    region: facts.region.origin === 'USER_OVERRIDE' ? facts.region : {
+      value: null, status: 'UNKNOWN', origin: 'PROVIDER', evidence: null, stale: null,
+    },
+  };
+}
+
 /** Old rows can contain manual adjustments even when a provider ID is still present. */
 export function savedPlanningFacts(row: LocationRow): PlanningFacts {
   if (row.planning_facts) return row.planning_facts;

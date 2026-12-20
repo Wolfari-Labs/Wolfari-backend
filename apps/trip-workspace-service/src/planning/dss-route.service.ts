@@ -21,6 +21,7 @@ import {
 import { isPlanEditor } from './plan.service';
 import { insertPlanUpdated, type PlanChange } from './plan.events';
 import { canonicalHash, invalid, parseJson, parseRoute, parseValidation } from './dss-input';
+import { assertDssBounds } from './dss-bounds';
 import { dssAccess, readDssSnapshot, replaceOrder } from './dss-snapshot';
 import {
   hasNewConflict,
@@ -86,14 +87,50 @@ function publicRoute(row: RouteRow, editor: boolean) {
     ...(row.apply_outcome ? { applied: row.apply_outcome } : {}),
   };
 }
-export const routeReceiptView = (row: unknown, editor: boolean) =>
-  publicRoute(row as RouteRow, editor);
 const routeColumns =
   'id,trip_id,recommendation_type,proposal,input_hash,evidence_hash,proposal_schema_version,status,created_at,expires_at,base_plan_version,applied_plan_version,apply_outcome,(expires_at <= clock_timestamp()) AS expired';
-function precondition(row: RouteRow, scopeVersion: number) {
+function precondition(row: RouteRow, scopeVersion = row.base_plan_version) {
   if (row.status !== 'PREVIEWED') fail('STATE_CONFLICT', 409, { reason: row.status });
   if (row.expired) fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
   if (row.base_plan_version !== scopeVersion) fail('VERSION_CONFLICT', 409);
+}
+export async function ignoreRouteIfPresent(
+  client: QueryClient,
+  recommendation: string,
+  actor: string,
+) {
+  const target = (
+    await client.query<{ trip_id: string }>(
+      "SELECT trip_id FROM recommendation_receipts WHERE id=$1 AND recommendation_type='ROUTE_ORDER'",
+      [recommendation],
+    )
+  ).rows[0];
+  if (!target) return null;
+  // Match Apply's trip -> membership -> recommendation lock order, including on replay.
+  const access = await dssAccess(client, target.trip_id, actor, undefined, true);
+  const row =
+    (
+      await client.query<RouteRow & { requested_by_user_id: string }>(
+        `SELECT ${routeColumns},requested_by_user_id FROM recommendation_receipts
+         WHERE id=$1 AND trip_id=$2 AND recommendation_type='ROUTE_ORDER' FOR UPDATE`,
+        [recommendation, target.trip_id],
+      )
+    ).rows[0] ?? fail('RESOURCE_NOT_FOUND', 404);
+  const editor =
+    access.archived_at === null &&
+    isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor);
+  if (row.requested_by_user_id !== actor && !editor) return fail('PERMISSION_DENIED', 403);
+  if (row.status === 'REJECTED') return publicRoute(row, false);
+  precondition(row);
+  const rejected =
+    (
+      await client.query<RouteRow>(
+        `UPDATE recommendation_receipts SET status='REJECTED'
+         WHERE id=$1 AND expires_at > clock_timestamp() RETURNING ${routeColumns}`,
+        [recommendation],
+      )
+    ).rows[0] ?? fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
+  return publicRoute(rejected, false);
 }
 function selected(row: RouteRow, ids: readonly string[]) {
   const { decision, scope, snapshot, integrity } = row.proposal;
@@ -200,6 +237,7 @@ export class DssRouteService {
     const snapshot = await this.db.withTransaction(async (client) => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
       const a = await dssAccess(client, trip, actor, scope.expected_plan_version);
+      await assertDssBounds(client, a, [], [], { days: scope.days });
       return readDssSnapshot(
         client,
         a,
@@ -236,6 +274,16 @@ export class DssRouteService {
     };
     return this.db.withTransaction(async (client) => {
       const access = await dssAccess(client, trip, actor, scope.expected_plan_version, true);
+      await assertDssBounds(
+        client,
+        access,
+        [],
+        apply_groups.flatMap((g) => g.operations),
+        {
+          days: scope.days,
+          recheck: true,
+        },
+      );
       const result = await client.query<RouteRow>(
         `INSERT INTO recommendation_receipts(
         trip_id,requested_by_user_id,base_plan_version,proposal,status,rule_version,input_hash,evidence_hash,proposal_schema_version,recommendation_type,expires_at)
@@ -346,6 +394,16 @@ export class DssRouteService {
         return fail('STATE_CONFLICT', 409, { reason: 'NEW_PREVIEW_REQUIRED' });
       if (projectionError) throw projectionError;
       if (!prepared) return fail('STATE_CONFLICT', 409, { reason: 'NEW_PREVIEW_REQUIRED' });
+      await assertDssBounds(
+        client,
+        access,
+        [],
+        prepared.groups.flatMap((g) => g.operations),
+        {
+          days: row.proposal.scope.days,
+          recheck: true,
+        },
+      );
       const lockedSnapshot = await readDssSnapshot(
         client,
         access,

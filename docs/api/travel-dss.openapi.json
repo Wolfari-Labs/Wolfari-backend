@@ -12,9 +12,6 @@
   "security": [
     {
       "bearer": []
-    },
-    {
-      "cookie": []
     }
   ],
   "paths": {
@@ -866,6 +863,81 @@
       "Preview": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "const": "ROUTE_ORDER"
+          },
+          "status": {
+            "enum": [
+              "PREVIEWED",
+              "APPLIED",
+              "REJECTED",
+              "EXPIRED"
+            ]
+          },
+          "can_apply": {
+            "type": "boolean"
+          },
+          "applied": {
+            "type": "object",
+            "properties": {
+              "outcome": {
+                "enum": [
+                  "NO_CHANGE",
+                  "APPLIED"
+                ]
+              },
+              "item_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "created": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "candidate_visit_id",
+                    "activity_id"
+                  ],
+                  "properties": {
+                    "activity_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "candidate_visit_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "outcome",
+              "item_ids",
+              "created"
+            ]
+          },
+          "trip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "applied_plan_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
           "recommendation_id": {
             "type": "string",
             "format": "uuid"
@@ -876,6 +948,10 @@
           },
           "input_hash": {
             "type": "string"
+          },
+          "decision_evidence_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
           },
           "evidence_hash": {
             "type": "string"
@@ -962,6 +1038,13 @@
           }
         },
         "required": [
+          "id",
+          "type",
+          "status",
+          "can_apply",
+          "trip_id",
+          "base_plan_version",
+          "applied_plan_version",
           "recommendation_id",
           "input_plan_version",
           "input_hash",
@@ -1039,6 +1122,15 @@
       "Page": {
         "type": "object",
         "properties": {
+          "provider_evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            }
+          },
+          "degradation_reason": {
+            "type": "string"
+          },
           "validation_id": {
             "type": "string",
             "format": "uuid"
@@ -1104,6 +1196,7 @@
         },
         "required": [
           "validation_id",
+          "provider_evidence",
           "base_plan_version",
           "candidate_hash",
           "evidence_hash",

@@ -204,8 +204,15 @@ export function validateDecision(
               Date.parse(a.ends_at) === end,
           );
           count.retained_fixed++;
-        } else if (o.status === 'SCHEDULED_CHECKED') count.scheduled_checked++;
-        else count.scheduled_conditional++;
+        } else {
+          check(
+            req.available_windows.some(
+              (w) => parseDssInstant(w.starts_at) <= start && end <= parseDssInstant(w.ends_at),
+            ),
+          );
+          if (o.status === 'SCHEDULED_CHECKED') count.scheduled_checked++;
+          else count.scheduled_conditional++;
+        }
       }
       checkCounts(day.counts, count);
       for (const k of Object.keys(sum) as (keyof RequestedCounts)[]) sum[k] += count[k];

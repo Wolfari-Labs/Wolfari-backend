@@ -11,11 +11,13 @@ import {
 import type { DatabaseProvider } from '@wolfari/database';
 import { fail, iso } from '../trip-common';
 import { canonicalHash, invalid } from './dss-input';
+import { assertDssBounds } from './dss-bounds';
 import { activityDay, dssAccess, overlayDraft, readDssSnapshot } from './dss-snapshot';
 import { validateEvidence } from './dss-proposal';
 import type { TravelClient } from './travel.client';
 
 type Compact = {
+  actor_user_id: string;
   activities: ValidationActivity[];
   page_size: number;
   cursor_secret: string;
@@ -136,8 +138,9 @@ export async function validateTripSchedule(
       const row = (
         await client.query<SnapshotRow & { expired: boolean }>(
           `SELECT *, expires_at <= clock_timestamp() AS expired
-           FROM dss_validation_snapshots WHERE id=$1 AND trip_id=$2`,
-          [request.validation_id, trip],
+           FROM dss_validation_snapshots WHERE id=$1 AND trip_id=$2
+             AND compact_input->>'actor_user_id'=$3`,
+          [request.validation_id, trip, actor],
         )
       ).rows[0];
       if (!row) return fail('RESOURCE_NOT_FOUND', 404);
@@ -158,6 +161,9 @@ export async function validateTripSchedule(
   const base = await db.withTransaction(async (client) => {
     await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
     const access = await dssAccess(client, trip, actor, request.expected_plan_version);
+    // Historical saved activities can predate a change to the trip window. Only
+    // new or changed times/dates must obey the current Plan write constraints.
+    await assertDssBounds(client, access, [], request.proposed_changes);
     return readDssSnapshot(client, access, request.dates, undefined, request.proposed_changes);
   });
   const draft = overlayDraft(base, request.dates, request.proposed_changes ?? []);
@@ -196,6 +202,7 @@ export async function validateTripSchedule(
   });
   const evidenceHash = canonicalHash({ evidence, reason: uncheckedReason ?? null });
   const compact: Compact = {
+    actor_user_id: actor,
     activities,
     dates: request.dates,
     request,
@@ -211,11 +218,21 @@ export async function validateTripSchedule(
     unchecked_legs: first.unchecked_legs,
     travel_check: first.travel_check,
   };
+  signal?.throwIfAborted();
   return db.withTransaction(async (client) => {
     await dssAccess(client, trip, actor, request.expected_plan_version, true);
+    // Keep a short grace period for a precise VALIDATION_EXPIRED response. Reclaim
+    // a bounded batch per new snapshot without waiting on concurrent collectors.
     const row = (
       await client.query<SnapshotRow>(
-        `INSERT INTO dss_validation_snapshots
+        `WITH expired AS (
+           SELECT id FROM dss_validation_snapshots
+           WHERE expires_at < now() - interval '10 minutes'
+           ORDER BY expires_at LIMIT 32 FOR UPDATE SKIP LOCKED
+         ), removed AS (
+           DELETE FROM dss_validation_snapshots s USING expired e WHERE s.id=e.id
+         )
+         INSERT INTO dss_validation_snapshots
       (trip_id,base_plan_version,candidate_hash,evidence_hash,result_hash,schema_version,compact_input,leg_evidence,counts,expires_at)
       VALUES ($1,$2,$3,$4,$5,'dss-validation-v1',$6::jsonb,$7::jsonb,$8::jsonb,now()+interval '10 minutes') RETURNING *`,
         [

@@ -112,17 +112,29 @@ export async function readDssSnapshot(
     if (op.type === 'SET_TIME') references.push(op.activity_id);
     if (op.type === 'REORDER') references.push(...op.activity_ids);
   }
-  // A scoped day includes reservations from either side of midnight. Count before materializing a bounded result.
+  // A saved interval starting in scope may run past the requested day. Extend the
+  // right edge only as far as that interval, excluding times replaced by the draft.
+  // Use local midnights (including on DST changes) and half-open time ranges.
   const draftIntervals = draft.filter((o) => o.type === 'SET_TIME');
   const rows = await client.query<DssActivity & { inspected: number }>(
-    `SELECT id,to_char(scheduled_date,'YYYY-MM-DD') AS scheduled_date,position, starts_at,ends_at,selected_location_id,
+    `WITH days AS MATERIALIZED (
+       SELECT d::timestamp AT TIME ZONE $3 AS lo, (d+1)::timestamp AT TIME ZONE $3 AS hi
+       FROM unnest($2::date[]) AS scope(d)
+     ), intervals AS MATERIALIZED (
+       SELECT lo,hi FROM days
+       UNION ALL SELECT * FROM unnest($5::timestamptz[], $6::timestamptz[])
+       UNION ALL
+       SELECT d.hi, max(saved.ends_at)
+       FROM days d JOIN activities saved ON saved.trip_id=$1
+         AND saved.starts_at >= d.lo AND saved.starts_at < d.hi AND saved.ends_at > d.hi
+       WHERE $7::boolean AND NOT (saved.id=ANY($8::uuid[]))
+       GROUP BY d.hi
+     )
+     SELECT id,to_char(scheduled_date,'YYYY-MM-DD') AS scheduled_date,position, starts_at,ends_at,selected_location_id,
        activity_type,duration_minutes::float8,count(*) OVER()::int AS inspected
      FROM activities a WHERE trip_id=$1 AND
        (COALESCE(scheduled_date,(starts_at AT TIME ZONE $3)::date)=ANY($2::date[]) OR id=ANY($4::uuid[])
-        OR EXISTS(SELECT 1 FROM unnest($2::date[]) d WHERE a.starts_at < ((d+1)::timestamp AT TIME ZONE $3)
-                   AND a.ends_at > (d::timestamp AT TIME ZONE $3))
-        OR EXISTS(SELECT 1 FROM unnest($5::timestamptz[], $6::timestamptz[]) AS changed(lo,hi)
-                   WHERE a.starts_at < changed.hi AND a.ends_at > changed.lo))
+        OR EXISTS(SELECT 1 FROM intervals i WHERE a.starts_at < i.hi AND a.ends_at > i.lo))
      ORDER BY position,id LIMIT 501`,
     [
       access.id,
@@ -131,6 +143,8 @@ export async function readDssSnapshot(
       references,
       draftIntervals.map((o) => o.starts_at),
       draftIntervals.map((o) => o.ends_at),
+      !route,
+      draftIntervals.map((o) => o.activity_id),
     ],
   );
   cap(
@@ -235,6 +249,7 @@ export function overlayDraft(
   const byId = new Map(snapshot.activities.map((a) => [a.id, { ...a }]));
   let order = [...byId.keys()];
   const timePatched = new Set<string>();
+  const appended = new Set<string>();
   for (const op of changes) {
     if (op.type === 'CREATE_ACTIVITY') {
       if (
@@ -254,6 +269,7 @@ export function overlayDraft(
         duration_minutes: op.duration_minutes,
       });
       order.push(op.candidate_visit_id);
+      appended.add(op.candidate_visit_id);
     } else if (op.type === 'SET_TIME') {
       const a = byId.get(op.activity_id);
       if (
@@ -268,11 +284,16 @@ export function overlayDraft(
       a.scheduled_date = null;
     } else {
       if (op.activity_ids.some((id) => !byId.has(id))) invalid('INVALID_REORDER');
+      // A new occurrence is appended only as a fallback. Its first explicit order
+      // must extend the last selected saved slot, just like projectGroups on Apply.
+      const selected = new Set(op.activity_ids);
+      const slots = order.filter((id) => !appended.has(id) || !selected.has(id));
       order = replaceOrder(
-        order,
-        order.filter((id) => op.activity_ids.includes(id)),
+        slots,
+        slots.filter((id) => selected.has(id)),
         op.activity_ids,
       );
+      for (const id of selected) appended.delete(id);
     }
   }
   return {
