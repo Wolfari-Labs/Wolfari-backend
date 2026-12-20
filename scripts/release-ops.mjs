@@ -101,6 +101,7 @@ const hostErrors = new Set([
   'INVALID_OWNER',
   'INVALID_REQUEST',
   'MIGRATION_APPROVAL_PRESENT',
+  'MIGRATION_CONFIRMATION_REQUIRED',
   'MISSING_CONFIG_AUDIT',
   'MISSING_SCHEMA',
   'NOT_OUR_APPROVAL',
@@ -109,6 +110,7 @@ const hostErrors = new Set([
   'REVIEWED_INSTALLER_REQUIRED',
   'SCHEMA_CHANGED',
   'SCHEMA_OR_CONFIG_BLOCKED',
+  'TRIP_SCHEMA_DRIFT',
   'UNSAFE_LOCK',
   'UNTRUSTED_PATH',
   'WRONG_INSTANCE',
@@ -138,7 +140,11 @@ function host(operation, state) {
     const parsed = JSON.parse(output);
     if (operation !== 'close') {
       showHost(parsed, () => {});
-      if (operation === 'open') check(parsed.digest === state.base, 'Current changed');
+      if (operation === 'open' || operation === 'open-v026')
+        check(
+          parsed.digest === state.base && parsed.migration === state.migration,
+          'Current changed',
+        );
     }
     return parsed;
   } catch {
@@ -234,7 +240,10 @@ const live = {
     // The later open repeats this atomically with granting the exact digest.
     if (!state.deployId) {
       const active = host('plan', state);
-      check(active.digest === state.base, 'Active release changed. Start a new plan.');
+      check(
+        active.digest === state.base && active.migration === state.migration,
+        'Active release changed. Start a new plan.',
+      );
     }
   },
 };
@@ -316,6 +325,13 @@ export async function closeWindow(state, io = live) {
 
 export async function publish(state, candidate, io = live) {
   const { api, write } = io;
+  check(
+    state.migration == null ||
+      (state.migration === 'TRIP_V026' &&
+        state.migrationConsent === state.digest &&
+        /^[a-f0-9]{64}$/.test(state.digest)),
+    'Explicit Trip V026 confirmation required.',
+  );
   await io.verify(candidate, state);
   await yieldEvents();
   check(!io.interrupted?.(), 'Canceled before publish.');
@@ -391,7 +407,7 @@ export async function publish(state, candidate, io = live) {
         io.journal(state);
         await yieldEvents();
         check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
-        io.host('open', state);
+        io.host(state.migration === 'TRIP_V026' ? 'open-v026' : 'open', state);
         deadline = io.now() + 15 * 60000;
         await yieldEvents();
         check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
@@ -468,6 +484,10 @@ export function idleWindow(api = github) {
 
 function showHost(active, log) {
   check(
+    active.migration === null || active.migration === 'TRIP_V026',
+    'Unknown schema transition.',
+  );
+  check(
     active.services?.status === 13 &&
       active.services.health === 14 &&
       active.config &&
@@ -484,7 +504,9 @@ function showHost(active, log) {
   );
   log('Current ' + active.backend + ' / ' + active.web + ' tar=' + active.digest);
   log(
-    'VPS status 13/13, health 14/14, migration: none, window closed. Config 06: validated; deprecated=' +
+    'VPS status 13/13, health 14/14, migration: ' +
+      (active.migration ? 'Trip V025 -> V026 (selected_locations.position)' : 'none') +
+      ', window closed. Config 06: validated; deprecated=' +
       active.config.deprecated +
       ', unknown=' +
       active.config.unknown,
@@ -511,6 +533,23 @@ export function auditCurrent(current, log) {
   );
   showHost(active, log);
   reviewConfig(active, current, log, github, false);
+}
+
+export async function confirmRelease(state, ask) {
+  delete state.migrationConsent;
+  if (state.migration === 'TRIP_V026') {
+    check(
+      (await ask(
+        'Accept Trip V026, maintenance downtime and no automatic backup or rollback? Type MIGRATE V026: ',
+      )) === 'MIGRATE V026',
+      'Canceled before migration approval.',
+    );
+  }
+  check(
+    (await ask('Publish this exact pair and tar SHA256? Type PUBLISH: ')) === 'PUBLISH',
+    'Canceled before publish.',
+  );
+  if (state.migration === 'TRIP_V026') state.migrationConsent = state.digest;
 }
 
 export async function runRelease({
@@ -565,7 +604,12 @@ export async function runRelease({
     log('Push CI passed: ' + candidate.backendCI + ' ' + candidate.webCI);
     const active = host('plan', state);
     state.base = active.digest;
+    state.migration = active.migration;
     showHost(active, log);
+    if (state.migration)
+      log(
+        'Trip V026 requires MIGRATE V026 before PUBLISH. No automatic backup. A failed upgrade can leave writers stopped until manual recovery.',
+      );
     reviewConfig(active, candidate, log, github, execute);
     check(
       !activeRuns(github).length,
@@ -581,12 +625,11 @@ export async function runRelease({
     prompt.on('SIGINT', () => cancel.abort());
     try {
       const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(300000)]);
-      const reply = await prompt
-        .question('Publish this exact pair and tar SHA256? Type PUBLISH: ', { signal })
-        .catch(() => {
+      await confirmRelease(state, (message) =>
+        prompt.question(message, { signal }).catch(() => {
           throw new ReleaseError('Canceled or timed out before publish.');
-        });
-      check(reply === 'PUBLISH', 'Canceled before publish.');
+        }),
+      );
     } finally {
       prompt.close();
     }

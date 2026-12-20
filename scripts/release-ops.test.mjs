@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { closeWindow, publish, requestPackage, secrets } from './release-ops.mjs';
+import { closeWindow, confirmRelease, publish, requestPackage, secrets } from './release-ops.mjs';
+import { reviewedWebValidator } from './release-config.mjs';
 import { backendRepo, webRepo, clientFingerprint } from './release-candidate.mjs';
 
 function fixture(sequence = ['waiting', 'completed']) {
@@ -129,6 +130,50 @@ test('root approval only after review starts, revoke after success', async () =>
   await publish(state, {}, io);
   assert.deepEqual(events, ['dispatch', 'open', 'close', 'clear']);
   assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
+});
+
+test('only the exact Web DSS validator pair is reviewed', () => {
+  const tree = (oid) => new Map([['src/lib/config.ts', oid]]);
+  const a = tree('dcdad4f32f503a346689b0965b2ab0b54ecf073d');
+  const b = tree('aa5e91636dbb4316decc8d462a9762f7831a5cd7');
+  assert.equal(reviewedWebValidator(a, b), true);
+  assert.equal(reviewedWebValidator(b, a), false);
+  assert.equal(reviewedWebValidator(a, tree('a'.repeat(40))), false);
+});
+
+test('Trip V026 requires separate consent tied to this tar and preserves human review', async () => {
+  const { io, state, events } = fixture();
+  state.migration = 'TRIP_V026';
+  state.digest = '1'.repeat(64);
+  await assert.rejects(publish(state, {}, io), /confirmation required/);
+  await assert.rejects(
+    confirmRelease(state, async () => 'PUBLISH'),
+    /migration approval/,
+  );
+  await assert.rejects(
+    confirmRelease(state, async () => 'MIGRATE V026'),
+    /before publish/,
+  );
+  await assert.rejects(publish(state, {}, io), /confirmation required/);
+  const replies = ['MIGRATE V026', 'PUBLISH'];
+  await confirmRelease(state, async () => replies.shift());
+  await assert.rejects(
+    publish({ ...state, digest: '2'.repeat(64) }, {}, io),
+    /confirmation required/,
+  );
+  assert.deepEqual(events, []);
+  io.onReview = () => events.push('review');
+  await publish(state, {}, io);
+  assert.deepEqual(events, ['dispatch', 'open-v026', 'review', 'close', 'clear']);
+});
+
+test('normal publication still asks only for PUBLISH', async () => {
+  const prompts = [];
+  await confirmRelease({ migration: null }, async (q) => {
+    prompts.push(q);
+    return 'PUBLISH';
+  });
+  assert.equal(prompts.length, 1);
 });
 
 test('no other window or active run may be superseded', async () => {

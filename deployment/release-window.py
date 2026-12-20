@@ -14,6 +14,10 @@ BASE = Path('/srv/wolfari')
 CONTROL = Path('/etc/wolfari-release')
 LOCK = Path('/run/lock/wolfari-release.lock')
 OWNER = 'user.wolfari.session'
+# SHA-256 of the complete sorted migration inventories, not just Trip's last file.
+V025 = '65a94080c16d0a22dd204e7c89f180bdbc7222acf890841cc4c59953dab1f33c'
+V026 = 'ff35398a866634a14c194ba076a84840f47fb8a75a386c3c4d5d41b47d93c23d'
+V025_RELEASE = '6ff044d310e539c0bf18850ef18af38689f30d7fdc9a2cbefe715e57d92ffb1b'
 
 
 def require(condition, code):
@@ -75,6 +79,61 @@ def marker(folder, operation, digest, session):
             os.close(fd)
 
 
+def migration_plan(active, schema):
+    if active['schema'] == schema:
+        return None
+    # This exception is one-way and restricted to the reviewed, running release.
+    require((active['schema'], schema, active['digest']) == (V025, V026, V025_RELEASE),
+            'SCHEMA_CHANGED')
+    return 'TRIP_V026'
+
+
+def check_trip_v025():
+    # Check the live table as well as the recorded history. Never execute candidate SQL here.
+    sql = b"""
+BEGIN TRANSACTION READ ONLY;
+SET LOCAL statement_timeout = '3s';
+SELECT current_database() = 'trip_db' AND current_user = 'trip_app'
+    AND (SELECT count(*) = 25 AND max(version) = 'V025' FROM public.schema_migrations)
+    AND (SELECT relowner = current_user::regrole AND relkind = 'r'
+         FROM pg_class WHERE oid = 'public.selected_locations'::regclass)
+    AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid = 'public.selected_locations'::regclass
+                    AND attname = 'position' AND NOT attisdropped)
+    AND NOT EXISTS (SELECT FROM pg_constraint WHERE conrelid = 'public.selected_locations'::regclass
+                    AND conname IN ('ck_selected_locations_position','uq_selected_locations_position'))
+    AND to_regclass('public.uq_selected_locations_position') IS NULL;
+ROLLBACK;
+"""
+    result = subprocess.run(['/usr/bin/docker', 'exec', '-i', 'wolfari-production-postgres-1',
+                             'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', 'trip_app',
+                             '-d', 'trip_db'], input=sql, capture_output=True, timeout=10,
+                            env={'PATH': '/usr/bin:/bin'})
+    require(result.returncode == 0 and result.stdout.strip() == b't', 'TRIP_SCHEMA_DRIFT')
+
+
+def approvals(operation, digest, session, migration=None):
+    primary = CONTROL / 'approved'
+    secondary = CONTROL / 'migrations'
+    if operation == 'close':
+        marker(primary, 'close', digest, session)
+        marker(secondary, 'close', digest, session)
+        return
+    if operation in ('plan', 'audit'):
+        marker(primary, operation, digest, session)
+        return
+    if not migration:
+        require(operation == 'open', 'CURRENT_CHANGED')
+        marker(primary, 'open', digest, session)
+        return
+    require(operation == 'open-v026' and migration == 'TRIP_V026', 'MIGRATION_CONFIRMATION_REQUIRED')
+    marker(secondary, 'open', digest, session)
+    try:
+        marker(primary, 'open', digest, session)
+    except Exception:
+        marker(secondary, 'close', digest, session)
+        raise
+
+
 def check_schema(current):
     # Only call the installed root-owned tool. It rejects legacy and uses read-only transactions.
     result = subprocess.run(['/bin/bash', '-c',
@@ -130,7 +189,7 @@ def check_services():
 
 
 def main(operation, be, web, digest, schema, session, expected, installer):
-    require(os.geteuid() == 0 and operation in ('plan', 'open', 'close', 'audit')
+    require(os.geteuid() == 0 and operation in ('plan', 'open', 'open-v026', 'close', 'audit')
             and all(re.fullmatch('[a-f0-9]{40}', s) for s in (be, web)), 'INVALID_REQUEST')
     for path in [Path('/etc'), CONTROL, CONTROL / 'approved', CONTROL / 'migrations',
                  Path('/srv'), BASE, BASE / 'bin', BASE / 'releases']:
@@ -147,7 +206,7 @@ def main(operation, be, web, digest, schema, session, expected, installer):
         require(info.st_nlink == 1 and os.path.samestat(info, os.fstat(fd)), 'UNSAFE_LOCK')
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     if operation == 'close':
-        marker(CONTROL / 'approved', operation, digest, session)
+        approvals(operation, digest, session)
         return {'closed': True}
     require(not any((CONTROL / 'migrations').iterdir()), 'MIGRATION_APPROVAL_PRESENT')
     link = BASE / 'current'
@@ -164,15 +223,17 @@ def main(operation, be, web, digest, schema, session, expected, installer):
     if os.path.lexists(candidate):
         require(version(candidate) == dict(backend=be, web=web, digest=digest, schema=schema),
                 'PREPARED_DIGEST_CONFLICT')
-    require(active['schema'] == schema, 'SCHEMA_CHANGED')
+    active['migration'] = migration_plan(active, schema)
     trusted(BASE / 'bin/install-release.sh')
     require(hashlib.sha256((BASE / 'bin/install-release.sh').read_bytes()).hexdigest() == installer,
             'REVIEWED_INSTALLER_REQUIRED')
     trusted(current / 'Wolfari-backend', True)
     active['config'] = check_configuration(current)
     check_schema(current)
+    if active['migration']:
+        check_trip_v025()
     active['services'] = check_services()
-    marker(CONTROL / 'approved', operation, digest, session)
+    approvals(operation, digest, session, active['migration'])
     return active
 
 

@@ -13,7 +13,15 @@ wolfari deploy
 4. Giữ terminal mở. Chờ dòng **Review deployments**. Chọn **production → Approve and deploy** trong 15 phút trên trang GitHub được mở. Nếu trình duyệt lỗi, mở đường dẫn CLI vừa in. Dùng `wolfari deploy --no-browser` từ đầu nếu chỉ muốn nhận link. Không duyệt ở dòng Preflight.
 5. Chờ báo đóng quyền, kiểm tra cặp SHA, receipt và health. Đối chiếu thêm `wolfari status`, HTTPS, asset và API theo [checklist](../WOLFARI_MANUAL_CHECKLIST.md). Nếu bị gián đoạn, đọc mục khôi phục bên dưới trước mọi lần thử tiếp theo.
 
-**Package** là run đóng gói. **Promote** là run triển khai, có ID khác. Chỉ link promote trong thông báo yêu cầu duyệt mới dùng cho production. Không cần nhập SHA, ID hay tải ZIP khi vận hành bình thường. CLI không tự phê duyệt, đóng gói lại, sửa cấu hình hay cho phép migration.
+**Package** là run đóng gói. **Promote** là run triển khai, có ID khác. Chỉ link promote trong thông báo yêu cầu duyệt mới dùng cho production. Không cần nhập SHA, ID hay tải ZIP khi vận hành bình thường. CLI không tự phê duyệt, đóng gói lại hoặc sửa cấu hình.
+
+### Riêng lần nâng Trip V025 lên V026
+
+Sau khi merge bản sửa CLI, chờ CI và gói mới cho đúng hai đầu main. [Cập nhật launcher](#cập-nhật-và-gỡ) từ clone sạch của commit đã review. Chạy `wolfari plan` và kiểm tra dòng `Trip V025 -> V026 (selected_locations.position)`. Lệnh này chỉ đọc. `SCHEMA_CHANGED` vẫn chặn mọi thay đổi schema khác. `TRIP_SCHEMA_DRIFT` yêu cầu kiểm tra lịch sử và cấu trúc bảng thực tế.
+
+Chọn thời gian bảo trì. `wolfari deploy` yêu cầu nhập riêng `MIGRATE V026` rồi `PUBLISH` trước khi chờ duyệt production trên GitHub. Installer thực thi migration khi đã dừng dịch vụ ghi. Các điểm cũ giữ giá trị `NULL` cho đến khi người dùng sắp xếp. Không chạy SQL thủ công. Các lần phát hành cùng schema chỉ cần `PUBLISH` và duyệt GitHub.
+
+**Rủi ro phục hồi.** CLI không tạo backup. Khuyến nghị [sao lưu và thử phục hồi](../WOLFARI_VPS_DEPLOY.md) trước bảo trì. Nếu bỏ qua, không có bản sao mới để phục hồi dữ liệu. Lỗi SQL trước COMMIT sẽ hoàn tác giao dịch V026. Sau COMMIT, lỗi khởi động hoặc smoke có thể giữ dịch vụ ghi ở trạng thái dừng. Giữ bảo trì, đối chiếu lịch sử, journal và biên nhận trước khi sửa tiếp. Không tự đổi symlink về bản cũ hoặc chạy lại deploy.
 
 ## Cài lần đầu
 
@@ -66,7 +74,7 @@ Tệp chỉ chứa đích SSH và đường dẫn tuyệt đối đến khóa. H
 | Lệnh                            | Phạm vi                                                                                                                                                                                 |
 | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `wolfari plan`                  | Chỉ đọc. Xem trạng thái hiện tại, hai đầu main, CI và gói chính thức. Khi có gói hợp lệ, chạy plan chung với P0, bao gồm kiểm tra cấu hình 06, schema và host.                          |
-| `wolfari deploy [--no-browser]` | Luồng duy nhất được gọi publish. Đợi CI và package tối đa khoảng 15 phút, khoảng nghỉ 15–60 giây. Chỉ hỏi PUBLISH qua terminal tương tác ở P0.                                          |
+| `wolfari deploy [--no-browser]` | Đợi CI và package tối đa khoảng 15 phút. Xác nhận trong terminal và duyệt GitHub. Riêng Trip V026 cần xác nhận migration trước PUBLISH.                                                 |
 | `wolfari status`                | Trạng thái bảy app, infra, Caddy và container. Dòng FAIL hoặc UNAVAILABLE cần kiểm tra riêng.                                                                                           |
 | `wolfari version`               | So sánh cặp SHA đang chạy với main. Kết quả UP_TO_DATE, WEB_CHANGED, BACKEND_CHANGED, BOTH_CHANGED hoặc UNKNOWN. Receipt hiện diện chưa chứng minh URL công khai đang phục vụ đúng bản. |
 | `wolfari health`                | Đếm từng endpoint theo app, gồm live, ready và dependencies theo hợp đồng thực.                                                                                                         |

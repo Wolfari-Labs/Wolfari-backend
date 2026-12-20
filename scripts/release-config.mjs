@@ -79,6 +79,14 @@ export function compareContract(before, after, paths, read, log = () => {}) {
   return changes.changed;
 }
 
+export function reviewedWebValidator(before, target) {
+  // Reviewed addition of the two build-time Travel DSS flags. No host setting changed.
+  return (
+    before.get('src/lib/config.ts') === 'dcdad4f32f503a346689b0965b2ab0b54ecf073d' &&
+    target.get('src/lib/config.ts') === 'aa5e91636dbb4316decc8d462a9762f7831a5cd7'
+  );
+}
+
 export function reviewConfig(active, candidate, log, api = github, requireCurrentTools = true) {
   const changes = [];
   for (const [key, repo] of [
@@ -94,7 +102,11 @@ export function reviewConfig(active, candidate, log, api = github, requireCurren
       (id) => text(api, repo, id),
       log,
     );
-    changes.push(...files.map((file) => key + '/' + file));
+    for (const file of files) {
+      if (key === 'web' && file === 'src/lib/config.ts' && reviewedWebValidator(before, target)) {
+        log('Reviewed Web validator transition: Travel DSS build flags.');
+      } else changes.push(key + '/' + file);
+    }
     if (key === 'backend' && requireCurrentTools) {
       const stale = tools.some(
         (name) =>

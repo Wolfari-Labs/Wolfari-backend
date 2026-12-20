@@ -14,6 +14,69 @@ spec.loader.exec_module(window)
 
 
 class WindowTest(unittest.TestCase):
+    def test_only_the_reviewed_one_way_schema_delta_is_supported(self):
+        root = Path(__file__).resolve().parents[1]
+        files = sorted(['Wolfari-backend/' + path.relative_to(root).as_posix(),
+                        window.hashlib.sha256(path.read_bytes()).hexdigest()]
+                       for path in root.glob('apps/*/migrations/V[0-9]*.sql'))
+        def fingerprint(items):
+            return window.hashlib.sha256(json.dumps(items, separators=(',', ':')).encode()).hexdigest()
+        added = 'Wolfari-backend/apps/trip-workspace-service/migrations/V026.sql'
+        old = [row for row in files if row[0] != added]
+        self.assertEqual(fingerprint(old), window.V025)
+        self.assertEqual(fingerprint(files), window.V026)
+        active = dict(schema=window.V025, digest=window.V025_RELEASE)
+        self.assertEqual(window.migration_plan(active, window.V026), 'TRIP_V026')
+        self.assertIsNone(window.migration_plan(active, window.V025))
+        for source, target in [(active, '0'*64), (dict(active, digest='0'*64), window.V026),
+                               (dict(active, schema=window.V026), window.V025)]:
+            with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                window.migration_plan(source, target)
+
+    def test_live_trip_check_is_read_only_and_rejects_drift(self):
+        with patch.object(window.subprocess, 'run') as run:
+            for code, output in [(1, b't'), (0, b''), (0, b'f'), (0, b't\nt')]:
+                run.return_value = window.subprocess.CompletedProcess([], code, output)
+                with self.assertRaisesRegex(ValueError, 'TRIP_SCHEMA_DRIFT'):
+                    window.check_trip_v025()
+            run.return_value = window.subprocess.CompletedProcess([], 0, b't\n')
+            window.check_trip_v025()
+            self.assertIn(b'BEGIN TRANSACTION READ ONLY;', run.call_args.kwargs['input'])
+            self.assertTrue(run.call_args.kwargs['input'].strip().endswith(b'ROLLBACK;'))
+
+    def test_migration_pair_is_explicit_and_recoverable(self):
+        primary, secondary = self.root / 'approved', self.root / 'migrations'
+        primary.mkdir()
+        secondary.mkdir()
+        def owner(path):
+            info = list(path.lstat())
+            info[4:6] = [0, 0]
+            return os.stat_result(info)
+        def apply(op, kind='TRIP_V026'):
+            window.approvals(op, self.digest, self.token, kind)
+        with patch.object(window, 'CONTROL', self.root), patch.object(window, 'trusted', owner):
+            apply('plan')
+            with self.assertRaisesRegex(ValueError, 'MIGRATION_CONFIRMATION_REQUIRED'):
+                apply('open')
+            with self.assertRaisesRegex(ValueError, 'CURRENT_CHANGED'):
+                apply('open-v026', None)
+            self.assertFalse(any(primary.iterdir()) or any(secondary.iterdir()))
+            (primary / 'foreign').touch()
+            with self.assertRaisesRegex(ValueError, 'EXISTING_APPROVAL'):
+                apply('open-v026')
+            self.assertFalse(any(secondary.iterdir()))
+            (primary / 'foreign').unlink()
+            apply('open-v026')
+            for folder in (primary, secondary):
+                self.assertEqual(os.getxattr(folder / self.digest, window.OWNER), self.token.encode())
+            with self.assertRaisesRegex(ValueError, 'NOT_OUR_APPROVAL'):
+                window.approvals('close', self.digest, '0'*32)
+            apply('close')
+            apply('close')
+            window.marker(secondary, 'open', self.digest, self.token)
+            apply('close')
+            self.assertFalse(any(primary.iterdir()) or any(secondary.iterdir()))
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
