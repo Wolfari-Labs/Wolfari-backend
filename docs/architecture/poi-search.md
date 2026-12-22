@@ -8,7 +8,7 @@ Server không tự đặt vị trí. `meta.search_area` nói phạm vi đã dùn
 
 | Yêu cầu | Phạm vi | `search_area` |
 | --- | --- | --- |
-| Có tên, có tọa độ | 50 km quanh điểm. Nới toàn quốc nếu ở đó chưa có ít nhất ba tên khớp mà đứng đầu là chính địa điểm | `AROUND`, `widened` |
+| Có tên, có tọa độ | 50 km quanh điểm. Nới toàn quốc nếu ở đó chưa có ít nhất ba tên khớp mà đứng đầu là chính địa điểm (một nơi lưu trú hay quán mượn tên không tính) | `AROUND`, `widened` |
 | Có tên, không tọa độ, khung hay `scope` | Toàn quốc | `NATIONWIDE` |
 | Không tên, có tọa độ | Trong `radius_m` | `AROUND` |
 | Có khung (`bbox`) | Trong khung | `FRAME` |

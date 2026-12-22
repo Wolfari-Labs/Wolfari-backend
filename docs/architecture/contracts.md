@@ -1,5 +1,9 @@
 # Protobuf và event contract Wolfari
 
+## Tổng sau đợt nâng cấp — 23/12/2026
+
+Catalog có **174 RPC**, REST inventory có 208 mục. Yêu cầu Trip V027, Travel V011, Finance V010. Payload `ContributionUpdated` có thêm `replaces_contribution_id` tùy chọn, chỉ có trên sự kiện phát hành khoản góp thay thế; consumer cũ bỏ qua được. Finance nhận thêm source type `CONTRIBUTION_REISSUED` và phải chạy bản mới trước Automation. Lý do xung đột mới: `INSTRUCTION_STILL_VALID`.
+
 ## Tìm địa điểm — 23/12/2026
 
 `GetPlace` (ApiGateway→Travel) đưa catalog lên 165 RPC. `SearchPlaces` thêm `cursor`, `exclude_ids` và các trường `search_area`, `suggestions`, `next_cursor`, `curation_release` của `ProviderMetadata`; `Place` thêm `entity_id`, `merged_count`, `curation_role`. Tất cả là trường tùy chọn. Xem [tìm và duyệt địa điểm](poi-search.md).

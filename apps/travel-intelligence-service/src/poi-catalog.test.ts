@@ -218,6 +218,19 @@ describe('name search', () => {
     const local = fakeDb({ pools: [[{ ...lake, distance_m: 900 }, ...shops]] });
     expect((await searchCatalog(local.db, near)).area).toMatchObject({ widened: false });
     expect(local.candidates).toHaveLength(1);
+
+    // Same name, but only guesthouses: the resort itself is in another province.
+    const guesthouses = [1, 2].map((n) => row(`stay-${n}`, 'Bà Nà Hills', { category: 'accommodation', distance_m: n * 1000 }));
+    const cable = row('cable', 'Cáp treo Bà Nà Hills Travel', { distance_m: 3000 });
+    const resort = row('resort', 'Sun World Bà Nà Hills', { category: 'nature_area', tier: 1, distance_m: 600000 });
+    const borrowed = fakeDb({ pools: [[...guesthouses, cable], [resort]] });
+    const found = await searchCatalog(borrowed.db, { ...near, codes: [...near.codes, 'accommodation'], query: 'Bà Nà Hills' });
+    expect(found.area).toMatchObject({ widened: true });
+    expect(found.rows[0]!.wolfari_key).toBe('resort');
+
+    const noodles = [1, 2, 3].map((n) => row(`pho-${n}`, 'Phở', { distance_m: n * 1000 }));
+    const nearby = fakeDb({ pools: [noodles] });
+    expect((await searchCatalog(nearby.db, { ...near, query: 'phở' })).area).toMatchObject({ widened: false });
   });
   it('uses no centre nationwide and falls back to parts of words, never to similar spelling', async () => {
     const { db, candidates } = fakeDb();

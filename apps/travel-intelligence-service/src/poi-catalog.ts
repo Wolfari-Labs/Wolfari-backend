@@ -648,6 +648,12 @@ async function run(
   };
 }
 
+/**
+ * The best local match is what was asked for, not something that borrows its name. One word
+ * ("phở", "ca") names no place in particular, so the nearby answer stands.
+ */
+const isThePlace = (q: PlaceQuery, hit: NameHit) =>
+  hit.band === 0 || (hit.band === 1 && q.core.length === 1) || (hit.band === 1 && hit.fit > 0 && (hit.tier <= 3 || hit.role === 'DESTINATION'));
 type Found = { cards: Card<Candidate>[]; area: SearchedArea; capped: boolean };
 async function findNames(
   db: Queryable, q: PlaceQuery, filters: Filters, centre: Centre | null, namesOnly: boolean, signal?: AbortSignal,
@@ -665,10 +671,10 @@ async function findNames(
   };
   const named = () => hits.filter((hit) => hit.match < NAME_MATCH.INSIDE_WORD);
   // Near a known point the local answer is enough only when it is the place itself: a shop named
-  // after a lake elsewhere must not stop the search.
+  // after a lake elsewhere, or a guesthouse called "Bà Nà Hills" in Hà Nội, must not stop the search.
   if (centre) {
     await add('words', { ...filters, frame: box(centre, LOCAL_TEXT_RADIUS_M) });
-    if (!(named().length >= 3 && hits[0]!.band <= 1)) {
+    if (!(named().length >= 3 && isThePlace(q, hits[0]!))) {
       area.widened = true;
       await add('words', filters);
     }
