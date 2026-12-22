@@ -681,9 +681,7 @@ describe('read-only diagnostics', () => {
     const broken = await run('readiness');
     expect(broken.exit).toBe(1);
     expect(broken.output).toContain('doctor-full OK');
-    expect(broken.output).toContain(
-      'trip-outbox FAILED enabled=true broker=up pending=0 failed=7',
-    );
+    expect(broken.output).toContain('trip-outbox FAILED enabled=true broker=up pending=0 failed=7');
     expect(broken.output).toContain(
       'finance-outbox PENDING enabled=false broker=down pending=3 failed=0',
     );
@@ -730,7 +728,8 @@ describe('read-only diagnostics', () => {
   it('refuses unknown Web flags, and reports both verified build switches when Backend DSS is disabled', async () => {
     const { run, settings, state } = rolloutFixture();
     expect((await run('features')).exit).toBe(0);
-    settings.web = settings.web.replaceAll('false', 'true');
+    // Vite can use backticks for static string values in its minified API bundle.
+    settings.web = settings.web.replaceAll('"false"', '`true`');
     expect((await run('features')).output).toContain('VITE_TRAVEL_DSS_OPTIMIZE UNAVAILABLE');
     Object.assign(state.manifest.files, {
       'Wolfari-web-new/dist/assets/index-abc.js': createHash('sha256')
@@ -742,6 +741,22 @@ describe('read-only diagnostics', () => {
     expect(result.output).toContain('VITE_TRAVEL_DSS_VALIDATE MISMATCH');
     expect(result.exit).toBe(1);
     expect((await run('readiness')).output).toContain('features FAILED');
+  });
+  it('rejects ambiguous or computed Web flags even with a matching file checksum', async () => {
+    const { run, settings, state } = rolloutFixture();
+    const original = settings.web;
+    for (const js of [
+      original + original,
+      original.replace('"false"', '`false"'),
+      original.replace('"false"', '`false` + other'),
+      original.replace('"false"', '`${other}`'),
+    ]) {
+      settings.web = js;
+      Object.assign(state.manifest.files, {
+        'Wolfari-web-new/dist/assets/index-abc.js': createHash('sha256').update(js).digest('hex'),
+      });
+      expect((await run('features')).output).toContain('VITE_TRAVEL_DSS_OPTIMIZE UNAVAILABLE');
+    }
   });
   it('checks live histories and refuses to recommend a schema-changing, missing or untrusted release', async () => {
     const { run, settings, fake } = rolloutFixture();

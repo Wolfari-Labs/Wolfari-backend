@@ -167,11 +167,15 @@ async function webDss(io, release, files) {
   const js = await contents(entry, 8 * 1024 * 1024);
   return ['OPTIMIZE', 'VALIDATE'].map((key) => {
     const name = 'VITE_TRAVEL_DSS_' + key;
-    const matches = [
-      ...js.matchAll(new RegExp(name + '["\\x27]?\\s*:\\s*["\\x27](true|false)["\\x27]', 'g')),
-    ];
+    // Vite also emits backtick literals. Match only a complete static property,
+    // never an expression or a reference to the flag elsewhere in the bundle.
+    const literal = new RegExp(
+      '(?:^|[,{])\\s*(["\\x27]?)' + name + '\\1\\s*:\\s*(["\\x27\\x60])(true|false)\\2(?=\\s*[,}])',
+      'g',
+    );
+    const matches = [...js.matchAll(literal)];
     if (matches.length !== 1) throw new Error();
-    return [name, matches[0][1] === 'true'];
+    return [name, matches[0][3] === 'true'];
   });
 }
 
