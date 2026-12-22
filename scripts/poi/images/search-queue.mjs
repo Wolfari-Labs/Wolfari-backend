@@ -44,7 +44,7 @@ export function queueHtml(rows) {
 <style>body{font:16px/1.5 system-ui;color:#183532;background:#f3f6f2;margin:24px auto;max-width:1050px;padding:0 16px}h1{font-size:28px;margin:12px 0}nav,article{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 0;border-bottom:1px solid #d4ded7}nav{position:sticky;top:0;background:#f3f6f2}article div{flex:1;min-width:235px;overflow-wrap:anywhere}small{display:block;color:#526862}input,select,button,a{font:inherit;padding:8px 10px;border-radius:6px;border:1px solid #b8cebf;background:white;color:#155749;text-decoration:none}a:hover,button:hover{background:#def1e7}button{cursor:pointer}footer{margin:24px 0}</style>
 <h1>Wolfari · Tìm ảnh còn thiếu</h1>
 <p>Kiểm tra tên và tỉnh trước khi bấm tìm. Google chỉ nhận tên địa điểm và vùng. Mở trang gốc để kiểm tra tác giả, giấy phép và đúng góc chụp. Các nhãn cần rà lại chỉ hiện trong danh sách nội bộ.</p>
-<nav><select aria-label="Khu vực" id="region"><option value="">Sáu vùng</option></select><input aria-label="Tên địa điểm" id="q" type="search" placeholder="Tìm không dấu"><label><input type="checkbox" id="held"> Hiện cả nhãn cần rà</label><span id="count"></span></nav>
+<nav><select aria-label="Khu vực" id="region"><option value="">Tất cả khu vực</option></select><input aria-label="Tên địa điểm" id="q" type="search" placeholder="Tìm không dấu"><label><input type="checkbox" id="held"> Hiện cả nhãn cần rà</label><span id="count"></span></nav>
 <main></main><footer><button id="prev">Trước</button> <span id="page"></span> <button id="next">Tiếp</button></footer>
 <script>
 const data=${json},find=id=>document.getElementById(id),reg=find('region'),q=find('q'),held=find('held'),prev=find('prev'),next=find('next');

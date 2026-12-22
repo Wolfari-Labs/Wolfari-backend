@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { root } from '../../config.mjs';
 import { readJson, saveJson, sha } from './discover.mjs';
-import { localServices, regions, scope, snapshot, verifyInput } from './local-scope.mjs';
+import { localServices, scope, snapshot, verifyInput } from './local-scope.mjs';
 import { exclusionFilter, fileName, licenseFor, photoURL } from './rank.mjs';
 import { attributionLine, HERO_THRESHOLD, normalizeAuthor, qualityScore } from './lib.mjs';
 const sharp = createRequire(resolve(root, 'apps/finance-service/package.json'))('sharp');
@@ -172,8 +172,10 @@ export async function stage(dir, batch) {
   return verifyBatch(dir);
 }
 
-export async function verifyBatch(dir) {
-  const { run, accepted, fingerprint, usedLinks } = await reviewedBatch(dir);
+export async function verifyBatch(dir, data) {
+  const { run, accepted, fingerprint, usedLinks } = data ?? (await reviewedBatch(dir));
+  const counts = data?.counts ?? scope;
+  const codes = Object.keys(counts);
   const staged = await readJson(dir, 'staged.json');
   if (staged.fingerprint !== fingerprint) throw Error('Selection changed since staging');
   const { db, minio } = await localServices();
@@ -191,9 +193,14 @@ export async function verifyBatch(dir) {
     sources: {},
     width1280: 0,
   };
-  const index = new Map(accepted.map((r) => [r.key, r]));
+  const index = new Map(
+    accepted.flatMap((r) =>
+      [r.hero, ...r.gallery].map((photo, rank) => [photo.sha256, { r, photo, rank }]),
+    ),
+  );
+  report.gallery = 0;
   const variants = [];
-  for (const r of regions) report.byProvince[r] = { pois: scope[r], heroes: 0 };
+  for (const r of codes) report.byProvince[r] = { pois: counts[r], heroes: 0, gallery: 0 };
   try {
     if ((await snapshot(db)).id !== run.snapshot_id) throw Error('Snapshot changed');
     const expectedLinks = usedLinks
@@ -224,64 +231,75 @@ export async function verifyBatch(dir) {
       'SELECT m.*, b.is_active FROM poi_media m JOIN poi_media_batches b ON m.batch_id=b.id WHERE m.batch_id=$1 ORDER BY sha256',
       [staged.id],
     );
-    if (rows.length !== accepted.length) throw Error('Unexpected number of DB rows');
-    for (const row of rows) {
-      const key = row.golden_key ?? row.gers_id,
-        s = index.get(key),
-        h = s?.hero;
-      if (
-        !h ||
-        row.role !== 'hero' ||
-        row.status !== 'accepted' ||
-        row.sha256 !== h.sha256 ||
-        row.source_url !== h.page ||
-        row.license_code !== h.license.code ||
-        row.license_url !== h.license_url ||
-        row.author !== (h.author ?? null) ||
-        row.attribution !== attributionLine(h.author, h.license, h.providerName) ||
-        row.source !== h.source ||
-        row.original_url !== h.thumburl ||
-        row.match_method !== h.evidence ||
-        row.storage_key !== 'poi/' + row.sha256 ||
-        (s.kind === 'golden') !== Boolean(row.golden_key)
-      )
-        throw Error('DB mismatch at ' + key);
-      index.delete(key);
-      report.active = row.is_active;
-      for (const width of [320, 640, 1280]) {
-        const object = await minio.getObject(bucket, row.storage_key + '/' + width + '.webp');
-        const chunks = [];
-        for await (const part of object) chunks.push(part);
-        const bytes = Buffer.concat(chunks);
-        const image = sharp(bytes, { failOn: 'warning', limitInputPixels: 4_000_000 });
-        const meta = await image.metadata();
+    if (rows.length !== index.size) throw Error('Unexpected number of DB rows');
+    let offset = 0;
+    async function readObjects() {
+      while (offset < rows.length) {
+        const row = rows[offset++];
+        const key = row.golden_key ?? row.gers_id,
+          entry = index.get(row.sha256),
+          s = entry?.r,
+          h = entry?.photo;
         if (
-          meta.format !== 'webp' ||
-          meta.width !== Math.min(h.pixels.width, width) ||
-          !meta.height ||
-          meta.exif ||
-          bytes.length > 2 * 1024 * 1024 ||
-          (width === 1280 &&
-            (meta.width !== row.width || meta.height !== row.height || bytes.length !== row.bytes))
+          !h ||
+          s.key !== key ||
+          row.rank !== entry.rank ||
+          row.role !== (entry.rank ? 'gallery' : 'hero') ||
+          row.status !== 'accepted' ||
+          row.sha256 !== h.sha256 ||
+          row.source_url !== h.page ||
+          row.license_code !== h.license.code ||
+          row.license_url !== h.license_url ||
+          row.author !== (h.author ?? null) ||
+          row.attribution !== attributionLine(h.author, h.license, h.providerName) ||
+          row.source !== h.source ||
+          row.original_url !== h.thumburl ||
+          row.match_method !== h.evidence ||
+          row.storage_key !== 'poi/' + row.sha256 ||
+          (s.kind === 'golden') !== Boolean(row.golden_key)
         )
-          throw Error('Invalid object for ' + key);
-        // Reading the header alone cannot detect a truncated WebP payload.
-        await image.raw().toBuffer();
-        if (width === 1280) {
-          const preview = await readFile(resolve(dir, 'preview', row.sha256 + '.webp'));
-          if (!preview.equals(bytes)) throw Error('Preview differs from storage at ' + key);
+          throw Error('DB mismatch at ' + key);
+        index.delete(row.sha256);
+        report.active = row.is_active;
+        for (const width of [320, 640, 1280]) {
+          const object = await minio.getObject(bucket, row.storage_key + '/' + width + '.webp');
+          const chunks = [];
+          for await (const part of object) chunks.push(part);
+          const bytes = Buffer.concat(chunks);
+          const image = sharp(bytes, { failOn: 'warning', limitInputPixels: 4_000_000 });
+          const meta = await image.metadata();
+          if (
+            meta.format !== 'webp' ||
+            meta.width !== Math.min(h.pixels.width, width) ||
+            !meta.height ||
+            meta.exif ||
+            bytes.length > 2 * 1024 * 1024 ||
+            (width === 1280 &&
+              (meta.width !== row.width ||
+                meta.height !== row.height ||
+                bytes.length !== row.bytes))
+          )
+            throw Error('Invalid object for ' + key);
+          // Reading the header alone cannot detect a truncated WebP payload.
+          await image.raw().toBuffer();
+          if (width === 1280) {
+            const preview = await readFile(resolve(dir, 'preview', row.sha256 + '.webp'));
+            if (!preview.equals(bytes)) throw Error('Preview differs from storage at ' + key);
+          }
+          variants.push([row.sha256 + '/' + width + '.webp', sha(bytes)]);
+          report.bytes += bytes.length;
+          report.variants++;
         }
-        variants.push([row.sha256 + '/' + width + '.webp', sha(bytes)]);
-        report.bytes += bytes.length;
-        report.variants++;
+        const field = row.role === 'hero' ? 'heroes' : 'gallery';
+        report.byProvince[s.province][field]++;
+        report[field]++;
+        if (row.width >= 1280) report.width1280++;
+        report.licenses[row.license_code] = (report.licenses[row.license_code] ?? 0) + 1;
+        report.sources[row.source] = (report.sources[row.source] ?? 0) + 1;
       }
-      report.byProvince[s.province].heroes++;
-      report.heroes++;
-      if (row.width >= 1280) report.width1280++;
-      report.licenses[row.license_code] = (report.licenses[row.license_code] ?? 0) + 1;
-      report.sources[row.source] = (report.sources[row.source] ?? 0) + 1;
     }
-    if (index.size || regions.some((r) => !report.byProvince[r].heroes))
+    await Promise.all(Array.from({ length: 4 }, readObjects));
+    if (index.size || codes.some((r) => !report.byProvince[r].heroes))
       throw Error('Missing rows or region with no verified photos');
     report.variants_sha256 = variantDigest(variants);
     await saveJson(dir, 'verified.json', report);

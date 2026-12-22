@@ -30,8 +30,8 @@ async function request(file, status) {
   return bytes;
 }
 
-export async function smoke(dir, { inactive = false } = {}) {
-  const { pois } = await verifyInput(dir);
+export async function smoke(dir, { inactive = false, data } = {}) {
+  const { pois } = data ?? (await verifyInput(dir));
   const { db } = await localServices();
   const children = [];
   const start = async (name, changes) => {
@@ -70,7 +70,7 @@ export async function smoke(dir, { inactive = false } = {}) {
         await wait(400);
       }
     }
-    const { accepted: rows, fingerprint } = await reviewedBatch(dir);
+    const { accepted: rows, fingerprint } = data ?? (await reviewedBatch(dir));
     await request(rows[0].hero.sha256 + '/999.webp', 404);
     const report = {
       at: new Date().toISOString(),
@@ -105,29 +105,41 @@ export async function smoke(dir, { inactive = false } = {}) {
           db,
           group.map((s) => ids.get(s.key)),
         );
-        for (const s of group) {
-          const projected = publicPlaceImage(images.get(ids.get(s.key)));
-          if (
-            !projected ||
-            projected.license !== s.hero.license.code ||
-            projected.source_url !== s.hero.page ||
-            !projected.attribution
-          )
-            throw Error('Place hero projection mismatch for ' + s.name);
-          for (const [field, width] of [
-            ['small_url', 320],
-            ['thumbnail_url', 640],
-            ['url', 1280],
-          ]) {
-            const path = s.hero.sha256 + '/' + width + '.webp';
-            if (projected[field] !== '/api/v1/travel/poi-images/' + path)
-              throw Error('Incorrect image URL');
-            variants.push([path, sha(await request(path, 200))]);
-            report.variants++;
+        let offset = 0;
+        async function checkPlaces() {
+          while (offset < group.length) {
+            const s = group[offset++];
+            const projected = publicPlaceImage(images.get(ids.get(s.key)));
+            if (
+              !projected ||
+              projected.license !== s.hero.license.code ||
+              projected.source_url !== s.hero.page ||
+              !projected.attribution
+            )
+              throw Error('Place hero projection mismatch for ' + s.name);
+            for (const [field, width] of [
+              ['small_url', 320],
+              ['thumbnail_url', 640],
+              ['url', 1280],
+            ]) {
+              const path = s.hero.sha256 + '/' + width + '.webp';
+              if (projected[field] !== '/api/v1/travel/poi-images/' + path)
+                throw Error('Incorrect image URL');
+              variants.push([path, sha(await request(path, 200))]);
+              report.variants++;
+            }
+            for (const photo of s.gallery) {
+              for (const width of [320, 640, 1280]) {
+                const path = photo.sha256 + '/' + width + '.webp';
+                variants.push([path, sha(await request(path, 200))]);
+                report.variants++;
+              }
+            }
+            report.images++;
+            report.byRegion[s.province] = (report.byRegion[s.province] ?? 0) + 1;
           }
-          report.images++;
-          report.byRegion[s.province] = (report.byRegion[s.province] ?? 0) + 1;
         }
+        await Promise.all(Array.from({ length: 4 }, checkPlaces));
       }
       if (report.images !== verified.heroes || report.variants !== verified.variants)
         throw Error('Runtime count differs from storage');
