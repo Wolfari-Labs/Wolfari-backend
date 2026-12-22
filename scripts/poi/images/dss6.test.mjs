@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parameters } from './dss6.mjs';
 import { mergeExclusions } from './review.mjs';
 import { distribution } from './audit.mjs';
-import { checkRows, linksForPhotos } from './local-batch.mjs';
+import { checkRows, linksForPhotos, variantDigest } from './local-batch.mjs';
 import { localPhotoNames } from './aliases.mjs';
 import { boundedPhoto, retrySeconds } from './http.mjs';
 import { assertScope, assertDevelopment, regions, total } from './local-scope.mjs';
@@ -346,6 +346,21 @@ test('MediaWiki batches are unique, bounded and resolve redirects', async () => 
     }),
   };
   assert.equal((await articlePhotos(http, 'vi', ['foo'])).get('foo'), 'File:X.jpg');
+});
+test('HTTP and storage agree regardless of order but not swapped or missing photos', () => {
+  const a = ['a/320.webp', 'first'];
+  const b = ['b/320.webp', 'second'];
+  const expected = variantDigest([a, b]);
+  assert.equal(variantDigest([b, a]), expected);
+  assert.notEqual(variantDigest([a]), expected);
+  assert.notEqual(variantDigest([a, a]), expected);
+  assert.notEqual(
+    variantDigest([
+      [a[0], b[1]],
+      [b[0], a[1]],
+    ]),
+    expected,
+  );
 });
 test('preflight rejects duplicated keys, stale photos, partial rows and foreign links', () => {
   const hero = {

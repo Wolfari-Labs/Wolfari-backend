@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { appEnvironment, apps, readEnv, root } from '../../config.mjs';
-import { readJson, saveJson } from './discover.mjs';
+import { readJson, saveJson, sha } from './discover.mjs';
+import { reviewedBatch, variantDigest } from './local-batch.mjs';
 import { assertDevelopment, localServices, verifyInput } from './local-scope.mjs';
 
 const base = 'http://127.0.0.1:23300/api/v1/travel/poi-images/';
@@ -26,6 +27,7 @@ async function request(file, status) {
       bytes.subarray(8, 12).toString() !== 'WEBP')
   )
     throw Error('Invalid public WebP response');
+  return bytes;
 }
 
 export async function smoke(dir, { inactive = false } = {}) {
@@ -68,7 +70,8 @@ export async function smoke(dir, { inactive = false } = {}) {
         await wait(400);
       }
     }
-    await request(missing + '/999.webp', 404);
+    const { accepted: rows, fingerprint } = await reviewedBatch(dir);
+    await request(rows[0].hero.sha256 + '/999.webp', 404);
     const report = {
       at: new Date().toISOString(),
       gateway: base,
@@ -81,13 +84,13 @@ export async function smoke(dir, { inactive = false } = {}) {
     const current = (await db.query('SELECT id FROM poi_media_batches WHERE is_active')).rows[0];
     if (inactive) {
       if (current) throw Error('An active batch already exists');
-      const first = (await readJson(dir, 'selection.json')).find((s) => s.hero);
-      await request(first.hero.sha256 + '/640.webp', 404);
+      await request(rows[0].hero.sha256 + '/640.webp', 404);
       report.inactive404 = true;
     } else {
       const verified = await readJson(dir, 'verified.json');
-      if (!current || current.id !== verified.id) throw Error('Not the verified active batch');
-      const rows = (await readJson(dir, 'selection.json')).filter((r) => r.hero);
+      if (!current || current.id !== verified.id || fingerprint !== verified.fingerprint)
+        throw Error('Not the verified active batch');
+      const variants = [];
       const ids = new Map(pois.map((p) => [p.key, p.id]));
       const require = createRequire(import.meta.url);
       const { heroImages } = require(
@@ -119,7 +122,7 @@ export async function smoke(dir, { inactive = false } = {}) {
             const path = s.hero.sha256 + '/' + width + '.webp';
             if (projected[field] !== '/api/v1/travel/poi-images/' + path)
               throw Error('Incorrect image URL');
-            await request(path, 200);
+            variants.push([path, sha(await request(path, 200))]);
             report.variants++;
           }
           report.images++;
@@ -128,6 +131,9 @@ export async function smoke(dir, { inactive = false } = {}) {
       }
       if (report.images !== verified.heroes || report.variants !== verified.variants)
         throw Error('Runtime count differs from storage');
+      report.variants_sha256 = variantDigest(variants);
+      if (report.variants_sha256 !== verified.variants_sha256)
+        throw Error('Image bytes differ from storage, repeat verify and smoke');
       report.id = current.id;
     }
     await saveJson(dir, inactive ? 'smoke-inactive.json' : 'smoke-active.json', report);

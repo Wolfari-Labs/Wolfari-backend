@@ -10,6 +10,11 @@ import { attributionLine, HERO_THRESHOLD, normalizeAuthor, qualityScore } from '
 const sharp = createRequire(resolve(root, 'apps/finance-service/package.json'))('sharp');
 const bucket = 'wolfari-poi-images';
 
+// Compare the served bytes with storage even when HTTP and SQL enumerate photos differently.
+export function variantDigest(entries) {
+  return sha(JSON.stringify(entries.map(([path, hash]) => path + ' ' + hash).sort()));
+}
+
 export function execute(module, args) {
   return new Promise((done, fail) => {
     const child = spawn(process.execPath, [resolve(import.meta.dirname, module), ...args], {
@@ -172,6 +177,7 @@ export async function verifyBatch(dir) {
     width1280: 0,
   };
   const index = new Map(accepted.map((r) => [r.key, r]));
+  const variants = [];
   for (const r of regions) report.byProvince[r] = { pois: scope[r], heroes: 0 };
   try {
     if ((await snapshot(db)).id !== run.snapshot_id) throw Error('Snapshot changed');
@@ -232,7 +238,8 @@ export async function verifyBatch(dir) {
         const chunks = [];
         for await (const part of object) chunks.push(part);
         const bytes = Buffer.concat(chunks);
-        const meta = await sharp(bytes, { failOn: 'warning' }).metadata();
+        const image = sharp(bytes, { failOn: 'warning', limitInputPixels: 4_000_000 });
+        const meta = await image.metadata();
         if (
           meta.format !== 'webp' ||
           meta.width !== Math.min(h.pixels.width, width) ||
@@ -243,6 +250,13 @@ export async function verifyBatch(dir) {
             (meta.width !== row.width || meta.height !== row.height || bytes.length !== row.bytes))
         )
           throw Error('Invalid object for ' + key);
+        // Reading the header alone cannot detect a truncated WebP payload.
+        await image.raw().toBuffer();
+        if (width === 1280) {
+          const preview = await readFile(resolve(dir, 'preview', row.sha256 + '.webp'));
+          if (!preview.equals(bytes)) throw Error('Preview differs from storage at ' + key);
+        }
+        variants.push([row.sha256 + '/' + width + '.webp', sha(bytes)]);
         report.bytes += bytes.length;
         report.variants++;
       }
@@ -254,6 +268,7 @@ export async function verifyBatch(dir) {
     }
     if (index.size || regions.some((r) => !report.byProvince[r].heroes))
       throw Error('Missing rows or region with no verified photos');
+    report.variants_sha256 = variantDigest(variants);
     await saveJson(dir, 'verified.json', report);
     console.log('Verified', JSON.stringify(report));
     return report;
