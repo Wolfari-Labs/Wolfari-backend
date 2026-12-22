@@ -6,6 +6,7 @@ import { root } from '../../config.mjs';
 import { readJson, saveJson, sha } from './discover.mjs';
 import { fileName } from './rank.mjs';
 import { dataForBatch, reviewedBatch } from './local-batch.mjs';
+import { searchQueue } from './search-queue.mjs';
 import { auditDownloads } from './audit.mjs';
 import { regions, scope, total } from './local-scope.mjs';
 const sharp = createRequire(resolve(root, 'apps/finance-service/package.json'))('sharp');
@@ -18,6 +19,9 @@ const names = {
   79: 'TP.HCM',
 };
 const sources = {
+  panoramax: 'Panoramax',
+  pexels: 'Pexels',
+  flickr: 'Flickr',
   manual: 'Chọn tay',
   wikidata: 'Wikidata',
   wikipedia: 'Wikipedia',
@@ -85,6 +89,7 @@ export async function review(dir) {
       reason: hold.has(r.key) ? 'review' : r.candidates ? 'no_accepted_candidate' : 'no_candidate',
     }));
   await saveJson(dir, 'missing.json', missing);
+  await searchQueue(dir, selection);
   await mkdir(resolve(dir, 'preview'), { recursive: true });
   const cards = [];
   const coverage = regions.map((r) => ({
@@ -196,7 +201,7 @@ export async function review(dir) {
     '</select><input type="search" id="q" aria-label="Tên địa điểm" placeholder="Tìm theo tên địa điểm"><span id="count"></span><button id="save">Tải danh sách loại (0)</button></nav>' +
     '<main>' +
     cards.join('\n') +
-    '</main><dialog><button>Đóng</button><h2></h2><img alt=""><p></p></dialog><footer>Ảnh từ Wikimedia Commons · Bản xem trước WebP đã đổi kích thước. Ghi công và giấy phép theo từng ảnh. ' +
+    '</main><dialog><button>Đóng</button><h2></h2><img alt=""><p></p></dialog><footer>Bản xem trước WebP đã đổi kích thước. Ghi công và giấy phép theo từng ảnh. ' +
     esc(run.snapshot) +
     '</footer><script>' +
     'const pick=s=>document.querySelector(s),cards=[...document.querySelectorAll("article")],d=pick("dialog");' +

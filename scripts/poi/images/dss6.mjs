@@ -15,7 +15,13 @@ import { rank } from './rank.mjs';
 import { importExclusions, review } from './review.mjs';
 import { smoke } from './local-smoke.mjs';
 
+import { importCurated } from './curated.mjs';
+import { extend } from './extend.mjs';
+import { titleIndex } from './title-index.mjs';
 const jobs = [
+  'hunt',
+  'extend',
+  'import',
   'prepare',
   'sources',
   'discover',
@@ -47,19 +53,20 @@ export function parameters(args) {
   if (
     positionals.length !== 1 ||
     !jobs.includes(positionals[0]) ||
-    (positionals[0] === 'exclude') !== Boolean(values.file) ||
+    (positionals[0] === 'extend' && !values.reuse) ||
+    ['exclude', 'import', 'extend', 'hunt'].includes(positionals[0]) !== Boolean(values.file) ||
     !batchId.test(values.batch ?? '') ||
     (values.reuse !== undefined &&
       (!batchId.test(values.reuse) ||
         values.reuse === values.batch ||
-        !['prepare', 'all'].includes(positionals[0]))) ||
+        !['prepare', 'all', 'extend'].includes(positionals[0]))) ||
     !/^\d{8}$/.test(values['geo-date']) ||
     !/^[123]$/.test(values.alternatives)
   )
     throw Error(
       'node scripts/poi/images/dss6.mjs <' +
         jobs.join('|') +
-        '> --batch dss6-<id> [--geo-date YYYYMMDD] [--alternatives 1|2|3] [--all-geo] [--file review-exclusions.json] [--reuse dss6-<id>]',
+        '> --batch dss6-<id> [--geo-date YYYYMMDD] [--alternatives 1|2|3] [--all-geo] [--file <input>] [--reuse dss6-<id>]',
     );
   return {
     job: positionals[0],
@@ -121,7 +128,7 @@ export async function main(args) {
   const dir = resolve(root, '.local/poi/images', batch);
   await mkdir(dir, { recursive: true });
   if (
-    ['sources', 'discover', 'select', 'all'].includes(job) &&
+    ['sources', 'discover', 'select', 'all', 'extend'].includes(job) &&
     !/https?:\/\/|@/.test(process.env.POI_IMAGES_USER_AGENT ?? '')
   )
     throw Error('Set POI_IMAGES_USER_AGENT with a real project contact URL or email');
@@ -143,6 +150,9 @@ export async function main(args) {
     discover: () => discover(dir),
     select: () => rank(dir, { alternatives }),
     review: () => review(dir),
+    hunt: () => titleIndex(dir, file),
+    extend: () => extend(dir, reuse, file),
+    import: () => importCurated(dir, file),
     exclude: () => importExclusions(dir, file),
     stage: () => stage(dir, batch),
     verify: () => verifyBatch(dir),

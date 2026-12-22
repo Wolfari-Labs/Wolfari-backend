@@ -376,7 +376,22 @@ async function store() {
         let size;
         for (const width of WIDTHS) {
           const out = await sharp(source, { limitInputPixels: 60_000_000 }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer({ resolveWithObject: true });
-          await minio.putObject(BUCKET, `${prefix}/${width}.webp`, out.data, out.data.length, { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' });
+          const objectKey = `${prefix}/${width}.webp`;
+          if (scoped) {
+            // An active batch may already serve this content-addressed object.
+            const stream = await minio.getObject(BUCKET, objectKey).catch((error) => {
+              if (error.code !== 'NoSuchKey' && error.code !== 'NotFound') throw error;
+              return null;
+            });
+            if (stream) {
+              const chunks = [];
+              for await (const part of stream) chunks.push(part);
+              if (!Buffer.concat(chunks).equals(out.data)) throw Error('Stored WebP differs from inspected photo');
+              if (width === 1280) size = out.info;
+              continue;
+            }
+          }
+          await minio.putObject(BUCKET, objectKey, out.data, out.data.length, { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' });
           if (width === 1280) size = out.info;
         }
         file = { sha256, prefix, width: size.width, height: size.height, bytes: size.size };
@@ -392,14 +407,14 @@ async function store() {
       role, rank, source: photo.source, source_url: photo.page, original_url: photo.thumburl,
       storage_key: file.prefix, width: file.width, height: file.height, bytes: file.bytes, mime: 'image/webp', sha256: file.sha256,
       license_code: photo.license.code, license_url: photo.license_url ?? null, author: photo.author ?? null,
-      attribution: attributionLine(photo.author, photo.license), match_method: photo.evidence,
+      attribution: attributionLine(photo.author, photo.license, photo.providerName), match_method: photo.evidence,
       match_score: photo.match, quality_score: photo.quality, final_score: photo.final,
     });
     if (i % 20 === 19) console.log(`  ảnh ${i + 1}/${photos.length}`);
   }
   const base = {
     created_by: 'scripts/poi/images/run.mjs', user_agent: USER_AGENT, thresholds: { hero: HERO_THRESHOLD, gallery: GALLERY_THRESHOLD },
-    sources: ['manual', 'wikidata', 'wikipedia', 'commons_category', 'commons_geo', 'osm_tag'],
+    sources: ['manual', 'wikidata', 'wikipedia', 'commons_category', 'commons_geo', 'osm_tag', ...new Set(rows.filter((r) => ['pexels', 'flickr', 'panoramax'].includes(r.source)).map((r) => r.source))],
   };
   const counts = { pois: selection.length, heroes: rows.filter((r) => r.role === 'hero').length, gallery: rows.filter((r) => r.role === 'gallery').length };
   const entityRows = links.flatMap((l) => [

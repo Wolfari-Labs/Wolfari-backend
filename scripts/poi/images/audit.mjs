@@ -37,7 +37,9 @@ export async function auditDownloads(dir, rows, fingerprint) {
     images: rows.length,
     bytes,
     distinctSHA256: new Set(rows.map((s) => s.hero.sha256)).size,
-    distinctCommonsSHA1: new Set(rows.map((s) => s.hero.sourceSha1)).size,
+    curated: rows.filter((s) => s.hero.curation).length,
+    distinctCommonsSHA1: new Set(rows.filter((s) => !s.hero.curation).map((s) => s.hero.sourceSha1))
+      .size,
     pairsChecked: (rows.length * (rows.length - 1)) / 2,
     nearPairs,
     byKind: counts((r) => r.kind),

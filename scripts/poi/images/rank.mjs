@@ -162,7 +162,7 @@ export function exclusionFilter(rows) {
     files.has(title) || associations.has(key + '|*') || associations.has(key + '|' + title);
 }
 export const fileName = (title) => createHash('sha1').update(title).digest('hex') + '.bin';
-export async function rank(dir, { alternatives = 1 } = {}) {
+export async function rank(dir, { alternatives = 1, baseline = [] } = {}) {
   const load = (name, optional) => readJson(dir, name + '.json', optional);
   const [pois, links, candidates, infos, excluded] = await Promise.all([
     load('pois'),
@@ -211,11 +211,26 @@ export async function rank(dir, { alternatives = 1 } = {}) {
     candidates: candidates[p.key]?.length ?? 0,
     gallery: [],
   }));
+  // Reserve every existing image before new claims compete for the remaining files.
+  const pinned = new Set();
+  for (const [i, row] of baseline.entries()) {
+    const target = selection[i];
+    if (!target || target.key !== row.key) throw Error('Baseline order mismatch');
+    target.candidates = Math.max(target.candidates, row.candidates);
+    if (!row.hero) continue;
+    if (skipped(row.key, row.hero.title)) throw Error('Baseline contains excluded photo');
+    selection[i] = row;
+    pinned.add(row.key);
+    taken.add(row.hero.sourceSha1);
+    taken.add(row.hero.sha256);
+  }
   const claims = pois
     .map((p, i) => ({
       poi: p,
       s: selection[i],
-      ranked: rankCandidates(p, candidates[p.key], infos, byKey.get(p.key), findings.rejected),
+      ranked: pinned.has(p.key)
+        ? []
+        : rankCandidates(p, candidates[p.key], infos, byKey.get(p.key), findings.rejected),
     }))
     .filter((c) => c.ranked.length);
   claims.sort(

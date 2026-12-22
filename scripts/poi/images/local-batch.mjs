@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { curatedHero } from './curated.mjs';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
@@ -49,6 +51,19 @@ export function checkRows(pois, selection, links, infos) {
     seen.add(row.key);
     const h = row.hero;
     if (!h) continue;
+    if (h.curation) {
+      const { record, proof } = h.curation;
+      if (
+        !isDeepStrictEqual(h, curatedHero(p, record, proof, h.pixels, h.sourceSha1)) ||
+        hashes.has(h.sha256)
+      )
+        throw Error('Invalid curated photo at ' + p.key);
+      hashes.add(h.sha256);
+      accepted.push(row);
+      continue;
+    }
+    if (h.providerName || ['pexels', 'flickr', 'panoramax'].includes(h.source))
+      throw Error('Missing source evidence');
     const info = byTitle.get(h.title);
     const license = licenseFor(info);
     if (
@@ -223,7 +238,7 @@ export async function verifyBatch(dir) {
         row.license_code !== h.license.code ||
         row.license_url !== h.license_url ||
         row.author !== (h.author ?? null) ||
-        row.attribution !== attributionLine(h.author, h.license) ||
+        row.attribution !== attributionLine(h.author, h.license, h.providerName) ||
         row.source !== h.source ||
         row.original_url !== h.thumburl ||
         row.match_method !== h.evidence ||
