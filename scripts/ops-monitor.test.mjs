@@ -95,6 +95,25 @@ test('Finance routes become mandatory only with the relay enabled', () => {
   assert.deepEqual(monitor(io), ['RABBIT_BINDING', 'RABBIT_CONSUMER']);
 });
 
+test('uses host policy for manual age while retaining setup and local failure alerts', () => {
+  const { io, input } = fixture();
+  const setup = input.readiness.find((row) => row.check === 'backup-setup');
+  const local = input.readiness.find((row) => row.check === 'backup-local');
+  Object.assign(setup, { policy: 'MANUAL', serviceReady: true, timerEnabled: false });
+  Object.assign(local, { ageHours: 168, confirmedOffsite: false, restoreVerified: false });
+  assert.deepEqual(monitor(io), []);
+  for (const code of ['FAILED', 'MISMATCH', 'UNSAFE']) {
+    Object.assign(setup, { code, ok: false });
+    assert.deepEqual(monitor(io), ['BACKUP_SETUP']);
+  }
+  Object.assign(setup, { code: 'OK', ok: true });
+  delete local.ageHours;
+  for (const code of ['MISSING', 'INCOMPLETE', 'UNAVAILABLE']) {
+    Object.assign(local, { code, ok: false });
+    assert.deepEqual(monitor(io), ['BACKUP_LOCAL']);
+  }
+});
+
 test('no leak from service logs or unexpected output on multiple errors', () => {
   const { io, input } = fixture();
   input.memory = 'MemTotal: 1000 kB\nMemAvailable: 100 kB';

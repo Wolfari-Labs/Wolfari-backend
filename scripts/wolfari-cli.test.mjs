@@ -560,6 +560,26 @@ test('diagnostic parser refuses incomplete data, bad types and ambiguous rollbac
     ['rollback plan', [current, { check: 'rollback', ok: true, code: 'REVIEW_REQUIRED' }]],
     ['backup status', [service]],
     ['backup status', [service, { ...local, ageHours: 40 }]],
+    [
+      'backup status',
+      [
+        { ...service, policy: 'SCHEDULED' },
+        { ...local, ageHours: 36 },
+      ],
+    ],
+    ['backup status', [{ ...service, policy: canary }, local]],
+    ['backup status', [{ ...service, policy: 'MANUAL' }, local]],
+    [
+      'backup status',
+      [{ ...service, policy: 'MANUAL', timerEnabled: false, serviceReady: false }, local],
+    ],
+    [
+      'backup status',
+      [
+        { ...service, policy: 'MANUAL', timerEnabled: false },
+        { ...local, ageHours: -1 },
+      ],
+    ],
     ['backup status', [service, { ...local, restoreVerified: true }]],
     ['readiness', [{ check: 'runtime', ok: true, code: 'OK' }]],
     ['features', [{ check: 'DSS_CAPABILITIES_ENABLED', ok: true, code: 'DISABLED' }]],

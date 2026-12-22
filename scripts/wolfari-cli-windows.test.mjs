@@ -134,9 +134,14 @@ test(
              Environment.GetEnvironmentVariable("NODE_OPTIONS") != null ||
              Array.IndexOf(args,"StrictHostKeyChecking=yes") == -1 ||
              Array.IndexOf(args,"UpdateHostKeys=no") == -1 ||
-             args[args.Length-2] != "admin@invalid.example" ||
-             (args[args.Length-1] != "sudo -n /usr/local/sbin/wolfari-ops logs identity" &&
-              args[args.Length-1] != "sudo -n /usr/local/sbin/wolfari-ops logs identity --since 1h --level error"))
+             args[args.Length-2] != "admin@invalid.example")
+            return 98;
+          if(args[args.Length-1] == "sudo -n /usr/local/sbin/wolfari-ops backup status --json") {
+            Console.WriteLine(@"{""ok"":true,""results"":[{""check"":""backup-setup"",""ok"":true,""code"":""OK"",""policy"":""MANUAL"",""serviceReady"":true,""timerEnabled"":false},{""check"":""backup-local"",""ok"":true,""code"":""OK"",""ageHours"":72,""confirmedOffsite"":false,""restoreVerified"":false}]}");
+            return 0;
+          }
+          if(args[args.Length-1] != "sudo -n /usr/local/sbin/wolfari-ops logs identity" &&
+             args[args.Length-1] != "sudo -n /usr/local/sbin/wolfari-ops logs identity --since 1h --level error")
             return 98;
           Console.WriteLine("LOG logs code=NO_MATCHING_RECORDS_IN_SAMPLE");
           return 0;
@@ -203,6 +208,8 @@ foreach($dir in @('Thư mục riêng','unrelated','Wolfari-Deploy')){
         if ($LASTEXITCODE -ne 2) {throw 'Injected filter'}
         & wolfari backup create
         if ($LASTEXITCODE -ne 1) {throw 'Noninteractive backup'}
+        $backup = & wolfari backup status
+        if ($LASTEXITCODE -ne 0 -or "$backup" -notmatch 'policy=MANUAL' -or "$backup" -notmatch 'ageHours=72') {throw 'Manual backup status'}
         & wolfari 'logs' 'identity&calc'
         if ($LASTEXITCODE -ne 2) {throw 'Injected command'}
         & wolfari version extra

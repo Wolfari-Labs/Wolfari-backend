@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { activeReceipt, discoverRelease, readOps } from './release-discovery.mjs';
 import { runRelease } from './release-ops.mjs';
 import { operatorDiff } from './operator-changes.mjs';
-import { createBackup } from './operator-backup.mjs';
+import { createBackup, validBackupReport } from './operator-backup.mjs';
 import { isEntrypoint } from './cli-entrypoint.mjs';
 import { apps } from './config.mjs';
 import { healthEndpoints } from './trial-health.mjs';
@@ -347,6 +347,10 @@ function diagnosticReport(command, response, log) {
     log('UNAVAILABLE diagnostics. Check the release, permissions and installed ops version.');
     return 1;
   }
+  if (expected.includes('backup-setup'))
+    valid(
+      validBackupReport(...backupChecks.map((key) => results.find((row) => row.check === key))),
+    );
   for (const row of results) {
     const { check, code } = row;
     const pair = listing && /^[a-f0-9]{12}-[a-f0-9]{12}$/.test(check);
@@ -391,18 +395,12 @@ function diagnosticReport(command, response, log) {
       );
       details.push('applied=' + row.applied, 'expected=' + row.expected);
     } else if (check === 'backup-setup') {
-      valid(
-        typeof row.serviceReady === 'boolean' &&
-          typeof row.timerEnabled === 'boolean' &&
-          (!row.ok || (row.serviceReady && row.timerEnabled && code === 'OK')),
+      details.push(
+        'policy=' + (row.policy ?? 'SCHEDULED'),
+        'serviceReady=' + row.serviceReady,
+        'timerEnabled=' + row.timerEnabled,
       );
-      details.push('serviceReady=' + row.serviceReady, 'timerEnabled=' + row.timerEnabled);
     } else if (check === 'backup-local') {
-      valid(
-        row.confirmedOffsite === false &&
-          row.restoreVerified === false &&
-          (!row.ok || (code === 'OK' && count(row.ageHours) && row.ageHours < 36)),
-      );
       if (count(row.ageHours)) details.push('ageHours=' + row.ageHours);
       details.push('offsite=unverified', 'restore=unverified');
     } else valid(!row.ok || code === 'OK');

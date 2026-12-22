@@ -562,7 +562,10 @@ function rolloutFixture() {
     backups: [backup],
     now: at,
     enabled: false,
-    timer: true,
+    timer: 'LoadState=loaded\nActiveState=active\nUnitFileState=enabled',
+    service: 'LoadState=loaded\nActiveState=inactive\nResult=success',
+    policy: undefined as string | undefined,
+    policyMode: 0o600,
     permissions: 0o600,
     web: publicFiles['Wolfari-web-new/dist/assets/index-abc.js'],
     trip: 0,
@@ -581,6 +584,18 @@ function rolloutFixture() {
     }),
     lstat: vi.fn(async (path: string) => {
       const original = await io.lstat(path);
+      if (path === '/etc/wolfari-backup.policy') {
+        if (settings.policy === undefined)
+          throw Object.assign(new Error('Missing file'), { code: 'ENOENT' });
+        return {
+          ...original,
+          gid: 0,
+          nlink: 1,
+          mode: settings.policyMode,
+          size: settings.policy.length,
+          isFile: () => true,
+        };
+      }
       if (path === '/var/backups/wolfari') return { ...original, mode: 0o700 };
       if (path === '/etc/wolfari-backup.env' || path.endsWith('.age'))
         return {
@@ -598,6 +613,7 @@ function rolloutFixture() {
       return original;
     }),
     read: vi.fn(async (path: string) => {
+      if (path === '/etc/wolfari-backup.policy') return settings.policy!;
       if (path === '/etc/wolfari-backup.env') return 'AGE_RECIPIENT=age1' + 'q'.repeat(58);
       if (path.endsWith(old + '/release-manifest.json')) return JSON.stringify(previous);
       if (path.endsWith('/dist/index.html')) return publicFiles['Wolfari-web-new/dist/index.html'];
@@ -637,10 +653,7 @@ function rolloutFixture() {
     }),
     run: vi.fn(async (file: string, args: string[], timeout?: number) => {
       if (file === '/usr/bin/systemctl' && args.at(-1)?.startsWith('wolfari-backup.')) {
-        if (!settings.timer) return 'LoadState=not-found';
-        return args.at(-1)?.endsWith('.timer')
-          ? 'LoadState=loaded\nActiveState=active\nUnitFileState=enabled'
-          : 'LoadState=loaded\nActiveState=inactive\nResult=success';
+        return args.at(-1)?.endsWith('.timer') ? settings.timer : settings.service;
       }
       if (file === '/usr/bin/docker' && args[0] === 'exec') {
         expect(args.at(-1)).toMatch(/^BEGIN READ ONLY;.*SELECT version,sha256.*ROLLBACK;$/);
@@ -717,13 +730,82 @@ describe('read-only diagnostics', () => {
     settings.backups.push('file.age.partial');
     expect((await run('backup', 'status')).output).toContain('backup-local INCOMPLETE');
     settings.backups = [];
-    settings.timer = false;
+    settings.timer = 'LoadState=not-found';
     const missing = await run('backup', 'status');
     expect(missing.output).toContain('backup-setup DISABLED');
     expect(missing.output).toContain('backup-local MISSING');
     expect(missing.exit).toBe(1);
     expect(fake.read.mock.calls.flat().some((path) => path.endsWith('.age'))).toBe(false);
     expect(fake.run.mock.calls.every(([, args]) => args[0] === 'show')).toBe(true);
+  });
+  it('requires an explicit trusted MANUAL policy and a stopped timer, while still showing age', async () => {
+    const { run, settings, state } = rolloutFixture();
+    settings.now += 35 * 3600000;
+    settings.timer = 'LoadState=loaded\nActiveState=inactive\nUnitFileState=disabled';
+    for (const value of [undefined, 'SCHEDULED\n']) {
+      settings.policy = value;
+      const result = await run('backup', 'status');
+      expect(result.exit).toBe(1);
+      expect(result.output).toContain('backup-setup DISABLED policy=SCHEDULED');
+      expect(result.output).toContain('backup-local STALE ageHours=36');
+    }
+    for (const value of ['MANUAL', 'manual\n', 'MANUAL\r\n', 'MANUAL\n\n', secret]) {
+      settings.policy = value;
+      expect((await run('backup', 'status')).output).toContain(
+        'backup-setup UNSAFE policy=INVALID',
+      );
+    }
+    settings.policy = 'MANUAL\n';
+    settings.policyMode = 0o644;
+    expect((await run('backup', 'status')).exit).toBe(1);
+    settings.policyMode = 0o600;
+    state.unsafeFile = '/etc/wolfari-backup.policy';
+    expect((await run('backup', 'status')).exit).toBe(1);
+    state.unsafeFile = '';
+    const manual = await run('readiness');
+    expect(manual.exit, manual.output).toBe(0);
+    expect(manual.output).toContain(
+      'backup-setup OK policy=MANUAL serviceReady=true timerEnabled=false',
+    );
+    expect(manual.output).toContain(
+      'backup-local OK ageHours=36 offsite=unverified restore=unverified',
+    );
+    settings.timer = 'LoadState=not-found';
+    expect((await run('backup', 'status')).exit).toBe(0);
+    for (const status of [
+      'active\nUnitFileState=disabled',
+      'inactive\nUnitFileState=enabled',
+      'active\nUnitFileState=enabled',
+    ]) {
+      settings.timer = 'LoadState=loaded\nActiveState=' + status;
+      expect((await run('backup', 'status')).output).toContain('backup-setup MISMATCH');
+    }
+  });
+  it('retains service, configuration, failed attempt and archive checks in manual mode', async () => {
+    const { run, settings } = rolloutFixture();
+    settings.policy = 'MANUAL\n';
+    settings.timer = 'LoadState=not-found';
+    const success = settings.service;
+    for (const [service, code] of [
+      ['LoadState=not-found', 'DISABLED'],
+      ['LoadState=loaded\nActiveState=inactive\nResult=exit-code', 'FAILED'],
+      ['LoadState=loaded\nActiveState=activating\nResult=success', 'BUSY'],
+    ]) {
+      settings.service = service;
+      const report = await run('backup', 'status');
+      expect(report.exit).toBe(1);
+      expect(report.output).toContain('backup-setup ' + code + ' policy=MANUAL serviceReady=false');
+    }
+    settings.service = success;
+    settings.permissions = 0o644;
+    expect((await run('backup', 'status')).output).toContain('backup-setup UNSAFE');
+    settings.permissions = 0o600;
+    settings.backups.push('failed.age.partial');
+    expect((await run('backup', 'status')).output).toContain('backup-local INCOMPLETE');
+    settings.backups = [];
+    const missing = await run('readiness');
+    expect(missing.exit).toBe(1);
+    expect(missing.output).toContain('backup-local MISSING');
   });
   it('refuses unknown Web flags, and reports both verified build switches when Backend DSS is disabled', async () => {
     const { run, settings, state } = rolloutFixture();

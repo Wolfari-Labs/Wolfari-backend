@@ -35,10 +35,29 @@ async function systemState(io, suffix) {
   return Object.fromEntries(data.split('\n').map((line) => line.split('=')));
 }
 
-async function setup(io) {
-  const facts = { serviceReady: false, timerEnabled: false };
+async function backupPolicy(io) {
+  const path = '/etc/wolfari-backup.policy';
+  await trusted(io, '/etc', true);
+  let meta;
+  try {
+    meta = await trusted(io, path);
+  } catch (error) {
+    // Only an absent policy preserves the original scheduled behavior.
+    if (error.code === 'ENOENT') return 'SCHEDULED';
+    throw error;
+  }
+  if ((meta.mode & 0o7777) !== 0o600 || meta.gid !== 0 || meta.nlink !== 1 || meta.size > 10)
+    return 'INVALID';
+  const value = await io.read(path);
+  if (value === 'MANUAL\n') return 'MANUAL';
+  return value === 'SCHEDULED\n' ? 'SCHEDULED' : 'INVALID';
+}
+
+async function setup(io, policy) {
+  const facts = { policy, serviceReady: false, timerEnabled: false };
   const report = (code) => ({ check: 'backup-setup', ok: code === 'OK', code, ...facts });
   try {
+    if (policy === 'INVALID') return report('UNSAFE');
     const [service, timer] = await Promise.all([
       systemState(io, 'service'),
       systemState(io, 'timer'),
@@ -51,7 +70,6 @@ async function setup(io) {
     if (service.LoadState !== 'loaded') return report('UNAVAILABLE');
     if (service.ActiveState === 'failed' || service.Result !== 'success') return report('FAILED');
     if (service.ActiveState !== 'inactive') return report('BUSY');
-    await trusted(io, '/etc', true);
     const env = await trusted(io, backupEnv);
     const dir = await trusted(io, backups, true);
     if (
@@ -74,13 +92,27 @@ async function setup(io) {
     )
       return report('UNSAFE');
     facts.serviceReady = true;
+    if (policy === 'MANUAL') {
+      if (
+        timer.ActiveState === 'active' ||
+        ['enabled', 'enabled-runtime'].includes(timer.UnitFileState)
+      )
+        return report('MISMATCH');
+      if (timer.ActiveState === 'failed' || (timer.Result && timer.Result !== 'success'))
+        return report('FAILED');
+      const stopped =
+        timer.ActiveState === 'inactive' &&
+        ((timer.LoadState === 'loaded' && timer.UnitFileState === 'disabled') ||
+          timer.LoadState === 'masked');
+      return report(stopped || timer.LoadState === 'not-found' ? 'OK' : 'UNAVAILABLE');
+    }
     return report(facts.timerEnabled ? 'OK' : 'DISABLED');
   } catch {
     return report('UNAVAILABLE');
   }
 }
 
-async function snapshot(io) {
+async function snapshot(io, policy) {
   const report = (code, details = {}) => ({
     check: 'backup-local',
     ok: code === 'OK',
@@ -115,7 +147,7 @@ async function snapshot(io) {
     )
       return report('UNAVAILABLE');
     const ageHours = Math.floor((now - Math.min(started, file.mtimeMs)) / 3600000);
-    return report(ageHours >= 36 ? 'STALE' : 'OK', { ageHours });
+    return report(policy !== 'MANUAL' && ageHours >= 36 ? 'STALE' : 'OK', { ageHours });
   } catch (error) {
     return report(error.code === 'ENOENT' ? 'MISSING' : 'UNAVAILABLE');
   }
@@ -124,7 +156,8 @@ async function snapshot(io) {
 export async function backupStatus(io) {
   try {
     for (const dir of ['/var', '/var/backups']) await trusted(io, dir, true);
-    return await Promise.all([setup(io), snapshot(io)]);
+    const policy = await backupPolicy(io).catch(() => 'INVALID');
+    return await Promise.all([setup(io, policy), snapshot(io, policy)]);
   } catch {
     return [
       { ...issue('backup-setup'), serviceReady: false, timerEnabled: false },

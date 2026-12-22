@@ -26,6 +26,8 @@ wolfari readiness
 
 ## Yêu cầu backup lạnh
 
+Với [chính sách thủ công](WOLFARI_OPS.md#sao-lưu-thủ-công), kiểm tra `policy=MANUAL serviceReady=true timerEnabled=false`. CLI cho phép tạo bản đầu tiên khi `backup-local MISSING` và bản tiếp theo dù tuổi bản cũ đã qua 36 giờ. Chính sách thay đổi trong lúc xác nhận sẽ hủy yêu cầu. Tự chọn thời điểm sao lưu trước thay đổi có nguy cơ mất dữ liệu.
+
 `wolfari backup status` chỉ đọc metadata. Chỉ dùng `wolfari backup create` sau khi đã chuẩn bị [backup và phục hồi](../WOLFARI_VPS_DEPLOY.md), kiểm tra nơi giữ khóa giải mã và được chấp thuận gián đoạn. Backup lạnh dừng ứng dụng và storage. Nếu sao lưu thất bại, dịch vụ có thể vẫn đang dừng.
 
 CLI từ chối phiên không tương tác, phiên phát hành đang mở, setup chưa sẵn sàng hoặc bản sao dang dở. Đối chiếu digest đang chạy rồi nhập đúng `BACKUP <12 ký tự đầu digest>` trong năm phút. CLI kiểm tra lại phiên, phiên bản và cấu hình. VPS đối chiếu checksum của unit và script, kiểm tra khóa phát hành trước khi yêu cầu systemd chạy và dùng `age` với đầu vào rỗng để kiểm tra khóa nhận công khai. Khóa phát hành được lấy lại trong script khi job thực sự chạy. Thiếu unit, cấu hình hoặc quyền hợp lệ thì giữ nguyên hiện trạng và xử lý điều kiện còn thiếu.
