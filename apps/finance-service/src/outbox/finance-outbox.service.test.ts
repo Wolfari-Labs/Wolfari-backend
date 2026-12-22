@@ -41,6 +41,7 @@ function setup(enabled?: unknown) {
     diagnostics: vi.fn().mockResolvedValue({ pending: 2, failed: 1 }),
   };
   const publisher = {
+    ensureConnected: vi.fn().mockResolvedValue(undefined),
     publish: vi.fn().mockResolvedValue(undefined),
     close: vi.fn().mockResolvedValue(undefined),
     connected: true,
@@ -148,14 +149,82 @@ describe('Finance durable outbox worker', () => {
     async (enabled) => {
       vi.useFakeTimers();
       const s = setup(enabled);
+      s.publisher.connected = false;
       s.service.onApplicationBootstrap();
       await vi.advanceTimersByTimeAsync(3000);
       expect(s.repository.claimNext).not.toHaveBeenCalled();
       await s.service.runOnce();
       expect(s.repository.claimNext).toHaveBeenCalledTimes(1);
+      expect(s.publisher.ensureConnected).not.toHaveBeenCalled();
       await s.service.onApplicationShutdown();
     },
   );
+
+  it('opens and reconnects an idle broker without publishing or changing any rows', async () => {
+    vi.useFakeTimers();
+    const s = setup('true');
+    s.publisher.connected = false;
+    s.publisher.ensureConnected.mockImplementation(async () => {
+      s.publisher.connected = true;
+    });
+    expect((await s.service.diagnostics()).broker).toBe('down');
+    expect(s.publisher.ensureConnected).not.toHaveBeenCalled();
+    s.service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(s.publisher.ensureConnected).toHaveBeenCalledTimes(1);
+    expect((await s.service.diagnostics()).broker).toBe('up');
+    s.publisher.connected = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.publisher.ensureConnected).toHaveBeenCalledTimes(2);
+    expect(s.publisher.publish).not.toHaveBeenCalled();
+    expect(s.repository.complete).not.toHaveBeenCalled();
+    expect(s.repository.fail).not.toHaveBeenCalled();
+    await s.service.onApplicationShutdown();
+  });
+
+  it('backs off only idle setup after failure while continuing to handle new claims', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const s = setup('true');
+    s.publisher.connected = false;
+    s.publisher.ensureConnected.mockRejectedValueOnce(new Error('private broker URL'));
+    s.service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await s.service.diagnostics()).broker).toBe('down');
+    const value = claim();
+    s.repository.claimNext.mockResolvedValueOnce(value);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(s.publisher.publish).toHaveBeenCalledTimes(1);
+    expect(s.repository.complete).toHaveBeenCalledWith(value);
+    await vi.advanceTimersByTimeAsync(8999);
+    expect(s.publisher.ensureConnected).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls).toEqual([['FINANCE_OUTBOX_UNAVAILABLE']]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(s.publisher.ensureConnected).toHaveBeenCalledTimes(2);
+    await s.service.onApplicationShutdown();
+  });
+
+  it('shares the active idle attempt and does not reconnect or warn on shutdown', async () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+    const s = setup('true');
+    s.publisher.connected = false;
+    let abort!: (error: Error) => void;
+    s.publisher.ensureConnected.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          abort = reject;
+        }),
+    );
+    s.publisher.close.mockImplementation(async () => abort(new Error('closed')));
+    s.service.onApplicationBootstrap();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(s.repository.claimNext).toHaveBeenCalledTimes(1);
+    await s.service.onApplicationShutdown();
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(s.publisher.ensureConnected).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
 
   it('starts one background loop only for the explicit true setting', async () => {
     vi.useFakeTimers();

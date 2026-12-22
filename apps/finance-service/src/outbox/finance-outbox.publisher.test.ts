@@ -70,6 +70,27 @@ afterEach(() => {
 });
 
 describe('Finance outbox confirm transport', () => {
+  it('opens a reusable confirm channel without sending a probe message', async () => {
+    const s = broker();
+    const opening = s.publisher.ensureConnected();
+    expect(s.publisher.connected).toBe(false);
+    await expect(s.publisher.publish(event())).rejects.toThrow('FINANCE_OUTBOX_PUBLISH_FAILED');
+    await opening;
+    await s.publisher.ensureConnected();
+    expect(s.publisher.connected).toBe(true);
+    expect(s.connection.createConfirmChannel).toHaveBeenCalledOnce();
+    expect(s.channel.assertExchange).toHaveBeenCalledOnce();
+    expect(s.channel.publish).not.toHaveBeenCalled();
+    s.connection.emit('close');
+    expect(s.publisher.connected).toBe(false);
+    await s.publisher.ensureConnected();
+    expect(mocks.connect).toHaveBeenCalledTimes(2);
+    expect(s.publisher.connected).toBe(true);
+    await s.publisher.close();
+    expect(s.publisher.connected).toBe(false);
+    await expect(s.publisher.ensureConnected()).rejects.toThrow('FINANCE_OUTBOX_PUBLISH_FAILED');
+  });
+
   it('waits for confirm and publishes an unchanged persistent mandatory envelope', async () => {
     const s = await publishing();
     let completed = false;
@@ -207,6 +228,7 @@ describe('Finance outbox confirm transport', () => {
       new ConfigService({ RABBITMQ_URL: 'http://private-password@example.test' }),
     );
     await expect(publisher.publish(event())).rejects.toThrow('FINANCE_OUTBOX_PUBLISH_FAILED');
+    // @ts-expect-error Exercise runtime rejection of an invalid producer/event pair.
     await expect(publisher.publish({ ...event(), producer: 'Trip' })).rejects.toThrow();
     expect(mocks.connect).not.toHaveBeenCalled();
     await publisher.close();

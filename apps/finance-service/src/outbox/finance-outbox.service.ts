@@ -10,6 +10,8 @@ import { FinanceOutboxRepository } from './finance-outbox.repository';
 import { FinanceOutboxPublisher } from './finance-outbox.publisher';
 import { storedFinanceEvent, type FinanceEvent } from './finance-outbox.event';
 
+const idleRetryMs = 10_000;
+
 @Injectable()
 export class FinanceOutboxService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(FinanceOutboxService.name);
@@ -17,6 +19,7 @@ export class FinanceOutboxService implements OnApplicationBootstrap, OnApplicati
   private stopped = false;
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
+  private nextIdleAttempt = 0;
 
   constructor(
     @Inject(FinanceOutboxRepository)
@@ -25,7 +28,10 @@ export class FinanceOutboxService implements OnApplicationBootstrap, OnApplicati
       'claimNext' | 'complete' | 'fail' | 'diagnostics'
     >,
     @Inject(FinanceOutboxPublisher)
-    private readonly publisher: Pick<FinanceOutboxPublisher, 'publish' | 'close' | 'connected'>,
+    private readonly publisher: Pick<
+      FinanceOutboxPublisher,
+      'publish' | 'close' | 'connected' | 'ensureConnected'
+    >,
     config: ConfigService,
   ) {
     this.enabled = config.get('FINANCE_OUTBOX_ENABLED') === 'true';
@@ -54,7 +60,11 @@ export class FinanceOutboxService implements OnApplicationBootstrap, OnApplicati
   private async run(): Promise<void> {
     for (let count = 0; count < 10 && !this.stopped; count++) {
       const claim = await this.repository.claimNext();
-      if (!claim || this.stopped) return;
+      if (this.stopped) return;
+      if (!claim) {
+        if (count === 0) await this.connectWhenIdle();
+        return;
+      }
       let event: FinanceEvent;
       try {
         event = storedFinanceEvent(claim);
@@ -72,6 +82,17 @@ export class FinanceOutboxService implements OnApplicationBootstrap, OnApplicati
       // A failed finalization leaves the lease recoverable with the original event ID.
       const completed = await this.repository.complete(claim);
       if (!completed) this.logger.warn('FINANCE_OUTBOX_STALE_COMPLETION');
+    }
+  }
+
+  private async connectWhenIdle(): Promise<void> {
+    // Only idle setup backs off. A new claim always gets its normal publish attempt.
+    if (!this.enabled || this.publisher.connected || Date.now() < this.nextIdleAttempt) return;
+    try {
+      await this.publisher.ensureConnected();
+    } catch {
+      this.nextIdleAttempt = Date.now() + idleRetryMs;
+      if (!this.stopped) this.logger.warn('FINANCE_OUTBOX_UNAVAILABLE');
     }
   }
 

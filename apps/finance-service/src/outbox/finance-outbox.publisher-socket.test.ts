@@ -25,7 +25,7 @@ const event = () =>
   });
 
 describe('Finance publisher installed socket cancellation', () => {
-  it.each(['handshake-timeout', 'shutdown'] as const)(
+  it.each(['handshake-timeout', 'shutdown', 'idle-shutdown'] as const)(
     'closes a real stalled TCP handshake on %s',
     async (mode) => {
       const sockets = new Set<Socket>();
@@ -48,15 +48,17 @@ describe('Finance publisher installed socket cancellation', () => {
       );
       try {
         const started = Date.now();
-        const result = publisher.publish(event()).then(
+        const operation =
+          mode === 'idle-shutdown' ? publisher.ensureConnected() : publisher.publish(event());
+        const result = operation.then(
           () => 'ok',
           (error) => (error as Error).message,
         );
         await vi.waitFor(() => expect(accepted).toBe(1));
-        if (mode === 'shutdown') await publisher.close();
+        if (mode !== 'handshake-timeout') await publisher.close();
         expect(await result).toBe('FINANCE_OUTBOX_PUBLISH_FAILED');
         await vi.waitFor(() => expect(sockets.size).toBe(0));
-        expect(Date.now() - started).toBeLessThan(mode === 'shutdown' ? 1500 : 6000);
+        expect(Date.now() - started).toBeLessThan(mode === 'handshake-timeout' ? 6000 : 1500);
         expect(publisher.connected).toBe(false);
       } finally {
         await publisher.close();
