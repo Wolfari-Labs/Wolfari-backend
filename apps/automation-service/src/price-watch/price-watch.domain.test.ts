@@ -134,6 +134,84 @@ describe('price watch domain', () => {
     );
   });
 
+  const instant = (value: string) => ({ seconds: String(Date.parse(value) / 1000), nanos: 0 });
+  const stopAt = (value: string, patch: Partial<AutomationV1.PriceWatchWrite> = {}) => ({
+    ...input(),
+    departure_at: instant(value),
+    ...patch,
+  });
+  const mismatch = (value: AutomationV1.PriceWatchWrite) => {
+    try {
+      normalizeWatch(value, context, now);
+    } catch (error) {
+      return (error as PriceWatchError).details?.reason;
+    }
+    return 'ACCEPTED';
+  };
+
+  it('stops at 05:00 Vietnam time for a 06:00 flight, which is 22:00 UTC the day before', () => {
+    for (const timezone of [undefined, 'Asia/Ho_Chi_Minh']) {
+      const value = normalizeWatch(
+        stopAt('2026-11-01T05:00:00+07:00', { departure_timezone: timezone }),
+        context,
+        now,
+      );
+      expect(value.expires_at).toBe('2026-10-31T22:00:00.000Z');
+      expect(value.query.departure_date).toBe('2026-11-01');
+    }
+  });
+
+  it('compares the departure day where the flight leaves', () => {
+    const local = { departure_timezone: 'Asia/Ho_Chi_Minh' };
+    expect(mismatch(stopAt('2026-10-31T23:59:00+07:00', local))).toBe('DEPARTURE_DATE_MISMATCH');
+    expect(mismatch(stopAt('2026-11-02T00:00:00+07:00', local))).toBe('DEPARTURE_DATE_MISMATCH');
+    // The airport is in Vietnam whatever zone the device is in.
+    expect(
+      mismatch(stopAt('2026-11-01T05:00:00+07:00', { departure_timezone: 'America/New_York' })),
+    ).toBe('ACCEPTED');
+    expect(mismatch(stopAt('2026-11-01T05:00:00Z', { departure_timezone: 'Mars/Base' }))).toBe(
+      'DEPARTURE_TIMEZONE_INVALID',
+    );
+    expect(mismatch(stopAt('2026-11-01T05:00:00Z', { departure_timezone: '+07:00' }))).toBe(
+      'DEPARTURE_TIMEZONE_INVALID',
+    );
+  });
+
+  it('keeps accepting the UTC day from clients that send no timezone', () => {
+    // 20:00 UTC is already the next day in Vietnam; the current web form can send it.
+    expect(mismatch(stopAt('2026-11-01T20:00:00Z'))).toBe('ACCEPTED');
+    expect(mismatch(stopAt('2026-11-02T20:00:00Z'))).toBe('DEPARTURE_DATE_MISMATCH');
+  });
+
+  it('neither guesses nor wrongly rejects an airport it does not know', () => {
+    const from = (value: string, patch = {}) => mismatch(stopAt(value, { origin: 'LAX', ...patch }));
+    expect(from('2026-11-02T04:00:00Z')).toBe('ACCEPTED'); // 20:00 on 1 November in Los Angeles
+    expect(from('2026-10-31T10:00:00Z')).toBe('ACCEPTED'); // midnight at UTC+14
+    expect(from('2026-10-31T09:59:59Z')).toBe('DEPARTURE_DATE_MISMATCH');
+    expect(from('2026-11-02T12:00:00Z')).toBe('DEPARTURE_DATE_MISMATCH');
+    const zone = { departure_timezone: 'America/Los_Angeles' };
+    expect(from('2026-11-02T04:00:00Z', zone)).toBe('ACCEPTED');
+    expect(from('2026-11-02T09:00:00Z', zone)).toBe('DEPARTURE_DATE_MISMATCH');
+  });
+
+  it('keeps the shared key and request hash of watches stored before timezones', () => {
+    for (const timezone of [undefined, 'Asia/Ho_Chi_Minh']) {
+      const value = normalizeWatch({ ...input(), departure_timezone: timezone }, context, now);
+      expect(value.canonical_key).toBe(
+        '8c876fb7c92237b4417f508b73e67ef985938dcebb87830f24d88617f4bf1944',
+      );
+      expect(value.request_hash).toBe(
+        '0957867a32cc53f8b58a41b29989efc5bcb73f2baf6c9e14a3297cc26dfa37d4',
+      );
+    }
+  });
+
+  it('edits the threshold of a watch stored under the UTC rule', () => {
+    const stored = normalizeWatch(stopAt('2026-11-01T20:00:00Z'), context, now);
+    const next = mergeWatchPatch(stored, { threshold_price: '2000000' }, context, now);
+    expect(next.canonical_key).toBe(stored.canonical_key);
+  });
+
   it('merges a patch without changing omitted values', () => {
     const current = normalizeWatch(input(), context, now);
     const next = mergeWatchPatch(current, { threshold_price: '2000000' }, context, now);

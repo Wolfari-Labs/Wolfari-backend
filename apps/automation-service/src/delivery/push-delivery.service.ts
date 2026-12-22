@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { NotificationRepository } from '../notification/notification.repository';
 import { DeliveryContextClient } from './delivery-context.client';
 import { getExpoReceipt, sendExpoPush } from './expo-push.provider';
-import { terminalSourceError } from './reminder.service';
+import { reminderTooLate, terminalSourceError } from './reminder.service';
 import { DresscodeNotificationClient } from '../dresscode-notification/dresscode-notification.client';
 
 type Delivery = {
@@ -163,10 +163,14 @@ export class PushDeliveryService {
         if (
           !source.allowed ||
           !source.at ||
-          source.at !== reminder.private_context.source_at ||
-          Date.parse(source.at) < Date.now()
+          source.at !== reminder.private_context.source_at
         ) {
           await this.failed(row.id, 'SOURCE_CHANGED');
+          return;
+        }
+        // Only a push not handed over yet can be too late; a receipt check comes a minute later.
+        if (!row.provider_reference && reminderTooLate(source.at)) {
+          await this.failed(row.id, 'TOO_LATE');
           return;
         }
       }

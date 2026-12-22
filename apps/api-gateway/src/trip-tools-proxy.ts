@@ -169,7 +169,12 @@ export class TripToolsProxy {
       if (!Array.isArray(data)) responseRecord(data);
       json(response, route.kind === 'CREATE' ? 201 : 200, {
         data,
-        meta: { correlation_id: auth.correlationId },
+        meta: {
+          correlation_id: auth.correlationId,
+          ...(route.kind === 'LIST' || route.kind === 'CREATE'
+            ? { delivery_enabled: result.delivery_enabled === true }
+            : {}),
+        },
       });
     } catch (error) {
       if (response.destroyed) return;

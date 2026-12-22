@@ -304,6 +304,38 @@ async function googleOAuthTests({ email, originalPassword, linkedUserId, linkedA
   assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM users WHERE email=$1', [parallelIdentity.email]))[0].n, 1);
   assert.equal((await query('identity', "SELECT count(*)::int AS n FROM oauth_accounts WHERE provider='google' AND provider_user_id=$1", [parallelIdentity.sub]))[0].n, 1);
   pass('concurrent first Google login keeps one user and provider identity');
+
+  const [ownSession, otherSession] = parallel.map(result => ({ ...mobileHeaders, authorization: `Bearer ${result.body.data.access_token}` }));
+  const firstPassword = 'FirstPassword1';
+  const googleOnly = await request('/api/v1/me', 'GET', undefined, ownSession);
+  assert.equal(googleOnly.body.data.has_password, false);
+  const noPassword = await request('/api/v1/me/password-change', 'POST', { current_password: 'anything1', new_password: firstPassword }, ownSession);
+  assert.equal(noPassword.status, 401);
+  assert.deepEqual(noPassword.body.error.details, { reason: 'PASSWORD_NOT_SET' });
+  const parallelGoogle = google.issue(parallelIdentity);
+  const firstProof = await request('/api/v1/auth/reauthenticate', 'POST', {
+    google_code: parallelGoogle.code, code_verifier: parallelGoogle.code_verifier, redirect_uri: parallelGoogle.redirect_uri,
+  }, ownSession);
+  assert.equal(firstProof.status, 200);
+  const proof = firstProof.body.data.reauthentication_token;
+  google.sensitive.push(proof, firstPassword);
+  const setPassword = (token, session) => request('/api/v1/me/password', 'POST', { reauthentication_token: token, new_password: firstPassword }, session);
+  assert.equal((await setPassword(ownSession.authorization.slice(7), ownSession)).status, 401);
+  assert.equal((await setPassword(proof, otherSession)).status, 401);
+  assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM credentials WHERE user_id=$1', [googleOnly.body.data.id]))[0].n, 0);
+  assert.equal((await setPassword(proof, ownSession)).status, 200);
+  for (const session of [ownSession, otherSession]) assert.equal((await request('/api/v1/me', 'GET', undefined, session)).status, 401);
+  const withPassword = await request('/api/v1/auth/login', 'POST', { email: parallelIdentity.email, password: firstPassword }, mobileHeaders);
+  assert.equal(withPassword.status, 200);
+  assert.equal(withPassword.body.data.profile.has_password, true);
+  const passwordSession = { ...mobileHeaders, authorization: `Bearer ${withPassword.body.data.access_token}` };
+  const secondProof = await request('/api/v1/auth/reauthenticate', 'POST', { password: firstPassword }, passwordSession);
+  assert.equal(secondProof.status, 200);
+  google.sensitive.push(secondProof.body.data.reauthentication_token);
+  const replaced = await setPassword(secondProof.body.data.reauthentication_token, passwordSession);
+  assert.equal(replaced.status, 409);
+  assert.deepEqual(replaced.body.error.details, { reason: 'PASSWORD_ALREADY_SET' });
+  pass('Google-only account sets a first password after reauthentication; it never replaces one and revokes all sessions');
 }
 
 async function main() {

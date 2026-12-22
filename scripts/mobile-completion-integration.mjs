@@ -220,6 +220,108 @@ export async function runMobileCompletion({
     'Reminder cancellation is idempotent; a changed source is cancelled instead of notifying at an obsolete time',
   );
 
+  // Items due within seconds; the Trip fixture itself starts later, so move them in its database.
+  const moveItem = (table, column, id, at) =>
+    query('trip', `UPDATE ${table} SET ${column}=$2 WHERE id=$1`, [id, at]);
+  await query('trip', 'UPDATE activities SET ends_at=starts_at+interval \'2 hours\' WHERE id=$1', [
+    activityId,
+  ]);
+  const packing = await request(
+    `${root}/packing-items`,
+    'POST',
+    {
+      name: 'Áo khoác',
+      quantity: '1',
+      expected_plan_version: (await trip()).plan_version,
+    },
+    { ...bearer(owner), 'idempotency-key': randomUUID() },
+  );
+  assert.equal(packing.status, 201, JSON.stringify(packing.body));
+  const packingId = packing.body.data.id;
+  const reminderRow = async (id) =>
+    (await query('automation', 'SELECT * FROM reminders WHERE id=$1', [id]))[0];
+  const settled = (id, status) =>
+    waitFor(async () => (await reminderRow(id)).status === status, 30000);
+  const listed = async (id) =>
+    (await request(reminderRoot, 'GET', undefined, bearer(owner))).body.data.find(
+      (item) => item.id === id,
+    );
+  for (const [type, table, column, id, screen] of [
+    ['ACTIVITY', 'activities', 'starts_at', activityId, 'ITINERARY'],
+    ['PACKING', 'packing_items', 'due_at', packingId, 'PACKING'],
+  ]) {
+    const at = new Date(Date.now() + 3000).toISOString();
+    await moveItem(table, column, id, at);
+    const atTime = await request(
+      reminderRoot,
+      'POST',
+      { source_type: type, source_id: id, remind_at: at },
+      { ...bearer(owner), 'idempotency-key': randomUUID() },
+    );
+    assert.equal(atTime.status, 201, JSON.stringify(atTime.body));
+    assert.equal(atTime.body.meta.delivery_enabled, true);
+    const reminder = atTime.body.data.id;
+    await settled(reminder, 'SENT');
+    assert.ok((await reminderRow(reminder)).updated_at > new Date(at), 'processed after its time');
+    // A worker that lost its result picks the row up again.
+    await query('automation', "UPDATE reminders SET status='PENDING' WHERE id=$1", [reminder]);
+    await settled(reminder, 'SENT');
+    assert.equal(
+      (await query('automation', 'SELECT 1 FROM notifications WHERE source_id=$1', [reminder]))
+        .length,
+      1,
+    );
+    const inbox = await request('/api/v1/me/notifications', 'GET', undefined, bearer(owner));
+    assert.deepEqual(inbox.body.data.find((item) => item.source_id === reminder)?.target, {
+      screen,
+      trip_id: tripId,
+      resource_type: type === 'PACKING' ? 'PACKING_ITEM' : type,
+      resource_id: id,
+    });
+  }
+  pass('At-time activity and packing reminders are sent once although the worker always runs late');
+
+  const missed = await request(
+    reminderRoot,
+    'POST',
+    {
+      ...reminderBody,
+      remind_at: await (async () => {
+        const at = new Date(Date.now() + 60000).toISOString();
+        await moveItem('activities', 'starts_at', activityId, at);
+        return at;
+      })(),
+    },
+    { ...bearer(owner), 'idempotency-key': randomUUID() },
+  );
+  assert.equal(missed.status, 201, JSON.stringify(missed.body));
+  // As if the worker had been down since 20 minutes ago.
+  const past = new Date(Date.now() - 20 * 60000).toISOString();
+  await moveItem('activities', 'starts_at', activityId, past);
+  await query(
+    'automation',
+    "UPDATE reminders SET remind_at=($2::text)::timestamptz,private_context=private_context||jsonb_build_object('source_at',$2::text) WHERE id=$1",
+    [missed.body.data.id, past],
+  );
+  await settled(missed.body.data.id, 'CANCELLED');
+  assert.equal((await listed(missed.body.data.id)).cancel_reason, 'TOO_LATE');
+  assert.equal((await listed(changed.body.data.id)).cancel_reason, 'SOURCE_CHANGED');
+  assert.equal((await listed(cancelled.body.data.id)).cancel_reason, 'USER_CANCELLED');
+  assert.equal(
+    (
+      await query('automation', 'SELECT 1 FROM notifications WHERE source_id=$1', [
+        missed.body.data.id,
+      ])
+    ).length,
+    0,
+  );
+  pass('A reminder missed by more than the grace period is cancelled as too late, not as changed');
+
+  // Keep the push checks below to the notices they create themselves.
+  const allRead = await request('/api/v1/me/notifications/read-all', 'POST', {}, bearer(owner));
+  assert.equal(allRead.status, 200, JSON.stringify(allRead.body));
+  assert.equal(allRead.body.data.unread_count, 0);
+
   const { ConfigService } = require('../apps/automation-service/node_modules/@nestjs/config');
   const {
     PriceWatchAccessService,

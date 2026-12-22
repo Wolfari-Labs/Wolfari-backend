@@ -185,7 +185,11 @@ describe('PriceWatchService capabilities', () => {
       max_infants: 0,
       max_passengers: 1,
       currencies: ['VND'],
+      airports: expect.arrayContaining([
+        expect.objectContaining({ code: 'SGN', timezone: 'Asia/Ho_Chi_Minh' }),
+      ]),
     });
+    expect(new Set(live.airports?.map((airport) => airport.code)).size).toBe(22);
     const stopped = setup({
       config: { PRICE_WATCH_PROVIDER: 'SEARCHAPI_GOOGLE_FLIGHTS', SEARCHAPI_API_KEY: 'test-key' },
     }).service.capabilities({ actor_user_id: userId });

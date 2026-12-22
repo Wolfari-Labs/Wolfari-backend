@@ -37,6 +37,12 @@ Với notification có `trip_id`, Automation gọi `Trip.GetAccessContext` theo 
 
 API131 chỉ cập nhật notification AVAILABLE của Self. SQL dùng `read_at=COALESCE(read_at,clock_timestamp())`; replay giữ timestamp đầu. ID không tồn tại và ID của user khác cùng trả `RESOURCE_NOT_FOUND`. Với nguồn Trip, response sau khi ghi vẫn áp dụng phép che quyền như API130.
 
+## Đích điều hướng và đọc tất cả
+
+Mỗi notification có `target` gồm `screen`, `trip_id`, `resource_type`, `resource_id`. Bảng duy nhất nằm ở `notification-target.ts`; mọi nơi ghi notification phải dùng loại có trong bảng, và test quét mã nguồn để chặn loại thiếu. Target được tính sau bước che quyền nên mất quyền thì là null. Loại không rõ cũng là null. `TRIP_INVITATION` mở màn lời mời và không bao giờ kèm Trip ID.
+
+`POST /api/v1/me/notifications/read-all` đánh dấu bằng một câu lệnh SQL. `up_to_notification_id` là thông báo mới nhất client đã tải; thông báo đến sau vẫn chưa đọc. Mốc là ID vì `created_at` trong API chỉ chính xác đến mili giây. Kết quả gồm `updated_count` và `unread_count`. API130 trả thêm `meta.unread_count` cho toàn bộ hộp thư.
+
 ## Schema và contract
 
 Automation V005 chỉ thêm hai partial index cho trang AVAILABLE và unread theo `(user_id,created_at DESC,id DESC)`; không sửa V001 hoặc dữ liệu nghiệp vụ. Readiness Automation yêu cầu V001–V006. Catalog tăng từ 49 lên 55 RPC: Automation có 13 RPC, gồm sáu Notification và bảy Price Watch.

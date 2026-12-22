@@ -104,6 +104,70 @@ components:
         status: { type: string, enum: [AVAILABLE] }
         created_at: { type: string, format: date-time }
         read_at: { type: [string, 'null'], format: date-time }
+        target:
+          description: The screen this notification opens; null when there is none, access to the source was lost, or the type is unknown.
+          oneOf: [{ $ref: '#/components/schemas/NotificationTarget' }, { type: 'null' }]
+    NotificationTarget:
+      type: object
+      additionalProperties: false
+      required: [screen, trip_id, resource_type, resource_id]
+      properties:
+        screen:
+          type: string
+          description: Stable screen name, not a URL. New names may be added; ignore one you do not know.
+          enum:
+            [
+              MY_INVITATIONS,
+              TRIP_OVERVIEW,
+              TRIP_MEMBERS,
+              ITINERARY,
+              PACKING,
+              DRESS_CODE,
+              FUND_CONTRIBUTIONS,
+              FUND_MANAGEMENT,
+              FUND_CLOSURE,
+              PRICE_WATCH,
+            ]
+        trip_id:
+          type: [string, 'null']
+          format: uuid
+          description: Always null for MY_INVITATIONS, whose reader may not be a member yet.
+        resource_type:
+          type: [string, 'null']
+          enum:
+            [
+              MEMBER,
+              ACTIVITY,
+              PACKING_ITEM,
+              CONTRIBUTION_REQUEST,
+              CONTRIBUTION,
+              CLOSURE,
+              HANDOVER,
+              PRICE_WATCH,
+              null,
+            ]
+        resource_id: { type: [string, 'null'], maxLength: 100 }
+    MarkAllWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        up_to_notification_id:
+          type: string
+          format: uuid
+          description: Newest notification the client has loaded. Anything newer stays unread. Omit to mark everything that exists when the request is processed.
+    MarkAllResponse:
+      type: object
+      additionalProperties: false
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [updated_count, unread_count]
+          properties:
+            updated_count: { type: integer, minimum: 0 }
+            unread_count: { type: integer, minimum: 0 }
+        meta: { $ref: '#/components/schemas/Meta' }
     Meta:
       type: object
       additionalProperties: false
@@ -117,6 +181,10 @@ components:
       properties:
         correlation_id: { type: string, format: uuid }
         next_cursor: { type: [string, 'null'] }
+        unread_count:
+          type: integer
+          minimum: 0
+          description: All unread notifications of Self, whatever the page or filter.
     PreferenceResponse:
       type: object
       additionalProperties: false
@@ -239,6 +307,21 @@ paths:
             }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /me/notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      description: One atomic, idempotent write.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/MarkAllWrite' } } }
+      responses:
+        '200':
+          description: How many changed and how many are still unread
+          content:
+            { application/json: { schema: { $ref: '#/components/schemas/MarkAllResponse' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /me/notifications/{id}/read:
     parameters: [{ $ref: '#/components/parameters/NotificationId' }]
     patch:

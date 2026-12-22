@@ -26,6 +26,7 @@ type Route =
   | { kind: 'update-preferences' }
   | { kind: 'register-device' }
   | { kind: 'list-notifications' }
+  | { kind: 'mark-all-read' }
   | { kind: 'delete-device'; id: string }
   | { kind: 'mark-read'; id: string };
 
@@ -58,6 +59,8 @@ export function notificationRoute(method: string, path: string): Route | null {
   }
   if (path === '/api/v1/me/notifications')
     return method === 'GET' ? { kind: 'list-notifications' } : null;
+  if (path === '/api/v1/me/notifications/read-all')
+    return method === 'POST' ? { kind: 'mark-all-read' } : null;
   match = /^\/api\/v1\/me\/notifications\/([^/]+)\/read$/.exec(path);
   if (match) {
     if (!uuid.test(match[1]!)) throw new RequestError('Invalid notification id');
@@ -167,6 +170,31 @@ export function deviceProjection(value: unknown) {
   };
 }
 
+function count(value: unknown): number {
+  if (!Number.isInteger(value) || Number(value) < 0)
+    throw new Error('Invalid Automation response');
+  return Number(value);
+}
+
+export function markAllInput(body: RpcMessage): RpcMessage {
+  onlyKeys(body, ['up_to_notification_id']);
+  if (!Object.hasOwn(body, 'up_to_notification_id')) return {};
+  if (typeof body.up_to_notification_id !== 'string' || !uuid.test(body.up_to_notification_id))
+    throw new RequestError('Invalid notification id');
+  return { up_to_notification_id: body.up_to_notification_id.toLowerCase() };
+}
+
+function targetProjection(value: unknown) {
+  if (value === undefined || value === null) return null;
+  const item = responseRecord(value);
+  return {
+    screen: requiredString(item.screen),
+    trip_id: optionalString(item.trip_id),
+    resource_type: optionalString(item.resource_type),
+    resource_id: optionalString(item.resource_id),
+  };
+}
+
 export function notificationProjection(value: unknown) {
   const item = responseRecord(value);
   return {
@@ -179,6 +207,7 @@ export function notificationProjection(value: unknown) {
     status: enumName(item.status, statusNames),
     created_at: timestampToIso(item.created_at),
     read_at: item.read_at === undefined ? null : timestampToIso(item.read_at),
+    target: targetProjection(item.target),
   };
 }
 
@@ -280,6 +309,10 @@ export class NotificationProxy {
           meta: {
             correlation_id: auth.correlationId,
             next_cursor: optionalString(result.next_cursor),
+            // Absent from an Automation instance that has not been upgraded yet.
+            ...(result.unread_count === undefined
+              ? {}
+              : { unread_count: count(result.unread_count) }),
           },
         });
       }
@@ -304,6 +337,20 @@ export class NotificationProxy {
         );
         return json(response, 200, {
           data: deviceProjection(result.device),
+          meta: { correlation_id: auth.correlationId },
+        });
+      }
+      if (route.kind === 'mark-all-read') {
+        const result = await this.client.call<RpcMessage, RpcMessage>(
+          'MarkAllNotificationsRead',
+          { actor_user_id: auth.actorUserId, ...markAllInput(await requestBody(request)) },
+          auth.correlationId,
+        );
+        return json(response, 200, {
+          data: {
+            updated_count: count(result.updated_count),
+            unread_count: count(result.unread_count),
+          },
           meta: { correlation_id: auth.correlationId },
         });
       }

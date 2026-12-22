@@ -75,6 +75,14 @@ export interface DeviceView {
   last_seen_at?: Timestamp | undefined;
 }
 
+/** Where a client goes when the notification is opened. Clients ignore screens they do not know. */
+export interface NotificationTarget {
+  screen?: string | undefined;
+  trip_id?: string | undefined;
+  resource_type?: string | undefined;
+  resource_id?: string | undefined;
+}
+
 export interface NotificationView {
   id?: string | undefined;
   type?: string | undefined;
@@ -84,7 +92,11 @@ export interface NotificationView {
   source_id?: string | undefined;
   status?: NotificationStatus | undefined;
   created_at?: Timestamp | undefined;
-  read_at?: Timestamp | undefined;
+  read_at?:
+    | Timestamp
+    | undefined;
+  /** Absent: nothing to open. */
+  target?: NotificationTarget | undefined;
 }
 
 export interface GetNotificationPreferencesRequest {
@@ -126,6 +138,14 @@ export interface MarkNotificationReadRequest {
   notification_id?: string | undefined;
 }
 
+export interface MarkAllNotificationsReadRequest {
+  actor_user_id?:
+    | string
+    | undefined;
+  /** The newest notification the caller has seen; omitted: everything up to the server's clock. */
+  up_to_notification_id?: string | undefined;
+}
+
 export interface GetNotificationPreferencesResponse {
   preference?: NotificationPreferenceView | undefined;
 }
@@ -143,11 +163,20 @@ export interface DeleteDeviceResponse {
 
 export interface ListNotificationsResponse {
   items?: NotificationView[] | undefined;
-  next_cursor?: string | undefined;
+  next_cursor?:
+    | string
+    | undefined;
+  /** Every unread notification of the caller, regardless of page and filter. */
+  unread_count?: number | undefined;
 }
 
 export interface MarkNotificationReadResponse {
   notification?: NotificationView | undefined;
+}
+
+export interface MarkAllNotificationsReadResponse {
+  updated_count?: number | undefined;
+  unread_count?: number | undefined;
 }
 
 export interface PassengerMix {
@@ -171,8 +200,15 @@ export interface PriceWatchWrite {
   passengers?: PassengerMix | undefined;
   cabin_class?: string | undefined;
   currency?: string | undefined;
-  threshold_price?: string | undefined;
-  departure_at?: Timestamp | undefined;
+  threshold_price?:
+    | string
+    | undefined;
+  /** When the watch stops, on the departure day. */
+  departure_at?:
+    | Timestamp
+    | undefined;
+  /** IANA zone the client used for departure_at. */
+  departure_timezone?: string | undefined;
 }
 
 export interface PriceWatchPatch {
@@ -187,6 +223,7 @@ export interface PriceWatchPatch {
   currency?: string | undefined;
   threshold_price?: string | undefined;
   departure_at?: Timestamp | undefined;
+  departure_timezone?: string | undefined;
 }
 
 export interface PriceQueryView {
@@ -200,7 +237,11 @@ export interface PriceQueryView {
   passengers?: PassengerMix | undefined;
   cabin_class?: string | undefined;
   currency?: string | undefined;
-  departure_at?: Timestamp | undefined;
+  departure_at?:
+    | Timestamp
+    | undefined;
+  /** Zone of the origin airport; absent when unknown. */
+  departure_timezone?: string | undefined;
 }
 
 export interface PriceWatchView {
@@ -275,6 +316,21 @@ export interface GetPriceWatchCapabilitiesRequest {
   actor_user_id?: string | undefined;
 }
 
+export interface Airport {
+  /** IATA */
+  code?: string | undefined;
+  name?: string | undefined;
+  city?:
+    | string
+    | undefined;
+  /** Other place names people search for. */
+  aliases?:
+    | string[]
+    | undefined;
+  /** IANA */
+  timezone?: string | undefined;
+}
+
 export interface GetPriceWatchCapabilitiesResponse {
   provider?:
     | string
@@ -293,7 +349,11 @@ export interface GetPriceWatchCapabilitiesResponse {
   max_children?: number | undefined;
   max_infants?: number | undefined;
   max_passengers?: number | undefined;
-  currencies?: string[] | undefined;
+  currencies?:
+    | string[]
+    | undefined;
+  /** Suggestions only: any other IATA code stays accepted. */
+  airports?: Airport[] | undefined;
 }
 
 export interface ListPriceObservationsRequest {
@@ -344,7 +404,11 @@ export interface ListRemindersRequest {
 }
 
 export interface ListRemindersResponse {
-  result_json?: string | undefined;
+  result_json?:
+    | string
+    | undefined;
+  /** false: the reminder worker is off, nothing will be sent. */
+  delivery_enabled?: boolean | undefined;
 }
 
 export interface CreateReminderRequest {
@@ -358,6 +422,7 @@ export interface CreateReminderRequest {
 
 export interface CreateReminderResponse {
   result_json?: string | undefined;
+  delivery_enabled?: boolean | undefined;
 }
 
 export interface CancelReminderRequest {
@@ -399,6 +464,11 @@ export interface AutomationServiceClient {
     request: MarkNotificationReadRequest,
     metadata?: Metadata,
   ): Observable<MarkNotificationReadResponse>;
+
+  markAllNotificationsRead(
+    request: MarkAllNotificationsReadRequest,
+    metadata?: Metadata,
+  ): Observable<MarkAllNotificationsReadResponse>;
 
   createPriceWatch(request: CreatePriceWatchRequest, metadata?: Metadata): Observable<CreatePriceWatchResponse>;
 
@@ -475,6 +545,14 @@ export interface AutomationServiceController {
     metadata?: Metadata,
   ): Promise<MarkNotificationReadResponse> | Observable<MarkNotificationReadResponse> | MarkNotificationReadResponse;
 
+  markAllNotificationsRead(
+    request: MarkAllNotificationsReadRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<MarkAllNotificationsReadResponse>
+    | Observable<MarkAllNotificationsReadResponse>
+    | MarkAllNotificationsReadResponse;
+
   createPriceWatch(
     request: CreatePriceWatchRequest,
     metadata?: Metadata,
@@ -531,6 +609,7 @@ export function AutomationServiceControllerMethods() {
       "deleteDevice",
       "listNotifications",
       "markNotificationRead",
+      "markAllNotificationsRead",
       "createPriceWatch",
       "listPriceWatches",
       "updatePriceWatch",

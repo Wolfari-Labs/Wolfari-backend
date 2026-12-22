@@ -75,7 +75,14 @@ components:
           type: string
           pattern: '^[1-9][0-9]*$'
           description: Positive signed int64 represented as a decimal string.
-        departure_at: { type: string, format: date-time }
+        departure_at:
+          type: string
+          format: date-time
+          description: Departure instant. Its calendar day at the origin airport must be departure_date.
+        departure_timezone:
+          type: string
+          maxLength: 64
+          description: IANA time zone of the origin, for example Asia/Ho_Chi_Minh. The zone in the airports list wins when it has the origin. When both are missing, the day in UTC or in any zone on Earth is accepted.
     PriceWatchPatch:
       type: object
       additionalProperties: false
@@ -95,6 +102,10 @@ components:
         currency: { type: string, enum: [VND] }
         threshold_price: { type: string, pattern: '^[1-9][0-9]*$' }
         departure_at: { type: string, format: date-time }
+        departure_timezone:
+          type: string
+          maxLength: 64
+          description: See PriceWatchWrite.
     VersionCommand:
       type: object
       additionalProperties: false
@@ -130,6 +141,10 @@ components:
         cabin_class: { type: [string, 'null'] }
         currency: { type: string, enum: [VND] }
         departure_at: { type: string, format: date-time }
+        departure_timezone:
+          type: [string, 'null']
+          maxLength: 64
+          description: Zone of the origin airport when the server knows it; show departure_at in it.
     PriceWatch:
       type: object
       additionalProperties: false
@@ -238,6 +253,19 @@ components:
         currencies:
           type: array
           items: { type: string, enum: [VND] }
+        airports:
+          type: array
+          description: Airports the server knows, for search and display. Other IATA codes are still accepted.
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, name, city, aliases, timezone]
+            properties:
+              code: { type: string, pattern: '^[A-Z]{3}$' }
+              name: { type: string }
+              city: { type: string }
+              aliases: { type: array, items: { type: string } }
+              timezone: { type: string }
     CapabilitiesResponse:
       type: object
       additionalProperties: false
@@ -316,6 +344,8 @@ components:
                         TRIP_ACTIVE_WATCH_LIMIT,
                         PROVIDER_QUERY_UNSUPPORTED,
                         PRICE_PROVIDER_NOT_CONFIGURED,
+                        DEPARTURE_DATE_MISMATCH,
+                        DEPARTURE_TIMEZONE_INVALID,
                       ],
                   }
             retryable: { type: boolean }

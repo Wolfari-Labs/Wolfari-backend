@@ -12,6 +12,7 @@ import {
   watchUuid,
   type NormalizedWatchWrite,
 } from './price-watch.domain';
+import { AIRPORTS } from './airports';
 import { priceWatchFail } from './price-watch.errors';
 import { configuredFlightProvider, liveFlightProviderReady } from './price-watch-provider';
 import { providerCapabilities } from './price-watch-capabilities';
@@ -175,6 +176,7 @@ export class PriceWatchService {
       max_infants: supported.max_infants,
       max_passengers: supported.max_passengers,
       currencies: [...supported.currencies],
+      airports: AIRPORTS.map((airport) => ({ ...airport, aliases: [...airport.aliases] })),
     };
   }
 

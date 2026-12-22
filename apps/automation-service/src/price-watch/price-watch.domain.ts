@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { AutomationV1 } from '@wolfari/contracts/grpc';
+import { airportTimezone } from './airports';
 import { priceWatchFail } from './price-watch.errors';
 import { providerCapabilities, supportsQuery } from './price-watch-capabilities';
 
@@ -132,6 +133,50 @@ function change(value: AutomationV1.StringChange | undefined): string | null | u
   return hasValue ? value.value! : null;
 }
 
+function timezone(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.length > 64) return priceWatchFail('VALIDATION_FAILED');
+  try {
+    // Fixed offsets are valid for Intl but are not IANA names.
+    if (!/^[A-Za-z]/.test(value)) throw new RangeError('Not an IANA name');
+    return new Intl.DateTimeFormat('en-CA', { timeZone: value }).resolvedOptions().timeZone;
+  } catch {
+    return priceWatchFail('VALIDATION_FAILED', { reason: 'DEPARTURE_TIMEZONE_INVALID' });
+  }
+}
+
+const localDate = (instant: string, timeZone: string) => {
+  const part = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    })
+      .formatToParts(new Date(instant))
+      .map(({ type, value }) => [type, value]),
+  );
+  return `${part.year}-${part.month}-${part.day}`;
+};
+
+/**
+ * departure_at has to fall on departure_date where the flight leaves: 05:00 in Vietnam is 22:00
+ * UTC the day before. The airport's own zone wins over the one the client sent.
+ */
+function onDepartureDay(instant: string, date: string, origin: string, sent?: string): boolean {
+  const zone = airportTimezone(origin) ?? sent;
+  if (zone && localDate(instant, zone) === date) return true;
+  // Clients that send no zone picked a UTC time on this date; their watches must stay editable.
+  if (!sent && instant.slice(0, 10) === date) return true;
+  if (zone) return false;
+  // Unknown airport: accept any instant that is this date somewhere on Earth (UTC+14 to UTC-12).
+  const start = Date.parse(`${date}T00:00:00Z`);
+  const at = Date.parse(instant);
+  return at >= start - 14 * 3_600_000 && at < start + 36 * 3_600_000;
+}
+
 function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
@@ -168,7 +213,8 @@ export function normalizeWatch(
   if (currency !== 'VND') return priceWatchFail('VALIDATION_FAILED');
   const departureAt = timestamp(value.departure_at);
   if (new Date(departureAt).getTime() <= now.getTime()) return priceWatchFail('VALIDATION_FAILED');
-  if (departureAt.slice(0, 10) !== departureDate) return priceWatchFail('VALIDATION_FAILED');
+  if (!onDepartureDay(departureAt, departureDate, origin, timezone(value.departure_timezone)))
+    return priceWatchFail('VALIDATION_FAILED', { reason: 'DEPARTURE_DATE_MISMATCH' });
   const mix = passengers(value.passengers);
   // Compare published reference fares for the same passenger mix and cabin; clients read the same
   // table from GET /price-watch-capabilities and never offer what the source cannot compare.
@@ -240,6 +286,7 @@ export function mergeWatchPatch(
       seconds: String(Math.floor(new Date(current.query.departure_at).getTime() / 1000)),
       nanos: (new Date(current.query.departure_at).getTime() % 1000) * 1_000_000,
     },
+    departure_timezone: patch.departure_timezone,
   };
   return normalizeWatch(next, context, now);
 }

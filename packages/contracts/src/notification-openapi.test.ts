@@ -17,6 +17,7 @@ describe.each([
       'deleteDevice',
       'listNotifications',
       'markNotificationRead',
+      'markAllNotificationsRead',
     ])
       expect(document.match(new RegExp(`operationId: ${operation}\\b`, 'g'))).toHaveLength(1);
     expect(document).not.toContain('operationId: listReminders');

@@ -12,6 +12,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { DatabaseProvider } from '@wolfari/database';
 import { channelEnabled, parseStoredGroups } from './notification/notification.domain';
+import type { NotificationType } from './notification/notification-target';
 import { EVENT_TOPOLOGY, parseEventForConsume } from '@wolfari/contracts/events';
 import { TripAccessClient, TripInvitationClient } from '@wolfari/contracts/trip-client';
 import { connect, type ChannelModel, type ConfirmChannel, type ConsumeMessage } from 'amqplib';
@@ -257,7 +258,9 @@ export class InvitationDeliveryService implements OnApplicationBootstrap, OnAppl
               recipientUserId ?? null,
               recipientEmail ?? null,
               event.trip_id,
-              event.event_type === 'MemberInvited' ? 'TRIP_INVITATION' : 'MEMBER_JOINED',
+              (event.event_type === 'MemberInvited'
+                ? 'TRIP_INVITATION'
+                : 'MEMBER_JOINED') satisfies NotificationType,
               event.event_type === 'MemberInvited' ? 'Lời mời chuyến đi' : 'Đã tham gia chuyến đi',
               event.event_type === 'MemberInvited'
                 ? 'Bạn có lời mời tham gia chuyến đi. Mở để xem và trả lời.'

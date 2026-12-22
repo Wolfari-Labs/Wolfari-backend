@@ -4,17 +4,27 @@ import { DatabaseProvider } from '@wolfari/database';
 import type { AutomationV1 } from '@wolfari/contracts/grpc';
 import { createHash, randomUUID } from 'node:crypto';
 import { isCalendarDate } from '@wolfari/common';
+import type { NotificationType } from '../notification/notification-target';
 import { notificationUuid } from '../notification/notification.domain';
 import { notificationFail } from '../notification/notification.errors';
 import { PriceWatchAccessService } from '../price-watch/price-watch-access.service';
 import { LOCK_ACTIVITY_REMINDER_CREATE } from './activity-reminder-lock';
 import { DeliveryContextClient } from './delivery-context.client';
 
+/**
+ * How long after its item's own time a reminder is still worth sending. It has to outlast one full
+ * retry cycle (5 attempts 30 s apart, plus a 120 s lease left by a crashed worker) and a restart or
+ * redeploy, while an activity that began a quarter of an hour ago is still something to act on.
+ */
+export const REMINDER_GRACE_MS = 15 * 60_000;
+export const reminderTooLate = (sourceAt: string, now = Date.now()) =>
+  now > Date.parse(sourceAt) + REMINDER_GRACE_MS;
+
 type ReminderRow = {
   id: string;
   user_id: string;
   trip_id: string;
-  type: string;
+  type: 'ACTIVITY' | 'PACKING';
   source_id: string;
   source_revision: number;
   occurrence_key: string;
@@ -26,6 +36,16 @@ type ReminderRow = {
   last_error: string | null;
   created_at: Date;
 };
+/** Public reason of an automatic or personal cancellation; last_error keeps the stored code. */
+const CANCEL_REASONS: Record<string, string> = {
+  USER_CANCELLED: 'USER_CANCELLED',
+  TOO_LATE: 'TOO_LATE',
+  // Done, moved to another time, or its Trip was archived.
+  SOURCE_CHANGED_OR_UNAVAILABLE: 'SOURCE_CHANGED',
+  // Trip answers the same for a deleted item and for a reader who lost access.
+  SOURCE_DELETED: 'SOURCE_UNAVAILABLE',
+  ACCESS_REVOKED: 'SOURCE_UNAVAILABLE',
+};
 export const reminderView = (row: ReminderRow) => ({
   id: row.id,
   trip_id: row.trip_id,
@@ -35,6 +55,8 @@ export const reminderView = (row: ReminderRow) => ({
   source_at: row.private_context.source_at ?? null,
   status: row.status,
   last_error: row.last_error,
+  cancel_reason:
+    row.status === 'CANCELLED' ? (CANCEL_REASONS[row.last_error ?? ''] ?? null) : null,
   created_at: row.created_at.toISOString(),
 });
 export function reminderInstant(value: unknown) {
@@ -55,7 +77,8 @@ export const terminalSourceError = (error: unknown) =>
 @Injectable()
 export class ReminderService {
   private readonly logger = new Logger('ReminderWorker');
-  private readonly enabled: boolean;
+  /** Whether this deployment sends reminders at all; clients must not promise one otherwise. */
+  readonly enabled: boolean;
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
   private readonly owner = randomUUID();
@@ -157,7 +180,7 @@ export class ReminderService {
     await this.access.get(trip, actor, correlation);
     const row = (
       await this.db.query<ReminderRow>(
-        "UPDATE reminders SET status='CANCELLED',cancelled_at=COALESCE(cancelled_at,clock_timestamp()),claim_owner=NULL,claim_until=NULL,updated_at=clock_timestamp() WHERE id=$1 AND user_id=$2 AND trip_id=$3 AND status IN ('PENDING','PROCESSING','CANCELLED') RETURNING *",
+        "UPDATE reminders SET status='CANCELLED',last_error=CASE WHEN status='CANCELLED' THEN last_error ELSE 'USER_CANCELLED' END,cancelled_at=COALESCE(cancelled_at,clock_timestamp()),claim_owner=NULL,claim_until=NULL,updated_at=clock_timestamp() WHERE id=$1 AND user_id=$2 AND trip_id=$3 AND status IN ('PENDING','PROCESSING','CANCELLED') RETURNING *",
         [id, actor, trip],
       )
     ).rows[0];
@@ -193,14 +216,16 @@ export class ReminderService {
           },
           correlation,
         );
-        const valid =
-          source.allowed &&
-          source.at === row.private_context.source_at &&
-          Boolean(source.at) &&
-          Date.parse(source.at!) >= Date.now() &&
-          (await this.context.eligible(row.user_id, row.trip_id, correlation));
-        if (!valid) {
+        if (!source.allowed || !source.at || source.at !== row.private_context.source_at) {
           await this.finishCancelled(row.id, 'SOURCE_CHANGED_OR_UNAVAILABLE');
+          continue;
+        }
+        if (reminderTooLate(source.at)) {
+          await this.finishCancelled(row.id, 'TOO_LATE');
+          continue;
+        }
+        if (!(await this.context.eligible(row.user_id, row.trip_id, correlation))) {
+          await this.finishCancelled(row.id, 'ACCESS_REVOKED');
           continue;
         }
         await this.db.withTransaction(async (client) => {
@@ -217,7 +242,7 @@ export class ReminderService {
             [
               row.user_id,
               row.trip_id,
-              `${row.type}_REMINDER`,
+              `${row.type}_REMINDER` as const satisfies NotificationType,
               row.type === 'PACKING' ? 'Nhắc chuẩn bị hành lý' : 'Nhắc lịch hoạt động',
               'Đến giờ nhắc bạn đã đặt. Mở chuyến đi để xem và chuẩn bị.',
               row.id,

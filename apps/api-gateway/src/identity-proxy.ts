@@ -19,7 +19,7 @@ const allowed: Array<[string, RegExp]> = [
   ['GET', /^\/api\/v1\/auth\/local\/(verify|reset)$/],
   ['GET', /^\/api\/v1\/me(?:\/sessions|\/avatar)?$/],
   ['PATCH', /^\/api\/v1\/me$/],
-  ['POST', /^\/api\/v1\/me\/(password-change|avatar|oauth\/google)$/],
+  ['POST', /^\/api\/v1\/me\/(password|password-change|avatar|oauth\/google)$/],
   ['DELETE', /^\/api\/v1\/me\/sessions\/[0-9a-f-]{36}$/i],
 ];
 
@@ -206,7 +206,7 @@ export class IdentityProxy {
             path.includes('email-verifications') ||
             path.includes('register')
           ? [5, 3600_000]
-          : path === '/api/v1/auth/reauthenticate'
+          : path === '/api/v1/auth/reauthenticate' || path === '/api/v1/me/password'
             ? [5, 900_000]
             : path === '/api/v1/me/oauth/google'
               ? [10, 900_000]

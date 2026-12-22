@@ -13,11 +13,14 @@ import {
   unreadFilter,
 } from './notification.domain';
 import { notificationFail } from './notification.errors';
+import { notificationTarget, type NotificationTarget } from './notification-target';
 import {
   NotificationRepository,
   type NotificationPreferenceRecord,
   type NotificationRecord,
 } from './notification.repository';
+
+export type NotificationItem = NotificationRecord & { target: NotificationTarget | null };
 
 const MASKED_TITLE = 'Thông báo không còn khả dụng';
 const MASKED_BODY = 'Nội dung này không còn khả dụng theo quyền hiện tại.';
@@ -73,18 +76,22 @@ export class NotificationService {
   async listNotifications(
     request: AutomationV1.ListNotificationsRequest,
     correlationId: string,
-  ): Promise<{ items: NotificationRecord[]; next_cursor: string | null }> {
+  ): Promise<{ items: NotificationItem[]; next_cursor: string | null; unread_count: number }> {
     const userId = notificationUuid(request.actor_user_id);
     const limit = notificationPageLimit(request.limit);
     const unread = unreadFilter(request.unread);
     const after =
       request.cursor === undefined ? undefined : this.cursor.decode(request.cursor, userId, unread);
-    const rows = await this.repository.listNotifications(userId, unread, limit + 1, after);
+    const [rows, unreadCount] = await Promise.all([
+      this.repository.listNotifications(userId, unread, limit + 1, after),
+      this.repository.unreadCount(userId),
+    ]);
     const items = rows.slice(0, limit);
     const last = items.at(-1);
     const access = await this.tripAccess(items, userId, correlationId);
     return {
-      items: items.map((item) => this.safeProjection(item, access)),
+      items: items.map((item) => this.project(item, access)),
+      unread_count: unreadCount,
       next_cursor:
         rows.length > limit && last
           ? this.cursor.encode({
@@ -101,15 +108,27 @@ export class NotificationService {
   async markRead(
     request: AutomationV1.MarkNotificationReadRequest,
     correlationId: string,
-  ): Promise<NotificationRecord> {
+  ): Promise<NotificationItem> {
     const userId = notificationUuid(request.actor_user_id);
     const record = await this.repository.markRead(
       userId,
       notificationUuid(request.notification_id),
     );
-    if (!record.trip_id) return record;
-    const access = await this.tripAccess([record], userId, correlationId);
-    return this.safeProjection(record, access);
+    return this.project(record, await this.tripAccess([record], userId, correlationId));
+  }
+
+  markAllRead(request: AutomationV1.MarkAllNotificationsReadRequest) {
+    return this.repository.markAllRead(
+      notificationUuid(request.actor_user_id),
+      request.up_to_notification_id === undefined
+        ? null
+        : notificationUuid(request.up_to_notification_id),
+    );
+  }
+
+  private project(value: NotificationRecord, access: Map<string, boolean>): NotificationItem {
+    const visible = this.safeProjection(value, access);
+    return { ...visible, target: notificationTarget(visible) };
   }
 
   private async tripAccess(
@@ -147,6 +166,7 @@ export class NotificationService {
         ...value,
         trip_id: null,
         source_id: null,
+        reminder_source_id: null,
         title: INVITATION_TITLE,
         body: INVITATION_BODY,
       };
@@ -154,6 +174,7 @@ export class NotificationService {
       ...value,
       trip_id: null,
       source_id: null,
+      reminder_source_id: null,
       title: MASKED_TITLE,
       body: MASKED_BODY,
     };

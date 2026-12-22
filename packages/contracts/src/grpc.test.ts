@@ -226,7 +226,7 @@ describe('gRPC contracts', () => {
     });
   });
 
-  it('loads exactly the 164 RPCs declared by the catalog', () => {
+  it('loads exactly the 165 RPCs declared by the catalog', () => {
     const loaded = [
       [
         GRPC_PACKAGES.identity,
@@ -265,7 +265,7 @@ describe('gRPC contracts', () => {
       (entry) => `${entry.package}.${entry.service}/${entry.method}`,
     ).sort();
     expect(loadedMethods).toEqual(catalogMethods);
-    expect(RPC_CATALOG).toHaveLength(164);
+    expect(RPC_CATALOG).toHaveLength(165);
     expect(RPC_CATALOG.find((entry) => entry.method === 'GetPlanConflicts')).toMatchObject({
       callers: ['ApiGateway'],
       deadline_ms: 2000,

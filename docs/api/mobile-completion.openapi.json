@@ -353,7 +353,29 @@
         "operationId": "ListPersonalReminders",
         "responses": {
           "200": {
-            "description": "Self reminders, newest first, at most 100"
+            "description": "Self reminders, newest first, at most 100",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Reminder"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ReminderMeta"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -377,11 +399,18 @@
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["source_type", "source_id", "remind_at"],
+                "required": [
+                  "source_type",
+                  "source_id",
+                  "remind_at"
+                ],
                 "properties": {
                   "source_type": {
                     "type": "string",
-                    "enum": ["ACTIVITY", "PACKING"]
+                    "enum": [
+                      "ACTIVITY",
+                      "PACKING"
+                    ]
                   },
                   "source_id": {
                     "type": "string",
@@ -398,7 +427,26 @@
         },
         "responses": {
           "201": {
-            "description": "Self reminder persisted; not proof of push delivery"
+            "description": "Self reminder persisted; not proof of push delivery",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Reminder"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/ReminderMeta"
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Same key with changed intent or personal reminder limit"
@@ -456,6 +504,107 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Reminder": {
+        "type": "object",
+        "required": [
+          "id",
+          "trip_id",
+          "source_type",
+          "source_id",
+          "remind_at",
+          "source_at",
+          "status",
+          "last_error",
+          "cancel_reason",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "ACTIVITY",
+              "PACKING"
+            ]
+          },
+          "source_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "remind_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "PROCESSING",
+              "SENT",
+              "CANCELLED",
+              "FAILED"
+            ]
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stored internal code; show cancel_reason instead"
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "USER_CANCELLED",
+              "SOURCE_CHANGED",
+              "SOURCE_UNAVAILABLE",
+              "TOO_LATE",
+              null
+            ],
+            "description": "Why a CANCELLED reminder was not sent. SOURCE_CHANGED: done, moved or Trip archived. SOURCE_UNAVAILABLE: deleted or no longer accessible. TOO_LATE: more than 15 minutes after the item began. null for old rows"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ReminderMeta": {
+        "type": "object",
+        "required": [
+          "correlation_id",
+          "delivery_enabled"
+        ],
+        "properties": {
+          "correlation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "delivery_enabled": {
+            "type": "boolean",
+            "description": "false: this server saves reminders but does not send them (REMINDER_WORKER_ENABLED)"
+          }
+        }
       }
     }
   }

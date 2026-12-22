@@ -6,6 +6,7 @@ import {
   InvalidDresscodeNotificationEvent,
   type DresscodeNotificationEvent,
 } from './dresscode-notification.event';
+import type { NotificationType } from '../notification/notification-target';
 import type { DresscodeNotice } from './dresscode-notification.service';
 
 @Injectable()
@@ -49,7 +50,7 @@ export class DresscodeNotificationRepository {
         // A delayed delete must not cancel a reminder from the same or a newer revision.
         await client.query(
           `UPDATE reminders
-           SET status='CANCELLED', cancelled_at=COALESCE(cancelled_at,clock_timestamp()),
+           SET status='CANCELLED', last_error='SOURCE_DELETED', cancelled_at=COALESCE(cancelled_at,clock_timestamp()),
                claim_owner=NULL, claim_until=NULL, updated_at=clock_timestamp()
            WHERE trip_id=$1 AND type='ACTIVITY' AND source_id=ANY($2::text[])
              AND source_revision < $3 AND status IN ('PENDING','PROCESSING')`,
@@ -73,7 +74,7 @@ export class DresscodeNotificationRepository {
           [
             notice.recipient_ids,
             event.tripId,
-            notice.type,
+            notice.type satisfies NotificationType,
             notice.title,
             notice.body,
             notice.source_id,

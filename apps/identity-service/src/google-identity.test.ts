@@ -49,7 +49,8 @@ describe('Google login', () => {
     expect(service.crypto.verifyAccess(login.access_token)?.userId).toBe(user.id);
     expect(txQuery).toHaveBeenCalledWith(expect.stringContaining('email_verified_at'), [identity.email, 'alice']);
     expect(txQuery).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO oauth_accounts'), [user.id, identity.sub, identity.email]);
-    expect(txQuery.mock.calls.some(([sql]) => sql.includes('credentials'))).toBe(false);
+    expect(txQuery.mock.calls.some(([sql]) => sql.includes('INTO credentials'))).toBe(false);
+    expect(login.profile.has_password).toBe(false);
   });
 
   it('uses the linked subject even if the provider email changed and registration is closed', async () => {
@@ -115,6 +116,62 @@ describe('Google login', () => {
     expect(upsert?.[1][0]).toBe(user.id);
     expect(await verifyPassword(upsert![1][1], 'First-password1')).toBe(true);
     expect(txQuery).toHaveBeenCalledWith(expect.stringContaining('UPDATE refresh_sessions SET revoked_at'), [user.id]);
+  });
+});
+
+describe('first password of a Google account', () => {
+  const password = 'First-password1';
+  const reauth = (service: IdentityService, family = 'family') => service.crypto.reauth(user.id, family).reauthentication_token;
+
+  it('stores the password after Google reauthentication and revokes every session', async () => {
+    const { service, txQuery } = setup();
+    txQuery.mockResolvedValueOnce(result(user)).mockResolvedValueOnce(result({ ok: true }))
+      .mockResolvedValueOnce(result({ user_id: user.id })).mockResolvedValue(result());
+    await service.setFirstPassword(user.id, 'family', reauth(service), password);
+    const [sql, values] = txQuery.mock.calls[2]!;
+    expect(sql).toContain('ON CONFLICT (user_id) DO NOTHING');
+    expect(await verifyPassword(values[1], password)).toBe(true);
+    expect(txQuery).toHaveBeenCalledWith(expect.stringContaining('UPDATE refresh_sessions SET revoked_at'), [user.id]);
+    expect(txQuery).toHaveBeenCalledWith(expect.stringContaining("purpose='RESET_PASSWORD'"), [user.id]);
+  });
+
+  it('never accepts a plain session, another session or an expired proof', async () => {
+    const { service, withTransaction } = setup();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 301_000);
+    const expired = reauth(service);
+    now.mockRestore();
+    for (const token of [undefined, service.crypto.access(user.id, 'family', 'USER'), reauth(service, 'other'), expired])
+      await expect(service.setFirstPassword(user.id, 'family', token, password)).rejects.toMatchObject({ status: 401 });
+    expect(withTransaction).not.toHaveBeenCalled();
+  });
+
+  it('cannot replace an existing password', async () => {
+    const { service, txQuery } = setup();
+    txQuery.mockResolvedValueOnce(result(user)).mockResolvedValueOnce(result({ ok: true })).mockResolvedValueOnce(result());
+    await expect(service.setFirstPassword(user.id, 'family', reauth(service), password))
+      .rejects.toMatchObject({ status: 409, code: 'STATE_CONFLICT', details: { reason: 'PASSWORD_ALREADY_SET' } });
+    expect(txQuery).toHaveBeenCalledTimes(3);
+  });
+
+  it('says why a password cannot be changed only when there is none', async () => {
+    const { service, query } = setup();
+    query.mockResolvedValueOnce(result());
+    await expect(service.changePassword(user.id, 'anything', password))
+      .rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED', details: { reason: 'PASSWORD_NOT_SET' } });
+    query.mockResolvedValueOnce(result({ password_hash: await hashPassword('Current-password1') }));
+    await expect(service.changePassword(user.id, 'wrong', password))
+      .rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED', details: null });
+    // Signed out, an account without a password looks like any other failed login.
+    query.mockResolvedValueOnce(result());
+    await expect(service.login({ email: user.email, password })).rejects.toMatchObject({ status: 401, details: null });
+  });
+
+  it('reports has_password on the own profile', async () => {
+    const { service, query } = setup();
+    query.mockResolvedValueOnce(result({ ...user, google_linked: true, has_password: false })).mockResolvedValueOnce(result({ ...user, has_password: true }));
+    expect(await service.profile(user.id)).toMatchObject({ google_linked: true, has_password: false });
+    expect(await service.profile(user.id)).toMatchObject({ google_linked: false, has_password: true });
+    expect(query.mock.calls[0]![0]).toContain('AS has_password');
   });
 });
 

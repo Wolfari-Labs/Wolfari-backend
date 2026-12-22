@@ -10,9 +10,9 @@ import { NotificationError } from '../notification/notification.errors';
 import type {
   DeviceRecord,
   NotificationPreferenceRecord,
-  NotificationRecord,
 } from '../notification/notification.repository';
-import { NotificationService } from '../notification/notification.service';
+import { NotificationService, type NotificationItem } from '../notification/notification.service';
+import { airportTimezone } from './airports';
 import { PriceWatchError } from './price-watch.errors';
 import type { NormalizedPriceQuery, WatchStatus } from './price-watch.domain';
 import type { ObservationRecord, PriceWatchRecord } from './price-watch.repository';
@@ -50,6 +50,7 @@ function query(value: NormalizedPriceQuery): AutomationV1.PriceQueryView {
     cabin_class: value.cabin_class,
     currency: value.currency,
     departure_at: timestamp(value.departure_at),
+    departure_timezone: airportTimezone(value.origin),
   };
 }
 
@@ -143,7 +144,7 @@ function device(value: DeviceRecord): AutomationV1.DeviceView {
   };
 }
 
-function notification(value: NotificationRecord): AutomationV1.NotificationView {
+function notification(value: NotificationItem): AutomationV1.NotificationView {
   return {
     id: value.id,
     type: value.type,
@@ -154,6 +155,14 @@ function notification(value: NotificationRecord): AutomationV1.NotificationView 
     status: AutomationV1.NotificationStatus.NOTIFICATION_STATUS_AVAILABLE,
     created_at: timestamp(value.created_at),
     read_at: value.read_at ? timestamp(value.read_at) : undefined,
+    target: value.target
+      ? {
+          screen: value.target.screen,
+          trip_id: value.target.trip_id ?? undefined,
+          resource_type: value.target.resource_type ?? undefined,
+          resource_id: value.target.resource_id ?? undefined,
+        }
+      : undefined,
   };
 }
 
@@ -237,7 +246,10 @@ export class PriceWatchGrpcController implements AutomationV1.AutomationServiceC
     const correlation = this.authorize('ListReminders', metadata);
     return this.execute(async () => {
       if (!this.reminders) throw Error('Reminders unavailable');
-      return { result_json: JSON.stringify(await this.reminders.list(request, correlation)) };
+      return {
+        result_json: JSON.stringify(await this.reminders.list(request, correlation)),
+        delivery_enabled: this.reminders.enabled,
+      };
     });
   }
 
@@ -245,7 +257,10 @@ export class PriceWatchGrpcController implements AutomationV1.AutomationServiceC
     const correlation = this.authorize('CreateReminder', metadata);
     return this.execute(async () => {
       if (!this.reminders) throw Error('Reminders unavailable');
-      return { result_json: JSON.stringify(await this.reminders.create(request, correlation)) };
+      return {
+        result_json: JSON.stringify(await this.reminders.create(request, correlation)),
+        delivery_enabled: this.reminders.enabled,
+      };
     });
   }
 
@@ -299,6 +314,7 @@ export class PriceWatchGrpcController implements AutomationV1.AutomationServiceC
       return {
         items: result.items.map(notification),
         next_cursor: result.next_cursor ?? undefined,
+        unread_count: result.unread_count,
       };
     });
   }
@@ -308,6 +324,14 @@ export class PriceWatchGrpcController implements AutomationV1.AutomationServiceC
     return this.execute(async () => ({
       notification: notification(await this.notifications.markRead(request, correlation)),
     }));
+  }
+
+  markAllNotificationsRead(
+    request: AutomationV1.MarkAllNotificationsReadRequest,
+    metadata?: Metadata,
+  ) {
+    this.authorize('MarkAllNotificationsRead', metadata);
+    return this.execute(async () => this.notifications.markAllRead(request));
   }
 
   createPriceWatch(request: AutomationV1.CreatePriceWatchRequest, metadata?: Metadata) {

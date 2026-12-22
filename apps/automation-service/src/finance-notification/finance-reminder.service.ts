@@ -11,6 +11,7 @@ import { status } from '@grpc/grpc-js';
 import { DatabaseProvider } from '@wolfari/database';
 import { FinanceV1 } from '@wolfari/contracts/grpc';
 import { randomUUID } from 'node:crypto';
+import type { NotificationType } from '../notification/notification-target';
 import { FinanceNotificationClient } from './finance-notification.client';
 import { notificationEnabled, recipientUuid } from './finance-notification.event';
 import {
@@ -150,7 +151,7 @@ export class FinanceReminderService implements OnApplicationBootstrap, OnApplica
           [
             userId,
             row.trip_id,
-            plan.kind,
+            plan.kind satisfies NotificationType,
             text.title,
             text.body,
             row.source_id,

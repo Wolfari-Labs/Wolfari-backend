@@ -108,6 +108,14 @@ export class IdentityController {
     return accepted();
   }
 
+  @Post('me/password') @HttpCode(200)
+  async firstPassword(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {
+    const { user, familyId } = await this.current(authorization);
+    const body = oneOf(input, [['reauthentication_token', 'new_password']]);
+    await this.identity.setFirstPassword(user.id, familyId, body.reauthentication_token, body.new_password);
+    return accepted();
+  }
+
   @Get('me/sessions')
   async sessions(@Headers('authorization') authorization: string | undefined, @Query('limit') rawLimit?: string, @Query('cursor') cursor?: string) {
     const { user } = await this.current(authorization);

@@ -766,6 +766,16 @@
   {
     "package": "wolfari.automation.v1",
     "service": "AutomationService",
+    "method": "MarkAllNotificationsRead",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Review 2026-12-22 N3 - mark every notification read up to a marker"
+  },
+  {
+    "package": "wolfari.automation.v1",
+    "service": "AutomationService",
     "method": "CreatePriceWatch",
     "callers": [
       "ApiGateway"

@@ -33,6 +33,7 @@ type NotificationRow = QueryResultRow & {
   title: string;
   body: string;
   source_id: string | null;
+  reminder_source_id?: string | null;
   status: 'AVAILABLE';
   created_at: Date | string;
   read_at: Date | string | null;
@@ -59,6 +60,7 @@ export interface NotificationRecord {
   title: string;
   body: string;
   source_id: string | null;
+  reminder_source_id?: string | null;
   status: 'AVAILABLE';
   created_at: string;
   read_at: string | null;
@@ -96,14 +98,20 @@ function notification(row: NotificationRow): NotificationRecord {
     title: row.title,
     body: row.body,
     source_id: row.source_id,
+    reminder_source_id: row.reminder_source_id ?? null,
     status: row.status,
     created_at: iso(row.created_at),
     read_at: row.read_at === null ? null : iso(row.read_at),
   };
 }
 
-const NOTIFICATION_SELECT = `SELECT id,user_id,trip_id,type,title,body,source_id,status,created_at,read_at
-  FROM notifications`;
+// A reminder notice keeps the reminder ID as its source; the item it was set for is looked up here.
+const NOTIFICATION_COLUMNS = `id,user_id,trip_id,type,title,body,source_id,status,created_at,read_at,
+  CASE WHEN type IN ('ACTIVITY_REMINDER','PACKING_REMINDER') THEN
+    (SELECT r.source_id FROM reminders r
+     WHERE r.id=notifications.source_id::uuid AND r.user_id=notifications.user_id)
+  END AS reminder_source_id`;
+const NOTIFICATION_SELECT = `SELECT ${NOTIFICATION_COLUMNS} FROM notifications`;
 
 @Injectable()
 export class NotificationRepository {
@@ -236,11 +244,49 @@ export class NotificationRepository {
     return result.rows.map(notification);
   }
 
+  async unreadCount(userId: string): Promise<number> {
+    const result = await this.database.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM notifications
+       WHERE user_id=$1 AND status='AVAILABLE' AND read_at IS NULL`,
+      [userId],
+    );
+    return result.rows[0]!.n;
+  }
+
+  /**
+   * One statement, so a notification created while it runs is past the marker and stays unread.
+   * The marker is a row, not a client timestamp: the API truncates created_at to milliseconds.
+   */
+  async markAllRead(
+    userId: string,
+    upToId: string | null,
+  ): Promise<{ updated_count: number; unread_count: number }> {
+    const result = await this.database.query<{ updated_count: number; unread_count: number }>(
+      `WITH marker AS (
+         SELECT created_at,id FROM notifications WHERE id=$2::uuid AND user_id=$1
+         UNION ALL
+         SELECT statement_timestamp(),'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid WHERE $2::uuid IS NULL
+       ), marked AS (
+         UPDATE notifications n SET read_at=clock_timestamp() FROM marker m
+         WHERE n.user_id=$1 AND n.status='AVAILABLE' AND n.read_at IS NULL
+           AND (n.created_at,n.id)<=(m.created_at,m.id)
+         RETURNING n.id
+       )
+       SELECT (SELECT count(*)::int FROM marked) AS updated_count,
+         (SELECT count(*)::int FROM notifications n
+          WHERE n.user_id=$1 AND n.status='AVAILABLE' AND n.read_at IS NULL
+            AND (n.created_at,n.id)>(m.created_at,m.id)) AS unread_count
+       FROM marker m`,
+      [userId, upToId],
+    );
+    return result.rows[0] ?? notificationFail('RESOURCE_NOT_FOUND');
+  }
+
   async markRead(userId: string, notificationId: string): Promise<NotificationRecord> {
     const result = await this.database.query<NotificationRow>(
       `UPDATE notifications SET read_at=COALESCE(read_at,clock_timestamp())
        WHERE id=$1 AND user_id=$2 AND status='AVAILABLE'
-       RETURNING id,user_id,trip_id,type,title,body,source_id,status,created_at,read_at`,
+       RETURNING ${NOTIFICATION_COLUMNS}`,
       [notificationId, userId],
     );
     return result.rows[0] ? notification(result.rows[0]) : notificationFail('RESOURCE_NOT_FOUND');

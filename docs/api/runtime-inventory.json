@@ -573,6 +573,11 @@
       "document": "identity.openapi.yaml"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/me/password",
+      "document": "identity.openapi.yaml"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/me/sessions",
       "document": "identity.openapi.yaml"
@@ -655,6 +660,11 @@
     {
       "method": "GET",
       "path": "/api/v1/me/notifications",
+      "document": "notification.openapi.yaml"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/me/notifications/read-all",
       "document": "notification.openapi.yaml"
     },
     {
@@ -1002,10 +1012,10 @@
     "finance-receipt-http.ts": "5b2eb52dc9fc3cc3e5863ac901b1c23c51be0c6a0f2940283c66ac69aa4fc461",
     "financial-note-http.ts": "6e6bf2861cdecae8241d98a16b44d3e06300bf0fa57dd1857b8aabff6f2d2a9e",
     "handover-http.ts": "00431d6965eaba03ce5ec16468219005b5ce91da7faf937eb2f70be9076707c9",
-    "identity-proxy.ts": "20565e811648af8df9bfa2e35eab5a41f3667251ec0f0b7c423b2b85e2139a7b",
+    "identity-proxy.ts": "f84874165669fc5af4af5ef06c374d508a73dae0de4d574fd4fb35b3f46fe563",
     "invitation-proxy.ts": "c4145f305ad8f699682713dad8b45fdd0ab4541aa47c5b6ff662163f066020ea",
     "membership-proxy.ts": "ef39f02e0c1fbba01554ef389f8b94052cbeda6fc0e884a0584d348230ed147b",
-    "notification-proxy.ts": "21d4e19860be9f57b4733553ccd1e0ffd7c7148c221692e31d482898d0b08c9f",
+    "notification-proxy.ts": "13689ffa1d3d730b2bd047c6c786040747794c579d605617dfbabb55d8be8aef",
     "payment-http.ts": "587526c8ce7871d10f368ba00ba46fae2d93783a8007ad9c782e5dda27856ba6",
     "payment-instruction-http.ts": "36967543d80a976ccf537b1e70088247622c36dc8a234a3af0a269e501ca9542",
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
@@ -1013,7 +1023,7 @@
     "plan-items-proxy.ts": "c309cfc34df817c050f992f7447dec007c372260eaf75ee3e47cdcb0d4405e70",
     "plan-proxy.ts": "8f1632138c1c2697611fecd30a63fd1683e4c256b8fe65566298b17e6dc7d983",
     "poi-image-http.ts": "a59a28fb096b78a53526d75f0be280bc1a0cd3437733d7a3f0f52f8c076ddb39",
-    "price-watch-proxy.ts": "49b0b1ba49c2b15f1bb0fd6629818c912eba72c17cf3a7ba58a40933dc94a371",
+    "price-watch-proxy.ts": "adea80ca24b22b9d8f1a7d2e45351dce1917f8dd61f4874e001c8c53b248ff69",
     "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",
     "readiness.controller.ts": "3e8d5e202780aa70edf95bc204bdba1f006bf9cf2ec73bbb9397d398efa35f4f",
     "recommendation-proxy.ts": "e52dfbb67e36f82a9a0f971d80c975e9a89ec42660325f0c8fb6036bbfae9162",
@@ -1023,6 +1033,6 @@
     "trip-cover-http.ts": "abfb427c83eb760a7e8a91a5e84b503755fe9b7d8febd300358d71ea22238d96",
     "trip-http.ts": "a6174d11c86f0afaaa9051688db8af9a6988a32adf0901da55680818780cc2c4",
     "trip-proxy.ts": "86533cf5d3a90b126fd2d4f705db960be1eea2c270339a197f297947928ca56b",
-    "trip-tools-proxy.ts": "9b676e3bb56baec0cb5012d36418c141f7f9c4d16ac1431b5ec0b1116f59d1b5"
+    "trip-tools-proxy.ts": "ed5afb2d62ac44d3c717a2a181118d61d730772110ea59c040ea7309ccaa2496"
   }
 }

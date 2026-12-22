@@ -45,7 +45,9 @@ Google mới có email đã xác minh được tạo cùng user, OAuth account v
 
 Code sai/hết hạn, ID token không hợp lệ, email chưa xác minh, user không `ACTIVE` hoặc reauth không hợp lệ trả 401. Lỗi kết nối Google hoặc Google 5xx trả 503, không tạo user dở dang. Redirect ngoài allowlist, code rỗng/quá 2048 ký tự, verifier không khớp `^[A-Za-z0-9._~-]{43,128}$`, input thừa/thiếu hoặc trộn hai cách reauth trả 400. Gateway giới hạn theo IP: API003 10/phút, API170 5/15 phút, API169 10/15 phút; vượt giới hạn trả 429.
 
-Reauth không tạo phiên mới và không thay Bearer access token. Không gửi reauth token vào header Authorization. Cả token reauth và access token vẫn phải thuộc phiên chưa thu hồi khi dùng API169. Google-only user đăng nhập email/password nhận 401 chung cho đến khi tạo password qua quên mật khẩu; reset password vẫn thu hồi các phiên hiện có.
+Reauth không tạo phiên mới và không thay Bearer access token. Không gửi reauth token vào header Authorization. Cả token reauth và access token vẫn phải thuộc phiên chưa thu hồi khi dùng API169. Google-only user đăng nhập email/password nhận 401 chung cho đến khi có mật khẩu.
+
+Profile của Self có `has_password`. Khi là false, tạo mật khẩu đầu tiên bằng `POST /api/v1/me/password` với `reauthentication_token` lấy từ Google API170 và `new_password`. API này không thay mật khẩu đã có (`409`, `PASSWORD_ALREADY_SET`), giới hạn 5 lần/15 phút và thu hồi mọi phiên như đổi mật khẩu. `POST /me/password-change` trên tài khoản chưa có mật khẩu trả 401 với `PASSWORD_NOT_SET`; đăng nhập không trả lý do này. Quên mật khẩu qua email vẫn dùng được cho tài khoản chỉ có Google.
 
 ## Bàn giao Web-new
 

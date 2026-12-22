@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import type { QueryResult, QueryResultRow } from 'pg';
+import type { NotificationType } from '../notification/notification-target';
 import {
   FINANCE_NOTIFICATION_CONSUMER,
   InvalidFinanceNotificationEvent,
@@ -197,7 +198,7 @@ export class FinanceNotificationRepository {
                       : 'Một yêu cầu đóng góp đã được tạo. Mở chuyến đi để xem thông tin hiện tại.',
               sourceId,
               event.eventId,
-              handover
+              (handover
                 ? 'HOLDER_HANDOVER_REQUESTED'
                 : closure
                   ? 'CLOSURE_REQUESTED'
@@ -205,7 +206,7 @@ export class FinanceNotificationRepository {
                     ? 'CONTRIBUTION_CONFIRMED'
                     : review
                       ? 'CONTRIBUTION_REVIEW'
-                      : 'CONTRIBUTION_REQUESTED',
+                      : 'CONTRIBUTION_REQUESTED') satisfies NotificationType,
               handover
                 ? 'finance-handover:'
                 : closure

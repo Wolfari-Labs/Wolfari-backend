@@ -210,6 +210,7 @@ export async function runNotificationManagementTests({
     400,
   );
   const all = await request('/api/v1/me/notifications', 'GET', undefined, bearer(first));
+  const ownPage = (response) => response.body.data.find((item) => item.id === ownId);
   assert.deepEqual(
     all.body.data.map((item) => item.id),
     [globalId, hiddenId, ownId],
@@ -257,4 +258,67 @@ export async function runNotificationManagementTests({
   assert.equal(maskedRead.body.data.trip_id, null);
   assert.equal(JSON.stringify(maskedRead.body).includes('Hidden private body'), false);
   pass('API131 is Self-only and idempotent while preserving source masking');
+
+  assert.equal(ownPage(all).target.screen, 'PRICE_WATCH');
+  assert.equal(ownPage(all).target.trip_id, ownTrip);
+  assert.equal(all.body.data.find((item) => item.id === hiddenId).target, null);
+  const invitationId = randomUUID();
+  await query(
+    'automation',
+    `INSERT INTO notifications(id,user_id,trip_id,type,title,body,source_id,status,dedupe_key,created_at)
+     VALUES($1,$2,$3,'TRIP_INVITATION','Invite','Private','invite-source','AVAILABLE',($1::uuid)::text,clock_timestamp()-interval '1 day')`,
+    [invitationId, first.id, hiddenTrip],
+  );
+  const invited = await request('/api/v1/me/notifications', 'GET', undefined, bearer(first));
+  assert.deepEqual(invited.body.data.find((item) => item.id === invitationId).target, {
+    screen: 'MY_INVITATIONS',
+    trip_id: null,
+    resource_type: null,
+    resource_id: null,
+  });
+  assert.equal(JSON.stringify(invited.body).includes(hiddenTrip), false);
+  pass('Notification targets open the right screen and never name a Trip the reader cannot see');
+
+  const inbox = await account('Notification Busy User');
+  const ids = Array.from({ length: 25 }, () => randomUUID());
+  const insert = (list) =>
+    query(
+      'automation',
+      `INSERT INTO notifications(id,user_id,type,title,body,status,dedupe_key,created_at)
+       SELECT id,$2,'ACCOUNT_EMAIL','Title','Body','AVAILABLE',id::text,clock_timestamp()
+       FROM unnest($1::uuid[]) id`,
+      [list, inbox.id],
+    );
+  await insert(ids);
+  const page = await request('/api/v1/me/notifications?limit=10', 'GET', undefined, bearer(inbox));
+  assert.equal(page.body.meta.unread_count, 25);
+  // Arrives after the page was loaded, before the person presses the button.
+  const lateId = randomUUID();
+  await insert([lateId]);
+  const readAll = (body, user = inbox) =>
+    request('/api/v1/me/notifications/read-all', 'POST', body, bearer(user));
+  const marker = { up_to_notification_id: page.body.data[0].id };
+  const marked = await readAll(marker);
+  assert.equal(marked.status, 200, JSON.stringify(marked.body));
+  assert.deepEqual(marked.body.data, { updated_count: 25, unread_count: 1 });
+  assert.deepEqual((await readAll(marker)).body.data, { updated_count: 0, unread_count: 1 });
+  const left = await request(
+    '/api/v1/me/notifications?unread=true',
+    'GET',
+    undefined,
+    bearer(inbox),
+  );
+  assert.deepEqual(
+    left.body.data.map((item) => item.id),
+    [lateId],
+  );
+  assert.equal((await readAll(marker, second)).status, 404);
+  assert.equal((await readAll({ up_to: new Date().toISOString() })).status, 400);
+  assert.equal(
+    (await query('automation', 'SELECT read_at FROM notifications WHERE id=$1', [otherId]))[0]
+      .read_at,
+    null,
+  );
+  assert.deepEqual((await readAll({})).body.data, { updated_count: 1, unread_count: 0 });
+  pass('Mark-all reads 25 notifications in one call and leaves one that arrived later unread');
 }
