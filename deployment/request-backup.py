@@ -10,7 +10,7 @@ import sys
 
 UNIT = 'wolfari-backup.service'
 SERVICE_SHA = '9ab43554e086901e048d6363b11714df7261d66bfdfa5f570860071ce586bf7f'
-SCRIPT_SHA = '0fb0a35730ad3a48bed10d33abd073b8ac3dbc355bafd3491d8214a02682e753'
+SCRIPT_SHA = 'e3440f0d013a74fd3bd8322bd826cf7a68527c70714b4aea0ab00707a39e7333'
 
 
 def require(test):

@@ -46,8 +46,10 @@ fi
 for service in postgres rabbitmq minio; do
   [[ -z $("${compose[@]}" ps --status running -q "$service") ]] || exit 4
 done
+# Stream plaintext only to age. Mask the image's unused PGDATA volume with tmpfs.
 # On failure services deliberately stay stopped; investigate before restarting.
-docker run --rm --network none --read-only --user 0 \
+docker run --rm --network none --read-only --user 0 --log-driver=none \
+  --tmpfs /var/lib/postgresql/data:ro,nosuid,nodev,noexec,size=1m \
   -v "${volumes[0]}:/snapshot/postgres:ro" \
   -v "${volumes[1]}:/snapshot/rabbitmq:ro" \
   -v "${volumes[2]}:/snapshot/minio:ro" \

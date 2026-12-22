@@ -5,6 +5,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
 from pathlib import Path, PurePosixPath
+import shlex
 import stat
 import subprocess
 import sys
@@ -128,6 +129,18 @@ class RequestTest(unittest.TestCase):
         self.guard.assert_called_once_with(self.path(active), digest)
         self.assertEqual(self.calls[-1], start)
         self.assertEqual(self.calls.count(start), 1)
+
+    def test_plaintext_tar_stream_is_never_sent_to_the_docker_log_driver(self):
+        source = self.contents[script].decode().replace('\\\n', ' ')
+        _, command = source.split('\ndocker run ')
+        helper, _ = command.split('| age -r "$recipient" -o "$output.partial"')
+        args = shlex.split(helper)
+        self.assertEqual([s for s in args if s.startswith('--log-driver')], ['--log-driver=none'])
+        self.assertEqual(args[args.index('--entrypoint') + 1], 'tar')
+        self.assertEqual(args[args.index('--tmpfs') + 1],
+                         '/var/lib/postgresql/data:ro,nosuid,nodev,noexec,size=1m')
+        self.contents[script] = self.contents[script].replace(b' --log-driver=none', b'')
+        self.assert_refused()
 
     def test_non_root_invalid_digest_and_wrong_receipt_are_refused(self):
         with patch.object(backup.os, 'geteuid', return_value=1000):
