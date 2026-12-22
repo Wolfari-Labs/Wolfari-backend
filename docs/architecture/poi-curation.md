@@ -1,0 +1,80 @@
+# Tuyển chọn điểm du lịch (POI curation)
+
+Snapshot POI giữ nguyên bản ghi nguồn. Lớp tuyển chọn nằm bên ngoài `pois` và trả lời hai câu hỏi cho nhóm du lịch (50.475 mã):
+
+- Mã này có nên xuất hiện khi khám phá không: `ELIGIBLE`, `REVIEW` (xếp cuối) hay `EXCLUDED` (ẩn khỏi khám phá, vẫn tìm được bằng tên).
+- Những mã nào cùng chỉ một địa điểm: `SAME`, `COMPONENT` (bộ phận bên trong), `ACCESS_POINT` (cổng, bến).
+
+Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu trữ: migration `V011` của travel-intelligence.
+
+## Tệp quyết định
+
+`data/poi/curation/` là nguồn duy nhất, đọc được bằng diff:
+
+| Tệp | Nội dung |
+| --- | --- |
+| `rules.json` | Cụm từ và danh mục theo từng quy tắc, danh sách bảo vệ, từ chỉ điểm đến |
+| `roles.csv` | Quyết định vai trò theo từng mã |
+| `entities.csv`, `members.csv` | Thực thể, mã chính, tên thường gọi, quan hệ của từng mã |
+| `pairs.csv` | Cặp đã xem và giữ riêng (`KEEP_SEPARATE`) hoặc chưa kết luận (`UNSURE`) |
+| `landmarks.csv` | 34 cụm tên của báo cáo kiểm tra §8.2, chỉ dùng để đo |
+
+Kết quả hàng loạt không commit. `build` dựng lại đúng cùng nội dung, và mã release lấy từ hash nội dung.
+
+`decided_by` ghi đúng cách quyết định: `rule:<tên>` hoặc `model-review:<ngày>`. `model-review` nghĩa là mô hình đọc tên, metadata và ảnh; **không phải xác minh thực địa**. Người duyệt thật ghi `person:<ngày>`.
+
+## Nguyên tắc
+
+- So khớp trên tên còn dấu (chùa ≠ chữa, thác ≠ thạc). Dạng không dấu chỉ dùng khi không trùng từ khác.
+- Quy tắc chỉ loại khi tên nói rõ nhà ở, cửa hàng, dịch vụ hoặc quảng cáo. Mã golden, có ảnh đã duyệt, có định danh ngoài hoặc có tên di tích, bảo tàng, chùa… thì tối đa bị chuyển sang `REVIEW`.
+- Thứ tự ưu tiên: quyết định tay, rồi thực thể, rồi quy tắc. Các mã `SAME` luôn cùng trạng thái.
+- Không tự gộp theo tên hay khoảng cách. Mỗi thành viên có lý do và bằng chứng riêng.
+- Tên của mã trong CSV phải khớp snapshot; nếu nguồn đổi tên, `build` dừng và yêu cầu duyệt lại dòng đó.
+
+## Lệnh
+
+```
+corepack pnpm poi:curation candidates   # hàng đợi cần xem, kèm tín hiệu Overture (đọc Parquet)
+corepack pnpm poi:curation build        # dựng release vào .local/poi/curation/<release>
+corepack pnpm poi:curation report       # đo trước/sau, danh sách mã rời top 10
+corepack pnpm poi:curation sample --status EXCLUDED --count 300 --seed <x>
+corepack pnpm poi:curation coverage     # độ phủ dữ liệu theo tỉnh, chỉ đọc
+corepack pnpm poi:curation load         # nạp, chưa kích hoạt; chạy lại không đổi gì
+corepack pnpm poi:curation verify       # so DB với tệp và kiểm tra bất biến
+corepack pnpm poi:curation activate
+corepack pnpm poi:curation rollback --to <release>|none
+```
+
+Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs`.
+
+## Số đo ngày 2026-12-23
+
+Release `cur-9a427a15-1d525d2be819`: 1.727 `ELIGIBLE`, 13.064 `REVIEW`, 6.744 `EXCLUDED`; 283 thực thể, 722 thành viên. Bốn hàng đợi khớp báo cáo kiểm tra: 4.728 / 351 / 768 / 10, hợp lại 5.672.
+
+Mô phỏng 10 vị trí đầu của mỗi ô có ít nhất 10 mã (cách đo của báo cáo §6.2):
+
+| Ô lưới | Số ô | Vị trí bị gắn cờ từ khóa | Ô có cờ | Cặp cùng địa điểm | Cặp gần, tên giống | Vị trí có ảnh | Vị trí trống |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0,02° | 740 | 747 → 25 | 348 → 25 | 102 → 0 | 56 → 7 | 340 → 732 | 0 → 179 |
+| 0,05° | 872 | 334 → 9 | 215 → 7 | 131 → 0 | 51 → 4 | 342 → 743 | 0 → 65 |
+| 0,10° | 713 | 170 → 5 | 121 → 5 | 96 → 0 | 31 → 2 | 271 → 702 | 0 → 29 |
+
+"Cặp gần, tên giống" không tính các cặp đã kết luận `KEEP_SEPARATE`. Sáu khung thành phố không còn vị trí bị gắn cờ (trước đó Hạ Long và Hải Phòng mỗi nơi 2).
+
+Đọc mẫu ngẫu nhiên:
+
+| Mẫu | Seed | Kết quả |
+| --- | --- | --- |
+| 200 `EXCLUDED` | `round-1` | 1 sai rõ (Lưu Xá), 1 chưa chắc; đã sửa quy tắc |
+| 300 `EXCLUDED` | `round-2`, sau khi sửa | 0 sai rõ, 1 chưa chắc (Khu Đô Thị Xanh EcoPark) |
+| 130 `REVIEW` | `round-1` | 2 tên có thể là điểm đến thật |
+| 150 `REVIEW` | `round-2` | 4 tên có thể là điểm đến thật (2,7%), vẫn hiển thị ở cuối; Trăm Trứng đã sửa tay |
+
+Giữa hai vòng, việc đọc thêm các nhóm từ dễ nhầm còn phát hiện Nhà của Pao, Sky Wheel Nha Trang và một số xưởng trải nghiệm bị loại nhầm; đã sửa trước vòng 2. Lần đọc lại độc lập của phiên hợp nhất (150 mã ngẫu nhiên và 130 mã có từ chỉ điểm đến) tìm thêm một ca đáng ngờ, `Den Lang Ong Hoang Muoi…` ở Nghệ An, đã chuyển sang `REVIEW`.
+
+## Giới hạn
+
+- Đây là lần duyệt của mô hình trên tên, metadata và ảnh, **chưa phải nghiệm thu §10** của báo cáo kiểm tra. Nghiệm thu cần người duyệt độc lập. Với 0 lỗi trên 300, cận trên 95% của tỷ lệ sai vẫn khoảng 1%.
+- `REVIEW` là hàng đợi, không phải kết luận. Đa số là tên không nói rõ là gì (tên người, tên xã, tên tòa nhà).
+- Ghim đặt sai vị trí chỉ được chuyển sang `REVIEW` (`misplaced_pin`); tọa độ chưa được sửa. Mã dồn chung một tọa độ cũng ở `REVIEW` dù có ảnh.
+- Độ phủ dữ liệu trên 50.475 mã: thời lượng 49, tên khác 29, tọa độ đã xác minh 49, giờ mở cửa 0, ảnh 1.613. Trong 1.727 mã `ELIGIBLE`: 49, 29, 49, 0 và 1.584. Thời lượng, tên khác và tọa độ xác minh đều chỉ có ở Đà Nẵng. Công cụ không điền thay dữ liệu thiếu.

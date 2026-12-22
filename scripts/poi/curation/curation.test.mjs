@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import test from 'node:test';
+import { root } from '../../config.mjs';
+import { parseCsv } from '../csv.mjs';
+import { buildRelease, contentHash, releaseProblems } from './entities.mjs';
+import { buildQueues, pairKind } from './queues.mjs';
+import { assertSnapshot } from './release.mjs';
+import { sample } from './report.mjs';
+import { compileRules, decide } from './rules.mjs';
+import { curatedList } from './simulate.mjs';
+import { accented, entitySearchText } from './text.mjs';
+
+const DATA = resolve(root, 'data/poi/curation');
+const rules = JSON.parse(await readFile(resolve(DATA, 'rules.json'), 'utf8'));
+const compiled = compileRules(rules);
+const BY = 'model-review:2026-12-23';
+
+let next = 0;
+const row = (name_vi, category = 'historic', extra = {}) => ({
+  key: `k${String(next++).padStart(3, '0')}`, name_vi, name_en: null, aliases: [], category, tier: 4, confidence: 0.8,
+  latitude: 21.03, longitude: 105.85, coord_pileup: false, photos: [], links: {}, sql_folded: '', ...extra,
+});
+const status = (name, category, extra) => decide(row(name, category, extra), compiled)?.explore_status ?? null;
+const hero = { photos: [{ role: 'hero' }] };
+
+test('accents separate words that folding would merge', () => {
+  assert.equal(accented('Thuỷ Tạ – TOÀ nhà'), 'thủy tạ tòa nhà');
+  assert.equal(status('Chùa Láng', 'temple'), null);
+  assert.equal(status('Chữa Nám Đông Y', 'temple'), 'EXCLUDED');
+  assert.equal(status('Thác Bạc', 'nature_area'), null);
+  assert.notEqual(status('Phong Nha', 'nature_area'), 'REVIEW', 'phong is not phòng');
+});
+
+test('housing, shops and adverts are excluded', () => {
+  for (const [name, category] of [
+    ['Căn hộ cao cấp Hoàng Thành Pearl'], ['Chung cư Hoàng Thành Pearl'], ['Chung cu Times city'],
+    ['Mua Bán Cho Thuê Chung Cư Times City Park Hill'], ['Khu Công Nghiệp Quang Minh', 'park'],
+    ['Karaoke 89', 'playground'], ['Cho thuê màn hình LED - 098 697 6699', 'performance_venue'],
+  ]) assert.equal(status(name, category), 'EXCLUDED', name);
+});
+
+test('names that do not prove a role go to review, not out', () => {
+  for (const name of ['Park 9 Times City', 'Park 10 Times City', '575 Kim Mã', '555 Kim Mã', 'Mỹ Đình Pearl', 'Nhà của Huy', 'Xã Yên Viên'])
+    assert.equal(status(name), 'REVIEW', name);
+});
+
+test('destination nouns survive words shared with services', () => {
+  for (const [name, category] of [
+    ['Chung cư cũ Bảo tàng Hà Nội'], ['Hanoi Opera House', 'performance_venue'], ['Po Sah Inu Towers'],
+    ['Thủy Cung Times City - Đại Lý Vé', 'zoo'], ['Khu di tích Nhà máy in tiền'], ['Tiệm Gốm Ung Dung', 'playground'],
+    ['Bánh Xe Bầu Trời', 'theme_park'], ['Biệt thự cổ Hội An'],
+  ]) assert.notEqual(status(name, category), 'EXCLUDED', name);
+});
+
+test('golden, photo and identifier evidence is never excluded by a rule', () => {
+  assert.equal(status('Hochiminh Museum Shop', 'museum', hero), 'REVIEW');
+  assert.equal(status('Chung cư 42 Nguyễn Huệ', 'historic', { links: { wikidata: ['Q1'] } }), 'REVIEW');
+  assert.equal(status('Chung cư 42 Nguyễn Huệ', 'historic', { tier: 1 }), 'ELIGIBLE');
+  assert.equal(status('Hồ Tây', 'nature_area', hero), 'ELIGIBLE');
+  assert.equal(status('Hồ Tây', 'nature_area', { ...hero, coord_pileup: true }), 'REVIEW');
+});
+
+test('queues only propose near names; number differences stay visible to the reviewer', () => {
+  const item = (name) => ({ sql_folded: name, clean: name });
+  assert.equal(pairKind(item('chua quan am'), item('chua quan am')), 'exact');
+  assert.equal(pairKind(item('chua mot cot'), item('den ngoc son')), null);
+  const near = [row('A', 'temple', { sql_folded: 'chua quan am' }), row('B', 'temple', { sql_folded: 'chua quan am' }),
+    row('C', 'temple', { sql_folded: 'chua quan am', latitude: 10.7 })];
+  assert.equal(buildQueues(near).pairs.length, 1);
+});
+
+const empty = { rules, entities: [], members: [], pairs: [], roles: [] };
+const entity = (canonical, extra = {}) => ({ entity_id: 'e1', canonical_key: canonical.key, name_vi: canonical.name_vi, name_en: '', aliases: '', ...extra });
+const member = (item, relation = 'SAME') => ({ entity_id: 'e1', wolfari_key: item.key, catalogue_name: item.name_vi, relation, reason: 'r', evidence: 'distance_m=1', decided_by: BY });
+
+test('same name or same address never merges without a hand decision', () => {
+  const rows = [row('Chùa Quan Âm', 'temple'), row('Chùa Quan Âm', 'temple'), row('575 Kim Mã'), row('555 Kim Mã')];
+  const release = buildRelease(rows, empty);
+  assert.deepEqual([release.entities.length, release.members.length], [0, 0]);
+});
+
+test('records of one place share a status and keep every searchable name', () => {
+  const [a, b, c] = [row('Chùa Thiên Mụ', 'temple', hero), row('Thien Mu Pagoda', 'historic'), row('Bến thuyền Thiên Mụ', 'attraction')];
+  const files = { ...empty, entities: [entity(a, { aliases: 'Chùa Linh Mụ' })], members: [member(a), member(b), member(c, 'ACCESS_POINT')] };
+  const release = buildRelease([a, b, c], files);
+  assert.deepEqual(releaseProblems(release, [a, b, c]), []);
+  assert.equal(release.entities[0].search_text, 'chua thien mu | chua linh mu | thien mu pagoda');
+  const of = (key) => release.curation.find((item) => item.wolfari_key === key)?.explore_status;
+  assert.equal(of(b.key), 'ELIGIBLE');
+  assert.equal(contentHash(release), contentHash(buildRelease([c, b, a], files)), 'row order does not change the release');
+  assert.equal(entitySearchText(['Hồ Gươm', 'hồ gươm', '']), 'ho guom');
+});
+
+test('stale or contradictory decision files are refused', () => {
+  const [a, b] = [row('Chùa Một Cột', 'temple'), row('Chùa Diên Hựu', 'temple', { tier: 1 })];
+  const files = { ...empty, entities: [entity(a)], members: [member(a), member(b)] };
+  assert.throws(() => buildRelease([a, b], files), /golden/);
+  assert.throws(() => buildRelease([a, { ...b, name_vi: 'Tên mới' }], files), /duyệt lại/);
+  const pair = { key_a: a.key, name_a: a.name_vi, key_b: b.key, name_b: b.name_vi, decision: 'UNSURE', reason: 'r' };
+  assert.throws(() => buildRelease([a, b], { ...files, entities: [entity(b)], pairs: [pair] }), /giữ riêng/);
+  const role = { wolfari_key: b.key, catalogue_name: b.name_vi, explore_status: 'EXCLUDED', role: 'SERVICE', reason: 'x', note: 'x', decided_by: BY };
+  assert.throws(() => buildRelease([a, b], { ...empty, roles: [role] }), /golden/);
+  assert.throws(() => buildRelease([a, b], { ...empty, roles: [{ ...role, wolfari_key: a.key, catalogue_name: a.name_vi, decided_by: 'someone' }] }), /decided_by/);
+});
+
+test('the map list shows one card per place, components after it, review last', () => {
+  const [review, part, copy, main, gate] = [
+    row('Review', 'historic', { confidence: 0.99 }), row('Part', 'historic', { confidence: 0.98 }), row('Copy', 'historic', { confidence: 0.97 }),
+    row('Main', 'historic', { confidence: 0.5 }), row('Gate', 'historic')];
+  const out = row('Out');
+  const decisions = new Map([[review.key, { explore_status: 'REVIEW' }], [out.key, { explore_status: 'EXCLUDED' }]]);
+  const members = new Map([[part, 'COMPONENT'], [copy, 'SAME'], [main, 'SAME'], [gate, 'ACCESS_POINT']]
+    .map(([item, relation]) => [item.key, { relation, canonical: main.key }]));
+  const names = curatedList([review, part, copy, main, gate, out], { decisions, members }).map((item) => item.name_vi);
+  assert.deepEqual(names, ['Main', 'Part', 'Review']);
+});
+
+test('a release built for another snapshot is refused', async () => {
+  const client = { query: async () => ({ rows: [{ id: 's2', version: 'v2' }] }) };
+  await assert.rejects(assertSnapshot(client, { release: 'r', snapshot: { id: 's1', version: 'v1' } }), /snapshot v1.*v2/);
+  await assertSnapshot(client, { release: 'r', snapshot: { id: 's2', version: 'v2' } });
+});
+
+test('samples depend only on the seed', () => {
+  const items = Array.from({ length: 50 }, (_, i) => ({ wolfari_key: `k${i}` }));
+  assert.deepEqual(sample(items, 5, 'a'), sample([...items].reverse(), 5, 'a'));
+  assert.notDeepEqual(sample(items, 5, 'a'), sample(items, 5, 'b'));
+});
+
+test('committed decision files are complete and honest about who decided', async () => {
+  const read = async (name) => parseCsv(await readFile(resolve(DATA, name), 'utf8')).records;
+  const [entities, members, pairs, roles] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv'].map(read));
+  const ids = new Set(entities.map((item) => item.entity_id));
+  assert.equal(ids.size, entities.length);
+  assert.equal(new Set(members.map((item) => item.wolfari_key)).size, members.length);
+  for (const item of members) assert.ok(ids.has(item.entity_id) && item.reason && item.evidence, item.wolfari_key);
+  for (const item of [...members, ...pairs, ...roles]) assert.match(item.decided_by, /^(model-review|person):\d{4}-\d{2}-\d{2}$/);
+});
