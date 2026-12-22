@@ -6,6 +6,14 @@ export { InfrastructureModule, type AppName } from './infrastructure.module';
 export { StructuredLogger } from './structured-logger';
 export { isCalendarDate } from './calendar-date';
 export {
+  dayAnchors,
+  savedPlaceCategory,
+  straightLineKm,
+  type AnchorActivity,
+  type AnchorLocation,
+  type DayAnchor,
+} from './day-anchors';
+export {
   signPlaceSelection,
   readPlaceSelection,
   PLACE_SELECTION_PROVIDERS,

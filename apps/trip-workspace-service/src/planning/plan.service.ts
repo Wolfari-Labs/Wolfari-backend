@@ -25,6 +25,7 @@ import {
   ACCESS_SQL,
   ACTIVITY_COLUMNS,
   projectActivity,
+  projectDayAnchors,
   readPlanLists,
   type AccessRow,
   type ActivityRow,
@@ -248,11 +249,13 @@ export class PlanService {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
       const access = await client.query<AccessRow>(ACCESS_SQL, [tripId, actorUserId]);
       const row = access.rows[0] ?? fail('RESOURCE_NOT_FOUND', 404);
+      const lists = await readPlanLists(client, tripId, row.plan_version);
       return {
         trip_id: tripId,
         plan_version: row.plan_version,
         export_revision: row.export_revision,
-        ...(await readPlanLists(client, tripId, row.plan_version)),
+        ...lists,
+        day_anchors: projectDayAnchors(row, lists),
         permissions: {
           can_read: true,
           can_edit:

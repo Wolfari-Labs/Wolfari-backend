@@ -161,6 +161,20 @@ export function projectLocation(value: unknown) {
         ? null
         : (JSON.parse(requiredString(row.opening_hours_json)) as unknown),
     plan_version: requiredInteger(row.plan_version),
+    ...(row.category === undefined || row.category === null
+      ? {}
+      : { category: requiredString(row.category) }),
+  };
+}
+function projectDayAnchor(value: unknown) {
+  const row = responseRecord(value);
+  return {
+    plan_date: calendarDateProjection(requiredString(row.plan_date)),
+    source: optionalString(row.source),
+    selected_location_id: optionalString(row.selected_location_id),
+    activity_id: optionalString(row.activity_id),
+    arrival_location_id: optionalString(row.arrival_location_id),
+    missing_reason: optionalString(row.missing_reason),
   };
 }
 export function projectDressCode(value: unknown) {
@@ -215,6 +229,8 @@ export function projectPlan(value: unknown) {
     selected_locations: list(row.selected_locations).map(projectLocation),
     dress_codes: list(row.dress_codes).map(projectDressCode),
     packing_items: list(row.packing_items).map(projectPackingItem),
+    // Absent from a Trip version that does not compute them, which is not "no anchor".
+    ...(row.day_anchors ? { day_anchors: list(row.day_anchors).map(projectDayAnchor) } : {}),
     permissions: {
       can_read: bool(permissions.can_read),
       can_edit: bool(permissions.can_edit),
@@ -231,12 +247,33 @@ export function projectPlan(value: unknown) {
       : {}),
   };
 }
+const TRAVEL_MODES = ['DRIVING', 'WALKING', 'CYCLING'];
+function projectTravelCoverage(value: unknown) {
+  const row = responseRecord(value);
+  return {
+    travel_mode: requiredString(row.travel_mode),
+    total_legs: nonNegativeInteger(row.total_legs),
+    checked_legs: nonNegativeInteger(row.checked_legs),
+    unchecked_legs: nonNegativeInteger(row.unchecked_legs),
+    unchecked: list(row.unchecked).map((raw) => {
+      const leg = responseRecord(raw);
+      return {
+        from_activity_id: requiredString(leg.from_activity_id),
+        to_activity_id: requiredString(leg.to_activity_id),
+        plan_date: calendarDateProjection(requiredString(leg.plan_date)),
+        gap_seconds: nonNegativeInteger(leg.gap_seconds),
+        reason: requiredString(leg.reason),
+      };
+    }),
+  };
+}
 export function projectPlanConflicts(row: RpcMessage) {
   const kinds = ['OVERLAP', 'TIGHT_TRANSFER', 'LONG_DAY', 'PAST_MIDNIGHT'];
   const seconds = (value: unknown) => (value === undefined ? null : nonNegativeInteger(value));
   return {
     plan_version: requiredInteger(row.plan_version),
     travel_checked: bool(row.travel_checked),
+    ...(row.travel_coverage ? { travel_coverage: projectTravelCoverage(row.travel_coverage) } : {}),
     items: list(row.items).map((raw) => {
       const item = responseRecord(raw);
       const kind = requiredString(item.kind);
@@ -477,8 +514,11 @@ export class PlanProxy {
     const auth = await authenticate(request, response, this.validateSession, !read);
     if (!auth) return;
     try {
-      ensureQuery(url, []);
+      ensureQuery(url, route.kind === 'conflicts' ? ['travel_mode'] : []);
       if (route.kind === 'conflicts') {
+        const travelMode = url.searchParams.get('travel_mode');
+        if (travelMode !== null && !TRAVEL_MODES.includes(travelMode))
+          throw new RequestError('Invalid travel mode');
         if (response.destroyed) return;
         const controller = new AbortController();
         const cancel = () => controller.abort();
@@ -486,7 +526,11 @@ export class PlanProxy {
         try {
           const result = await this.client.call(
             'GetPlanConflicts',
-            { actor_user_id: auth.actorUserId, trip_id: route.tripId },
+            {
+              actor_user_id: auth.actorUserId,
+              trip_id: route.tripId,
+              ...(travelMode === null ? {} : { travel_mode: travelMode }),
+            },
             auth.correlationId,
             controller.signal,
           );

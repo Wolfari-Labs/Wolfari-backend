@@ -560,7 +560,7 @@
       "Trip"
     ],
     "deadline_ms": 1200,
-    "source": "Plan conflicts: bounded driving estimates for an authorized Trip snapshot"
+    "source": "Plan conflicts: bounded route estimates for an authorized Trip snapshot"
   },
   {
     "package": "wolfari.travel.v1",

@@ -223,7 +223,7 @@ export interface SearchPlacesResponse {
   meta?: ProviderMetadata | undefined;
 }
 
-/** Trip supplies at most 40 distinct directed driving legs from an authorized snapshot. */
+/** Trip supplies at most 40 distinct directed legs from an authorized snapshot, most urgent first. */
 export interface TransferLeg {
   from?: Coordinate | undefined;
   to?: Coordinate | undefined;
@@ -235,11 +235,20 @@ export interface TransferDuration {
 }
 
 export interface GetTransferDurationsRequest {
-  legs?: TransferLeg[] | undefined;
+  legs?:
+    | TransferLeg[]
+    | undefined;
+  /** UNSPECIFIED means DRIVING. */
+  mode?: RouteMode | undefined;
 }
 
 export interface GetTransferDurationsResponse {
-  durations?: TransferDuration[] | undefined;
+  /** Request order. */
+  durations?:
+    | TransferDuration[]
+    | undefined;
+  /** The profile that answered. Absent from servers that only know DRIVING. */
+  mode?: RouteMode | undefined;
 }
 
 export interface GetRouteRequest {
@@ -302,7 +311,11 @@ export interface ProposalItem {
     | string[]
     | undefined;
   /** e.g. ALREADY_IN_PLAN: shown, never applied silently. */
-  warnings?: string[] | undefined;
+  warnings?:
+    | string[]
+    | undefined;
+  /** Set when the item is only needed under this condition. */
+  condition?: string | undefined;
 }
 
 export interface GetRecommendationResponse {

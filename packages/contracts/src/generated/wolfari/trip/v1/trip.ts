@@ -591,7 +591,11 @@ export interface SelectedLocation {
   source?: EntitySource | undefined;
   opening_hours?: OpeningPeriod[] | undefined;
   fetched_at?: Timestamp | undefined;
-  planning_facts_json?: string | undefined;
+  planning_facts_json?:
+    | string
+    | undefined;
+  /** Wolfari POI taxonomy code of the saved place, when known. */
+  category?: string | undefined;
 }
 
 export interface DressCode {
@@ -685,7 +689,30 @@ export interface PlanLocation {
   fetched_at?: Timestamp | undefined;
   metadata_json?: string | undefined;
   plan_version?: number | undefined;
-  planning_facts_json?: string | undefined;
+  planning_facts_json?:
+    | string
+    | undefined;
+  /** Wolfari POI taxonomy code, absent when unknown. */
+  category?: string | undefined;
+}
+
+/** The place that stands for one trip day (weather, map centre). No source means unknown. */
+export interface PlanDayAnchor {
+  plan_date?:
+    | string
+    | undefined;
+  /** ACTIVITY, STAY or DESTINATION. */
+  source?: string | undefined;
+  selected_location_id?: string | undefined;
+  activity_id?:
+    | string
+    | undefined;
+  /** Last place of a day that ends in another area. */
+  arrival_location_id?:
+    | string
+    | undefined;
+  /** NO_ACTIVITY or LOCATION_MISSING. */
+  missing_reason?: string | undefined;
 }
 
 export interface PlanDressCode {
@@ -737,6 +764,7 @@ export interface Plan {
   /** Canonical, read-only per-activity color/garment projection from typed Dresscode. */
   effective_dresscode_json?: string | undefined;
   locations_reorder?: boolean | undefined;
+  day_anchors?: PlanDayAnchor[] | undefined;
 }
 
 export interface PlanVersion {
@@ -752,7 +780,11 @@ export interface GetPlanRequest {
 
 export interface GetPlanConflictsRequest {
   actor_user_id?: string | undefined;
-  trip_id?: string | undefined;
+  trip_id?:
+    | string
+    | undefined;
+  /** DRIVING (default), WALKING or CYCLING. */
+  travel_mode?: string | undefined;
 }
 
 export interface PlanConflict {
@@ -766,10 +798,36 @@ export interface PlanConflict {
   planned_seconds?: number | undefined;
 }
 
+export interface UncheckedTransfer {
+  from_activity_id?: string | undefined;
+  to_activity_id?: string | undefined;
+  plan_date?: string | undefined;
+  gap_seconds?:
+    | number
+    | undefined;
+  /** MISSING_LOCATION, MISSING_COORDINATES, ROUTE_UNAVAILABLE, LEG_LIMIT or LONG_GAP. */
+  reason?: string | undefined;
+}
+
+export interface TravelCoverage {
+  travel_mode?: string | undefined;
+  total_legs?: number | undefined;
+  checked_legs?: number | undefined;
+  unchecked_legs?:
+    | number
+    | undefined;
+  /** First 50 in timeline order. */
+  unchecked?: UncheckedTransfer[] | undefined;
+}
+
 export interface GetPlanConflictsResponse {
-  plan_version?: number | undefined;
+  plan_version?:
+    | number
+    | undefined;
+  /** True only when unchecked_legs is zero. */
   travel_checked?: boolean | undefined;
   items?: PlanConflict[] | undefined;
+  travel_coverage?: TravelCoverage | undefined;
 }
 
 export interface GetPlanResponse {

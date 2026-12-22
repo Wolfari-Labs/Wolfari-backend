@@ -24,7 +24,7 @@ import {
   v13WeatherFit,
 } from './dresscode-v13-policy';
 
-export const DRESSCODE_V13_MODEL_VERSION = `dresscode-v13-${DRESSCODE_V13_POLICY_VERSION}-top3-scope2-casual1-activity-special1`;
+export const DRESSCODE_V13_MODEL_VERSION = `dresscode-v13-${DRESSCODE_V13_POLICY_VERSION}-top3-scope3-casual1-activity-special1`;
 const CASUAL_STYLE_ID = 'casual_nang_dong';
 const EPSILON = 1e-12;
 const compareId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -38,6 +38,13 @@ type Visit = {
   mappings: readonly DresscodeV13Mapping[];
   hours: number | null;
 };
+/** What a visit still needs before it can be judged; a day only matters beyond one activity. */
+function missingFields(visit: Visit, scope: RecommendationScopeType): string[] {
+  return [
+    ...(!visit.destination_id && !visit.categories.length ? ['place_type_tags'] : []),
+    ...(scope !== 'ACTIVITY' && !visit.activity.plan_date ? ['plan_date'] : []),
+  ];
+}
 type Evaluation = {
   visit: Visit;
   mapping: DresscodeV13Mapping | undefined;
@@ -144,7 +151,11 @@ function suggestion(
 ): ConceptSuggestion | null {
   const style = v13StyleById(outfitId);
   if (!style || rows.some((row) => row.blocked)) return null;
-  const matched = rows.filter((row) => row.mapping && row.score !== null);
+  // An incomplete visit stays in the total as uncovered; it neither disappears nor vetoes the rest.
+  const incomplete = rows.filter((row) => missingFields(row.visit, scope).length > 0);
+  const matched = rows.filter(
+    (row) => row.mapping && row.score !== null && !incomplete.includes(row),
+  );
   if (!matched.length) return null;
   const special = matched.some((row) => row.special);
   const weight = (row: Evaluation) => row.visit.hours ?? 1;
@@ -156,15 +167,6 @@ function suggestion(
   if (scope !== 'ACTIVITY') {
     // A local distinctive outfit must fit every selected visit before spanning a wider scope.
     if (special && coverage + EPSILON < 1) return null;
-    // A missing occurrence remains part of coverage; it cannot silently disappear from the scope.
-    if (
-      rows.some(
-        (row) =>
-          !row.visit.activity.plan_date ||
-          (!row.visit.mappings.length && !row.visit.categories.length),
-      )
-    )
-      return null;
     if (coverage + EPSILON < (scope === 'TRIP' ? 0.7 : 0.6)) return null;
     if (scope === 'TRIP') {
       const days = new Map<string, { total: number; covered: number }>();
@@ -201,7 +203,10 @@ function suggestion(
             'Thiếu thời lượng lượt ghé: dùng 60 phút để tổng hợp; thời lượng không phải tiêu chí cộng điểm.',
           ]
         : []),
-      ...(coverage < 1
+      ...(incomplete.length
+        ? ['Một số lượt ghé thiếu ngày hoặc loại địa điểm nên chưa được xét; hãy bổ sung.']
+        : []),
+      ...(matched.length + incomplete.length < rows.length
         ? ['Một số lượt ghé không phù hợp; xem danh sách trước khi áp dụng cả phạm vi.']
         : []),
     ]),
@@ -216,9 +221,16 @@ function suggestion(
     coverage: special && scope === 'ACTIVITY' ? null : coverage,
     matched_activity_ids: matched.map((row) => row.visit.activity.id).sort(compareId),
     not_recommended_activity_ids: rows
-      .filter((row) => !matched.includes(row))
+      .filter((row) => !matched.includes(row) && !incomplete.includes(row))
       .map((row) => row.visit.activity.id)
       .sort(compareId),
+    ...(incomplete.length
+      ? {
+          missing_context_activity_ids: incomplete
+            .map((row) => row.visit.activity.id)
+            .sort(compareId),
+        }
+      : {}),
     reason: special
       ? scope === 'ACTIVITY'
         ? 'Phương án đặc trưng tại đúng điểm đến; chọn cho lượt ghé này và kiểm tra điều kiện trải nghiệm.'
@@ -260,10 +272,7 @@ export function recommendOutfits(
       hours: visitHours(activity),
     }));
   const missing = visits.flatMap((visit) => {
-    const fields = [
-      ...(!visit.destination_id && !visit.categories.length ? ['place_type_tags'] : []),
-      ...(scopeType !== 'ACTIVITY' && !visit.activity.plan_date ? ['plan_date'] : []),
-    ];
+    const fields = missingFields(visit, scopeType);
     return fields.length ? [{ activity_id: visit.activity.id, fields }] : [];
   });
   const ids = [...new Set(visits.flatMap((visit) => visit.mappings.map((row) => row.outfit_id)))];

@@ -35,7 +35,17 @@ Mỗi DB có lịch sử riêng. Trạng thái local chỉ mô tả cụm mà c�
 
 `GET /api/v1/trips/{trip_id}/plan/conflicts` đọc quyền, phiên bản và lịch bằng một truy vấn. Trip trả kết nối trước khi hỏi Travel. Cảnh báo gồm trùng giờ, ngày dài hơn 12 giờ sau khi hợp nhất các khoảng trùng, hoạt động qua nửa đêm và khoảng di chuyển quá ngắn. Cảnh báo chỉ để tham khảo. Giới hạn bảo vệ là 20.000 hoạt động có thời gian và 10.000 cảnh báo. Khi vượt giới hạn API trả 429.
 
-Trip gửi tối đa một RPC cho 40 chặng có hướng khác nhau, chỉ xét các điểm liên tiếp có khoảng trống từ 0 đến dưới 3 giờ. Travel chia các chặng thành nhóm tối đa 8 và xử lý tối đa 2 nhóm đồng thời trong mỗi RPC. Hạn gọi Travel là 1,2 giây hoặc ngắn hơn theo thời gian còn lại của yêu cầu. Khi thiếu kết quả, Web vẫn hiển thị các cảnh báo đã biết. Chế độ dự phòng không được diễn giải là đã kiểm tra thành công mọi chặng.
+Trip gửi tối đa một RPC cho 40 chặng có hướng khác nhau, xét mọi cặp hoạt động liên tiếp không trùng giờ và khác địa điểm, không bỏ qua khoảng trống dài. Khi vượt 40 chặng, Trip ưu tiên chặng cần tốc độ cao nhất (khoảng cách đường chim bay chia khoảng trống). Khoảng cách này chỉ để xếp thứ tự, không được trả như thời gian di chuyển. Travel chia các chặng thành nhóm tối đa 8 và xử lý tối đa 2 nhóm đồng thời trong mỗi RPC. Hạn gọi Travel là 1,2 giây hoặc ngắn hơn theo thời gian còn lại của yêu cầu. Khi thiếu kết quả, Web vẫn hiển thị các cảnh báo đã biết. Chế độ dự phòng không được diễn giải là đã kiểm tra thành công mọi chặng.
+
+`travel_coverage` ghi tổng số chặng, số đã kiểm tra, số chưa kiểm tra và tối đa 50 chặng chưa kiểm tra kèm lý do: `MISSING_LOCATION`, `MISSING_COORDINATES`, `ROUTE_UNAVAILABLE`, `LEG_LIMIT`, `LONG_GAP`. Hai lý do cuối đều do vượt 40 chặng, `LONG_GAP` dành cho khoảng trống từ 3 giờ. `travel_checked` chỉ đúng khi không còn chặng nào chưa kiểm tra.
+
+`travel_mode` nhận `DRIVING` (mặc định), `WALKING`, `CYCLING`. Đi bộ và xe đạp cần `OSRM_WALKING_URL`, `OSRM_CYCLING_URL` trỏ tới máy chủ riêng của từng hồ sơ. Thiếu cấu hình hoặc trùng URL ô tô thì chặng là `ROUTE_UNAVAILABLE`, không lấy thời gian ô tô thay thế. Chưa có xe máy và phương tiện công cộng vì provider không hỗ trợ.
+
+### Điểm neo theo ngày và đồ mang theo
+
+`day_anchors` trong `GET /api/v1/trips/{trip_id}/plan` cho biết địa điểm đại diện từng ngày và nguồn: hoạt động đầu tiên có địa điểm, nơi lưu trú phủ qua ngày đó, hoặc điểm đến khi cả chuyến chỉ ở một khu vực. Không đủ dữ liệu thì để trống kèm `missing_reason`. Travel dùng cùng quy tắc để chọn thời tiết, nên ngày chưa rõ địa điểm không mượn thời tiết của ngày khác và gợi ý trả `DAY_LOCATION_UNKNOWN`.
+
+Gợi ý đồ mang theo dựa trên ý định trước, loại địa điểm sau. Hoạt động bơi cần đồ bơi. Ăn, đi dạo, chụp ảnh ở biển thì không. Hoạt động chung chung ở biển chỉ tạo gợi ý có `condition`. Loại hoạt động không nhận ra thì không suy luận.
 
 Đặt `OSRM_URL` tới OSRM driving tự quản. Thời gian là ước tính theo hồ sơ xe, không bao gồm giao thông trực tiếp. Cấu hình cả `OSRM_DRIVING_GRAPH_REVISION` và `OSRM_DRIVING_PROFILE_REVISION` theo đúng dữ liệu đã trích xuất để dùng cache bảng tuyến đường trong PostgreSQL của Travel. Cập nhật revision khi thay dữ liệu hoặc hồ sơ. Thiếu revision thì bỏ qua cache bền vững. Không dùng endpoint demo công cộng, giá trị bịa hoặc dữ liệu mock cho kết quả đã kiểm tra.
 

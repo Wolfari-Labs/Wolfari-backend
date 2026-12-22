@@ -72,6 +72,12 @@ Swimwear requires an explicit swimming activity plus an acknowledged venue rule.
 These rules do not certify equipment, materials, cultural appropriateness or venue
 permission; unresolved conditions retain `review_required` and source cautions.
 
+An occurrence without a date or place type stays in the coverage
+denominator as uncovered. It no longer removes every suggestion for the scope: styles
+that still meet the unchanged thresholds (TRIP 0.7 overall and 0.5 per day, DAY and
+SESSION 0.6) are returned with `missing_context_activity_ids`, and `missing_context`
+names the fields to add. Below the thresholds the result remains `NEED_CONTEXT`.
+
 There are at most three unique suggestions in total. ACTIVITY scopes prioritize
 destination-specific choices, then Casual; wider scopes start with Casual.
 Destination-specific choices remain separate and may span a wider scope only when

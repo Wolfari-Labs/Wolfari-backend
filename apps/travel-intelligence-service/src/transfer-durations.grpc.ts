@@ -4,8 +4,14 @@ import { GrpcMethod, RpcException } from '@nestjs/microservices';
 import { status, type Metadata, type ServerUnaryCall } from '@grpc/grpc-js';
 import { DatabaseProvider } from '@wolfari/database';
 import { DSS_ROUTE_POLICY } from '@wolfari/dss-core';
-import type { TravelV1 } from '@wolfari/contracts/grpc';
-import { DssRouteAdapter, type Leg, type RouteCache, type RouteNode } from './dss-route';
+import { TravelV1 } from '@wolfari/contracts/grpc';
+import {
+  DssRouteAdapter,
+  type Leg,
+  type RouteCache,
+  type RouteMode,
+  type RouteNode,
+} from './dss-route';
 import { PostgresRouteCache } from './dss-route-config';
 import { assertCaller } from './gateway-caller';
 import { PUBLIC_OSRM, VIETNAM_BBOX } from './route.service';
@@ -33,8 +39,25 @@ function point(value: TravelV1.TransferLeg['from']): RouteNode | undefined {
   return { latitude: lat, longitude: lon, quality: 'PROVIDER_REPORTED' };
 }
 
-function driving(config: ConfigService, db: DatabaseProvider) {
-  const base = config.get<string>('OSRM_URL')?.trim();
+const URL_ENV: Record<RouteMode, string> = {
+  DRIVING: 'OSRM_URL',
+  WALKING: 'OSRM_WALKING_URL',
+  CYCLING: 'OSRM_CYCLING_URL',
+};
+const wireMode: Record<RouteMode, TravelV1.RouteMode> = {
+  DRIVING: TravelV1.RouteMode.ROUTE_MODE_DRIVING,
+  WALKING: TravelV1.RouteMode.ROUTE_MODE_WALKING,
+  CYCLING: TravelV1.RouteMode.ROUTE_MODE_CYCLING,
+};
+function requestedMode(value: TravelV1.RouteMode | undefined): RouteMode | undefined {
+  if (value === undefined || value === TravelV1.RouteMode.ROUTE_MODE_UNSPECIFIED) return 'DRIVING';
+  return (Object.keys(wireMode) as RouteMode[]).find((mode) => wireMode[mode] === value);
+}
+
+function router(config: ConfigService, db: DatabaseProvider, mode: RouteMode) {
+  const address = (name: RouteMode) =>
+    config.get<string>(URL_ENV[name])?.trim().replace(/\/+$/, '');
+  const base = address(mode);
   // Background checks never send a trip to a public demo router.
   if (!base || !URL.canParse(base) || config.get<string>('DSS_ROUTE_FIXTURE') === 'true') return;
   const url = new URL(base);
@@ -47,11 +70,13 @@ function driving(config: ConfigService, db: DatabaseProvider) {
     Object.values(PUBLIC_OSRM).some((p) => new URL(p).hostname === url.hostname.replace(/\.+$/, ''))
   )
     return;
+  // osrm-routed ignores the profile in the path, so one address cannot serve two modes.
+  if (mode !== 'DRIVING' && base === address('DRIVING')) return;
   url.pathname = url.pathname.replace(/\/+$/, '') + '/';
-  const graphRevision = config.get<string>('OSRM_DRIVING_GRAPH_REVISION')?.trim() ?? '';
-  const profileRevision = config.get<string>('OSRM_DRIVING_PROFILE_REVISION')?.trim() ?? '';
+  const graphRevision = config.get<string>(`OSRM_${mode}_GRAPH_REVISION`)?.trim() ?? '';
+  const profileRevision = config.get<string>(`OSRM_${mode}_PROFILE_REVISION`)?.trim() ?? '';
   return new DssRouteAdapter(
-    { DRIVING: { url: url.href, graphRevision, profileRevision } },
+    { [mode]: { url: url.href, graphRevision, profileRevision } },
     { ...DSS_ROUTE_POLICY, maxStaleMs: DSS_ROUTE_POLICY.freshMs },
     graphRevision && profileRevision ? new PostgresRouteCache(db) : noCache,
     { fetch, isMock: false },
@@ -79,9 +104,13 @@ export class TransferDurationsController {
         message: 'Expected 1 to 40 transfers',
       });
     }
+    const mode = requestedMode(input.mode);
+    if (!mode)
+      throw new RpcException({ code: status.INVALID_ARGUMENT, message: 'Unknown travel mode' });
     const durations: TravelV1.TransferDuration[] = legs.map(() => ({}));
-    const router = driving(this.config, this.database);
-    if (!router || call.cancelled) return { durations };
+    const reply = { durations, mode: wireMode[mode] };
+    const adapter = router(this.config, this.database, mode);
+    if (!adapter || call.cancelled) return reply;
     const unique = new Map<string, { leg: Leg; indices: number[] }>();
     legs.forEach((leg, i) => {
       const from = point(leg?.from),
@@ -99,14 +128,14 @@ export class TransferDurationsController {
     // The Trip caller has a 1200 ms deadline. Leave room for the gRPC reply.
     const deadlineMs = Math.min(Number(call.getDeadline()), Date.now() + 1200) - 50;
     let next = 0;
-    async function consume(adapter: DssRouteAdapter) {
+    async function consume(adapter: DssRouteAdapter, mode: RouteMode) {
       while (next < pairs.length && !abort.signal.aborted && Date.now() < deadlineMs) {
         const batch = pairs.slice(next, next + TABLE_SIZE);
         next += TABLE_SIZE;
         const { cells, evidence } = await adapter.legs(
           batch.map((p) => p.leg),
           {
-            mode: 'DRIVING',
+            mode,
             deadlineMs,
             signal: abort.signal,
           },
@@ -130,8 +159,8 @@ export class TransferDurationsController {
       }
     }
     try {
-      await Promise.all(Array.from({ length: MAX_PARALLEL }, () => consume(router)));
-      return { durations };
+      await Promise.all(Array.from({ length: MAX_PARALLEL }, () => consume(adapter, mode)));
+      return reply;
     } finally {
       call.off('cancelled', cancel);
     }

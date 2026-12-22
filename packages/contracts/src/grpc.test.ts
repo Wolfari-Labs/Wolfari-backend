@@ -56,6 +56,8 @@ describe('gRPC contracts', () => {
     expect(transfer.responseDeserialize(transfer.responseSerialize(durations))).toMatchObject(
       durations,
     );
+    const walking = { ...request, mode: 2 };
+    expect(transfer.requestDeserialize(transfer.requestSerialize(walking))).toMatchObject(walking);
   });
   it('limits notification eligibility to minimal ID/boolean responses and preserves explicit false', () => {
     const identity = methods(PROTO_PATHS.identity, GRPC_PACKAGES.identity, 'IdentityService');

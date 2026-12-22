@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { Metadata, status, type ServerUnaryCall } from '@grpc/grpc-js';
 import { ConfigService } from '@nestjs/config';
 import type { DatabaseProvider } from '@wolfari/database';
-import type { TravelV1 } from '@wolfari/contracts/grpc';
+import { TravelV1 } from '@wolfari/contracts/grpc';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TransferDurationsController } from './transfer-durations.grpc';
 
@@ -33,9 +33,9 @@ function fixture(config: Record<string, string> = {}) {
     metadata,
     call,
     db,
-    run: (legs: TravelV1.TransferLeg[] = [pair]) =>
+    run: (legs: TravelV1.TransferLeg[] = [pair], mode?: TravelV1.RouteMode) =>
       service.getTransferDurations(
-        { legs },
+        { legs, mode },
         metadata,
         call as unknown as ServerUnaryCall<unknown, unknown>,
       ),
@@ -81,6 +81,7 @@ it('deduplicates directed transfers, preserves indices and never caches unversio
       { duration_seconds: 168 },
       {},
     ],
+    mode: TravelV1.RouteMode.ROUTE_MODE_DRIVING,
   });
   expect(spy).toHaveBeenCalledTimes(1);
   expect(db.query).not.toHaveBeenCalled();
@@ -170,4 +171,25 @@ it('cancels pending requests on gRPC cancellation', async () => {
   expect((await run()).durations).toEqual([{}]);
   expect(signal?.aborted).toBe(true);
   expect(call.listenerCount('cancelled')).toBe(0);
+});
+
+it('routes walking on its own server and never answers it with the car profile', async () => {
+  const spy = vi.fn(async (url: URL) => respond(url));
+  vi.stubGlobal('fetch', spy);
+  const walking = TravelV1.RouteMode.ROUTE_MODE_WALKING;
+  for (const OSRM_WALKING_URL of ['', 'http://localhost:5001/', 'http://localhost:5001'])
+    expect(await fixture({ OSRM_WALKING_URL }).run([pair], walking)).toEqual({
+      durations: [{}],
+      mode: walking,
+    });
+  expect(spy).not.toHaveBeenCalled();
+  const { run } = fixture({ OSRM_WALKING_URL: 'http://localhost:5002' });
+  expect(await run([pair], walking)).toEqual({
+    durations: [{ duration_seconds: 111 }],
+    mode: walking,
+  });
+  expect(spy.mock.calls[0][0].href).toContain('http://localhost:5002/table/v1/foot/');
+  await expect(run([pair], 99 as TravelV1.RouteMode)).rejects.toMatchObject({
+    error: { code: status.INVALID_ARGUMENT },
+  });
 });

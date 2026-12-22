@@ -1,12 +1,15 @@
 import { Injectable } from '@nestjs/common';
+import { straightLineKm } from '@wolfari/common';
 import type { TravelV1, TripV1 } from '@wolfari/contracts/grpc';
 import { DatabaseProvider } from '@wolfari/database';
 import { fail, MAX_INT32, uuid } from '../trip-common';
 import { ACCESS_SQL } from './plan.projection';
-import { TravelClient } from './travel.client';
+import { TRANSFER_MODES, TravelClient, type TransferMode } from './travel.client';
 
 const MAX_TRANSFERS = 40;
-const MAX_GAP = 3 * 3600;
+/** Only explains why a leg over the limit was left out; a long gap alone never skips a leg. */
+const LONG_GAP_MS = 3 * 3600 * 1000;
+const MAX_UNCHECKED = 50;
 const LONG_DAY_MS = 12 * 3600 * 1000;
 // Bound both the snapshot and worst-case pair output before building a large gRPC response.
 const MAX_ROWS = 20_000;
@@ -23,7 +26,17 @@ type Visit = {
   longitude: number | null;
 };
 type Snapshot = { plan_version: number } & (Visit | { id: null });
-type Transfer = { index: number; warning: TripV1.PlanConflict; gap: number };
+type UncheckedReason =
+  'MISSING_LOCATION' | 'MISSING_COORDINATES' | 'ROUTE_UNAVAILABLE' | 'LEG_LIMIT' | 'LONG_GAP';
+type Transfer = {
+  from: Visit;
+  to: Visit;
+  gapMs: number;
+  travelSeconds?: number;
+  reason?: UncheckedReason;
+};
+/** Transfers between the same two points share one route; speed is the highest any of them needs. */
+type Route = { leg: Required<TravelV1.TransferLeg>; transfers: Transfer[]; speed: number };
 type Kind = 'OVERLAP' | 'TIGHT_TRANSFER' | 'PAST_MIDNIGHT' | 'LONG_DAY';
 const priority: Record<Kind, number> = {
   OVERLAP: 0,
@@ -32,6 +45,12 @@ const priority: Record<Kind, number> = {
   LONG_DAY: 3,
 };
 
+function travelMode(value: string | undefined): TransferMode {
+  if (!value) return 'DRIVING';
+  return Object.hasOwn(TRANSFER_MODES, value)
+    ? (value as TransferMode)
+    : fail('VALIDATION_FAILED', 400);
+}
 function seconds(milliseconds: number) {
   const result = Math.round(milliseconds / 1000);
   if (result > MAX_INT32) return fail('RESOURCE_EXHAUSTED', 429);
@@ -53,6 +72,7 @@ export class PlanConflictsService {
   ): Promise<Required<TripV1.GetPlanConflictsResponse>> {
     const tripId = uuid(request.trip_id);
     const actor = uuid(request.actor_user_id);
+    const mode = travelMode(request.travel_mode);
     const checkBudget = () => {
       if (signal.aborted || deadline <= Date.now()) return fail('SERVICE_UNAVAILABLE', 503);
     };
@@ -84,10 +104,8 @@ export class PlanConflictsService {
       if (items.length >= MAX_WARNINGS) return fail('RESOURCE_EXHAUSTED', 429);
       items.push(item);
     };
-    const indices = new Map<string, number>();
-    const legs: TravelV1.TransferLeg[] = [];
+    const routes = new Map<string, Route>();
     const transfers: Transfer[] = [];
-    let checked = true;
     // Compare the whole timeline before grouping by local date. The second activity
     // can start on the next calendar day and still overlap the first one.
     for (const [i, visit] of visits.entries()) {
@@ -116,49 +134,36 @@ export class PlanConflictsService {
         });
       }
       const next = visits[i + 1];
+      if (!next) continue;
+      const gapMs = next.starts_at.getTime() - end;
+      // Overlaps are reported above, and staying at one place needs no transfer.
       if (
-        !next ||
-        !visit.selected_location_id ||
-        !next.selected_location_id ||
-        next.selected_location_id === visit.selected_location_id
+        gapMs < 0 ||
+        (visit.selected_location_id && visit.selected_location_id === next.selected_location_id)
       )
         continue;
-      const gapMs = next.starts_at.getTime() - end;
-      if (gapMs < 0 || gapMs >= MAX_GAP * 1000) continue;
+      const transfer: Transfer = { from: visit, to: next, gapMs };
+      transfers.push(transfer);
+      if (!visit.selected_location_id || !next.selected_location_id) {
+        transfer.reason = 'MISSING_LOCATION';
+        continue;
+      }
       if (
         visit.latitude == null ||
         visit.longitude == null ||
         next.latitude == null ||
         next.longitude == null
       ) {
-        checked = false;
+        transfer.reason = 'MISSING_COORDINATES';
         continue;
       }
-      const key = [visit.latitude, visit.longitude, next.latitude, next.longitude].join(',');
-      let index = indices.get(key);
-      if (index === undefined) {
-        if (legs.length === MAX_TRANSFERS) {
-          checked = false;
-          continue;
-        }
-        index = legs.length;
-        indices.set(key, index);
-        legs.push({
-          from: { latitude: visit.latitude, longitude: visit.longitude },
-          to: { latitude: next.latitude, longitude: next.longitude },
-        });
-      }
-      const gap = seconds(gapMs);
-      transfers.push({
-        index,
-        gap,
-        warning: {
-          kind: 'TIGHT_TRANSFER',
-          plan_date: next.plan_date,
-          activity_ids: [visit.id, next.id],
-          gap_seconds: gap,
-        },
-      });
+      const from = { latitude: visit.latitude, longitude: visit.longitude };
+      const to = { latitude: next.latitude, longitude: next.longitude };
+      const key = [from.latitude, from.longitude, to.latitude, to.longitude].join(',');
+      const route = routes.get(key) ?? { leg: { from, to }, transfers: [], speed: 0 };
+      routes.set(key, route);
+      route.transfers.push(transfer);
+      route.speed = Math.max(route.speed, straightLineKm(from, to) / Math.max(gapMs, 1000));
     }
     for (const [date, { planned, ids }] of days) {
       if (planned > LONG_DAY_MS)
@@ -171,25 +176,68 @@ export class PlanConflictsService {
     }
 
     checkBudget();
-    if (legs.length) {
+    // The legs that need the highest speed go first: they are the likeliest to be missed, and
+    // Travel answers in this order until its deadline.
+    const ranked = [...routes.values()].sort((a, b) => b.speed - a.speed);
+    const selected = ranked.slice(0, MAX_TRANSFERS);
+    for (const transfer of ranked.slice(MAX_TRANSFERS).flatMap((route) => route.transfers))
+      transfer.reason = transfer.gapMs >= LONG_GAP_MS ? 'LONG_GAP' : 'LEG_LIMIT';
+    if (selected.length) {
       const durations = await this.travel
-        .transferDurations(legs, correlation, deadline, signal)
+        .transferDurations(
+          selected.map((route) => route.leg),
+          correlation,
+          deadline,
+          signal,
+          mode,
+        )
         .catch(() => []);
       checkBudget();
-      if (durations.length !== legs.length) checked = false;
-      else
-        for (const { index, gap, warning } of transfers) {
-          const value = durations[index]?.duration_seconds;
-          if (value === undefined || !Number.isInteger(value) || value < 0 || value > MAX_INT32)
-            checked = false;
-          else if (value > gap) add({ ...warning, travel_seconds: value });
-        }
+      const complete = durations.length === selected.length;
+      for (const [index, route] of selected.entries()) {
+        const value = complete ? durations[index]?.duration_seconds : undefined;
+        const usable =
+          value !== undefined && Number.isInteger(value) && value >= 0 && value <= MAX_INT32;
+        for (const transfer of route.transfers)
+          if (usable) transfer.travelSeconds = value;
+          else transfer.reason = 'ROUTE_UNAVAILABLE';
+      }
+      // Back in timeline order, whatever order the routes were asked in.
+      for (const { from, to, gapMs, travelSeconds } of transfers) {
+        const gap = seconds(gapMs);
+        if (travelSeconds !== undefined && travelSeconds > gap)
+          add({
+            kind: 'TIGHT_TRANSFER',
+            plan_date: to.plan_date,
+            activity_ids: [from.id, to.id],
+            gap_seconds: gap,
+            travel_seconds: travelSeconds,
+          });
+      }
     }
+    const unchecked = transfers.filter((transfer) => transfer.reason);
     items.sort(
       (a, b) =>
         a.plan_date!.localeCompare(b.plan_date!) ||
         priority[a.kind as Kind] - priority[b.kind as Kind],
     );
-    return { plan_version: rows[0].plan_version, travel_checked: checked, items };
+    return {
+      plan_version: rows[0].plan_version,
+      travel_checked: !unchecked.length,
+      items,
+      travel_coverage: {
+        travel_mode: mode,
+        total_legs: transfers.length,
+        checked_legs: transfers.length - unchecked.length,
+        unchecked_legs: unchecked.length,
+        unchecked: unchecked.slice(0, MAX_UNCHECKED).map(({ from, to, gapMs, reason }) => ({
+          from_activity_id: from.id,
+          to_activity_id: to.id,
+          plan_date: to.plan_date,
+          gap_seconds: seconds(gapMs),
+          reason,
+        })),
+      },
+    };
   }
 }

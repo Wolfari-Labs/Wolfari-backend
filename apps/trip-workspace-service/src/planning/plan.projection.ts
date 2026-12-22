@@ -1,3 +1,4 @@
+import { dayAnchors, savedPlaceCategory, type DayAnchor } from '@wolfari/common';
 import { iso, type QueryClient } from '../trip-common';
 import { readEffectiveDresscode } from '../dresscode/v11-read-model';
 import type { EffectiveDresscode } from '../dresscode/effective-dresscode';
@@ -95,6 +96,7 @@ export type PlanView = PlanVersion & {
   packing_items: ReturnType<typeof projectPackingItem>[];
   permissions: { can_read: boolean; can_edit: boolean; can_complete: boolean };
   effective_dresscode?: Record<string, EffectiveDresscode>;
+  day_anchors?: DayAnchor[];
 };
 
 export const ACCESS_SQL = `SELECT t.id,t.start_at,t.end_at,t.timezone,t.plan_edit_policy,t.plan_version,
@@ -125,10 +127,39 @@ export function projectLocation(row: LocationRow, version: number) {
   return {
     ...row,
     planning_facts: savedPlanningFacts(row),
+    category: savedPlaceCategory(row.metadata.categories),
     fetched_at: time(row.fetched_at),
     metadata,
     plan_version: version,
   };
+}
+/** Which saved place stands for each trip day; a day without a known place stays empty. */
+export function projectDayAnchors(
+  trip: Pick<AccessRow, 'start_at' | 'end_at' | 'timezone'>,
+  lists: Pick<PlanView, 'activities' | 'selected_locations'>,
+): DayAnchor[] {
+  const instant = (value: string | null) => (value === null ? null : Date.parse(value));
+  const coordinate = (value: string | null) => (value === null ? null : Number(value));
+  return dayAnchors({
+    timezone: trip.timezone,
+    starts_at: Date.parse(iso(trip.start_at)),
+    ends_at: Date.parse(iso(trip.end_at)),
+    activities: lists.activities.map((row) => ({
+      id: row.id,
+      activity_type: row.activity_type,
+      selected_location_id: row.selected_location_id,
+      starts_at: instant(row.starts_at),
+      ends_at: instant(row.ends_at),
+      scheduled_date: row.scheduled_date,
+      position: row.position,
+    })),
+    locations: lists.selected_locations.map((row) => ({
+      id: row.id,
+      latitude: coordinate(row.latitude),
+      longitude: coordinate(row.longitude),
+      category: row.category,
+    })),
+  });
 }
 export function projectDressCode(row: DressCodeRow, version: number) {
   const { reference_image_key, ...publicRow } = row;

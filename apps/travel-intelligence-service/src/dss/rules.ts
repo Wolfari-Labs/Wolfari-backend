@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isPoiCategory, poiCategoryLabel } from '@wolfari/common';
 import { TripV1 } from '@wolfari/contracts/grpc';
 import type { DailyWeather } from '../weather.service';
 
@@ -7,7 +8,7 @@ import type { DailyWeather } from '../weather.service';
  * no network, no database. Every proposal names its rules and a reason a person can read.
  * Bump RULE_VERSION whenever a rule or a default threshold changes; Trip stores it per receipt.
  */
-export const RULE_VERSION = 'dss-2026.11.1';
+export const RULE_VERSION = 'dss-2026.12.1';
 /** Fixed by the SRS (FR-DS03): rain probability of 50% or more suggests rain gear. */
 export const RAIN_THRESHOLD = 0.5;
 export type Thresholds = { coldMaxC: number; uvMin: number; walkingPerDay: number };
@@ -34,6 +35,8 @@ export type Proposal = {
   reasons: string[];
   rule_ids: string[];
   warnings: string[];
+  /** Present when the item is only needed if this turns out to be true. */
+  condition?: string;
 };
 export type RuleInput = {
   plan: TripV1.PlanSnapshot;
@@ -43,8 +46,50 @@ export type RuleInput = {
   thresholds?: Partial<Thresholds>;
 };
 
-const WALKING = new Set(['WALKING', 'SIGHTSEEING']);
+/** Labels clients and older data use for the same activity. A label not listed here has no meaning. */
+const KIND_LABELS: Record<string, readonly string[]> = {
+  BEACH: ['BEACH'],
+  SWIMMING: ['SWIMMING', 'SWIM', 'BEACH_SWIMMING', 'WATER_SPORTS'],
+  WALKING: ['WALKING'],
+  SIGHTSEEING: ['SIGHTSEEING', 'VISIT'],
+  HIKING: ['HIKING', 'TREKKING', 'MOUNTAINEERING'],
+  TEMPLE: ['TEMPLE'],
+  CHURCH: ['CHURCH'],
+  OUTDOOR: ['OUTDOOR'],
+  ENTERTAINMENT: ['ENTERTAINMENT'],
+  OTHER: ['OTHER'],
+};
+const KINDS = new Map(
+  Object.entries(KIND_LABELS).flatMap(([kind, labels]) => labels.map((label) => [label, kind])),
+);
+export function activityKind(type: string | undefined): string | null {
+  return KINDS.get(type?.trim().toUpperCase() ?? '') ?? null;
+}
+const WALKING = new Set(['WALKING', 'SIGHTSEEING', 'HIKING']);
 const MODEST = new Set(['TEMPLE', 'CHURCH']);
+/** Kinds that say where the group goes, not whether anyone will swim. A meal or a walk does say. */
+const SWIM_UNSTATED = new Set(['OTHER', 'SIGHTSEEING', 'OUTDOOR', 'ENTERTAINMENT']);
+const SWIM_PLACES = new Set(['beach', 'water_park']);
+const WALKING_PLACES = new Set([
+  'museum',
+  'historic',
+  'attraction',
+  'viewpoint',
+  'park',
+  'temple',
+  'gallery',
+  'zoo',
+  'theme_park',
+  'old_quarter',
+  'craft_village',
+  'market',
+  'nature_area',
+  'walking_street',
+  'bridge',
+  'cave',
+  'waterfall',
+  'trailhead',
+]);
 
 /** Vietnamese-insensitive key: "Áo mưa" and "ao  mua" are the same item. */
 export function itemKey(name: string) {
@@ -102,8 +147,17 @@ export function recommend(input: RuleInput): { proposals: Proposal[]; warnings: 
     ? new Set(input.scope.activity_ids)
     : undefined;
   const dates = tripDates(plan).filter((d) => !onlyDate || d === onlyDate);
+  const placeOf = new Map((plan.selected_locations ?? []).map((l) => [l.id, l.category]));
   const activities = (plan.activities ?? [])
-    .map((a) => ({ a, date: localDate(a.starts_at, tz) ?? a.scheduled_date }))
+    .map((a) => {
+      const place = a.selected_location_id ? placeOf.get(a.selected_location_id) : undefined;
+      return {
+        a,
+        kind: activityKind(a.activity_type),
+        place: isPoiCategory(place) ? place : undefined,
+        date: localDate(a.starts_at, tz) ?? a.scheduled_date,
+      };
+    })
     .filter(
       ({ a, date }) =>
         (!onlyActivities || onlyActivities.has(a.id ?? '')) && (!onlyDate || date === onlyDate),
@@ -113,10 +167,19 @@ export function recommend(input: RuleInput): { proposals: Proposal[]; warnings: 
   if (missing.length) warnings.push('WEATHER_UNAVAILABLE');
 
   const packing = new Map<string, Proposal>();
-  const addItem = (name: string, category: string, rule: string, reason: string, unit?: string) => {
+  const addItem = (
+    name: string,
+    category: string,
+    rule: string,
+    reason: string,
+    unit?: string,
+    condition?: string,
+  ) => {
     const key = itemKey(name);
     const found = packing.get(key);
     if (found) {
+      // A definite need already covers a possible one.
+      if (condition && !found.condition) return;
       if (!found.rule_ids.includes(rule)) found.rule_ids.push(rule);
       if (!found.reasons.includes(reason)) found.reasons.push(reason);
       return;
@@ -128,6 +191,7 @@ export function recommend(input: RuleInput): { proposals: Proposal[]; warnings: 
       reasons: [reason],
       rule_ids: [rule],
       warnings: [],
+      ...(condition ? { condition } : {}),
     });
   };
 
@@ -157,13 +221,32 @@ export function recommend(input: RuleInput): { proposals: Proposal[]; warnings: 
         'chai',
       );
   }
-  // Activity rules.
-  for (const { a } of activities.filter(({ a }) => a.activity_type === 'BEACH'))
-    addItem('Đồ bơi', 'Quần áo', 'PK-BEACH', `Có hoạt động đi biển: ${a.title}`, 'bộ');
+  // Activity rules. What the group says it will do decides; the place only raises a possibility,
+  // so each definite rule runs before its conditional one.
+  for (const { a, kind } of activities)
+    if (kind === 'BEACH')
+      addItem('Đồ bơi', 'Quần áo', 'PK-BEACH', `Có hoạt động đi biển: ${a.title}`, 'bộ');
+    else if (kind === 'SWIMMING')
+      addItem('Đồ bơi', 'Quần áo', 'PK-SWIM', `Có hoạt động bơi: ${a.title}`, 'bộ');
+  for (const { a, kind, place } of activities)
+    if (kind && SWIM_UNSTATED.has(kind) && place && SWIM_PLACES.has(place))
+      addItem(
+        'Đồ bơi',
+        'Quần áo',
+        'PK-SWIM-MAYBE',
+        `Chỉ cần nếu nhóm xuống nước: ${a.title} (${poiCategoryLabel(place).toLowerCase()}), lịch chưa ghi có bơi`,
+        'bộ',
+        'Nhóm định xuống nước',
+      );
   const walkingByDay = new Map<string, number>();
-  for (const { a, date } of activities)
-    if (date && WALKING.has(a.activity_type ?? ''))
-      walkingByDay.set(date, (walkingByDay.get(date) ?? 0) + 1);
+  const maybeWalkingByDay = new Map<string, number>();
+  for (const { kind, place, date } of activities) {
+    if (!date || !kind) continue;
+    const walks = WALKING.has(kind);
+    if (walks) walkingByDay.set(date, (walkingByDay.get(date) ?? 0) + 1);
+    if (walks || (kind === 'OTHER' && place && WALKING_PLACES.has(place)))
+      maybeWalkingByDay.set(date, (maybeWalkingByDay.get(date) ?? 0) + 1);
+  }
   for (const [date, count] of [...walkingByDay].sort())
     if (count >= t.walkingPerDay)
       addItem(
@@ -172,6 +255,16 @@ export function recommend(input: RuleInput): { proposals: Proposal[]; warnings: 
         'PK-WALK',
         `Ngày ${dm(date)} có ${count} điểm đi bộ, tham quan`,
         'đôi',
+      );
+  for (const [date, count] of [...maybeWalkingByDay].sort())
+    if (count >= t.walkingPerDay)
+      addItem(
+        'Giày đi bộ thoải mái',
+        'Quần áo',
+        'PK-WALK-MAYBE',
+        `Chỉ cần nếu nhóm đi bộ nhiều: ngày ${dm(date)} có ${count} điểm thường phải đi bộ`,
+        'đôi',
+        'Nhóm đi bộ nhiều tại các điểm này',
       );
 
   // Items already on the list are still shown, flagged, and never bump a quantity.
@@ -215,8 +308,8 @@ export function recommend(input: RuleInput): { proposals: Proposal[]; warnings: 
         : [],
     });
   };
-  for (const { a, date } of activities) {
-    if (MODEST.has(a.activity_type ?? ''))
+  for (const { a, kind, place, date } of activities) {
+    if (kind && MODEST.has(kind))
       addDress(
         a,
         date,
@@ -225,7 +318,7 @@ export function recommend(input: RuleInput): { proposals: Proposal[]; warnings: 
         'Áo có tay, quần hoặc váy dài qua gối; tránh đồ hở vai.',
         `${a.title} là nơi tôn nghiêm`,
       );
-    if (a.activity_type === 'BEACH')
+    if (kind === 'BEACH' || (kind === 'SWIMMING' && place === 'beach'))
       addDress(
         a,
         date,
@@ -235,7 +328,7 @@ export function recommend(input: RuleInput): { proposals: Proposal[]; warnings: 
         `${a.title} là hoạt động ở biển`,
       );
     const w = date ? weather.get(date) : undefined;
-    if (a.activity_type === 'OUTDOOR' && w?.uv_index !== undefined && w.uv_index >= t.uvMin)
+    if (kind === 'OUTDOOR' && w?.uv_index !== undefined && w.uv_index >= t.uvMin)
       addDress(
         a,
         date,

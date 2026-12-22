@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
+import { dayAnchors } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { TravelV1, TripV1 } from '@wolfari/contracts/grpc';
 import { createHash } from 'node:crypto';
 import {
   DEFAULT_THRESHOLDS,
-  localDate,
   recommend,
   RULE_VERSION,
   tripDates,
@@ -41,34 +41,41 @@ export function thresholdsFrom(config: unknown): Thresholds {
 }
 
 /**
- * The point whose forecast stands for each day: the first stop that day with coordinates,
- * else the trip's first selected location. Days without any point have no weather.
+ * The point whose forecast stands for each day, by the same rule as the Plan's day_anchors.
+ * A day without a known place has no weather; another day's city is never used in its stead.
  */
 export function dayPoints(plan: TripV1.PlanSnapshot) {
-  const tz = plan.timezone || 'Asia/Ho_Chi_Minh';
-  const located = new Map(
-    (plan.selected_locations ?? [])
-      .filter((l) => l.id && l.coordinates)
-      .map((l) => [l.id!, l.coordinates!] as const),
-  );
-  const fallback = [...located.values()][0];
-  const ordered = [...(plan.activities ?? [])].sort(
-    (a, b) =>
-      Number(a.starts_at?.seconds ?? 0) - Number(b.starts_at?.seconds ?? 0) ||
-      (a.position ?? 0) - (b.position ?? 0),
-  );
   const out = new Map<string, { latitude: number; longitude: number }>();
-  for (const date of tripDates(plan)) {
-    const first = ordered.find(
-      (a) =>
-        (localDate(a.starts_at, tz) ?? a.scheduled_date) === date &&
-        a.selected_location_id &&
-        located.has(a.selected_location_id),
-    );
-    const c = first ? located.get(first.selected_location_id!) : fallback;
-    if (!c) continue;
+  const millis = (ts: { seconds?: string | number } | undefined) =>
+    ts?.seconds ? Number(ts.seconds) * 1000 : null;
+  const starts_at = millis(plan.start_at);
+  if (starts_at === null) return out;
+  const locations = new Map((plan.selected_locations ?? []).map((l) => [l.id ?? '', l]));
+  const anchors = dayAnchors({
+    timezone: plan.timezone || 'Asia/Ho_Chi_Minh',
+    starts_at,
+    ends_at: millis(plan.end_at) ?? starts_at,
+    activities: (plan.activities ?? []).map((a) => ({
+      id: a.id ?? '',
+      activity_type: a.activity_type ?? '',
+      selected_location_id: a.selected_location_id ?? null,
+      starts_at: millis(a.starts_at),
+      ends_at: millis(a.ends_at),
+      scheduled_date: a.scheduled_date ?? null,
+      position: a.position ?? 0,
+    })),
+    locations: [...locations].map(([id, l]) => ({
+      id,
+      latitude: l.coordinates?.latitude ?? null,
+      longitude: l.coordinates?.longitude ?? null,
+      category: l.category ?? null,
+    })),
+  });
+  for (const { plan_date, selected_location_id } of anchors) {
+    const point = selected_location_id && locations.get(selected_location_id)?.coordinates;
+    if (!point) continue;
     try {
-      out.set(date, normalizePoint(c));
+      out.set(plan_date, normalizePoint(point));
     } catch {
       /* outside Vietnam: no forecast for that day */
     }
@@ -101,6 +108,7 @@ function toProto(p: Proposal): TravelV1.ProposalItem {
     reason: p.reasons.join('\n'),
     rule_ids: p.rule_ids,
     warnings: p.warnings,
+    ...(p.condition ? { condition: p.condition } : {}),
   };
 }
 
@@ -162,6 +170,12 @@ export class RecommendationService {
 
     const result = recommend({ plan, weather, type, scope, thresholds });
     const warnings = [...result.warnings];
+    if (
+      tripDates(plan).some(
+        (d) => (!scope.date || d === scope.date) && inForecastRange(d, now) && !points.has(d),
+      )
+    )
+      warnings.push('DAY_LOCATION_UNKNOWN');
     // Days past the 16-day window get no weather rules; say so rather than guess.
     if (tripDates(plan).some((d) => !inForecastRange(d, now)))
       warnings.push('FORECAST_OUT_OF_RANGE');

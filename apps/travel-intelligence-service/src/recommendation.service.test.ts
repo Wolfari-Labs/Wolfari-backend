@@ -69,6 +69,23 @@ describe('weather points', () => {
     ]));
 });
 
+describe('days without a known place', () => {
+  const hue = {
+    ...plan,
+    activities: [
+      plan.activities![0]!,
+      { ...plan.activities![1]!, title: 'Huế', selected_location_id: undefined },
+    ],
+  };
+  it('never uses the forecast of another city for them', () =>
+    expect([...dayPoints(hue).keys()]).toEqual(['2026-11-26']));
+  it('says so instead of guessing', async () => {
+    const res = await make().svc.recommend({ plan: hue, type: 'PACKING' }, now);
+    expect(res.warnings).toEqual(['WEATHER_UNAVAILABLE', 'DAY_LOCATION_UNKNOWN']);
+    expect(res.proposal?.[0]?.reason).toBe('Ngày 26/11 khả năng mưa 70%');
+  });
+});
+
 describe('thresholds', () => {
   it('falls back to SRS defaults for missing or absurd values', () =>
     expect(thresholdsFrom({ coldMaxC: 15, uvMin: 'x', walkingPerDay: 99 })).toEqual({
@@ -100,6 +117,22 @@ describe('RecommendationService', () => {
     expect(res.provider_sources?.[0]).toMatchObject({
       provider: 'OPEN_METEO',
       status: TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS,
+    });
+  });
+  it('carries the condition of an item that is only possibly needed', async () => {
+    const res = await make().svc.recommend(
+      {
+        plan: {
+          ...plan,
+          selected_locations: [{ ...plan.selected_locations![0]!, category: 'beach' }],
+          activities: [{ ...plan.activities![0]!, title: 'Ăn tối', activity_type: 'OTHER' }],
+        },
+        type: 'PACKING',
+      },
+      now,
+    );
+    expect(res.proposal?.find((p) => p.packing_item?.name === 'Đồ bơi')).toMatchObject({
+      condition: 'Nhóm định xuống nước',
     });
   });
   it('changes the hash when the weather changes, so a stale preview is detectable', async () => {

@@ -1347,6 +1347,10 @@
             },
             "additionalProperties": false
           },
+          "category": {
+            "type": "string",
+            "description": "Wolfari POI taxonomy code of the saved place, such as beach or restaurant. Absent when the place type is unknown or ambiguous."
+          },
           "planning_facts": {
             "type": "object",
             "description": "Versioned planning facts from the selected location, including per-field origin, status and source evidence."

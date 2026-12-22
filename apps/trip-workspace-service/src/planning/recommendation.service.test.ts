@@ -178,6 +178,15 @@ const apply = {
 };
 
 describe('storedItems', () => {
+  it('keeps the condition of an item that is only possibly needed', () => {
+    const swim = { id: 'a1', packing_item: { name: 'Đồ bơi', quantity: '1' }, reason: 'r' };
+    const [conditional, definite] = storedItems(
+      [{ ...swim, condition: ' Nhóm định xuống nước ' }, swim] as TravelV1.ProposalItem[],
+      new Set(),
+    );
+    expect(conditional).toMatchObject({ condition: 'Nhóm định xuống nước' });
+    expect(definite).not.toHaveProperty('condition');
+  });
   it('keeps only well-formed proposals for activities that exist', () => {
     const out = storedItems(
       [

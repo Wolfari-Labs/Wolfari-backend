@@ -125,7 +125,7 @@ message SearchPlacesResponse {
   repeated Place data = 1;
   ProviderMetadata meta = 2;
 }
-// Trip supplies at most 40 distinct directed driving legs from an authorized snapshot.
+// Trip supplies at most 40 distinct directed legs from an authorized snapshot, most urgent first.
 message TransferLeg {
   wolfari.common.v1.Coordinate from = 1;
   wolfari.common.v1.Coordinate to = 2;
@@ -133,8 +133,14 @@ message TransferLeg {
 message TransferDuration {
   optional int32 duration_seconds = 1; // Omitted for an unavailable route, distinct from zero.
 }
-message GetTransferDurationsRequest { repeated TransferLeg legs = 1; }
-message GetTransferDurationsResponse { repeated TransferDuration durations = 1; } // Request order.
+message GetTransferDurationsRequest {
+  repeated TransferLeg legs = 1;
+  RouteMode mode = 2; // UNSPECIFIED means DRIVING.
+}
+message GetTransferDurationsResponse {
+  repeated TransferDuration durations = 1; // Request order.
+  RouteMode mode = 2; // The profile that answered. Absent from servers that only know DRIVING.
+}
 message GetRouteRequest {
   repeated wolfari.common.v1.Coordinate coordinates = 1;
   RouteMode mode = 2;
@@ -184,6 +190,7 @@ message ProposalItem {
   string reason = 5;
   repeated string rule_ids = 6;
   repeated string warnings = 7; // e.g. ALREADY_IN_PLAN: shown, never applied silently.
+  optional string condition = 8; // Set when the item is only needed under this condition.
 }
 message GetRecommendationResponse {
   repeated ProposalItem proposal = 1;
