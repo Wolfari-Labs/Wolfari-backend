@@ -1,6 +1,6 @@
 {
  "version": "2026-12-23",
- "note": "Phrases are matched as whole words on the lower-case name with accents kept. The accent-free spelling of a phrase is also accepted unless it is in accented_only. First matching rule wins, top to bottom. EXCLUDED needs a name that states the business itself; anything weaker is REVIEW.",
+ "note": "Phrases are matched as whole words on the lower-case name with accents kept. The accent-free spelling of a phrase is also accepted unless it is in accented_only. First matching rule wins, top to bottom. EXCLUDED needs a name that states the business itself; anything weaker is REVIEW. worship_needs_evidence: a worship record without a photo, identifier, golden tier or hand decision is EXCLUDED, even when its name has a protected word.",
  "accented_only": [
   "am",
   "bia",
@@ -1736,6 +1736,32 @@
    "hàng thông",
    "ký ức hội an",
    "dã ngoại"
+  ]
+ },
+ "worship_needs_evidence": {
+  "categories": [
+   "temple"
+  ],
+  "starts": [
+   "chùa",
+   "đền",
+   "đình",
+   "miếu",
+   "miễu",
+   "nhà thờ",
+   "giáo xứ",
+   "giáo họ",
+   "thánh thất",
+   "tịnh xá",
+   "tịnh thất",
+   "thiền viện",
+   "tu viện",
+   "tổ đình",
+   "đan viện",
+   "hội thánh",
+   "điện thờ",
+   "điện mẫu",
+   "niệm phật đường"
   ]
  }
 }

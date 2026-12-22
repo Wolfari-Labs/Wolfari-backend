@@ -24,6 +24,8 @@ export function compileRules(config) {
     })),
     subjectCategories: new Set(config.review_without_subject.categories),
     subjects: matcher(config.review_without_subject.subjects, 'any'),
+    worshipCategories: new Set(config.worship_needs_evidence.categories),
+    worshipNames: matcher(config.worship_needs_evidence.starts, 'start'),
   };
 }
 
@@ -57,6 +59,10 @@ export function decide(row, compiled) {
   const headed = compiled.starts.test(name);
   const heritage = compiled.contains.test(name);
   const subject = headed || heritage || compiled.subjects.test(name.replace(LOCALITIES, '')) || !/\p{Script=Latin}/u.test(name);
+  // Vietnam has a pagoda, communal house or parish in almost every village. One without a photo,
+  // an identifier or a hand decision is not offered while exploring; it is still found by name.
+  const worship = !evidence.length && (compiled.worshipCategories.has(row.category) || compiled.worshipNames.test(name))
+    ? decision('EXCLUDED', 'UNKNOWN', ['worship_without_evidence'], 'worship_without_evidence', { category: row.category }) : null;
   const found = firstRule(row, name, compiled, { headed, heritage, subject });
   if (found) {
     const { rule, hit } = found;
@@ -68,12 +74,14 @@ export function decide(row, compiled) {
     const matched = { matched: hit, ...(weak.length ? { protected_by: weak } : {}) };
     if (rule.status === 'EXCLUDED' && !weak.length)
       return decision('EXCLUDED', rule.role, [rule.name], rule.name, matched);
+    if (worship) return worship;
     return decision('REVIEW', rule.role, [rule.name, ...(weak.length ? ['conflicting_evidence'] : [])], rule.name, matched);
   }
   if (evidence.length)
     return row.coord_pileup
       ? decision('REVIEW', 'DESTINATION', ['coord_pileup', 'conflicting_evidence'], 'coord_pileup', { evidence })
       : decision('ELIGIBLE', 'DESTINATION', evidence, 'destination_evidence', { evidence });
+  if (worship) return worship;
   if (compiled.subjectCategories.has(row.category) && !subject)
     return decision('REVIEW', 'UNKNOWN', ['no_destination_word'], 'no_destination_word', { category: row.category });
   return null;

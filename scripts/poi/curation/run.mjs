@@ -21,7 +21,7 @@ import { root } from '../../config.mjs';
 import { safeError } from '../../migrations.mjs';
 import { parseCsv, serializeCsv } from '../csv.mjs';
 import { DEFAULT_ENV, connectTravel, travelUrl } from '../poi-db.mjs';
-import { buildRelease, contentHash, releaseCounts, releaseProblems } from './entities.mjs';
+import { buildRelease, contentHash, currentReviews, releaseCounts, releaseProblems } from './entities.mjs';
 import { AUDIT_COUNTS, buildQueues, queueCounts } from './queues.mjs';
 import { assertSnapshot, loadRelease, storedProblems, switchRelease } from './release.mjs';
 import { coverage, indexRelease, landmarkReport, mapReport, sample } from './report.mjs';
@@ -41,13 +41,13 @@ const { values: args, positionals } = parseArgs({
 });
 const DATA = resolve(root, 'data/poi/curation');
 const WORK = resolve(root, '.local/poi/curation');
-const FILES = ['rules.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv'];
+const FILES = ['rules.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'];
 const PARTS = ['curation', 'entities', 'members'];
 
 const csv = async (name) => parseCsv(await readFile(resolve(DATA, name), 'utf8')).records;
 async function decisionFiles() {
-  const [entities, members, pairs, roles] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv'].map(csv));
-  return { rules: JSON.parse(await readFile(resolve(DATA, 'rules.json'), 'utf8')), entities, members, pairs, roles };
+  const [entities, members, pairs, roles, reviewed] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'].map(csv));
+  return { rules: JSON.parse(await readFile(resolve(DATA, 'rules.json'), 'utf8')), entities, members, pairs, roles, reviewed };
 }
 const inputHashes = async () => Object.fromEntries(await Promise.all(FILES.map(async (name) => [name, await sha256File(resolve(DATA, name))])));
 
@@ -100,7 +100,9 @@ async function candidates(client) {
 async function build(client) {
   const inputs = await activeInputs(client);
   const rows = await readRows(client, inputs);
-  const release = buildRelease(rows, await decisionFiles());
+  const files = await decisionFiles();
+  const release = buildRelease(rows, files);
+  const stale = files.reviewed.length - currentReviews(rows, files.reviewed).length;
   const problems = releaseProblems(release, rows);
   if (problems.length) throw new Error(`Release không đạt:\n${problems.slice(0, 20).join('\n')}`);
   const hash = contentHash(release);
@@ -108,7 +110,7 @@ async function build(client) {
   const id = `cur-${inputs.snapshot.id.slice(0, 8)}-${hash.slice(0, 12)}`;
   const manifest = {
     kind: 'poi-curation-v1', release: id, snapshot: inputs.snapshot, media_batch: inputs.batch,
-    tourism_records: rows.length, inputs: await inputHashes(), counts: releaseCounts(release), content_sha256: hash,
+    tourism_records: rows.length, inputs: await inputHashes(), counts: releaseCounts(release), stale_reviews: stale, content_sha256: hash,
   };
   await writeAll(resolve(WORK, id), {
     'manifest.json': `${JSON.stringify(manifest, null, 1)}\n`,

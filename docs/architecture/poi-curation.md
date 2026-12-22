@@ -15,6 +15,7 @@ Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu t
 | --- | --- |
 | `rules.json` | Cụm từ và danh mục theo từng quy tắc, danh sách bảo vệ, từ chỉ điểm đến |
 | `roles.csv` | Quyết định vai trò theo từng mã |
+| `reviewed.csv` | Các mã đã đọc tên và kết luận không phải điểm đến, trùng hoặc ghim lệch; luôn là `EXCLUDED` |
 | `entities.csv`, `members.csv` | Thực thể, mã chính, tên thường gọi, quan hệ của từng mã |
 | `pairs.csv` | Cặp đã xem và giữ riêng (`KEEP_SEPARATE`) hoặc chưa kết luận (`UNSURE`) |
 | `landmarks.csv` | 34 cụm tên của báo cáo kiểm tra §8.2, chỉ dùng để đo |
@@ -27,9 +28,10 @@ Kết quả hàng loạt không commit. `build` dựng lại đúng cùng nội 
 
 - So khớp trên tên còn dấu (chùa ≠ chữa, thác ≠ thạc). Dạng không dấu chỉ dùng khi không trùng từ khác.
 - Quy tắc chỉ loại khi tên nói rõ nhà ở, cửa hàng, dịch vụ hoặc quảng cáo. Mã golden, có ảnh đã duyệt, có định danh ngoài hoặc có tên di tích, bảo tàng, chùa… thì tối đa bị chuyển sang `REVIEW`.
-- Thứ tự ưu tiên: quyết định tay, rồi thực thể, rồi quy tắc. Các mã `SAME` luôn cùng trạng thái.
+- Nơi thờ tự (nhóm `temple`, hoặc tên bắt đầu bằng chùa, đền, đình, nhà thờ…) cần bằng chứng mới được đề xuất: ảnh đã duyệt, định danh ngoài, golden hoặc quyết định tay. Thiếu bằng chứng thì `EXCLUDED` (`worship_without_evidence`), kể cả khi tên có chữ "di tích"; vẫn tìm được bằng tên. Nơi nổi tiếng mà thiếu ảnh phải được thêm vào `roles.csv`.
+- Thứ tự ưu tiên: `roles.csv`, rồi thực thể, rồi `reviewed.csv`, rồi quy tắc. Các mã `SAME` luôn cùng trạng thái.
 - Không tự gộp theo tên hay khoảng cách. Mỗi thành viên có lý do và bằng chứng riêng.
-- Tên của mã trong CSV phải khớp snapshot; nếu nguồn đổi tên, `build` dừng và yêu cầu duyệt lại dòng đó.
+- Tên của mã trong CSV phải khớp snapshot; nếu nguồn đổi tên, `build` dừng và yêu cầu duyệt lại dòng đó. Riêng `reviewed.csv`: dòng đã cũ bị bỏ qua, mã đó quay về quy tắc, và số dòng cũ nằm ở `stale_reviews` trong manifest.
 
 ## Lệnh
 
@@ -47,7 +49,27 @@ corepack pnpm poi:curation rollback --to <release>|none
 
 Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs`.
 
-## Số đo ngày 2026-12-23
+## Duyệt hết hàng đợi REVIEW và giảm nơi thờ tự (2026-12-23)
+
+Release đang dùng trên DB dev: `cur-9a427a15-94dfc44bff69`. Bản trước: `cur-9a427a15-1d525d2be819`.
+
+| | Trước | Sau |
+| --- | ---: | ---: |
+| `ELIGIBLE` | 1.727 | 1.779 |
+| `REVIEW` | 13.064 | 50 |
+| `EXCLUDED` | 6.744 | 37.702 |
+| Chưa có quyết định | 28.940 | 10.944 |
+| Mã hiện khi khám phá | 43.731 | 12.773 |
+| – trong đó là nơi thờ tự | 19.646 (45%) | 685 (5%) |
+| Nơi thờ tự trong `ELIGIBLE` | 603 (35%) | 539 (30%) |
+
+- Toàn bộ 13.064 tên `REVIEW` đã được đọc. 50 mã còn lại là nơi có thể đón khách nhưng chưa đủ dữ liệu, hoặc địa danh nổi tiếng bị ghim lệch.
+- Nơi thờ tự nổi tiếng nhưng thiếu ảnh được giữ bằng tay. Vị trí được so giữa các bản ghi cùng tên trong snapshot; chưa đối chiếu được với nguồn bản đồ bên ngoài.
+- Đọc mẫu sau khi dựng: 300 mã `worship_without_evidence` có 1 ca có thể tranh luận (chùa Thiền Tôn, Huế); 250 mã `read_not_a_destination` không có ca sai rõ. Người đọc mẫu cũng là mô hình đã duyệt, nên đây không phải kiểm tra độc lập.
+- Cái giá: trong 740 ô 0,02°, số vị trí trống tăng từ 179 lên 3.403 trên 7.400. Chia lưới 0,1°, 569 trong 2.087 ô có bản ghi không còn mã nào để khám phá (trước là 7), chủ yếu ở nông thôn.
+- 10.944 mã chưa có quyết định chưa được đọc trong lần này; còn nhiều cầu, chợ và công viên khu dân cư.
+
+## Số đo của release trước (`cur-9a427a15-1d525d2be819`, 2026-12-23)
 
 Release `cur-9a427a15-1d525d2be819`: 1.727 `ELIGIBLE`, 13.064 `REVIEW`, 6.744 `EXCLUDED`; 283 thực thể, 722 thành viên. Bốn hàng đợi khớp báo cáo kiểm tra: 4.728 / 351 / 768 / 10, hợp lại 5.672.
 
@@ -75,6 +97,6 @@ Giữa hai vòng, việc đọc thêm các nhóm từ dễ nhầm còn phát hi�
 ## Giới hạn
 
 - Đây là lần duyệt của mô hình trên tên, metadata và ảnh, **chưa phải nghiệm thu §10** của báo cáo kiểm tra. Nghiệm thu cần người duyệt độc lập. Với 0 lỗi trên 300, cận trên 95% của tỷ lệ sai vẫn khoảng 1%.
-- `REVIEW` là hàng đợi, không phải kết luận. Đa số là tên không nói rõ là gì (tên người, tên xã, tên tòa nhà).
-- Ghim đặt sai vị trí chỉ được chuyển sang `REVIEW` (`misplaced_pin`); tọa độ chưa được sửa. Mã dồn chung một tọa độ cũng ở `REVIEW` dù có ảnh.
-- Độ phủ dữ liệu trên 50.475 mã: thời lượng 49, tên khác 29, tọa độ đã xác minh 49, giờ mở cửa 0, ảnh 1.613. Trong 1.727 mã `ELIGIBLE`: 49, 29, 49, 0 và 1.584. Thời lượng, tên khác và tọa độ xác minh đều chỉ có ở Đà Nẵng. Công cụ không điền thay dữ liệu thiếu.
+- `REVIEW` là hàng đợi, không phải kết luận. Snapshot mới có thể sinh thêm mã vào đây.
+- Ghim đặt sai vị trí bị loại khi đã có bản ghi khác đúng chỗ, còn lại ở `REVIEW` (`misplaced_pin`); tọa độ chưa được sửa. Mã dồn chung một tọa độ cũng ở `REVIEW` dù có ảnh.
+- Độ phủ dữ liệu trên 50.475 mã: thời lượng 49, tên khác 29, tọa độ đã xác minh 49, giờ mở cửa 0, ảnh 1.613. Trong 1.727 mã `ELIGIBLE` của release trước: 49, 29, 49, 0 và 1.584. Thời lượng, tên khác và tọa độ xác minh đều chỉ có ở Đà Nẵng. Công cụ không điền thay dữ liệu thiếu.

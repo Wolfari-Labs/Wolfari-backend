@@ -27,8 +27,8 @@ const hero = { photos: [{ role: 'hero' }] };
 
 test('accents separate words that folding would merge', () => {
   assert.equal(accented('Thuỷ Tạ – TOÀ nhà'), 'thủy tạ tòa nhà');
-  assert.equal(status('Chùa Láng', 'temple'), null);
-  assert.equal(status('Chữa Nám Đông Y', 'temple'), 'EXCLUDED');
+  assert.equal(status('Chùa Láng', 'attraction', hero), 'ELIGIBLE');
+  assert.equal(status('Chữa Nám Đông Y', 'historic'), 'EXCLUDED');
   assert.equal(status('Thác Bạc', 'nature_area'), null);
   assert.notEqual(status('Phong Nha', 'nature_area'), 'REVIEW', 'phong is not phòng');
 });
@@ -60,6 +60,29 @@ test('golden, photo and identifier evidence is never excluded by a rule', () => 
   assert.equal(status('Chung cư 42 Nguyễn Huệ', 'historic', { tier: 1 }), 'ELIGIBLE');
   assert.equal(status('Hồ Tây', 'nature_area', hero), 'ELIGIBLE');
   assert.equal(status('Hồ Tây', 'nature_area', { ...hero, coord_pileup: true }), 'REVIEW');
+});
+
+test('worship places need evidence to be offered', () => {
+  const reason = (name, category, extra) => decide(row(name, category, extra), compiled)?.reasons[0];
+  for (const [name, category] of [['Chùa Quan Âm', 'temple'], ['Phúc Linh Điện', 'temple'], ['Đình làng Hải Bối', 'historic'],
+    ['Đền Tân La Di Tích Lịch Sử Văn Hóa', 'historic'], ['Giáo xứ Xuân Đài', 'attraction']])
+    assert.equal(reason(name, category), 'worship_without_evidence', name);
+  assert.equal(status('Chùa Quan Âm', 'temple', hero), 'ELIGIBLE');
+  assert.equal(status('Chùa Quan Âm', 'temple', { links: { wikidata: ['Q1'] } }), 'ELIGIBLE');
+  for (const [name, category] of [['Vũng Chùa - Đảo Yến', 'historic'], ['Núi Chứa Chan', 'nature_area'], ['Hồ chứa nước Ngàn Trươi', 'nature_area']])
+    assert.equal(status(name, category), null, name);
+});
+
+test('a reviewed row leaves out one record until its name changes', () => {
+  const [a, b] = [row('575 Kim Mã'), row('Nhà của Huy')];
+  const item = (record, name = record.name_vi) => ({ wolfari_key: record.key, catalogue_name: name, reason: 'read_not_a_destination', decided_by: BY });
+  const release = buildRelease([a, b], { ...empty, reviewed: [item(a), item(b, 'Tên cũ')] });
+  const [first, second] = release.curation;
+  assert.deepEqual([first.explore_status, first.method, first.reasons], ['EXCLUDED', 'hand_review', ['read_not_a_destination']]);
+  assert.deepEqual([second.explore_status, second.method], ['REVIEW', 'rule']);
+  assert.throws(() => buildRelease([a], { ...empty, reviewed: [item(a), item(a)] }), /quyết định khác/);
+  const golden = row('Hồ Tây', 'nature_area', { tier: 1 });
+  assert.throws(() => buildRelease([golden], { ...empty, reviewed: [item(golden)] }), /golden/);
 });
 
 test('queues only propose near names; number differences stay visible to the reviewer', () => {
@@ -131,10 +154,12 @@ test('samples depend only on the seed', () => {
 
 test('committed decision files are complete and honest about who decided', async () => {
   const read = async (name) => parseCsv(await readFile(resolve(DATA, name), 'utf8')).records;
-  const [entities, members, pairs, roles] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv'].map(read));
+  const [entities, members, pairs, roles, reviewed] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'].map(read));
   const ids = new Set(entities.map((item) => item.entity_id));
   assert.equal(ids.size, entities.length);
   assert.equal(new Set(members.map((item) => item.wolfari_key)).size, members.length);
   for (const item of members) assert.ok(ids.has(item.entity_id) && item.reason && item.evidence, item.wolfari_key);
-  for (const item of [...members, ...pairs, ...roles]) assert.match(item.decided_by, /^(model-review|person):\d{4}-\d{2}-\d{2}$/);
+  const decided = [...roles, ...reviewed].map((item) => item.wolfari_key);
+  assert.equal(new Set(decided).size, decided.length);
+  for (const item of [...members, ...pairs, ...roles, ...reviewed]) assert.match(item.decided_by, /^(model-review|person):\d{4}-\d{2}-\d{2}$/);
 });

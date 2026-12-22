@@ -17,9 +17,16 @@ function reviewedOn(record, where) {
   return `${date}T00:00:00.000Z`;
 }
 
+/** Rows of reviewed.csv that still describe a record of this snapshot; the others need reading again. */
+export function currentReviews(rows, reviewed) {
+  const names = new Map(rows.map((row) => [row.key, row.name_vi]));
+  return reviewed.filter((item) => names.get(item.wolfari_key) === item.catalogue_name);
+}
+
 /**
- * Builds a release. `files` holds the parsed decision files: rules, entities, members, pairs, roles.
- * Precedence for one record: hand role, then its entity's canonical record, then the rules.
+ * Builds a release. `files` holds the parsed decision files: rules, entities, members, pairs, roles, reviewed.
+ * Precedence for one record: hand role, then its entity's canonical record, then a read-and-left-out
+ * row of reviewed.csv, then the rules. A stale reviewed row is ignored, so the rules decide again.
  */
 export function buildRelease(rows, files) {
   const byKey = new Map(rows.map((row) => [row.key, row]));
@@ -51,6 +58,21 @@ export function buildRelease(rows, files) {
       explore_status: role.explore_status, role: role.role, reasons: [role.reason], method: 'hand_review',
       evidence: { note: role.note, ...(automatic ? { rule_decision: `${automatic.explore_status} ${automatic.reasons[0]}` } : {}) },
       decided_by: role.decided_by, decided_at: reviewedOn(role, 'roles.csv'),
+    });
+  }
+
+  const read = new Set();
+  for (const item of currentReviews(rows, files.reviewed ?? [])) {
+    const row = byKey.get(item.wolfari_key);
+    if (hand.has(row.key) || read.has(row.key)) throw new Error(`reviewed.csv: ${row.key} đã có quyết định khác.`);
+    if (!item.reason) throw new Error(`reviewed.csv: ${row.key} thiếu lý do.`);
+    if (row.tier <= 3) throw new Error(`reviewed.csv: ${row.key} là điểm golden, không được loại.`);
+    read.add(row.key);
+    const automatic = decisions.get(row.key);
+    decisions.set(row.key, {
+      explore_status: 'EXCLUDED', role: automatic?.role ?? 'UNKNOWN', reasons: [item.reason], method: 'hand_review',
+      evidence: automatic ? { rule_decision: `${automatic.explore_status} ${automatic.reasons[0]}` } : {},
+      decided_by: item.decided_by, decided_at: reviewedOn(item, 'reviewed.csv'),
     });
   }
 
