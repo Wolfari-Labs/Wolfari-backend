@@ -14,7 +14,7 @@ const failure = () => new Error('FINANCE_OUTBOX_PUBLISH_FAILED');
 @Injectable()
 export class FinanceOutboxPublisher {
   private session?: Session;
-  private running?: Promise<void>;
+  private running?: Promise<unknown>;
   private stopped = false;
   constructor(private readonly config: ConfigService) {}
 
@@ -22,10 +22,18 @@ export class FinanceOutboxPublisher {
     return Boolean(this.session?.channel && !this.session.abort.signal.aborted);
   }
 
+  ensureConnected(): Promise<void> {
+    return this.exclusive(() => this.broker());
+  }
+
   async publish(value: FinanceEvent): Promise<void> {
     const event = validateFinanceEvent(value);
+    return this.exclusive(() => this.send(event));
+  }
+
+  private async exclusive(start: () => Promise<unknown>): Promise<void> {
     if (this.stopped || this.running) throw failure();
-    const running = this.send(event);
+    const running = start();
     this.running = running;
     try {
       await running;
