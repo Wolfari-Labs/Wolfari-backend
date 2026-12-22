@@ -253,7 +253,7 @@ async function members(http, title, root) {
       cmtype: root ? 'subcat|file' : 'file',
       cmlimit: root ? '500' : '80',
     },
-    { max: root ? 4 : 1, gapMs: 3300 },
+    { max: root ? 4 : 10, gapMs: 3300 },
   );
   const entries = pages.flatMap((page) => {
     if (!Array.isArray(page.query?.categorymembers)) throw new Error('Invalid Commons response');

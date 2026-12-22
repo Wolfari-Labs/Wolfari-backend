@@ -185,3 +185,39 @@ export function photoNames(poi) {
   }
   return [...names];
 }
+
+// A district suffix is useful for disambiguation in the catalogue. An adjacent named
+// photograph may omit it. Only use the shortened expression with independent GPS evidence.
+export function localPhotoNames(poi) {
+  const names = new Set(photoNames(poi));
+  if (poi.coord_pileup) return [...names];
+  for (const value of [poi.name_vi, poi.name_en].filter(Boolean)) {
+    const [first, ...tail] = value
+      .normalize('NFC')
+      .split(/\s*[,–—()]\s*|\s+-\s+/)
+      .filter(Boolean);
+    if (!first || !tail.length || tail.length > 4) continue;
+    const type = typedName(first, poi);
+    if (!type || !type.feature.categories.has(poi.category) || !proper(type.name)) continue;
+    if (fold(first).split(' ').length < 3) continue;
+    const qualifiers = tail.map(fold);
+    const local = regions[poi.province_code] ?? [];
+    if (
+      !qualifiers.some(
+        (q) =>
+          local.includes(q.replace(/^(?:tp|thanh pho|tinh) /, '')) ||
+          /^(?:quan|phuong|huyen|xa|thi tran|district|ward|q) /.test(q),
+      )
+    )
+      continue;
+    if (
+      qualifiers.some((q) =>
+        /\b(?:nha hang|hotel|khach san|shop|cafe|homestay|bai do xe|resort)\b/.test(q),
+      )
+    )
+      continue;
+    for (const name of photoNames({ ...poi, name_vi: first, name_en: null, aliases: [] }))
+      names.add(name);
+  }
+  return [...names];
+}

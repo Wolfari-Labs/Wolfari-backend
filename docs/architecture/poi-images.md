@@ -2,6 +2,22 @@
 
 Chiến lược gốc: bản "Chiến lược bổ sung ảnh cho dataset POI Wolfari (toàn quốc)" ngày 21/11/2026. Tài liệu này ghi phần **đã triển khai** (pha 0 pilot + pha 1 nền tảng), các quyết định đã chọn, chỗ khác với chiến lược và việc còn lại.
 
+## Chạy local cho sáu vùng DSS
+
+Đợt mở rộng dùng `scripts/poi/images/dss6.mjs` và dùng lại bộ ghi WebP, MinIO và PostgreSQL của `run.mjs`. Đầu vào cố định là nhóm `tourism` của snapshot `golden-overture-vn-2026-10-21.0-20261218`, gồm 26.092 mã tại 01, 22, 31, 46, 48 và 79. Cần Node.js 24, bản build common, Travel, Gateway và cấu hình development trỏ đến 127.0.0.1, PostgreSQL cổng 5432, MinIO cổng 9000. CLI này không nhận môi trường tùy ý.
+
+```powershell
+$env:POI_IMAGES_USER_AGENT = 'WolfariPoiImagesBot/2.0 (https://github.com/Wolfari-Labs/Wolfari-backend)'
+$batch = 'dss6-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+node scripts/poi/images/dss6.mjs all --batch $batch --geo-date 20261201 --alternatives 2 --all-geo
+```
+
+Lệnh chạy một lần, dừng ở batch chưa bật. Có thể chạy riêng từng bước `prepare`, `sources`, `discover`, `select`, `review`, `stage`. Dùng GeoData Commons có ngày và checksum, Wikidata, bài Wikipedia vi/en, danh mục, thẻ OSM có sẵn và ảnh chọn tay. `--all-geo` mở rộng quét đến cả ô thưa và kiểm thêm mô tả của tối đa 20 trang gần mỗi ghim. Một ảnh đại diện cho mỗi mã, so tối đa 1–3 phương án đạt điều kiện. Không gán chỉ vì gần tọa độ. Đọc báo cáo lỗi và danh mục lấy mẫu ở `discover-progress.json`, `rank-progress.json` cùng thư mục nguồn.
+
+Mở `.local/poi/images/<batch>/review.html` cùng thư mục `preview/`. Xem `audit.json`, `coverage.json`, `missing.json`. Lệnh `exclude --batch <batch> --file <json>` nhận danh sách loại từ trang duyệt. Chạy lại `select`, `review` và `stage` sau khi thay đổi. Tùy chọn `--reuse <batch-cũ>` của `prepare` hoặc `all` chỉ lấy lại quyết định cục bộ khi cùng snapshot và hash đầu vào. Dữ liệu chụp, ảnh và quyết định theo đợt ở ngoài Git.
+
+Sau khi duyệt, dùng `activate`, `verify` và `smoke`, mỗi lệnh kèm `--batch <batch>` qua CLI này. `smoke` cần các cổng trống 23300, 23303, 23323 và tự đóng dịch vụ kiểm thử. `rollback` quay về batch ảnh trước đó. Nếu không có batch hoạt động, kiểm 404 bằng `smoke-inactive`. Các mục pilot phía dưới ghi lại hành vi và kết quả của CLI theo tỉnh.
+
 ## 1. Đã triển khai
 
 | Thành phần | Vị trí | Ghi chú |
