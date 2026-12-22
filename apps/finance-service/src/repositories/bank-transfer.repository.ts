@@ -51,6 +51,7 @@ type CandidateRow = {
   version: number;
   destination_snapshot: {
     destination_type?: unknown;
+    holder_user_id?: unknown;
     recipient?: { account_number?: unknown; bank_code?: unknown };
   } | null;
   request_status: string;
@@ -58,6 +59,7 @@ type CandidateRow = {
   current_balance: string;
   finance_version: number;
   trip_id: string;
+  holder_user_id: string;
   has_ledger: boolean;
 };
 
@@ -126,7 +128,7 @@ export class BankTransferRepository {
           candidate = (
             await client.query<CandidateRow>(
               `SELECT c.id,c.fund_id,c.status,c.amount::text,c.version,c.destination_snapshot,
-               r.status AS request_status,f.status AS fund_status,f.current_balance::text,f.finance_version,f.trip_id,
+               r.status AS request_status,f.status AS fund_status,f.current_balance::text,f.finance_version,f.trip_id,f.holder_user_id,
                EXISTS(SELECT 1 FROM fund_transactions t WHERE t.contribution_id=c.id AND t.transaction_type='CONTRIBUTION') AS has_ledger
                FROM contributions c JOIN contribution_requests r ON r.id=c.request_id JOIN funds f ON f.id=c.fund_id
                WHERE c.id=$1 FOR UPDATE OF c`,
@@ -157,6 +159,8 @@ export class BankTransferRepository {
           fundStatus: candidate.fund_status,
           financeVersion: candidate.finance_version,
           hasLedgerEntry: candidate.has_ledger,
+          recipientHolderUserId: String(candidate.destination_snapshot?.holder_user_id ?? ''),
+          holderUserId: candidate.holder_user_id,
         },
       );
       let fundId: string | null = candidate?.fund_id ?? null;

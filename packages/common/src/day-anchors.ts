@@ -64,6 +64,22 @@ export function savedPlaceCategory(categories: unknown): PoiCategory | null {
 }
 
 /**
+ * Timed stops in time order, each stop without a time where the traveller put it: before the first
+ * stop that has a later position.
+ */
+function dayOrder<T extends { activity: AnchorActivity }>(visits: readonly T[]): T[] {
+  const position = (a: T, b: T) => a.activity.position - b.activity.position;
+  const out = visits
+    .filter((visit) => visit.activity.starts_at !== null)
+    .sort((a, b) => a.activity.starts_at! - b.activity.starts_at! || position(a, b));
+  for (const visit of visits.filter(({ activity }) => activity.starts_at === null).sort(position)) {
+    const later = out.findIndex((other) => position(other, visit) > 0);
+    out.splice(later < 0 ? out.length : later, 0, visit);
+  }
+  return out;
+}
+
+/**
  * The place that stands for each trip day, and why. A day whose activities have no place stays
  * empty: borrowing another day's place would show the weather of the wrong city.
  */
@@ -136,7 +152,7 @@ export function dayAnchors(input: {
     day += 86_400_000
   ) {
     const plan_date = new Date(day).toISOString().slice(0, 10);
-    const today = byDay.get(plan_date) ?? [];
+    const today = dayOrder(byDay.get(plan_date) ?? []);
     const stops = today.filter((visit) => visit.point);
     const stay = stays.find((visit) => visit.first! < plan_date && plan_date <= visit.last!);
     const chosen = stops[0] ?? stay;

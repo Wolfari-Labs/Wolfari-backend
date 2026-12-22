@@ -135,6 +135,7 @@ describe('Contribution management policy and inputs', () => {
       }
     };
     expect(reason({ destinationReady: false })).toBe('DEFAULT_DESTINATION_NOT_READY');
+    expect(reason({ instructionCurrent: true })).toBe('INSTRUCTION_STILL_VALID');
     expect(reason({ blockedPayment: true })).toBe('PAYMENT_IN_PROGRESS');
     expect(reason({ memberActive: false })).toBe('MEMBER_NOT_ACTIVE');
     expect(

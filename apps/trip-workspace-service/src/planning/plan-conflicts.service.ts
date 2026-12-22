@@ -106,6 +106,8 @@ export class PlanConflictsService {
     };
     const routes = new Map<string, Route>();
     const transfers: Transfer[] = [];
+    // The visit that ends last so far: a short stop inside a longer one is not where the group leaves from.
+    let leaving = visits[0]!;
     // Compare the whole timeline before grouping by local date. The second activity
     // can start on the next calendar day and still overlap the first one.
     for (const [i, visit] of visits.entries()) {
@@ -135,29 +137,30 @@ export class PlanConflictsService {
       }
       const next = visits[i + 1];
       if (!next) continue;
-      const gapMs = next.starts_at.getTime() - end;
+      if (end >= leaving.ends_at.getTime()) leaving = visit;
+      const gapMs = next.starts_at.getTime() - leaving.ends_at.getTime();
       // Overlaps are reported above, and staying at one place needs no transfer.
       if (
         gapMs < 0 ||
-        (visit.selected_location_id && visit.selected_location_id === next.selected_location_id)
+        (leaving.selected_location_id && leaving.selected_location_id === next.selected_location_id)
       )
         continue;
-      const transfer: Transfer = { from: visit, to: next, gapMs };
+      const transfer: Transfer = { from: leaving, to: next, gapMs };
       transfers.push(transfer);
-      if (!visit.selected_location_id || !next.selected_location_id) {
+      if (!leaving.selected_location_id || !next.selected_location_id) {
         transfer.reason = 'MISSING_LOCATION';
         continue;
       }
       if (
-        visit.latitude == null ||
-        visit.longitude == null ||
+        leaving.latitude == null ||
+        leaving.longitude == null ||
         next.latitude == null ||
         next.longitude == null
       ) {
         transfer.reason = 'MISSING_COORDINATES';
         continue;
       }
-      const from = { latitude: visit.latitude, longitude: visit.longitude };
+      const from = { latitude: leaving.latitude, longitude: leaving.longitude };
       const to = { latitude: next.latitude, longitude: next.longitude };
       const key = [from.latitude, from.longitude, to.latitude, to.longitude].join(',');
       const route = routes.get(key) ?? { leg: { from, to }, transfers: [], speed: 0 };

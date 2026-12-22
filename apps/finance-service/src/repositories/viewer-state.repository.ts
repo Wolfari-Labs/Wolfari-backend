@@ -3,6 +3,7 @@ import type { FinanceV1 } from '@wolfari/contracts/grpc';
 import { DatabaseProvider } from '@wolfari/database';
 import type { ContributionStatus } from '../domain/contribution-transition';
 import { paymentInProgress, type PaymentAttemptFact } from '../domain/contribution-review';
+import { namesDestination } from '../domain/destination-holder';
 import { instructionProblem } from '../domain/payment-instruction';
 import {
   canCreateContributionRequest,
@@ -52,7 +53,7 @@ type ContributionStateRow = {
   currency: string;
   attempts: PaymentAttemptFact[];
   has_receipt: boolean;
-  destination_ready: boolean;
+  reissue_destination: { id: string; version: number } | null;
 };
 
 /**
@@ -111,8 +112,9 @@ export class ViewerStateRepository {
            FROM payment_attempts p WHERE p.contribution_id=c.id),'[]'::jsonb) AS attempts,
          EXISTS(SELECT 1 FROM fund_transactions t
            WHERE t.contribution_id=c.id AND t.transaction_type='CONTRIBUTION') AS has_receipt,
-         EXISTS(SELECT 1 FROM payment_destinations d
-           WHERE ${reissueDestinationSql('c.fund_id', "c.destination_snapshot->>'destination_type'")}) AS destination_ready
+         (SELECT jsonb_build_object('id',d.id,'version',d.version) FROM payment_destinations d
+           WHERE ${reissueDestinationSql('c.fund_id', "c.destination_snapshot->>'destination_type'")}
+           ORDER BY (d.destination_type=c.destination_snapshot->>'destination_type') DESC LIMIT 1) AS reissue_destination
          FROM contributions c JOIN funds f ON f.id=c.fund_id
          JOIN contribution_requests r ON r.id=c.request_id AND r.fund_id=c.fund_id
          WHERE c.fund_id=$1 AND c.id=ANY($2::uuid[])`,
@@ -150,7 +152,12 @@ export class ViewerStateRepository {
                   destinationSnapshot: row.destination_snapshot,
                   attempts: row.attempts,
                   hasOriginalReceipt: row.has_receipt,
-                  destinationReady: row.destination_ready,
+                  destinationReady: row.reissue_destination !== null,
+                  instructionCurrent: namesDestination(
+                    row.destination_snapshot,
+                    fund.holderUserId,
+                    row.reissue_destination,
+                  ),
                 },
                 fund,
                 authority,

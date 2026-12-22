@@ -227,6 +227,10 @@ export interface ContributionUpdated {
   trip_id: Uuid;
   contribution_id: Uuid;
   status: 'PENDING' | 'TRANSFER_REPORTED' | 'CONFIRMED' | 'WAIVED' | 'CANCELLED' | 'REVERSED';
+  /**
+   * Only on the event that issues this contribution in place of a cancelled one.
+   */
+  replaces_contribution_id?: string;
   finance_version: PositiveInt;
 }
 export interface ClosureRequested {

@@ -49,6 +49,24 @@ describe('day anchors', () => {
       missing_reason: null,
     });
   });
+  it('keeps a stop without a time where the traveller put it', () => {
+    const untimed = (place: string, position: number) => ({
+      ...visit(place, [1, '00:00']),
+      starts_at: null,
+      ends_at: null,
+      scheduled_date: '2032-05-01',
+      position,
+    });
+    const morning = { ...visit('hue', [1, '08:00']), position: 1 };
+    expect(run([untimed('my-khe', 2), morning])[0]).toMatchObject({
+      selected_location_id: 'hue',
+      arrival_location_id: 'my-khe',
+    });
+    expect(run([untimed('my-khe', 0), morning])[0]).toMatchObject({
+      selected_location_id: 'my-khe',
+      arrival_location_id: 'hue',
+    });
+  });
   it('leaves a day that only says "Huế" empty instead of borrowing Đà Nẵng', () =>
     expect(brief([visit('my-khe', [1, '09:00']), visit(null, [2, '09:00'])])).toEqual([
       ['ACTIVITY', 'my-khe', null],

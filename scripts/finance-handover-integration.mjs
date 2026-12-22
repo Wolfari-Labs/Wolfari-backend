@@ -6,6 +6,10 @@ const {
   PaymentRepository,
 } = require('../apps/finance-service/dist/repositories/payment.repository.js');
 const {
+  BankTransferRepository,
+} = require('../apps/finance-service/dist/repositories/bank-transfer.repository.js');
+const { contributionTransferReference } = require('../packages/common/dist/index.js');
+const {
   parseContributionManagementInput,
 } = require('../apps/finance-service/dist/inputs/contribution-management.input.js');
 
@@ -560,6 +564,39 @@ async function runOpenContributionsAfterHandover(h, helpers, mutate) {
   assert.deepEqual(await ledger(), { n: 1, total: '500000' });
   pass('Money reported to the former Holder needs an explicit acknowledgement and is booked once');
 
+  const paidOldAccount = await new BankTransferRepository(helpers.financeDb).receive(
+    {
+      provider: 'SEPAY',
+      providerTransactionId: randomUUID(),
+      transferType: 'IN',
+      amount: 500000n,
+      content: contributionTransferReference(anOld.id),
+      accountNumber: storedOld.destination_snapshot.recipient.account_number,
+      bankGateway: storedOld.destination_snapshot.recipient.bank_code,
+      referenceCode: null,
+      subAccount: null,
+      transactionAt: new Date(),
+      payload: {},
+    },
+    randomUUID(),
+  );
+  assert.equal(paidOldAccount.status, 'NEEDS_REVIEW');
+  assert.equal(
+    (
+      await query('finance', 'SELECT review_reason FROM bank_transfer_receipts WHERE id=$1', [
+        paidOldAccount.receiptId,
+      ])
+    )[0].review_reason,
+    'PREVIOUS_HOLDER_REVIEW_REQUIRED',
+  );
+  assert.deepEqual(await ledger(), { n: 1, total: '500000' });
+  assert.equal((await find(an, anOld.id)).status, 'PENDING');
+  // Isolated fixture only: the rest of this scenario closes the Fund without that transfer.
+  await query('finance', 'DELETE FROM bank_transfer_receipts WHERE id=$1', [
+    paidOldAccount.receiptId,
+  ]);
+  pass('A bank webhook never books money that reached the former Holder');
+
   const anRow = await find(an, anOld.id);
   assert.equal(anRow.instruction_valid, false);
   assert.equal(anRow.instruction_invalid_reason, 'DESTINATION_HOLDER_CHANGED');
@@ -628,6 +665,11 @@ async function runOpenContributionsAfterHandover(h, helpers, mutate) {
   assert.equal(instruction.amount, '500000');
   assert.equal((await act(cancelled, 'report-transfer', an)).status, 409);
   assert.equal((await act(cancelled, 'reissue', binh, { reason: 'Lần hai' })).status, 409);
+  assert.equal(fresh.available_actions?.includes('REISSUE') ?? false, false);
+  assert.equal(
+    reason(await act(fresh, 'reissue', binh, { reason: 'Không có gì đổi' })),
+    'INSTRUCTION_STILL_VALID',
+  );
   pass('Unpaid contribution is reissued to the new Holder once; the old snapshot stays as written');
 
   const reportedFresh = ok(await act(fresh, 'report-transfer', an));
@@ -696,6 +738,23 @@ async function runOpenContributionsAfterHandover(h, helpers, mutate) {
     2,
   );
   pass('A reissue committed before Trip completion is recovered without a second replacement');
+  const [parent] = await query('finance', 'SELECT version FROM contribution_requests WHERE id=$1', [
+    second.request_id,
+  ]);
+  ok(
+    await mutate(
+      `/api/v1/funds/${fundId}/contribution-requests/${second.request_id}`,
+      {
+        due_at: '2099-10-21T00:00:00Z',
+        expected_version: parent.version,
+        expected_finance_version: await version(),
+      },
+      binh,
+      randomUUID(),
+      'PATCH',
+    ),
+  );
+  pass('The deadline can still move after a reissue');
   ok(await act(recovered, 'waive', binh, { reason: 'Không cần nữa' }));
   assert.deepEqual(
     (await readiness()).blockers.map((b) => b.kind),

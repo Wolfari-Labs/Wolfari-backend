@@ -103,6 +103,7 @@ export type ContributionFacts = Readonly<{
   attempts: readonly PaymentAttemptFact[];
   hasOriginalReceipt: boolean;
   destinationReady: boolean;
+  instructionCurrent: boolean;
 }>;
 export function contributionActions(
   row: ContributionFacts,
@@ -146,6 +147,7 @@ export function contributionActions(
     allPending: row.status === 'PENDING',
     blockedPayment: row.hasOriginalReceipt || paymentInProgress(row.attempts),
     destinationReady: row.destinationReady,
+    instructionCurrent: row.instructionCurrent,
   };
   return actions(authority, [
     [

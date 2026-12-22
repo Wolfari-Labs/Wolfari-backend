@@ -399,4 +399,46 @@ export async function runReviewInboxTests(h, s) {
   await processed(persisted);
   assert.equal((await notifications(persisted)).length, 1);
   pass('Holder review survives broker restart and revalidates the current contribution revision');
+
+  const replaced = await create();
+  // A corrected destination gives the Owner a reason to reissue.
+  await query('finance', 'UPDATE payment_destinations SET version=version+1 WHERE fund_id=$1', [
+    replaced.fundId,
+  ]);
+  const original = await contribution(replaced),
+    reissueKey = randomUUID();
+  let reissued;
+  await waitFor(async () => {
+    reissued = await request(
+      `/api/v1/contributions/${replaced.id}/reissue`,
+      'POST',
+      {
+        expected_version: original.version,
+        expected_finance_version: original.finance_version,
+        reason: 'PRIVATE corrected account',
+      },
+      { ...bearer(owner), 'Idempotency-Key': reissueKey },
+    );
+    return reissued.status !== 202;
+  });
+  assert.equal(reissued.status, 201, JSON.stringify(reissued.body));
+  const issued = (
+    await query(
+      'finance',
+      `SELECT *,to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS occurred_at
+       FROM outbox_events WHERE operation_id=$1 AND event_type='ContributionUpdated'`,
+      [reissueKey],
+    )
+  ).map(storedEvent);
+  assert.equal(issued.length, 2);
+  await Promise.all(issued.map(processed));
+  const fresh = issued.find((event) => event.payload.replaces_contribution_id === replaced.id);
+  await assertNoNotice(issued.find((event) => event !== fresh));
+  const [told] = await notifications(fresh);
+  assert.equal(told.type, 'CONTRIBUTION_REISSUED');
+  assert.equal(told.user_id, member.id);
+  assert.equal(told.source_id, reissued.body.data.id);
+  assert(!JSON.stringify(told).includes('PRIVATE'));
+  await assertNoNotice(await edit(replaced));
+  pass('A reissued contribution tells its member once; the cancelled one and later edits stay silent');
 }

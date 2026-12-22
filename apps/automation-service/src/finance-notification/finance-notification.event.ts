@@ -46,6 +46,8 @@ export interface ContributionReviewNotificationEvent extends Omit<
 > {
   contributionId: string;
   contributionStatus: string;
+  /** Set only when this event issued the contribution in place of a cancelled one. */
+  replacesContributionId?: string;
 }
 export interface FinanceTerminalEvent extends Omit<ClosureNotificationEvent, 'snapshotHash'> {
   terminalType: 'ClosureCancelled' | 'FinanceClosed';
@@ -132,6 +134,10 @@ export function financeNotificationEvent(value: unknown): FinanceNotificationEve
         tripId: recipientUuid(event.trip_id),
         contributionId: recipientUuid(event.payload.contribution_id),
         contributionStatus: event.payload.status as string,
+        // Absent on every other event, so their stored fingerprints stay the same.
+        ...(event.payload.replaces_contribution_id === undefined
+          ? {}
+          : { replacesContributionId: recipientUuid(event.payload.replaces_contribution_id) }),
         version: event.aggregate_version!,
         correlationId: recipientUuid(event.correlation_id),
       };

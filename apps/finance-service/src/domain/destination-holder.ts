@@ -35,6 +35,20 @@ export function destinationSnapshot(
   };
 }
 
+/** Whether a stored instruction already names this Holder and this version of the destination. */
+export function namesDestination(
+  snapshot: unknown,
+  holderUserId: string,
+  destination: Readonly<{ id: string; version: number }> | null | undefined,
+): boolean {
+  const value = (snapshot ?? {}) as Record<string, unknown>;
+  return (
+    value.holder_user_id === holderUserId &&
+    value.destination_id === destination?.id &&
+    value.destination_version === destination?.version
+  );
+}
+
 /** Validate immutable routing identity before treating a receipt as money held by the current Holder. */
 export function destinationHolder(value: unknown, fundId: string): string {
   const record = (item: unknown): Record<string, unknown> =>

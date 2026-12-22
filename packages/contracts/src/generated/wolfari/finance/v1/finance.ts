@@ -1308,7 +1308,7 @@ export interface GetAutomationContextResponse {
   due_at?:
     | Timestamp
     | undefined;
-  /** Present for CONTRIBUTION_REVIEW: current contribution version, not Fund version. */
+  /** Present for CONTRIBUTION_REVIEW, _CONFIRMED and _REISSUED: current contribution version, not Fund version. */
   source_revision?:
     | number
     | undefined;

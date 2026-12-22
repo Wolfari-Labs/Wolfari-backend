@@ -649,6 +649,10 @@
         "status": {
           "enum": ["PENDING", "TRANSFER_REPORTED", "CONFIRMED", "WAIVED", "CANCELLED", "REVERSED"]
         },
+        "replaces_contribution_id": {
+          "description": "Only on the event that issues this contribution in place of a cancelled one.",
+          "$ref": "#/definitions/uuid"
+        },
         "finance_version": {
           "$ref": "#/definitions/positiveInt"
         }

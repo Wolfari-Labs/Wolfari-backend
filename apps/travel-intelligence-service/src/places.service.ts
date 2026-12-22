@@ -27,6 +27,7 @@ import {
   duplicatesCatalog,
   readCatalogPlace,
   searchCatalog,
+  THIN_ANSWER,
   type CatalogQuery,
   type CatalogPoi,
   type CatalogResult,
@@ -306,7 +307,7 @@ export class PlacesService {
     const wantsExternal =
       query.geocode ||
       (!catalogOnly && query.latitude !== undefined && query.cursor === undefined && query.geoapify !== '' &&
-        found.matches < (query.query ? 3 : 1));
+        found.matches < (query.query ? THIN_ANSWER : 1));
     const external = wantsExternal ? await this.external(query, signal) : null;
     signal?.throwIfAborted();
     const secret = this.config.get<string>('PLACE_SELECTION_SECRET') ?? '';
@@ -340,7 +341,7 @@ export class PlacesService {
       boundary?.byPoint.bind(boundary),
     );
     const extra: TravelV1.Place[] = externalRows
-      .filter((place) => !duplicatesCatalog(place, catalog))
+      .filter((place) => !duplicatesCatalog(place, [...catalog, ...found.saved]))
       .slice(0, Math.max(limit - curated.length, 0))
       .map((place) => ({
         id: place.provider_place_id,

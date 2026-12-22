@@ -25,6 +25,10 @@ Finance checks current Trip state and membership. Identity and Finance reads are
 
 Contribution notices use type `CONTRIBUTION_REQUESTED` and title `Yêu cầu đóng góp`; closure notices use `CLOSURE_REQUESTED` and `Yêu cầu xác nhận đóng quỹ`; Holder review uses `CONTRIBUTION_REVIEW` and `Báo chuyển chờ xác nhận`. All carry identifiers and generic text asking the recipient to open the Trip for current information. No amount, account number, request title/note, closure snapshot, email or receipt data is copied. No delivery row is created. Push/email preferences do not disable in-app notifications. Existing notices remain history; [Self inbox authorization masking](notification-management.md) still applies on reads. Runtime warnings contain fixed error codes, not payloads, credentials or SQL errors.
 
+## Reissued contribution
+
+Only the ContributionUpdated event that issues a replacement carries `replaces_contribution_id`. It is resolved with `CONTRIBUTION_REISSUED` and tells the paying member once; the key `finance-reissued:<contribution_id>:<revision>:<member_id>` is written from that single event, so later edits of the same contribution create no second notice.
+
 ## Holder report review
 
 ContributionUpdated is an invalidation signal for current state. API081 request title/note changes emit it even when the contribution remains TRANSFER_REPORTED, without increasing contribution.version. Therefore a new event ID does not necessarily mean a new report. Finance context returns the existing contribution.version as optional `source_revision` for CONTRIBUTION_REVIEW only. Missing/invalid revision retries; the worker does not guess from Fund version or treat an older Finance response as successful suppression.

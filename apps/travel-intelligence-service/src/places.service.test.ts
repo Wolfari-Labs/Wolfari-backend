@@ -228,6 +228,14 @@ describe('MAP-POI catalogue merge', () => {
     expect(result.data![1]).toMatchObject({ category: '', coord_verified: false });
     expect(result.meta?.provider).toBe('WOLFARI+GEOAPIFY');
   });
+  it('does not offer a saved place again under its Geoapify name', async () => {
+    const svc = service([poi('dn-cho-han', { name_vi: 'Chợ Hàn' })], async () =>
+      geoapify('Cho Han', 16.0684, 108.2243),
+    );
+    const result = await svc.search({ ...request, query: 'cho han', exclude_ids: ['dn-cho-han'] });
+    expect(globalThis.fetch).toHaveBeenCalled();
+    expect(result.data).toEqual([]);
+  });
   it('keeps catalogue results when Geoapify fails', async () => {
     const svc = service([poi('dn-cau-rong')], async () => new Response('', { status: 429 }));
     const result = await svc.search({ ...request, query: 'cau rong' });

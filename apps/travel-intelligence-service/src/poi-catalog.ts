@@ -535,6 +535,8 @@ export interface CatalogResult {
   snapshot: ActiveSnapshot | null;
   release: string | null;
   rows: CatalogPoi[];
+  /** Matches left out because the trip already has them; read only for a thin answer. */
+  saved: CatalogPoi[];
   /** Map frame only: more records match than this page shows. */
   truncated: boolean;
   next_cursor: string | null;
@@ -545,7 +547,7 @@ export interface CatalogResult {
   matches: number;
 }
 export const EMPTY_RESULT: CatalogResult = Object.freeze({
-  snapshot: null, release: null, rows: [], truncated: false, next_cursor: null, area: null, suggestions: [], matches: 0,
+  snapshot: null, release: null, rows: [], saved: [], truncated: false, next_cursor: null, area: null, suggestions: [], matches: 0,
 });
 /** The list behind a cursor changed (new snapshot, release or search). */
 export class StaleCursorError extends Error {
@@ -617,21 +619,27 @@ async function run(
   // saving a place between two pages neither repeats nor skips another one.
   const saved = await excludedKeys(db, input.exclude, release);
   signal?.throwIfAborted();
+  const isSaved = ({ row }: Card<Candidate>) =>
+    saved.keys.has(row.wolfari_key) || Boolean(row.entity_id && saved.entities.has(row.entity_id));
   const page: Card<Candidate>[] = [];
   let next = offset;
   for (; next < found.cards.length && page.length < limit; next++) {
     const card = found.cards[next]!;
-    if (!saved.keys.has(card.row.wolfari_key) && !(card.row.entity_id && saved.entities.has(card.row.entity_id)))
-      page.push(card);
+    if (!isSaved(card)) page.push(card);
   }
-  const more = found.cards.slice(next).some(({ row }) =>
-    !saved.keys.has(row.wolfari_key) && !(row.entity_id && saved.entities.has(row.entity_id)));
-  const rows = await readPage(db, page, filters, snapshot);
+  const more = found.cards.slice(next).some((card) => !isSaved(card));
+  // Browsing around a point promises its radius, which a merged record must keep.
+  const within = byName || input.bbox ? undefined
+    : { latitude: input.latitude!, longitude: input.longitude!, radius: input.radius };
+  const rows = await readPage(db, page, filters, snapshot, within);
+  // Another provider tops up a thin answer and must not offer a saved place again.
+  const savedRows = found.cards.length < THIN_ANSWER
+    ? await readPage(db, found.cards.filter(isSaved), filters, snapshot, within) : [];
   signal?.throwIfAborted();
   const suggestions = byName && !found.cards.length
     ? await suggest(db, parsePlaceQuery(text), filters, signal) : [];
   return {
-    snapshot, release, rows,
+    snapshot, release, rows, saved: savedRows,
     truncated: Boolean(input.bbox) && (more || found.capped),
     next_cursor: more ? writeCursor(tag, next) : null,
     area: found.area,
@@ -720,9 +728,15 @@ async function excludedKeys(db: Queryable, exclude: readonly string[] | undefine
   }
   return { keys, entities };
 }
-/** Wide columns of the page. A merged card shows its canonical record when that passes the filters. */
+/** Fewer matching cards than this lets another provider add results. */
+export const THIN_ANSWER = 3;
+/**
+ * Wide columns of the page. A merged card shows its canonical record when that passes the filters
+ * and, when browsing around a point, lies within the radius.
+ */
 async function readPage(
   db: Queryable, page: readonly Card<Candidate>[], filters: Filters, snapshot: ActiveSnapshot,
+  within?: Centre & { radius: number },
 ): Promise<CatalogPoi[]> {
   if (!page.length) return [];
   type Entity = { entity_id: string; canonical_key: string; name_vi: string; merged_count: number };
@@ -749,7 +763,8 @@ async function readPage(
     params.values);
   const byKey = new Map(rows.map((row) => [row.wolfari_key, row]));
   return wanted.flatMap(({ row, keys }) => {
-    const poi = keys.map((key) => byKey.get(key)).find(Boolean);
+    const poi = keys.map((key) => byKey.get(key)).find((found) => found && (!within || found.wolfari_key === row.wolfari_key ||
+      distanceMeters(within.latitude, within.longitude, found.latitude, found.longitude) <= within.radius));
     if (!poi) return [];
     // The canonical record speaks for its entity, whose reviewed name replaces a foreign or cluttered one.
     const entity = entities.get(row.entity_id ?? '');

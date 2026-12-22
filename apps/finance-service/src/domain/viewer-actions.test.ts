@@ -127,6 +127,7 @@ describe('contribution after a handover from A to B', () => {
     attempts: [],
     hasOriginalReceipt: false,
     destinationReady: true,
+    instructionCurrent: false,
   };
   const items = (
     patch: Partial<ContributionFacts>,
@@ -144,6 +145,7 @@ describe('contribution after a handover from A to B', () => {
   });
   it('hides reissue until the new Holder confirms a destination or while a payment is running', () => {
     expect(items({ destinationReady: false }, O)).not.toContain('REISSUE');
+    expect(items({ instructionCurrent: true }, O)).not.toContain('REISSUE');
     expect(items({ attempts: [{ status: 'PENDING', needs_reconciliation: false }] }, O)).toEqual(
       [],
     );

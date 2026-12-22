@@ -122,6 +122,17 @@ describe('Plan conflict snapshot', () => {
     expect(result.travel_coverage.total_legs).toBe(0);
     expect(transferDurations).not.toHaveBeenCalled();
   });
+  it('leaves from the visit that ends last, not from a short stop inside it', async () => {
+    const long = visit(0, 480, 1),
+      inside = visit(60, 120, 2),
+      next = visit(481, 540, 3);
+    const { items, travel_coverage } = await fixture([long, inside, next]).read();
+    expect(travel_coverage.total_legs).toBe(1);
+    expect(items.find((item) => item.kind === 'TIGHT_TRANSFER')).toMatchObject({
+      activity_ids: [long.id, next.id],
+      gap_seconds: 60,
+    });
+  });
   it.each([179, 180, 195, 240])(
     'flags a five-hour drive between stops %i minutes apart',
     async (gap) => {

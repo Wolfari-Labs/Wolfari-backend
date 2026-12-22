@@ -3,7 +3,7 @@ import type { DatabaseProvider } from '@wolfari/database';
 import type { FundSetupContext } from '../domain/fund-setup';
 import { planContributionManagement } from '../domain/contribution-management';
 import { paymentInProgress, type PaymentAttemptFact } from '../domain/contribution-review';
-import { destinationSnapshot } from '../domain/destination-holder';
+import { destinationSnapshot, namesDestination } from '../domain/destination-holder';
 import {
   PaymentDestinationRepository,
   reissueDestinationSql,
@@ -77,6 +77,16 @@ export class ContributionManagementRepository {
     const destination = reissue
       ? await this.reissueDestination(client, input.fundId, target!.destination_type)
       : undefined;
+    const issued = reissue
+      ? (
+          await client.query<{ destination_snapshot: unknown }>(
+            'SELECT destination_snapshot FROM contributions WHERE id=$1',
+            [target!.id],
+          )
+        ).rows[0]!.destination_snapshot
+      : undefined;
+    // A cancelled contribution, reissued or not, no longer has a deadline to protect.
+    const live = rows.filter((row) => row.status !== 'CANCELLED');
     const plan = planContributionManagement(input.scope, input.body, {
       owner:
         authority.actorUserId === authority.ownerUserId &&
@@ -91,9 +101,10 @@ export class ContributionManagementRepository {
       amount: target?.amount,
       pending: target?.status === 'PENDING',
       memberActive: Boolean(target && authority.activeMemberUserIds.has(target.member_user_id)),
-      allPending: rows.every((row) => row.status === 'PENDING'),
+      allPending: live.length > 0 && live.every((row) => row.status === 'PENDING'),
       blockedPayment: Boolean(ledger.rowCount) || paymentInProgress(attempts),
       destinationReady: Boolean(destination),
+      instructionCurrent: reissue && namesDestination(issued, fund.holder_user_id, destination),
     });
     if (plan.changed) {
       if (requestEdit) {
@@ -203,6 +214,9 @@ export class ContributionManagementRepository {
               contribution_id: row.id,
               status: row.status,
               finance_version: plan.financeVersion,
+              ...(reissue && row.replaces_contribution_id && row.id !== target!.id
+                ? { replaces_contribution_id: row.replaces_contribution_id }
+                : {}),
             }),
             input.operationId,
             input.tripId,

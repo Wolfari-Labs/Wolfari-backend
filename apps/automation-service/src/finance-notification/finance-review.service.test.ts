@@ -79,6 +79,22 @@ describe('Holder review event and current source boundary', () => {
         event.fingerprint,
       );
   });
+  it('marks only the event that reissues a contribution and keeps other fingerprints', () => {
+    const input = envelope('PENDING');
+    const replaces = randomUUID();
+    const event = financeNotificationEvent({
+      ...input,
+      payload: { ...input.payload, replaces_contribution_id: replaces },
+    });
+    expect(event).toMatchObject({ replacesContributionId: replaces });
+    expect(financeNotificationEvent(input)).not.toHaveProperty('replacesContributionId');
+    expect(() =>
+      financeNotificationEvent({
+        ...input,
+        payload: { ...input.payload, replaces_contribution_id: 'invalid' },
+      }),
+    ).toThrow(InvalidFinanceNotificationEvent);
+  });
   it.each([
     { producer: 'Trip' },
     { aggregate_type: 'Trip' },

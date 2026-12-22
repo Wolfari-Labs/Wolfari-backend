@@ -15,6 +15,7 @@ const sourceTypes: readonly AutomationSourceType[] = [
   'CONTRIBUTION_DUE',
   'CONTRIBUTION_REVIEW',
   'CONTRIBUTION_CONFIRMED',
+  'CONTRIBUTION_REISSUED',
   'HOLDER_HANDOVER',
   'CLOSURE',
 ];
@@ -192,7 +193,9 @@ export class FinanceAutomationContextService {
       }[snapshot.fundStatus],
       authorized_recipients: recipients,
       eligible: snapshot.eligible,
-      ...(sourceType === 'CONTRIBUTION_REVIEW' || sourceType === 'CONTRIBUTION_CONFIRMED'
+      ...(['CONTRIBUTION_REVIEW', 'CONTRIBUTION_CONFIRMED', 'CONTRIBUTION_REISSUED'].includes(
+        sourceType,
+      )
         ? { source_revision: snapshot.sourceVersion }
         : {}),
       due_at:

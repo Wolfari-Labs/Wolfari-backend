@@ -367,6 +367,15 @@ describe('active curation release', () => {
     const saved = fakeDb({ release: 'r1', pools: [pool], saved: ['e-guom'] });
     expect(keys(await searchCatalog(saved.db, { ...frame, exclude: ['ov-copy'] }))).toEqual(['b', 'c']);
   });
+  it('keeps a nearby record when the main record of its entity lies outside the radius', async () => {
+    const around = { latitude: 21.03, longitude: 105.85, radius: 1000, query: '', codes: nationwide.codes };
+    const near = { ...copy, latitude: 21.03, longitude: 105.85 };
+    const run = async (latitude: number) =>
+      keys(await searchCatalog(
+        fakeDb({ release: 'r1', pools: [[near]], extra: [{ ...lake, latitude, longitude: 105.85 }] }).db, around));
+    expect(await run(21.2)).toEqual(['ov-copy']);
+    expect(await run(21.031)).toEqual(['ov-lake']);
+  });
   it('still finds an excluded record by name, below the real place', async () => {
     const { db } = fakeDb({ release: 'r1', pools: [[
       row('fake', 'Văn Miếu', { category: 'attraction', explore_status: 'EXCLUDED', role: 'SERVICE', tier: 3 }),
