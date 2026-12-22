@@ -1466,6 +1466,56 @@
   {
     "package": "wolfari.trip.v1",
     "service": "TripService",
+    "method": "CreatePackingItems",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Atomic packing batch (H4)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetDestinationDraft",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Private destination draft (T2)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "SaveDestinationDraft",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Private destination draft (T2)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetTripRecap",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Trip recap from recorded data (C1)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetTripStats",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Caller trip totals (K3)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
     "method": "PreviewRecommendation",
     "callers": [
       "ApiGateway"

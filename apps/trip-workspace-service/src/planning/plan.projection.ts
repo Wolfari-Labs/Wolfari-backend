@@ -88,12 +88,25 @@ export interface PackingRow {
   completed_by_user_id: string | null;
   completed_at: DbTime | null;
 }
+/**
+ * Who may mark and unmark a packing item: a plan editor, the person carrying it, or anyone when
+ * nobody carries it. The completion command and `can_change_completion` both use this rule.
+ */
+export function canChangePackingCompletion(
+  viewer: { editor: boolean; membershipId: string },
+  assignedMemberId: string | null,
+): boolean {
+  return viewer.editor || !assignedMemberId || assignedMemberId === viewer.membershipId;
+}
 export type ActivityView = ReturnType<typeof projectActivity>;
+export type PackingItemView = ReturnType<typeof projectPackingItem> & {
+  can_change_completion?: boolean;
+};
 export type PlanView = PlanVersion & {
   activities: ActivityView[];
   selected_locations: ReturnType<typeof projectLocation>[];
   dress_codes: ReturnType<typeof projectDressCode>[];
-  packing_items: ReturnType<typeof projectPackingItem>[];
+  packing_items: PackingItemView[];
   permissions: { can_read: boolean; can_edit: boolean; can_complete: boolean };
   effective_dresscode?: Record<string, EffectiveDresscode>;
   day_anchors?: DayAnchor[];

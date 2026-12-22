@@ -1,4 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
+import { IdentityClient } from '@wolfari/contracts/identity-client';
 import { DatabaseProvider } from '@wolfari/database';
 import type { TripV1 } from '@wolfari/contracts/grpc';
 import PDFDocument from 'pdfkit';
@@ -25,6 +28,20 @@ type PlanPdfRow = {
   details: string[];
 };
 
+/** Who carries a packing item. `name` is null when Identity could not supply it. */
+export type PackingCarrier = { name: string | null; left: boolean };
+
+export function carrierLine(
+  memberId: string | null,
+  carriers: ReadonlyMap<string, PackingCarrier> | undefined,
+): string {
+  if (!memberId) return 'Người mang · Chưa phân công';
+  const carrier = carriers?.get(memberId);
+  // Assigned but nameless must not read as "nobody carries this".
+  if (!carrier?.name) return 'Người mang · Đã phân công (chưa tải được tên)';
+  return `Người mang · ${carrier.name}${carrier.left ? ' (đã rời nhóm)' : ''}`;
+}
+
 export function pdfText(value: unknown): string {
   return String(value ?? '')
     .normalize('NFC')
@@ -41,6 +58,7 @@ export async function renderPlanPdf(snapshot: {
     plan_version: number;
   };
   plan: Awaited<ReturnType<typeof readPlanLists>>;
+  carriers?: ReadonlyMap<string, PackingCarrier>;
 }) {
   const { trip, plan } = snapshot;
   if (
@@ -247,7 +265,10 @@ export async function renderPlanPdf(snapshot: {
       title: item.name,
       meta: `Số lượng ${quantity}${due}`,
       status: { label: complete ? 'Đã chuẩn bị' : 'Chưa chuẩn bị', complete },
-      details: item.note ? [item.note] : [],
+      details: [
+        carrierLine(item.assigned_member_id, snapshot.carriers),
+        ...(item.note ? [item.note] : []),
+      ],
     };
   });
   section('Hành lý', packing, 'Chưa có vật dụng.');
@@ -294,10 +315,50 @@ export async function renderPlanPdf(snapshot: {
 }
 
 @Injectable()
-export class PlanPdfService {
+export class PlanPdfService implements OnApplicationShutdown {
   private active = 0;
-  constructor(private readonly database: DatabaseProvider) {}
-  async export(raw: TripV1.ExportPlanPdfRequest) {
+  private readonly identity: IdentityClient;
+  private readonly logger = new Logger('PlanPdf');
+  constructor(
+    private readonly database: DatabaseProvider,
+    config: ConfigService,
+  ) {
+    const target = config.getOrThrow<string>('IDENTITY_GRPC_TARGET');
+    const secret = config.getOrThrow<string>('TRIP_IDENTITY_SECRET');
+    if (!isInternalGrpcTarget(target, internalNetworkModeFor(config)) || secret.length < 32)
+      throw new Error('Invalid Trip Identity configuration');
+    this.identity = new IdentityClient(target, 'Trip', secret);
+  }
+  onApplicationShutdown() {
+    this.identity.close();
+  }
+  /** Display names only. A missing name never blocks the export. */
+  private async carriers(
+    members: { id: string; user_id: string; left: boolean }[],
+    correlation: string,
+  ): Promise<Map<string, PackingCarrier>> {
+    const names = new Map<string, string>();
+    if (members.length)
+      try {
+        const result = await this.identity.getProfiles(
+          { user_ids: [...new Set(members.map((member) => member.user_id))] },
+          correlation,
+          Date.now() + 2000,
+        );
+        for (const profile of result.profiles ?? [])
+          if (profile.id && profile.display_name?.trim())
+            names.set(profile.id, profile.display_name.trim());
+      } catch {
+        this.logger.warn({
+          message: 'PLAN_PDF_PROFILES_UNAVAILABLE',
+          correlation_id: correlation,
+        });
+      }
+    return new Map(
+      members.map(({ id, user_id, left }) => [id, { name: names.get(user_id) ?? null, left }]),
+    );
+  }
+  async export(raw: TripV1.ExportPlanPdfRequest, correlation: string) {
     if (this.active >= 2) return fail('SERVICE_UNAVAILABLE', 503);
     this.active++;
     try {
@@ -319,9 +380,23 @@ export class PlanPdfService {
               [tripId, actor],
             )
           ).rows[0] ?? fail('RESOURCE_NOT_FOUND', 404);
-        return { trip, plan: await readPlanLists(client, tripId, trip.plan_version) };
+        const members = await client.query<{ id: string; user_id: string; left: boolean }>(
+          `SELECT id,user_id,left_at IS NOT NULL AS left FROM trip_members WHERE id IN (
+             SELECT assigned_member_id FROM packing_items WHERE trip_id=$1)`,
+          [tripId],
+        );
+        return {
+          trip,
+          plan: await readPlanLists(client, tripId, trip.plan_version),
+          members: members.rows,
+        };
       });
-      const content = await renderPlanPdf(snapshot);
+      // Names come from Identity, so ask only after the SQL transaction has finished.
+      const { members, ...plan } = snapshot;
+      const content = await renderPlanPdf({
+        ...plan,
+        carriers: await this.carriers(members, correlation),
+      });
       const access = await this.database.query(
         'SELECT 1 FROM trips t JOIN trip_members m ON m.trip_id=t.id AND m.user_id=$2 AND m.left_at IS NULL WHERE t.id=$1 AND t.deleted_at IS NULL',
         [tripId, actor],

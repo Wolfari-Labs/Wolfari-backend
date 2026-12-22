@@ -18,7 +18,7 @@ export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | '
 // Only the migration job performs full checks. Readiness stays a single version query.
 export const requiredMigrationCounts = {
   identity: 3,
-  trip: 26,
+  trip: 27,
   travel: 11,
   finance: 10,
   automation: 11,

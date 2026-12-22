@@ -25,6 +25,142 @@ describe('Plan collection Gateway routes', () => {
   });
 });
 
+describe('packing writes', () => {
+  const trip = root.split('/').at(-1)!;
+  const actor = '30000000-0000-4000-8000-000000000001';
+  const operation = '40000000-0000-4000-8000-000000000001';
+  const version = { trip_id: trip, plan_version: 5, export_revision: 8 };
+  const row = {
+    id,
+    trip_id: trip,
+    name: 'Lều',
+    quantity: '3.00',
+    unit: null,
+    note: null,
+    category: null,
+    assigned_member_id: null,
+    due_at: '2026-12-30T00:00:00.000Z',
+    status: 'TODO',
+    source: 'MANUAL',
+    completed_by_user_id: null,
+    completed_at: null,
+    plan_version: 5,
+    can_change_completion: false,
+    internal: 'private',
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+  async function send(method: string, path: string, body: unknown, reply: unknown) {
+    vi.stubEnv('TRIP_GRPC_TARGET', '127.0.0.1:3202');
+    vi.stubEnv('GATEWAY_TRIP_SECRET', 't'.repeat(64));
+    const proxy = new PlanItemsProxy(async () => ({ user_id: actor }));
+    const rpc = vi.spyOn(TripClient.prototype, 'call');
+    if ((reply as { details?: string }).details) rpc.mockRejectedValue(reply);
+    else rpc.mockResolvedValue(reply as Record<string, unknown>);
+    const request = {
+      method,
+      url: root + path,
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer fixture',
+        'idempotency-key': operation,
+      },
+      body,
+    } as unknown as IncomingMessage;
+    const end = vi.fn();
+    const response = { setHeader: vi.fn(), end } as unknown as ServerResponse;
+    await new Promise<void>((resolve, reject) => {
+      new CorrelationMiddleware().use(request, response, () => {
+        proxy.handle(request, response).then(resolve, reject);
+      });
+    });
+    proxy.close();
+    return { rpc, status: response.statusCode, body: JSON.parse(end.mock.calls[0]![0]) };
+  }
+
+  it('reserves packing-items/batch for POST only', () => {
+    expect(planItemRoute('POST', root + '/packing-items/batch')).toMatchObject({
+      action: 'CREATE_BATCH',
+      trip_id: trip,
+    });
+    for (const method of ['GET', 'PUT', 'PATCH', 'DELETE'])
+      expect(planItemRoute(method, root + '/packing-items/batch')).toBeNull();
+    expect(() => planItemRoute('POST', root + '/selected-locations/batch')).toThrow();
+  });
+  it('creates a batch in one call and returns allowlisted items', async () => {
+    const items = [{ name: 'Lều', quantity: '3' }];
+    const result = await send(
+      'POST',
+      '/packing-items/batch',
+      { expected_plan_version: 4, items },
+      { version, items_json: JSON.stringify([row]) },
+    );
+    expect(result.rpc).toHaveBeenCalledWith(
+      'CreatePackingItems',
+      {
+        trip_id: trip,
+        actor_user_id: actor,
+        operation_id: operation,
+        expected_plan_version: 4,
+        items_json: JSON.stringify(items),
+      },
+      expect.any(String),
+    );
+    expect(result.status).toBe(201);
+    const visible: Record<string, unknown> = { ...row };
+    delete visible.internal;
+    expect(result.body.data).toEqual({ ...version, items: [visible] });
+  });
+  it.each([[[]], [Array.from({ length: 51 }, () => ({ name: 'Lều' }))], ['Lều'], [undefined]])(
+    'rejects an unusable list before calling Trip',
+    async (items) => {
+      const result = await send(
+        'POST',
+        '/packing-items/batch',
+        { expected_plan_version: 4, items },
+        {},
+      );
+      expect(result.status).toBe(400);
+      expect(result.rpc).not.toHaveBeenCalled();
+    },
+  );
+  it('tells the client which item was wrong, including the first one', async () => {
+    const details = { reason: 'PACKING_ITEM_INVALID', item_index: 0, field: 'quantity' };
+    const result = await send(
+      'POST',
+      '/packing-items/batch',
+      { expected_plan_version: 4, items: [{ name: 'Lều', quantity: '0' }] },
+      {
+        details: JSON.stringify({
+          code: 'VALIDATION_FAILED',
+          details: { ...details, value: 'private' },
+        }),
+      },
+    );
+    expect(result).toMatchObject({ status: 400, body: { error: { code: 'VALIDATION_FAILED' } } });
+    expect(result.body.error.details).toEqual(details);
+  });
+  it.each([
+    [true, true],
+    [undefined, false],
+  ])('says whether an edit reopened the item (%s)', async (reopened, shown) => {
+    const result = await send(
+      'PATCH',
+      '/packing-items/' + id,
+      { expected_plan_version: 4, quantity: '3' },
+      { version, item_json: JSON.stringify(row), reopened },
+    );
+    expect(result.body.data).toMatchObject({
+      status: 'TODO',
+      due_at: row.due_at,
+      reopened: shown,
+      can_change_completion: false,
+    });
+  });
+});
+
 describe('PUT selected-locations/order', () => {
   const trip = root.split('/').at(-1)!;
   const actor = '30000000-0000-4000-8000-000000000001';

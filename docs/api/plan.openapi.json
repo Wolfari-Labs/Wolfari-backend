@@ -2180,6 +2180,10 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483647
+          },
+          "can_change_completion": {
+            "type": "boolean",
+            "description": "Người gọi có được đánh dấu và bỏ đánh dấu món này không; lệnh completion dùng đúng luật này. Thiếu nghĩa là chưa biết (receipt cũ)."
           }
         }
       },

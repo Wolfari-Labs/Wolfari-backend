@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Wolfari Trip Invitations",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Chỉ Owner đang hoạt động quản lý lời mời (SRS FR-TR03). Recipient phải đăng nhập nhưng không cần membership. EMAIL yêu cầu email Identity đã xác minh và trùng sau chuẩn hóa; người nhận đó còn xem/trả lời được từ danh sách GET /me/invitations bằng invitation_id. LINK mặc định dùng một lần (max_uses=1); Owner có thể tạo link nhóm (max_uses tối đa 50) — mỗi tài khoản vào một lần, từ chối link nhóm chỉ là bỏ qua. Xem trip-invitations.md về concurrency, replay và email at-least-once."
   },
   "servers": [
@@ -348,7 +348,7 @@
             }
           },
           "404": {
-            "description": "Yêu cầu không hợp lệ hoặc không được phép",
+            "description": "Không có lời mời dùng được cho người gọi: mã không tồn tại, lời mời EMAIL của người khác hoặc email chưa xác minh. Cố ý trả giống nhau.",
             "content": {
               "application/json": {
                 "schema": {
@@ -358,7 +358,7 @@
             }
           },
           "409": {
-            "description": "Yêu cầu không hợp lệ hoặc không được phép",
+            "description": "STATE_CONFLICT. details.reason cho biết lời mời hết hạn, đã thu hồi, hết lượt, đã từ chối, cần lời mời mới hoặc người gọi đã là thành viên. Không có reason khi chuyến đang bận.",
             "content": {
               "application/json": {
                 "schema": {
@@ -368,7 +368,7 @@
             }
           },
           "429": {
-            "description": "Nhập sai mã mời quá 10 lần trong 15 phút (theo người dùng)",
+            "description": "Quá 10 lần trong 15 phút (theo người dùng) nhập mã không dùng được, gồm cả mã đã đóng",
             "content": {
               "application/json": {
                 "schema": {
@@ -476,7 +476,7 @@
             }
           },
           "404": {
-            "description": "Yêu cầu không hợp lệ hoặc không được phép",
+            "description": "Không có lời mời dùng được cho người gọi: mã không tồn tại, lời mời EMAIL của người khác hoặc email chưa xác minh. Cố ý trả giống nhau.",
             "content": {
               "application/json": {
                 "schema": {
@@ -486,7 +486,7 @@
             }
           },
           "409": {
-            "description": "Yêu cầu không hợp lệ hoặc không được phép",
+            "description": "STATE_CONFLICT. details.reason cho biết lời mời hết hạn, đã thu hồi, hết lượt, đã từ chối, cần lời mời mới hoặc người gọi đã là thành viên. Không có reason khi chuyến đang bận.",
             "content": {
               "application/json": {
                 "schema": {
@@ -496,7 +496,7 @@
             }
           },
           "429": {
-            "description": "Nhập sai mã mời quá 10 lần trong 15 phút (theo người dùng)",
+            "description": "Quá 10 lần trong 15 phút (theo người dùng) nhập mã không dùng được, gồm cả mã đã đóng",
             "content": {
               "application/json": {
                 "schema": {
@@ -604,7 +604,7 @@
             }
           },
           "404": {
-            "description": "Yêu cầu không hợp lệ hoặc không được phép",
+            "description": "Không có lời mời dùng được cho người gọi: mã không tồn tại, lời mời EMAIL của người khác hoặc email chưa xác minh. Cố ý trả giống nhau.",
             "content": {
               "application/json": {
                 "schema": {
@@ -614,7 +614,7 @@
             }
           },
           "409": {
-            "description": "Yêu cầu không hợp lệ hoặc không được phép",
+            "description": "STATE_CONFLICT. details.reason cho biết lời mời hết hạn, đã thu hồi, hết lượt, đã từ chối, cần lời mời mới hoặc người gọi đã là thành viên. Không có reason khi chuyến đang bận.",
             "content": {
               "application/json": {
                 "schema": {
@@ -624,7 +624,7 @@
             }
           },
           "429": {
-            "description": "Nhập sai mã mời quá 10 lần trong 15 phút (theo người dùng)",
+            "description": "Quá 10 lần trong 15 phút (theo người dùng) nhập mã không dùng được, gồm cả mã đã đóng",
             "content": {
               "application/json": {
                 "schema": {
@@ -1116,6 +1116,20 @@
           "trip_end_at": {
             "type": ["string", "null"],
             "format": "date-time"
+          },
+          "trip_timezone": {
+            "type": ["string", "null"],
+            "description": "Múi giờ IANA của chuyến, để hiện đúng ngày đi."
+          },
+          "already_member": {
+            "type": "boolean",
+            "const": true,
+            "description": "Chỉ có khi người gọi đang là thành viên chuyến này."
+          },
+          "trip_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Chỉ có cùng already_member."
           }
         },
         "required": [
@@ -1126,7 +1140,8 @@
           "expires_at",
           "invitation_type",
           "trip_start_at",
-          "trip_end_at"
+          "trip_end_at",
+          "trip_timezone"
         ]
       },
       "Token": {
@@ -1355,6 +1370,24 @@
               },
               "details": {
                 "type": ["object", "null"],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "INVITATION_EXPIRED",
+                      "INVITATION_REVOKED",
+                      "INVITATION_USED_UP",
+                      "INVITATION_DECLINED",
+                      "NEW_INVITATION_REQUIRED",
+                      "ALREADY_MEMBER"
+                    ]
+                  },
+                  "trip_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Chỉ có cùng ALREADY_MEMBER."
+                  }
+                },
                 "additionalProperties": {
                   "type": "integer"
                 }

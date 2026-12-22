@@ -5,6 +5,11 @@ import { DressCodeImageService } from './planning/dress-code-image.service';
 import { fail } from './trip-common';
 import { TripCoverService } from './trip-cover.service';
 import { PlanItemsService } from './planning/plan-items.service';
+import {
+  DestinationDraftService,
+  type DestinationDraft,
+} from './planning/destination-draft.service';
+import { TripRecapService } from './trip-recap.service';
 import { DssRouteService } from './planning/dss-route.service';
 import { RecommendationService } from './planning/recommendation.service';
 import { PlanGrpcHandlers, type PlanReadCall } from './planning/plan.grpc';
@@ -93,9 +98,18 @@ function protobufTrip(value: TripView): TripV1.Trip {
       can_read: value.permissions.includes('TRIP_VIEW'),
       can_update: value.permissions.includes('TRIP_UPDATE_METADATA'),
       can_invite: value.permissions.includes('TRIP_INVITE'),
+      can_edit_plan: value.permissions.includes('TRIP_EDIT_PLAN'),
     },
     budget_amount: value.budget_amount ?? undefined,
     cover_image_available: value.cover_image_available,
+  };
+}
+
+function protobufDraft(value: DestinationDraft): TripV1.DestinationDraft {
+  return {
+    names: value.names,
+    version: value.version,
+    updated_at: value.updated_at === null ? undefined : protobufTimestamp(value.updated_at),
   };
 }
 
@@ -158,6 +172,8 @@ export class TripGrpcController implements TripV1.TripServiceController {
     private readonly recommendations?: RecommendationService,
     private readonly dss?: DssRouteService,
     private readonly dresscodeHandlers?: DresscodeGrpcHandlers,
+    private readonly drafts?: DestinationDraftService,
+    private readonly recaps?: TripRecapService,
   ) {}
 
   executeDresscode(
@@ -220,6 +236,7 @@ export class TripGrpcController implements TripV1.TripServiceController {
           endAt: timestamp(request.end_at),
           timezone: request.timezone,
           budgetAmount: request.budget_amount,
+          pendingDestinations: request.pending_destinations,
           correlationId,
         }),
       ),
@@ -302,7 +319,77 @@ export class TripGrpcController implements TripV1.TripServiceController {
       return {
         version: result.version,
         item_json: result.item ? JSON.stringify(result.item) : undefined,
+        reopened: result.reopened,
       };
+    });
+  }
+
+  createPackingItems(
+    request: TripV1.CreatePackingItemsRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.CreatePackingItemsResponse> {
+    const correlation = this.authorize('CreatePackingItems', metadata);
+    return this.execute(async () => {
+      if (!this.planItems) throw new Error('Plan collection service missing');
+      const result = await this.planItems.createPackingItems(request, correlation);
+      return { version: result.version, items_json: JSON.stringify(result.items) };
+    });
+  }
+
+  getDestinationDraft(
+    request: TripV1.GetDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.GetDestinationDraftResponse> {
+    this.authorize('GetDestinationDraft', metadata);
+    return this.execute(async () => {
+      if (!this.drafts) throw new Error('Destination draft service missing');
+      return { draft: protobufDraft(await this.drafts.get(request)) };
+    });
+  }
+
+  saveDestinationDraft(
+    request: TripV1.SaveDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.SaveDestinationDraftResponse> {
+    this.authorize('SaveDestinationDraft', metadata);
+    return this.execute(async () => {
+      if (!this.drafts) throw new Error('Destination draft service missing');
+      // Protobuf omits zero and the empty list, which here mean "first save" and "clear".
+      const draft = await this.drafts.save({
+        ...request,
+        expected_version: request.expected_version ?? 0,
+        names: request.names ?? [],
+      });
+      return { draft: protobufDraft(draft) };
+    });
+  }
+
+  getTripRecap(
+    request: TripV1.GetTripRecapRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.GetTripRecapResponse> {
+    this.authorize('GetTripRecap', metadata);
+    return this.execute(async () => {
+      if (!this.recaps) throw new Error('Trip recap service missing');
+      const recap = await this.recaps.recap(request);
+      return {
+        ...recap,
+        trip_id: request.trip_id,
+        activities_confirmed: recap.activities_confirmed ?? undefined,
+        places_confirmed: recap.places_confirmed ?? undefined,
+        packing_confirmed: recap.packing_confirmed ?? undefined,
+      };
+    });
+  }
+
+  getTripStats(
+    request: TripV1.GetTripStatsRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.GetTripStatsResponse> {
+    this.authorize('GetTripStats', metadata);
+    return this.execute(async () => {
+      if (!this.recaps) throw new Error('Trip recap service missing');
+      return this.recaps.stats(request);
     });
   }
 
@@ -398,10 +485,10 @@ export class TripGrpcController implements TripV1.TripServiceController {
   }
 
   exportPlanPdf(request: TripV1.ExportPlanPdfRequest, metadata?: Metadata) {
-    this.authorize('ExportPlanPdf', metadata);
+    const correlation = this.authorize('ExportPlanPdf', metadata);
     return this.execute(async () => {
       if (!this.pdf) throw Error('PDF unavailable');
-      return this.pdf.export(request);
+      return this.pdf.export(request, correlation);
     });
   }
 

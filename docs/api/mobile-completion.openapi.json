@@ -321,7 +321,7 @@
         "operationId": "ExportPrivatePlanPdf",
         "responses": {
           "200": {
-            "description": "Private current Plan snapshot; no Finance data; not cached",
+            "description": "Private current Plan snapshot; no Finance data; not cached. Hành lý ghi người mang; món chưa giao ghi \"Chưa phân công\"",
             "content": {
               "application/pdf": {
                 "schema": {

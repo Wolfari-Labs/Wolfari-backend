@@ -44,6 +44,11 @@ service TripService {
   rpc GetPlan(GetPlanRequest) returns (GetPlanResponse);
   rpc GetPlanConflicts(GetPlanConflictsRequest) returns (GetPlanConflictsResponse);
   rpc MutatePlanItem(MutatePlanItemRequest) returns (MutatePlanItemResponse);
+  rpc CreatePackingItems(CreatePackingItemsRequest) returns (CreatePackingItemsResponse);
+  rpc GetDestinationDraft(GetDestinationDraftRequest) returns (GetDestinationDraftResponse);
+  rpc SaveDestinationDraft(SaveDestinationDraftRequest) returns (SaveDestinationDraftResponse);
+  rpc GetTripRecap(GetTripRecapRequest) returns (GetTripRecapResponse);
+  rpc GetTripStats(GetTripStatsRequest) returns (GetTripStatsResponse);
   rpc PreviewRecommendation(PreviewRecommendationRequest) returns (PreviewRecommendationResponse);
   rpc ApplyRecommendation(ApplyRecommendationRequest) returns (ApplyRecommendationResponse);
   rpc IgnoreRecommendation(IgnoreRecommendationRequest) returns (IgnoreRecommendationResponse);
@@ -132,7 +137,8 @@ message StringPatch {
 message TripPermissions {
   bool can_read = 1;
   bool can_update = 2;
-  bool can_invite = 3;
+  bool can_invite = 3; // Owner only.
+  bool can_edit_plan = 4; // Owner, or a member allowed by plan_edit_policy.
 }
 
 // Public application projection. Internal receipt and audit data are excluded.
@@ -165,6 +171,8 @@ message CreateTripRequest {
   optional string timezone = 6;
   optional string description = 7;
   optional string budget_amount = 8;
+  // Named but not yet located places; stored as the Owner's destination draft with the Trip.
+  repeated string pending_destinations = 9;
 }
 message CreateTripResponse {
   Trip trip = 1;
@@ -414,6 +422,10 @@ message PreviewInvitationResponse {
   string invitation_type = 6;
   google.protobuf.Timestamp trip_start_at = 7;
   google.protobuf.Timestamp trip_end_at = 8;
+  string trip_timezone = 9;
+  // Set only when the caller already is an active member of that Trip.
+  optional bool already_member = 10;
+  optional string trip_id = 11;
 }
 message ListMyInvitationsRequest {
   string actor_user_id = 1;
@@ -461,6 +473,7 @@ message DeclineInvitationResponse {
   string invitation_type = 6;
   google.protobuf.Timestamp trip_start_at = 7;
   google.protobuf.Timestamp trip_end_at = 8;
+  string trip_timezone = 9;
 }
 message RevokeInvitationResponse {
   Invitation invitation = 1;
@@ -620,6 +633,8 @@ message PlanPackingItem {
   google.protobuf.Timestamp due_at = 9; ActivityStatus status = 10; EntitySource source = 11;
   optional string completed_by_user_id = 12; google.protobuf.Timestamp completed_at = 13;
   int32 plan_version = 14;
+  // The caller may mark and unmark this item; the completion command applies the same rule.
+  optional bool can_change_completion = 15;
 }
 message Plan {
   string trip_id = 1; int32 plan_version = 2; int32 export_revision = 3;
@@ -736,6 +751,59 @@ message MutatePlanItemRequest {
 message MutatePlanItemResponse {
   PlanVersion version = 1;
   optional string item_json = 2;
+  // Packing UPDATE only: a completed item went back to TODO because of this change.
+  optional bool reopened = 3;
+}
+message CreatePackingItemsRequest {
+  string operation_id = 1;
+  string actor_user_id = 2;
+  string trip_id = 3;
+  int32 expected_plan_version = 4;
+  string items_json = 5; // JSON array of 1-50 packing items, same fields as MutatePlanItem CREATE.
+}
+message CreatePackingItemsResponse {
+  PlanVersion version = 1;
+  string items_json = 2; // Created items in request order.
+}
+// Private to the calling member; never part of the Plan or of its version.
+message DestinationDraft {
+  repeated string names = 1;
+  int32 version = 2; // 0 when nothing was ever saved.
+  google.protobuf.Timestamp updated_at = 3;
+}
+message GetDestinationDraftRequest { string actor_user_id = 1; string trip_id = 2; }
+message GetDestinationDraftResponse { DestinationDraft draft = 1; }
+message SaveDestinationDraftRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  int32 expected_version = 3;
+  repeated string names = 4; // The full list; empty clears the draft.
+}
+message SaveDestinationDraftResponse { DestinationDraft draft = 1; }
+message GetTripRecapRequest { string actor_user_id = 1; string trip_id = 2; }
+// Counts of what the group recorded. An absent field means no data, which is not zero.
+message GetTripRecapResponse {
+  string trip_id = 1;
+  string phase = 2; // NOT_STARTED, IN_PROGRESS or ENDED.
+  int32 activities_planned = 3;
+  optional int32 activities_confirmed = 4;
+  int32 places_planned = 5;
+  optional int32 places_confirmed = 6;
+  int32 places_without_activity = 7;
+  int32 packing_planned = 8;
+  optional int32 packing_confirmed = 9;
+  int32 members_current = 10;
+  int32 members_left = 11;
+}
+message GetTripStatsRequest { string actor_user_id = 1; }
+// Every Trip the caller is an active member of, archived ones included.
+message GetTripStatsResponse {
+  int32 total = 1;
+  int32 upcoming = 2;
+  int32 ongoing = 3;
+  int32 completed = 4;
+  int32 archived = 5;
+  int32 days_travelled = 6;
 }
 // FR-DS01: Trip asks Travel for a proposal, keeps it 30 minutes, applies only chosen items.
 message PreviewRecommendationRequest {

@@ -210,6 +210,10 @@ export function projectPackingItem(value: unknown) {
     completed_by_user_id: optionalString(row.completed_by_user_id),
     completed_at: optionalTime(row.completed_at),
     plan_version: requiredInteger(row.plan_version),
+    // Absent from an older Trip service or receipt: unknown, not "no".
+    ...(typeof row.can_change_completion === 'boolean'
+      ? { can_change_completion: row.can_change_completion }
+      : {}),
   };
 }
 export function projectPlanVersion(value: unknown) {

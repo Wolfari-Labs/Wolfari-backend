@@ -25,6 +25,7 @@ import { startTestService } from './test-container.mjs';
 import { createTestPortAllocator } from './test-ports.mjs';
 import { migrate, migrationFiles } from './migrations.mjs';
 import { runInvitationTests } from './trip-invitations-integration.mjs';
+import { runWorkspaceScenarios } from './trip-workspace-integration.mjs';
 import { runPriceWatchTests } from './price-watch-integration.mjs';
 import { runNotificationManagementTests } from './notification-management-integration.mjs';
 import { runFinanceNotificationTests } from './finance-notification-integration.mjs';
@@ -210,7 +211,7 @@ async function request(path, method = 'GET', body, headers = {}, signal) {
   return {
     status: response.status,
     headers: response.headers,
-    body: type.includes('json') ? await response.json() : type.startsWith('image/') ? Buffer.from(await response.arrayBuffer()) : await response.text(),
+    body: type.includes('json') ? await response.json() : type.startsWith('image/') || type.includes('pdf') ? Buffer.from(await response.arrayBuffer()) : await response.text(),
   };
 }
 
@@ -998,7 +999,12 @@ async function main() {
   );
   const trip = creates[0].body.data;
   assert.equal(trip.current_membership.role, 'OWNER');
-  assert.deepEqual(trip.permissions, { can_read: true, can_update: true, can_invite: true });
+  assert.deepEqual(trip.permissions, {
+    can_read: true,
+    can_update: true,
+    can_invite: true,
+    can_edit_plan: true,
+  });
   const aggregate = (
     await query(
       'trip',
@@ -1971,6 +1977,14 @@ async function main() {
     tripBody,
     pass,
     users: { owner, member, editor: admin, outsider },
+  });
+  await runWorkspaceScenarios({
+    request,
+    query,
+    bearer,
+    tripBody,
+    pass,
+    users: { owner, member, outsider },
   });
   await runDressCodeScenarios({
     request,

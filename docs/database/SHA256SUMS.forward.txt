@@ -54,3 +54,4 @@ d9081dd92e6631920ca30d46aea82f74eb02c161e36bb494eb4c53559c662f61  apps/travel-in
 9cc7b5323722b596bd875be277605fb01a6295556b5635731f7ce80a33004b3e  apps/trip-workspace-service/migrations/V026.sql
 4359d2d2582c9e7df3d6c030385e0cb282054bdf11e51243ea5a419f6c6c2657  apps/travel-intelligence-service/migrations/V011.sql
 773816b2e718ad94fedaa973012653d5587700c0560aff1af671901f2b2f915a  apps/finance-service/migrations/V010.sql
+13eccd3466af3761d98d23d013e7d67a1b148fef8c934dc17e9e57d745a68d26  apps/trip-workspace-service/migrations/V027.sql

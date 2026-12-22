@@ -127,8 +127,15 @@ export interface StringPatch {
 
 export interface TripPermissions {
   can_read?: boolean | undefined;
-  can_update?: boolean | undefined;
-  can_invite?: boolean | undefined;
+  can_update?:
+    | boolean
+    | undefined;
+  /** Owner only. */
+  can_invite?:
+    | boolean
+    | undefined;
+  /** Owner, or a member allowed by plan_edit_policy. */
+  can_edit_plan?: boolean | undefined;
 }
 
 /** Public application projection. Internal receipt and audit data are excluded. */
@@ -164,7 +171,11 @@ export interface CreateTripRequest {
   end_at?: Timestamp | undefined;
   timezone?: string | undefined;
   description?: string | undefined;
-  budget_amount?: string | undefined;
+  budget_amount?:
+    | string
+    | undefined;
+  /** Named but not yet located places; stored as the Owner's destination draft with the Trip. */
+  pending_destinations?: string[] | undefined;
 }
 
 export interface CreateTripResponse {
@@ -498,6 +509,12 @@ export interface PreviewInvitationResponse {
   invitation_type?: string | undefined;
   trip_start_at?: Timestamp | undefined;
   trip_end_at?: Timestamp | undefined;
+  trip_timezone?:
+    | string
+    | undefined;
+  /** Set only when the caller already is an active member of that Trip. */
+  already_member?: boolean | undefined;
+  trip_id?: string | undefined;
 }
 
 export interface ListMyInvitationsRequest {
@@ -554,6 +571,7 @@ export interface DeclineInvitationResponse {
   invitation_type?: string | undefined;
   trip_start_at?: Timestamp | undefined;
   trip_end_at?: Timestamp | undefined;
+  trip_timezone?: string | undefined;
 }
 
 export interface RevokeInvitationResponse {
@@ -777,7 +795,11 @@ export interface PlanPackingItem {
   source?: EntitySource | undefined;
   completed_by_user_id?: string | undefined;
   completed_at?: Timestamp | undefined;
-  plan_version?: number | undefined;
+  plan_version?:
+    | number
+    | undefined;
+  /** The caller may mark and unmark this item; the completion command applies the same rule. */
+  can_change_completion?: boolean | undefined;
 }
 
 export interface Plan {
@@ -985,7 +1007,100 @@ export interface MutatePlanItemRequest {
 
 export interface MutatePlanItemResponse {
   version?: PlanVersion | undefined;
-  item_json?: string | undefined;
+  item_json?:
+    | string
+    | undefined;
+  /** Packing UPDATE only: a completed item went back to TODO because of this change. */
+  reopened?: boolean | undefined;
+}
+
+export interface CreatePackingItemsRequest {
+  operation_id?: string | undefined;
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  expected_plan_version?:
+    | number
+    | undefined;
+  /** JSON array of 1-50 packing items, same fields as MutatePlanItem CREATE. */
+  items_json?: string | undefined;
+}
+
+export interface CreatePackingItemsResponse {
+  version?:
+    | PlanVersion
+    | undefined;
+  /** Created items in request order. */
+  items_json?: string | undefined;
+}
+
+/** Private to the calling member; never part of the Plan or of its version. */
+export interface DestinationDraft {
+  names?:
+    | string[]
+    | undefined;
+  /** 0 when nothing was ever saved. */
+  version?: number | undefined;
+  updated_at?: Timestamp | undefined;
+}
+
+export interface GetDestinationDraftRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+}
+
+export interface GetDestinationDraftResponse {
+  draft?: DestinationDraft | undefined;
+}
+
+export interface SaveDestinationDraftRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  expected_version?:
+    | number
+    | undefined;
+  /** The full list; empty clears the draft. */
+  names?: string[] | undefined;
+}
+
+export interface SaveDestinationDraftResponse {
+  draft?: DestinationDraft | undefined;
+}
+
+export interface GetTripRecapRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+}
+
+/** Counts of what the group recorded. An absent field means no data, which is not zero. */
+export interface GetTripRecapResponse {
+  trip_id?:
+    | string
+    | undefined;
+  /** NOT_STARTED, IN_PROGRESS or ENDED. */
+  phase?: string | undefined;
+  activities_planned?: number | undefined;
+  activities_confirmed?: number | undefined;
+  places_planned?: number | undefined;
+  places_confirmed?: number | undefined;
+  places_without_activity?: number | undefined;
+  packing_planned?: number | undefined;
+  packing_confirmed?: number | undefined;
+  members_current?: number | undefined;
+  members_left?: number | undefined;
+}
+
+export interface GetTripStatsRequest {
+  actor_user_id?: string | undefined;
+}
+
+/** Every Trip the caller is an active member of, archived ones included. */
+export interface GetTripStatsResponse {
+  total?: number | undefined;
+  upcoming?: number | undefined;
+  ongoing?: number | undefined;
+  completed?: number | undefined;
+  archived?: number | undefined;
+  days_travelled?: number | undefined;
 }
 
 /** FR-DS01: Trip asks Travel for a proposal, keeps it 30 minutes, applies only chosen items. */
@@ -1301,6 +1416,22 @@ export interface TripServiceClient {
 
   mutatePlanItem(request: MutatePlanItemRequest, metadata?: Metadata): Observable<MutatePlanItemResponse>;
 
+  createPackingItems(request: CreatePackingItemsRequest, metadata?: Metadata): Observable<CreatePackingItemsResponse>;
+
+  getDestinationDraft(
+    request: GetDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Observable<GetDestinationDraftResponse>;
+
+  saveDestinationDraft(
+    request: SaveDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Observable<SaveDestinationDraftResponse>;
+
+  getTripRecap(request: GetTripRecapRequest, metadata?: Metadata): Observable<GetTripRecapResponse>;
+
+  getTripStats(request: GetTripStatsRequest, metadata?: Metadata): Observable<GetTripStatsResponse>;
+
   previewRecommendation(
     request: PreviewRecommendationRequest,
     metadata?: Metadata,
@@ -1559,6 +1690,31 @@ export interface TripServiceController {
     metadata?: Metadata,
   ): Promise<MutatePlanItemResponse> | Observable<MutatePlanItemResponse> | MutatePlanItemResponse;
 
+  createPackingItems(
+    request: CreatePackingItemsRequest,
+    metadata?: Metadata,
+  ): Promise<CreatePackingItemsResponse> | Observable<CreatePackingItemsResponse> | CreatePackingItemsResponse;
+
+  getDestinationDraft(
+    request: GetDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Promise<GetDestinationDraftResponse> | Observable<GetDestinationDraftResponse> | GetDestinationDraftResponse;
+
+  saveDestinationDraft(
+    request: SaveDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Promise<SaveDestinationDraftResponse> | Observable<SaveDestinationDraftResponse> | SaveDestinationDraftResponse;
+
+  getTripRecap(
+    request: GetTripRecapRequest,
+    metadata?: Metadata,
+  ): Promise<GetTripRecapResponse> | Observable<GetTripRecapResponse> | GetTripRecapResponse;
+
+  getTripStats(
+    request: GetTripStatsRequest,
+    metadata?: Metadata,
+  ): Promise<GetTripStatsResponse> | Observable<GetTripStatsResponse> | GetTripStatsResponse;
+
   previewRecommendation(
     request: PreviewRecommendationRequest,
     metadata?: Metadata,
@@ -1688,6 +1844,11 @@ export function TripServiceControllerMethods() {
       "getPlan",
       "getPlanConflicts",
       "mutatePlanItem",
+      "createPackingItems",
+      "getDestinationDraft",
+      "saveDestinationDraft",
+      "getTripRecap",
+      "getTripStats",
       "previewRecommendation",
       "applyRecommendation",
       "ignoreRecommendation",

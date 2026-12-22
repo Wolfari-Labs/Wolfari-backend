@@ -693,6 +693,11 @@
       "document": "plan-items.openapi.json"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/packing-items/batch",
+      "document": "plan-items.openapi.json"
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/trips/{id}/packing-items/{id}",
       "document": "plan-items.openapi.json"
@@ -924,6 +929,26 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/trip-stats",
+      "document": "trip-core.openapi.yaml"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/recap",
+      "document": "trip-core.openapi.yaml"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/destination-draft",
+      "document": "trip-core.openapi.yaml"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/trips/{id}/destination-draft",
+      "document": "trip-core.openapi.yaml"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/trips/{id}/plan-policy",
       "document": "trip-core.openapi.yaml"
     },
@@ -1034,15 +1059,15 @@
     "financial-note-http.ts": "6e6bf2861cdecae8241d98a16b44d3e06300bf0fa57dd1857b8aabff6f2d2a9e",
     "handover-http.ts": "00431d6965eaba03ce5ec16468219005b5ce91da7faf937eb2f70be9076707c9",
     "identity-proxy.ts": "f84874165669fc5af4af5ef06c374d508a73dae0de4d574fd4fb35b3f46fe563",
-    "invitation-proxy.ts": "c4145f305ad8f699682713dad8b45fdd0ab4541aa47c5b6ff662163f066020ea",
+    "invitation-proxy.ts": "6980f2fe9773636e273ad1eb8e3057dfe2d3da37a1ee89a9aff9085cb58ed6e0",
     "membership-proxy.ts": "a90be33028fd9ecf165c96b09bf7651910a6d24dca2674d0691de2d536ddfaf1",
     "notification-proxy.ts": "13689ffa1d3d730b2bd047c6c786040747794c579d605617dfbabb55d8be8aef",
     "payment-http.ts": "587526c8ce7871d10f368ba00ba46fae2d93783a8007ad9c782e5dda27856ba6",
     "payment-instruction-http.ts": "36967543d80a976ccf537b1e70088247622c36dc8a234a3af0a269e501ca9542",
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
     "places-proxy.ts": "2dd62ea67e0f48a9ada6845882b8951259e223381e6ffd123d7b786dee702f34",
-    "plan-items-proxy.ts": "c309cfc34df817c050f992f7447dec007c372260eaf75ee3e47cdcb0d4405e70",
-    "plan-proxy.ts": "a915e9541da7d86f1be35b8475bc7f1ee343426688eaa059978c4bfdf2c0097a",
+    "plan-items-proxy.ts": "f82717b665f43eb49ee69b776dd8a274a5945a9f61135d28958ed22b625c9814",
+    "plan-proxy.ts": "ddb410e9dcc785fc7748604970eeb27221e81f4b6319c6dc2c404e6cc766ae0b",
     "poi-image-http.ts": "a59a28fb096b78a53526d75f0be280bc1a0cd3437733d7a3f0f52f8c076ddb39",
     "price-watch-proxy.ts": "adea80ca24b22b9d8f1a7d2e45351dce1917f8dd61f4874e001c8c53b248ff69",
     "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",
@@ -1052,8 +1077,8 @@
     "travel-places-proxy.ts": "f5b296c394b2d67aebd03ecb4e6f3cf323e4fe5079d21d3c254ab25039707678",
     "travel-proxy.ts": "9b24206f42fdaeea29641927cedb3aa4721e5cca28612cb7b4a43b5ab94c61a4",
     "trip-cover-http.ts": "abfb427c83eb760a7e8a91a5e84b503755fe9b7d8febd300358d71ea22238d96",
-    "trip-http.ts": "a6174d11c86f0afaaa9051688db8af9a6988a32adf0901da55680818780cc2c4",
-    "trip-proxy.ts": "86533cf5d3a90b126fd2d4f705db960be1eea2c270339a197f297947928ca56b",
+    "trip-http.ts": "e158b6aabb0338fee52499fc3d68d6e2c994ac91c92b9072056230f2f45a5a8e",
+    "trip-proxy.ts": "589498deba08a52a9498a4250e6d57bf2feaf1295ffca30cf126a9330b037a05",
     "trip-tools-proxy.ts": "ed5afb2d62ac44d3c717a2a181118d61d730772110ea59c040ea7309ccaa2496"
   }
 }

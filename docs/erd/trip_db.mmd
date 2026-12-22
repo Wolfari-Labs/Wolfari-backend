@@ -67,6 +67,13 @@ erDiagram
     uuid granted_by_user_id
     timestamptz created_at
   }
+  trip_destination_drafts {
+    uuid trip_member_id PK,FK
+    uuid trip_id FK
+    text[] names
+    integer version
+    timestamptz updated_at
+  }
   selected_locations {
     uuid id PK
     uuid trip_id FK
@@ -279,6 +286,7 @@ erDiagram
   trip_members |o--o{ invitations : "accepted_member_id,trip_id (V002)"
   trips ||--o{ trip_plan_editors : "trip_id"
   trip_members ||--o| trip_plan_editors : "trip_member_id, trip_id"
+  trip_members ||--o| trip_destination_drafts : "trip_member_id, trip_id"
   trips ||--o{ selected_locations : "trip_id"
   trips ||--o{ activities : "trip_id"
   selected_locations |o--o{ activities : "selected_location_id, trip_id"

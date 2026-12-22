@@ -26,6 +26,7 @@ import {
   ACTIVITY_COLUMNS,
   projectActivity,
   projectDayAnchors,
+  canChangePackingCompletion,
   readPlanLists,
   type AccessRow,
   type ActivityRow,
@@ -249,6 +250,8 @@ export class PlanService {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
       const access = await client.query<AccessRow>(ACCESS_SQL, [tripId, actorUserId]);
       const row = access.rows[0] ?? fail('RESOURCE_NOT_FOUND', 404);
+      const open = row.archived_at === null;
+      const editor = isPlanEditor(row.role, row.plan_edit_policy, row.selected_editor);
       const lists = await readPlanLists(client, tripId, row.plan_version);
       return {
         trip_id: tripId,
@@ -256,13 +259,16 @@ export class PlanService {
         export_revision: row.export_revision,
         ...lists,
         day_anchors: projectDayAnchors(row, lists),
-        permissions: {
-          can_read: true,
-          can_edit:
-            row.archived_at === null &&
-            isPlanEditor(row.role, row.plan_edit_policy, row.selected_editor),
-          can_complete: row.archived_at === null,
-        },
+        packing_items: lists.packing_items.map((item) => ({
+          ...item,
+          can_change_completion:
+            open &&
+            canChangePackingCompletion(
+              { editor, membershipId: row.membership_id },
+              item.assigned_member_id,
+            ),
+        })),
+        permissions: { can_read: true, can_edit: open && editor, can_complete: open },
       };
     });
   }

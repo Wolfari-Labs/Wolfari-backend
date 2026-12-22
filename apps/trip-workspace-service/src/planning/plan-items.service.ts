@@ -6,16 +6,19 @@ import {
   digest,
   fail,
   instant,
+  iso,
   insertReceipt,
   lockOperation,
   MAX_INT32,
   positiveRevision,
   receiptById,
+  TripError,
   uuid,
   verifyReceipt,
 } from '../trip-common';
 import {
   ACCESS_SQL,
+  canChangePackingCompletion,
   projectLocation,
   type LocationRow,
   projectDressCode,
@@ -167,6 +170,55 @@ export function normalizeItemFields(kind: ItemKind, action: ItemAction, value: u
   return fields;
 }
 
+/**
+ * A completed item stops being done when more of it is needed or someone else must carry it.
+ * Renaming, editing the note or lowering the quantity leaves it completed.
+ */
+export function reopensPacking(
+  existing: Pick<PackingRow, 'status' | 'quantity' | 'assigned_member_id'>,
+  fields: Fields,
+): boolean {
+  if (existing.status !== 'COMPLETED') return false;
+  return (
+    (typeof fields.quantity === 'string' && Number(fields.quantity) > Number(existing.quantity)) ||
+    (fields.assigned_member_id !== undefined &&
+      fields.assigned_member_id !== existing.assigned_member_id)
+  );
+}
+
+export const MAX_PACKING_BATCH = 50;
+const invalidPackingItem = (item_index: number, field?: string): never =>
+  fail('VALIDATION_FAILED', 400, {
+    reason: 'PACKING_ITEM_INVALID',
+    item_index,
+    ...(field ? { field } : {}),
+  });
+
+/** Validates every item before anything is written and names the first one that is wrong. */
+export function normalizePackingBatch(value: unknown): Fields[] {
+  if (!Array.isArray(value) || !value.length || value.length > MAX_PACKING_BATCH)
+    return fail('VALIDATION_FAILED', 400);
+  return value.map((item: unknown, index) => {
+    try {
+      return normalizeItemFields('PACKING_ITEM', 'CREATE', item);
+    } catch (error) {
+      if (!(error instanceof TripError)) throw error;
+      const input = item && typeof item === 'object' && !Array.isArray(item) ? item : {};
+      const wrong = packingFields.find((key) => {
+        const given = (input as Record<string, unknown>)[key];
+        if (given === undefined) return key === 'name';
+        try {
+          normalizeItemFields('PACKING_ITEM', 'UPDATE', { [key]: given });
+          return false;
+        } catch {
+          return true;
+        }
+      });
+      return invalidPackingItem(index, wrong);
+    }
+  });
+}
+
 @Injectable()
 export class PlanItemsService {
   constructor(private readonly database: DatabaseProvider) {}
@@ -229,12 +281,14 @@ export class PlanItemsService {
         (await client.query<AccessRow>(`${ACCESS_SQL} FOR UPDATE OF m`, [tripId, actor])).rows[0] ??
         fail('RESOURCE_NOT_FOUND', 404);
       const editor = isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor);
+      const viewer = { editor, membershipId: access.membership_id };
       if (action !== 'COMPLETE' && !editor) return fail('PERMISSION_DENIED', 403);
       const saved = await receiptById(client, operation);
       if (saved)
         return verifyReceipt(saved, { operationType, actorUserId: actor, requestHash, tripId }) as {
           version: PlanVersion;
           item?: Record<string, unknown>;
+          reopened?: boolean;
         };
       if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
       if (access.plan_version !== expected)
@@ -274,13 +328,7 @@ export class PlanItemsService {
           return fail('STATE_CONFLICT', 409);
       }
       if (action === 'COMPLETE') {
-        if (
-          !editor &&
-          existing!.assigned_member_id &&
-          existing!.assigned_member_id !== access.membership_id
-        )
-          return fail('PERMISSION_DENIED', 403);
-        if (fields.status === 'TODO' && !editor && existing!.completed_by_user_id !== actor)
+        if (!canChangePackingCompletion(viewer, existing!.assigned_member_id))
           return fail('PERMISSION_DENIED', 403);
       }
       if (kind === 'DRESS_CODE' && action !== 'DELETE') {
@@ -321,6 +369,8 @@ export class PlanItemsService {
         return fail('VALIDATION_FAILED', 400);
       if (access.plan_version >= MAX_INT32 || access.export_revision >= MAX_INT32)
         return fail('STATE_CONFLICT', 409);
+      const reopened =
+        kind === 'PACKING_ITEM' && action === 'UPDATE' && reopensPacking(existing!, fields);
       let id = itemId;
       if (action === 'CREATE') {
         const keys = Object.keys(fields);
@@ -343,6 +393,8 @@ export class PlanItemsService {
           const value = '$' + (index + 3);
           return key === 'metadata' ? 'metadata=metadata || ' + value + '::jsonb' : key + '=' + value;
         });
+        if (reopened)
+          assignments.push("status='TODO'", 'completed_by_user_id=NULL', 'completed_at=NULL');
         await client.query(
           `UPDATE ${table} SET ${assignments.join(',')},updated_at=now() WHERE id=$1 AND trip_id=$2`,
           [id, tripId, ...Object.values(fields)],
@@ -367,7 +419,10 @@ export class PlanItemsService {
             ? projectDressCode(row, version.plan_version)
             : kind === 'SELECTED_LOCATION'
               ? projectLocation(row, version.plan_version)
-              : projectPackingItem(row, version.plan_version);
+              : {
+                  ...projectPackingItem(row, version.plan_version),
+                  can_change_completion: canChangePackingCompletion(viewer, row.assigned_member_id),
+                };
       }
       await client.query(
         'INSERT INTO trip_audit_logs(trip_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,details,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)',
@@ -379,7 +434,17 @@ export class PlanItemsService {
           id,
           access.plan_version,
           version.plan_version,
-          JSON.stringify({ changed_fields: Object.keys(fields) }),
+          JSON.stringify({
+            changed_fields: [...Object.keys(fields), ...(reopened ? ['status'] : [])],
+            ...(reopened
+              ? {
+                  reopened: {
+                    completed_by_user_id: existing!.completed_by_user_id,
+                    completed_at: existing!.completed_at && iso(existing!.completed_at),
+                  },
+                }
+              : {}),
+          }),
           correlationId,
         ],
       );
@@ -391,7 +456,11 @@ export class PlanItemsService {
         planVersion: version.plan_version,
         changes: [{ type: kind, id: id!, action: action === 'DELETE' ? 'DELETE' : 'UPSERT' }],
       });
-      const outcome = { version, ...(item ? { item } : {}) };
+      const outcome = {
+        version,
+        ...(item ? { item } : {}),
+        ...(kind === 'PACKING_ITEM' && action === 'UPDATE' ? { reopened } : {}),
+      };
       await insertReceipt(client, {
         operationId: operation,
         tripId,
@@ -401,6 +470,132 @@ export class PlanItemsService {
         contextRevision: version.plan_version,
         outcome,
         commandPayload: { itemId, fields, expected },
+      });
+      return outcome;
+    });
+  }
+
+  /** All items or none: one plan version, one audit entry, one PlanUpdated event. */
+  async createPackingItems(
+    raw: {
+      actor_user_id?: unknown;
+      operation_id?: unknown;
+      trip_id?: unknown;
+      expected_plan_version?: unknown;
+      items_json?: unknown;
+    },
+    correlationId: string,
+  ): Promise<{ version: PlanVersion; items: Record<string, unknown>[] }> {
+    const actor = uuid(raw.actor_user_id),
+      operation = uuid(raw.operation_id),
+      tripId = uuid(raw.trip_id);
+    const expected = positiveRevision(raw.expected_plan_version);
+    let decoded: unknown;
+    try {
+      if (typeof raw.items_json !== 'string') throw Error();
+      decoded = JSON.parse(raw.items_json);
+    } catch {
+      return fail('VALIDATION_FAILED', 400);
+    }
+    const items = normalizePackingBatch(decoded);
+    const operationType = 'CREATE_PACKING_ITEMS';
+    const requestHash = digest({ operationType, actor, tripId, expected, items });
+    return this.database.withTransaction(async (client) => {
+      await lockOperation(client, operation);
+      await client.query('SELECT id FROM trips WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [
+        tripId,
+      ]);
+      const access =
+        (await client.query<AccessRow>(`${ACCESS_SQL} FOR UPDATE OF m`, [tripId, actor])).rows[0] ??
+        fail('RESOURCE_NOT_FOUND', 404);
+      if (!isPlanEditor(access.role, access.plan_edit_policy, access.selected_editor))
+        return fail('PERMISSION_DENIED', 403);
+      const saved = await receiptById(client, operation);
+      if (saved)
+        return verifyReceipt(saved, { operationType, actorUserId: actor, requestHash, tripId }) as {
+          version: PlanVersion;
+          items: Record<string, unknown>[];
+        };
+      if (access.archived_at !== null) return fail('STATE_CONFLICT', 409);
+      if (access.plan_version !== expected)
+        return fail('VERSION_CONFLICT', 409, { plan_version: access.plan_version });
+      const assignees = [
+        ...new Set(items.flatMap((item) => item.assigned_member_id ?? [])),
+      ];
+      if (assignees.length) {
+        const active = new Set(
+          (
+            await client.query<{ id: string }>(
+              'SELECT id FROM trip_members WHERE trip_id=$1 AND left_at IS NULL AND id=ANY($2::uuid[])',
+              [tripId, assignees],
+            )
+          ).rows.map((row) => row.id),
+        );
+        const wrong = items.findIndex(
+          (item) => item.assigned_member_id && !active.has(item.assigned_member_id),
+        );
+        if (wrong >= 0) return invalidPackingItem(wrong, 'assigned_member_id');
+      }
+      if (access.plan_version >= MAX_INT32 || access.export_revision >= MAX_INT32)
+        return fail('STATE_CONFLICT', 409);
+      // The list is ordered by created_at, so one microsecond per item keeps the request order.
+      const inserted = await client.query<PackingRow>(
+        `INSERT INTO packing_items(trip_id,created_by_user_id,name,quantity,unit,note,category,
+           assigned_member_id,due_at,created_at,updated_at)
+         SELECT $1,$2,i.name,i.quantity,i.unit,i.note,i.category,i.assigned_member_id,i.due_at,
+           now()+i.ord*interval '1 microsecond',now()
+         FROM ROWS FROM (jsonb_to_recordset($3::jsonb) AS (name text,quantity numeric,unit text,
+           note text,category text,assigned_member_id uuid,due_at timestamptz)) WITH ORDINALITY
+           AS i(name,quantity,unit,note,category,assigned_member_id,due_at,ord)
+         ORDER BY i.ord
+         RETURNING ${packingColumns}`,
+        [tripId, actor, JSON.stringify(items)],
+      );
+      if (inserted.rows.length !== items.length) throw new Error('Packing batch insert mismatch');
+      const version = (
+        await client.query<PlanVersion>(
+          'UPDATE trips SET plan_version=plan_version+1,export_revision=export_revision+1,updated_at=now() WHERE id=$1 RETURNING id AS trip_id,plan_version,export_revision',
+          [tripId],
+        )
+      ).rows[0]!;
+      await client.query(
+        'INSERT INTO trip_audit_logs(trip_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,details,correlation_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9)',
+        [
+          tripId,
+          actor,
+          operationType,
+          'PACKING_ITEM',
+          inserted.rows[0]!.id,
+          access.plan_version,
+          version.plan_version,
+          JSON.stringify({ item_ids: inserted.rows.map((row) => row.id) }),
+          correlationId,
+        ],
+      );
+      await insertPlanUpdated(client, {
+        tripId,
+        actorUserId: actor,
+        operationId: operation,
+        correlationId,
+        planVersion: version.plan_version,
+        changes: inserted.rows.map(({ id }) => ({ type: 'PACKING_ITEM', id, action: 'UPSERT' })),
+      });
+      const outcome = {
+        version,
+        items: inserted.rows.map((row) => ({
+          ...projectPackingItem(row, version.plan_version),
+          can_change_completion: true,
+        })),
+      };
+      await insertReceipt(client, {
+        operationId: operation,
+        tripId,
+        operationType,
+        actorUserId: actor,
+        requestHash,
+        contextRevision: version.plan_version,
+        outcome,
+        commandPayload: { items, expected },
       });
       return outcome;
     });

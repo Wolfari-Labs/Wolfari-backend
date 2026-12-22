@@ -19,7 +19,23 @@ Phạm vi: quản lý lời mời (chỉ Owner), gia nhập nhóm bằng token/m
 
 Mutation bắt buộc UUID `Idempotency-Key`; preview không cần. Create nhận `invitation_type`, `email` chỉ cho EMAIL, `expires_at` tùy chọn, `max_uses` tùy chọn (chỉ LINK, 1–50, mặc định 1) và `expected_membership_revision`. Revoke/resend nhận `expected_version`. Unknown field, query trùng, UUID/version không hợp lệ bị từ chối. Không có Admin bypass hay quyền quản lý cho Plan Editor (mọi chính sách sửa lịch trình): chỉ Owner thấy `can_invite`.
 
-EMAIL so khớp email chuẩn hóa với Identity và yêu cầu đã xác minh khi preview/accept/decline. Ngoài token, người nhận đó trả lời được bằng `invitation_id` lấy từ `GET /me/invitations` (chính email đã xác minh là bằng chứng, giống link trong email); LINK không bao giờ trả lời bằng ID. LINK cho phép tài khoản ACTIVE chưa xác minh email. LINK một lần (mặc định): accept hoặc decline đầu tiên giải quyết lời mời. Link nhóm (`max_uses` > 1): mỗi tài khoản vào một lần, lời mời ở PENDING tới lượt cuối rồi ACCEPTED; decline chỉ là bỏ qua cho người đó. Người nhận không cần membership hiện có. Token sai hoặc sai người nhận trả 404; hết hạn/terminal/busy guard/hết lượt trả 409. Trip bị xóa trả 404; archived chỉ cho phép Owner liệt kê và replay hợp lệ, không mutation mới.
+EMAIL so khớp email chuẩn hóa với Identity và yêu cầu đã xác minh khi preview/accept/decline. Ngoài token, người nhận đó trả lời được bằng `invitation_id` lấy từ `GET /me/invitations` (chính email đã xác minh là bằng chứng, giống link trong email); LINK không bao giờ trả lời bằng ID. LINK cho phép tài khoản ACTIVE chưa xác minh email. LINK một lần (mặc định): accept hoặc decline đầu tiên giải quyết lời mời. Link nhóm (`max_uses` > 1): mỗi tài khoản vào một lần, lời mời ở PENDING tới lượt cuối rồi ACCEPTED; decline chỉ là bỏ qua cho người đó. Người nhận không cần membership hiện có. Token sai hoặc sai người nhận trả 404 giống hệt nhau; hết hạn/terminal/busy guard/hết lượt trả 409. Trip bị xóa trả 404; archived chỉ cho phép Owner liệt kê và replay hợp lệ, không mutation mới.
+
+### Lý do lời mời không dùng được
+
+409 của preview/accept/decline kèm `details.reason`. Chỉ người đã đưa ra đúng bí mật (token/mã) hoặc có email đã xác minh trùng lời mời mới tới được bước này; mã không tồn tại và lời mời EMAIL của người khác luôn là 404 như nhau, không gợi ý "sai tài khoản".
+
+| `reason`                  | Khi nào                                                                            |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| `ALREADY_MEMBER`          | Người gọi đang là thành viên; kèm `details.trip_id`. Ưu tiên hơn các lý do khác    |
+| `INVITATION_EXPIRED`      | Quá hạn                                                                            |
+| `INVITATION_REVOKED`      | Đã thu hồi, hoặc chuyến đã lưu trữ                                                 |
+| `INVITATION_USED_UP`      | Hết lượt; gồm cả link một lần do người khác từ chối (không nói rõ là từ chối)      |
+| `INVITATION_DECLINED`     | Chính người gọi đã từ chối                                                         |
+| `NEW_INVITATION_REQUIRED` | Người gọi từng rời chuyến sau khi lời mời này được tạo                             |
+| (không có)                | Chuyến đang bận xử lý tài chính; thử lại sau                                       |
+
+Lần nhập mã gặp `INVITATION_*` cũng tính vào giới hạn 10 lần/15 phút, để câu trả lời chi tiết không làm việc dò mã rẻ hơn. Preview lời mời còn mở có thêm `trip_timezone`; riêng thành viên hiện tại nhận thêm `already_member` và `trip_id`.
 
 ## Trải nghiệm người nhận (bổ sung 26/11/2026)
 

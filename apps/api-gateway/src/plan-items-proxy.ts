@@ -36,6 +36,15 @@ export function planItemRoute(method: string, path: string) {
         } as const)
       : null;
   }
+  if (collection === 'packing-items' && itemId === 'batch' && !completion) {
+    return method === 'POST'
+      ? ({
+          trip_id: tripId!.toLowerCase(),
+          entity_type: 'PACKING_ITEM',
+          action: 'CREATE_BATCH',
+        } as const)
+      : null;
+  }
   if (itemId && !uuid.test(itemId)) throw new RequestError('Invalid ID');
   const entity_type = collection === 'selected-locations' ? 'SELECTED_LOCATION' : 'PACKING_ITEM';
   const action =
@@ -74,6 +83,38 @@ export function locationOrder(body: Record<string, unknown>) {
   const ids = (body.location_ids as string[]).map((id) => id.toLowerCase());
   if (new Set(ids).size !== ids.length) throw new RequestError('Duplicate location ids');
   return { expected_plan_version: revision, location_ids: ids };
+}
+
+function expectedVersion(value: unknown): number {
+  if (!Number.isInteger(value) || Number(value) < 1 || Number(value) > 2147483647)
+    throw new RequestError('Invalid version');
+  return Number(value);
+}
+/** Trip validates each item and answers with the position of the first wrong one. */
+export function packingBatch(body: Record<string, unknown>) {
+  onlyKeys(body, ['expected_plan_version', 'items']);
+  if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50)
+    throw new RequestError('Invalid items');
+  return {
+    expected_plan_version: expectedVersion(body.expected_plan_version),
+    items_json: JSON.stringify(body.items),
+  };
+}
+/** Trip sends item rows as JSON: string enums and ISO times, unlike the protobuf Plan. */
+function packingItemJson(value: unknown, tripId: string) {
+  const item = responseRecord(value);
+  if (item.trip_id !== tripId) throw new Error('Invalid Plan item response');
+  return {
+    ...projectPackingItem({
+      ...item,
+      source: ({ MANUAL: 1, PROVIDER: 2, DSS: 3 } as Record<string, number>)[String(item.source)],
+      status: item.status === 'COMPLETED' ? 2 : 1,
+      due_at: undefined,
+      completed_at: undefined,
+    }),
+    due_at: item.due_at ?? null,
+    completed_at: item.completed_at ?? null,
+  };
 }
 
 export class PlanItemsProxy {
@@ -162,6 +203,26 @@ export class PlanItemsProxy {
           meta: { correlation_id: auth.correlationId, export_revision: data.export_revision },
         });
       }
+      if (route.action === 'CREATE_BATCH') {
+        const result = await this.client.call(
+          'CreatePackingItems',
+          {
+            ...packingBatch(body),
+            trip_id: route.trip_id,
+            operation_id: idempotencyKey(request, true),
+            actor_user_id: auth.actorUserId,
+          },
+          auth.correlationId,
+        );
+        const version = projectPlanVersion(result.version);
+        const items: unknown = JSON.parse(String(result.items_json));
+        if (version.trip_id !== route.trip_id || !Array.isArray(items))
+          throw new Error('Invalid packing batch response');
+        return json(response, 201, {
+          data: { ...version, items: items.map((item) => packingItemJson(item, route.trip_id)) },
+          meta: { correlation_id: auth.correlationId, export_revision: version.export_revision },
+        });
+      }
       if (
         route.entity_type === 'SELECTED_LOCATION' &&
         route.action === 'CREATE' &&
@@ -177,9 +238,7 @@ export class PlanItemsProxy {
               ? ['name', 'address', 'latitude', 'longitude', 'attribution']
               : ['name', 'quantity', 'unit', 'note', 'category', 'assigned_member_id', 'due_at'];
       onlyKeys(body, ['expected_plan_version', ...fields]);
-      const revision = Number(body.expected_plan_version);
-      if (!Number.isInteger(body.expected_plan_version)) throw new RequestError('Invalid version');
-      if (revision < 1 || revision > 2147483647) throw new RequestError('Invalid version');
+      const revision = expectedVersion(body.expected_plan_version);
       const values = Object.fromEntries(
         fields.filter((key) => Object.hasOwn(body, key)).map((key) => [key, body[key]]),
       );
@@ -210,12 +269,10 @@ export class PlanItemsProxy {
             source: ({ MANUAL: 1, PROVIDER: 2, DSS: 3 } as Record<string, number>)[
               String(item.source)
             ],
-            status: item.status === 'COMPLETED' ? 2 : 1,
           }
         : undefined;
       if (item && (item.trip_id !== route.trip_id || (route.item_id && item.id !== route.item_id)))
         throw new Error('Invalid Plan item response');
-      // Packing timestamps are already ISO strings; the protobuf projector accepts wire timestamps only.
       const data =
         route.action === 'DELETE'
           ? { ...version, deleted: true }
@@ -233,9 +290,9 @@ export class PlanItemsProxy {
                 fetched_at: item?.fetched_at ?? null,
               }
             : {
-                ...projectPackingItem({ ...enumRow, due_at: undefined, completed_at: undefined }),
-                due_at: item?.due_at ?? null,
-                completed_at: item?.completed_at ?? null,
+                ...packingItemJson(item, route.trip_id),
+                // An edit that made a finished item needed again; the client should say so.
+                ...(route.action === 'UPDATE' ? { reopened: result.reopened === true } : {}),
               };
       json(response, route.action === 'CREATE' ? 201 : 200, {
         data,

@@ -3,6 +3,7 @@ export interface TripErrorDetails {
   plan_version?: number;
   membership_revision?: number;
   export_revision?: number;
+  current_version?: number;
   reason?: string;
   actual?: number;
   limit?: number;
@@ -17,6 +18,10 @@ export interface TripErrorDetails {
   missing_attributes?: string[];
   attribute_type?: string;
   decision_ids?: string[];
+  /** Zero-based position of the first rejected item in a batch. */
+  item_index?: number;
+  field?: string;
+  trip_id?: string;
 }
 
 export class TripError extends Error {
