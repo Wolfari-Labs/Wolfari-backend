@@ -132,8 +132,12 @@ export function rankCandidates(poi, candidates, infos, link, rejected) {
       !previous ||
       (previous.evidence.kind !== 'manual' &&
         (score.final > previous.score.final || evidence.kind === 'manual'))
-    )
+    ) {
+      // Map.set preserves the original position. A prior geotag must not change
+      // the order of two explicitly reviewed choices for this POI.
+      if (evidence.kind === 'manual') ranked.delete(info.sha1);
       ranked.set(info.sha1, entry);
+    }
   }
   return [...ranked.values()].sort((a, b) =>
     a.evidence.kind === 'manual' && b.evidence.kind === 'manual'

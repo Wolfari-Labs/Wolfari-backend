@@ -286,6 +286,25 @@ test('rejects look-alike media origins and credentials', () => {
   ])
     assert.equal(photoURL(u), false);
 });
+test('a prior automatic hit cannot reorder the reviewed fallback list', () => {
+  const other = 'File:Thien Mu Pagoda alternative.jpg';
+  const infos = { [title]: info, [other]: { ...info, title: other, sha1: 'c'.repeat(40) } };
+  const rows = rankCandidates(
+    poi,
+    [
+      { title: other, evidence: { kind: 'geo', distance: 4 } },
+      { title, evidence: { kind: 'manual' } },
+      { title: other, evidence: { kind: 'manual' } },
+    ],
+    infos,
+    null,
+    {},
+  );
+  assert.deepEqual(
+    rows.map((r) => r.info.title),
+    [title, other],
+  );
+});
 test('location in the background and a blind spatial match do not win', () => {
   const evidence = { kind: 'geo', distance: 10 };
   assert.equal(rankCandidates(poi, [{ title, evidence }], { [title]: info }, null, {}).length, 1);
