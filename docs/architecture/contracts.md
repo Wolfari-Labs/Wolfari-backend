@@ -4,6 +4,10 @@
 
 `GetPlace` (ApiGateway→Travel) đưa catalog lên 165 RPC. `SearchPlaces` thêm `cursor`, `exclude_ids` và các trường `search_area`, `suggestions`, `next_cursor`, `curation_release` của `ProviderMetadata`; `Place` thêm `entity_id`, `merged_count`, `curation_role`. Tất cả là trường tùy chọn. Xem [tìm và duyệt địa điểm](poi-search.md).
 
+## Finance sau bàn giao — 23/12/2026
+
+Thêm `ReissueContribution`, `PreviewMemberLifecycle` (Trip→Finance) và `PreviewMemberDeparture`. `GetAccessContextResponse` có thêm `owner_user_id=3`, `active_user_ids=4`, chỉ gửi cho Finance. Mọi field mới là bổ sung; `available_actions` là message riêng để phân biệt “chưa đánh giá” với “không có thao tác”. Finance yêu cầu V010.
+
 ## Đồng bộ main — 16/11/2026
 
 Catalog hợp nhất có **130 RPC**: giữ Places/selected locations của trial và nhận Finance handover, bank transfers, Dress Code từ main `fdf83d6`. Generated TypeScript phải sinh lại bằng `contracts:generate`; không sửa tay để che drift.

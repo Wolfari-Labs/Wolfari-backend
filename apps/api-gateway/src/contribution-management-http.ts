@@ -19,7 +19,7 @@ import {
 export function contributionManagementRoute(path: string) {
   const request = /^\/api\/v1\/funds\/([^/]+)\/contribution-requests\/([^/]+)$/.exec(path);
   const contribution =
-    /^\/api\/v1\/contributions\/([^/]+)(?:\/(waive|cancel|report-transfer|confirm-received|reject-transfer|reverse))?$/.exec(
+    /^\/api\/v1\/contributions\/([^/]+)(?:\/(waive|cancel|reissue|report-transfer|confirm-received|reject-transfer|reverse))?$/.exec(
       path,
     );
   if (request)
@@ -45,7 +45,9 @@ export function contributionManagementRoute(path: string) {
                 ? ('WaiveContribution' as const)
                 : contribution[2] === 'cancel'
                   ? ('CancelContribution' as const)
-                  : ('UpdateContributionAmount' as const),
+                  : contribution[2] === 'reissue'
+                    ? ('ReissueContribution' as const)
+                    : ('UpdateContributionAmount' as const),
     contribution_id: contribution[1]!,
   };
 }
@@ -131,14 +133,21 @@ export async function handleContributionManagement(
       UpdateContributionAmount: 'PENDING',
       WaiveContribution: 'WAIVED',
       CancelContribution: 'CANCELLED',
+      ReissueContribution: 'PENDING',
       ReportContributionTransfer: 'TRANSFER_REPORTED',
       ConfirmContributionReceived: 'CONFIRMED',
       RejectContributionTransfer: 'PENDING',
       ReverseContribution: 'REVERSED',
     }[route.rpc];
-    if (data.id !== route.contribution_id.toLowerCase() || data.status !== expected)
+    const reissue = route.rpc === 'ReissueContribution';
+    // A reissue answers with the new contribution, which names the one it replaces.
+    const requested = reissue ? data.replaces_contribution_id : data.id;
+    if (requested !== route.contribution_id.toLowerCase() || data.status !== expected)
       throw new Error('Invalid updated contribution');
-    return json(response, 200, { data, meta: { correlation_id: auth.correlationId } });
+    return json(response, reissue ? 201 : 200, {
+      data,
+      meta: { correlation_id: auth.correlationId },
+    });
   } catch (error) {
     if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
     return grpcFailure(response, error, true);

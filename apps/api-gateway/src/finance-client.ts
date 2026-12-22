@@ -74,6 +74,7 @@ export class FinanceClient {
       | 'UpdateContributionAmount'
       | 'WaiveContribution'
       | 'CancelContribution'
+      | 'ReissueContribution'
       | 'GetFund'
       | 'ListContributionRequests'
       | 'ListContributions'
@@ -107,7 +108,13 @@ export class FinanceClient {
         method.responseDeserialize,
         request,
         metadata,
-        { deadline: Date.now() + (methodName === 'CreateQrSandboxPayment' || methodName === 'GetQrSandboxPayment' ? 35000 : 2000) },
+        {
+          deadline:
+            Date.now() +
+            (methodName === 'CreateQrSandboxPayment' || methodName === 'GetQrSandboxPayment'
+              ? 35000
+              : 2000),
+        },
         (error: ServiceError | null, response?: RpcMessage) =>
           error ? reject(error) : resolve(response!),
       ),

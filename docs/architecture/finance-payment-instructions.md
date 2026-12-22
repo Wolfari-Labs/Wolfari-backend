@@ -13,6 +13,8 @@ TRANSFER_REPORTED/CONFIRMED/WAIVED/CANCELLED/REVERSED không phát hướng dẫ
 Attempt CREATED/PENDING/SUCCEEDED hoặc needs_reconciliation, ledger thu đã có,
 Holder hiện tại khác snapshot cũng chặn 409. Reject về PENDING cho xem lại.
 Không phát MoMo deeplink; MOMO_SANDBOX trả 409 tới khi triển khai API090/provider.
+`error.details.reason` của 409 trùng `instruction_invalid_reason` khi đọc khoản góp;
+`DESTINATION_HOLDER_CHANGED` nghĩa là chủ chuyến cần phát hành lại khoản này.
 
 ## Mã QR chuẩn NAPAS sinh tại backend
 

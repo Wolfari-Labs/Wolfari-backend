@@ -467,6 +467,10 @@ export class TripGrpcController implements TripV1.TripServiceController {
       return {
         context: protobufAccessContext(context),
         finance_closure_locked: context.finance_closure_locked,
+        // Only Finance evaluates member rules on a read; other callers do not need the roster.
+        ...(metadata?.get('x-caller-service')[0] === 'Finance'
+          ? await this.lifecycle.roster(context.trip_id)
+          : {}),
       };
     });
   }
@@ -558,6 +562,17 @@ export class TripGrpcController implements TripV1.TripServiceController {
         tripRequestDeadline(call),
       ),
     }));
+  }
+
+  previewMemberDeparture(
+    request: TripV1.PreviewMemberDepartureRequest,
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ): Promise<TripV1.PreviewMemberDepartureResponse> {
+    const correlation = this.authorize('PreviewMemberDeparture', metadata);
+    return this.execute(() =>
+      this.lifecycle.preview(request, correlation, tripRequestDeadline(call)),
+    );
   }
 
   removeMember(

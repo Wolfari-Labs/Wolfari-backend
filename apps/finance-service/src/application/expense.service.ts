@@ -13,6 +13,7 @@ import {
 import { expenseResponse } from '../projections/expense-response';
 import { ExpenseRepository, type ExpenseWriteCommand } from '../repositories/expense.repository';
 import { ReceiptService } from '../receipts/receipt.service';
+import { ViewerStateRepository } from '../repositories/viewer-state.repository';
 import { FundCommandService } from './fund-command.service';
 import { FundQueryService } from './fund-query.service';
 
@@ -35,6 +36,7 @@ export class ExpenseService {
     private readonly auth: FundQueryService,
     private readonly commands: FundCommandService,
     private readonly files: ReceiptService,
+    private readonly states: ViewerStateRepository,
   ) {}
   async list(
     request: FinanceV1.ListExpensesRequest,
@@ -43,10 +45,14 @@ export class ExpenseService {
   ): Promise<FinanceV1.ListExpensesResponse> {
     const actor = readUuid(request.actor_user_id);
     const page = parseExpensePage(request);
-    await this.auth.authorizeFundRead(page.fundId, actor, correlation, deadline);
+    const viewer = await this.auth.authorizeFundViewer(page.fundId, actor, correlation, deadline);
     const result = await this.rows.list(page);
     return {
-      items: result.items.map((row) => expenseResponse(row, result.financeVersion)),
+      items: await this.states.expenses(
+        page.fundId,
+        result.items.map((row) => expenseResponse(row, result.financeVersion)),
+        viewer,
+      ),
       next_cursor: result.nextCursor,
     };
   }
@@ -62,6 +68,7 @@ export class ExpenseService {
       receipt_object_key: request.receipt_object_key,
       paid_at: request.paid_at,
       payment_method: request.payment_method,
+      advanced_by_user_id: request.advanced_by_user_id,
       expected_finance_version: request.expected_finance_version,
     });
     return this.run(
@@ -106,6 +113,7 @@ export class ExpenseService {
         const receipt = nullableChange(update.receipt_object_key);
         const paidAt = nullableChange(update.paid_at);
         const paymentMethod = nullableChange(update.payment_method);
+        const advancedBy = nullableChange(update.advanced_by_user_id);
         return parseUpdateExpense({
           ...(update.title === undefined ? {} : { title: update.title }),
           ...(description.present ? { description: description.value } : {}),
@@ -114,6 +122,7 @@ export class ExpenseService {
           ...(receipt.present ? { receipt_object_key: receipt.value } : {}),
           ...(paidAt.present ? { paid_at: paidAt.value } : {}),
           ...(paymentMethod.present ? { payment_method: paymentMethod.value } : {}),
+          ...(advancedBy.present ? { advanced_by_user_id: advancedBy.value } : {}),
           expected_version: update.expected_version,
           expected_finance_version: update.expected_finance_version,
         });

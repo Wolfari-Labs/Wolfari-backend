@@ -1,5 +1,40 @@
 import { FinanceReadError, UUID } from '../finance.errors';
 
+export type SnapshotDestination = Readonly<{
+  id: string;
+  version: number;
+  destinationType: 'VIETQR' | 'MOMO_SANDBOX';
+  confirmedByHolderAt: Date | null;
+  bankCode: string | null;
+  accountNumber: string | null;
+  accountName: string | null;
+  momoPhone: string | null;
+}>;
+/** The immutable recipient a contribution is issued with. Private: never log or project it whole. */
+export function destinationSnapshot(
+  fundId: string,
+  holderUserId: string,
+  destination: SnapshotDestination,
+) {
+  return {
+    schema_version: 1,
+    destination_id: destination.id,
+    fund_id: fundId,
+    destination_version: destination.version,
+    destination_type: destination.destinationType,
+    holder_user_id: holderUserId,
+    confirmed_by_holder_at: destination.confirmedByHolderAt!.toISOString(),
+    recipient:
+      destination.destinationType === 'VIETQR'
+        ? {
+            bank_code: destination.bankCode,
+            account_number: destination.accountNumber,
+            account_name: destination.accountName,
+          }
+        : { momo_phone: destination.momoPhone },
+  };
+}
+
 /** Validate immutable routing identity before treating a receipt as money held by the current Holder. */
 export function destinationHolder(value: unknown, fundId: string): string {
   const record = (item: unknown): Record<string, unknown> =>
@@ -35,7 +70,8 @@ export function previousHolderReceiptAudit(
   confirmed?: true,
 ) {
   if (previousHolder === currentHolder) return {};
-  if (confirmed !== true) throw new FinanceReadError('STATE_CONFLICT');
+  if (confirmed !== true)
+    throw new FinanceReadError('STATE_CONFLICT', 'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED');
   return {
     previous_holder_transfer_confirmed: true,
     previous_holder_user_id: previousHolder,

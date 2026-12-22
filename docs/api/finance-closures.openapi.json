@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Wolfari Finance Closure API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "API120-125 for creating an immutable zero-balance closure snapshot, collecting every snapshotted active member confirmation, cancelling a pending closure, and requesting reminder delivery."
   },
   "paths": {
@@ -638,6 +638,18 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483647
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "$ref": "#/components/schemas/ClosureBlockerItem"
+            },
+            "description": "The first records behind this blocker. Absent from an older Finance."
+          },
+          "has_more_items": {
+            "type": "boolean",
+            "description": "True when more than the listed records remain."
           }
         }
       },
@@ -688,6 +700,51 @@
           },
           "meta": {
             "$ref": "#/components/schemas/Meta"
+          }
+        }
+      },
+      "ClosureBlockerItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "required_role",
+          "required_user_id",
+          "amount"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "required_role": {
+            "type": "string",
+            "enum": [
+              "OWNER",
+              "HOLDER",
+              "MEMBER",
+              "CREATOR",
+              "RECIPIENT",
+              "VERIFIER",
+              "NEW_HOLDER"
+            ],
+            "description": "Role that must act next."
+          },
+          "required_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The person holding that role, when a single one is known."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 19,
+            "nullable": true,
+            "description": "Null when the record has no amount every member may read, e.g. bank transfers and webhooks."
           }
         }
       }

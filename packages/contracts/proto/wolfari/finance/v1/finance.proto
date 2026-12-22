@@ -7,6 +7,8 @@ service FinanceService {
   rpc CreateQrSandboxPayment(CreateQrSandboxPaymentRequest) returns (CreateQrSandboxPaymentResponse);
   rpc GetQrSandboxPayment(GetQrSandboxPaymentRequest) returns (GetQrSandboxPaymentResponse);
   rpc GetTripLifecycleState(GetTripLifecycleStateRequest) returns (GetTripLifecycleStateResponse);
+  // Read-only: what ExecuteTripOperation would decide for this member now.
+  rpc PreviewMemberLifecycle(PreviewMemberLifecycleRequest) returns (PreviewMemberLifecycleResponse);
   rpc ListFundHistory(ListFundHistoryRequest) returns (ListFundHistoryResponse);
   rpc CreatePaymentAttempt(CreatePaymentAttemptRequest) returns (CreatePaymentAttemptResponse);
   rpc GetPaymentAttempt(GetPaymentAttemptRequest) returns (GetPaymentAttemptResponse);
@@ -58,6 +60,8 @@ service FinanceService {
   rpc UpdateContributionAmount(UpdateContributionAmountRequest) returns (UpdateContributionAmountResponse);
   rpc WaiveContribution(WaiveContributionRequest) returns (WaiveContributionResponse);
   rpc CancelContribution(CancelContributionRequest) returns (CancelContributionResponse);
+  // Cancels a PENDING contribution and issues it again to the Fund's current default destination.
+  rpc ReissueContribution(ReissueContributionRequest) returns (ReissueContributionResponse);
   rpc ListContributionRequests(ListContributionRequestsRequest) returns (ListContributionRequestsResponse);
   rpc ListContributions(ListContributionsRequest) returns (ListContributionsResponse);
   rpc CreateContributionRequest(CreateContributionRequestRequest) returns (CreateContributionRequestResponse);
@@ -371,8 +375,21 @@ message ListClosuresResponse {
 }
 message GetClosureRequest { string actor_user_id = 1; string closure_id = 2; }
 message GetClosureResponse { ClosureView closure = 1; }
+// The record to open and who has to act on it. user_id is absent when it is not one known member.
+message ClosureBlockerItem {
+  string id = 1;
+  string status = 2;
+  string required_role = 3;
+  optional string required_user_id = 4;
+  optional string amount = 5;
+}
 // Same counts the closure writers enforce; kind is a ClosureBlockerKind string.
-message ClosureBlocker { string kind = 1; int32 count = 2; }
+message ClosureBlocker {
+  string kind = 1;
+  int32 count = 2;
+  repeated ClosureBlockerItem items = 3;
+  optional bool has_more_items = 4;
+}
 message GetClosureReadinessRequest { string actor_user_id = 1; string fund_id = 2; }
 message GetClosureReadinessResponse {
   bool ready = 1;
@@ -409,6 +426,10 @@ message ConfirmClosureResponse { oneof result { ClosureView closure = 1; wolfari
 message CancelClosureResponse { oneof result { ClosureView closure = 1; wolfari.common.v1.Operation operation = 2; } }
 message RemindClosureResponse { oneof result { ClosureView closure = 1; wolfari.common.v1.Operation operation = 2; } }
 
+// Commands the viewer may send now, evaluated with the writers' own rules. Items are the HTTP action
+// names (report-transfer -> REPORT_TRANSFER). An absent message means not evaluated, never "none".
+message AvailableActions { repeated string items = 1; }
+
 message RefundView {
   string id = 1;
   string fund_id = 2;
@@ -432,6 +453,12 @@ message RefundView {
   optional string confirmed_by_user_id = 20;
   optional string confirmation_mode = 21;
   optional bool independent_verification = 22;
+  optional string payer_user_id = 23;
+  // Who has to confirm receipt; absent while an Owner still has to assign a verifier.
+  optional string next_confirmer_user_id = 24;
+  optional string next_confirmation_mode = 25;
+  optional bool verifier_required = 26;
+  AvailableActions available_actions = 27;
 }
 message AssignRefundVerifierRequest {
   string operation_id = 1;
@@ -613,6 +640,12 @@ message ExpenseView {
   google.protobuf.Timestamp updated_at = 18;
   int32 version = 19;
   int32 finance_version = 20;
+  // Member who paid out of pocket; paid_by_user_id is the Holder who recorded the Fund payout.
+  optional string advanced_by_user_id = 21;
+  // SUBMITTED only: available balance once this expense is paid (never negative) and what is missing.
+  optional string available_balance_after = 22;
+  optional string shortfall_amount = 23;
+  AvailableActions available_actions = 24;
 }
 message ListExpensesRequest {
   string actor_user_id = 1;
@@ -637,6 +670,7 @@ message CreateExpenseRequest {
   optional string paid_at = 9;
   optional string payment_method = 10;
   int32 expected_finance_version = 11;
+  optional string advanced_by_user_id = 12;
 }
 message CreateExpenseResponse {
   oneof result {
@@ -657,6 +691,7 @@ message UpdateExpenseRequest {
   NullableStringChange payment_method = 10;
   int32 expected_version = 11;
   int32 expected_finance_version = 12;
+  NullableStringChange advanced_by_user_id = 13;
 }
 message DeleteExpenseRequest {
   string operation_id = 1;
@@ -792,6 +827,14 @@ message ContributionView {
   // Payment rail only; recipient snapshot remains private.
   optional string destination_type = 16;
   optional string latest_payment_attempt_id = 17;
+  // Holder named by the immutable recipient snapshot, i.e. who received or will receive the money.
+  optional string recipient_holder_user_id = 18;
+  optional bool instruction_valid = 19;
+  optional string instruction_invalid_reason = 20;
+  optional bool previous_holder_confirmation_required = 21;
+  optional string replaces_contribution_id = 22;
+  optional string replaced_by_contribution_id = 23;
+  AvailableActions available_actions = 24;
 }
 message ListContributionRequestsRequest {
   string actor_user_id = 1;
@@ -963,6 +1006,27 @@ message FundView {
   FundStatus status = 9;
   int32 finance_version = 10;
   google.protobuf.Timestamp closed_at = 11;
+  ContributionTotals my_contributions = 12;
+  ContributionTotals all_contributions = 13;
+  FundViewer viewer = 14;
+  FundSetup setup = 15;
+}
+message AmountCount { string amount = 1; int32 count = 2; }
+message ContributionTotals {
+  AmountCount to_transfer = 1;
+  AmountCount awaiting_confirmation = 2;
+  AmountCount confirmed = 3;
+}
+message FundViewer {
+  bool is_owner = 1;
+  bool is_holder = 2;
+  bool can_create_contribution_request = 3;
+}
+// step: DESTINATION_REQUIRED, HOLDER_CONFIRMATION_REQUIRED or READY.
+message FundSetup {
+  string step = 1;
+  repeated string required_roles = 2;
+  optional string required_user_id = 3;
 }
 message ListPaymentDestinationsRequest {
   string fund_id = 1;
@@ -1195,6 +1259,21 @@ message CancelContributionResponse {
     wolfari.common.v1.Operation operation = 2;
   }
 }
+message ReissueContributionRequest {
+  string operation_id = 1;
+  string actor_user_id = 2;
+  string contribution_id = 3;
+  string reason = 4;
+  int32 expected_version = 5;
+  int32 expected_finance_version = 6;
+}
+// contribution is the new PENDING row; replaces_contribution_id names the cancelled one.
+message ReissueContributionResponse {
+  oneof result {
+    ContributionView contribution = 1;
+    wolfari.common.v1.Operation operation = 2;
+  }
+}
 
 message UploadFinanceReceiptRequest {
   string actor_user_id = 1;
@@ -1324,6 +1403,15 @@ message GetTripLifecycleStateRequest { string trip_id = 1; }
 message GetTripLifecycleStateResponse {
   bool can_archive = 1;
   bool can_transfer = 2;
+}
+message PreviewMemberLifecycleRequest { string trip_id = 1; string user_id = 2; }
+message LifecycleBlocker { string kind = 1; int32 count = 2; }
+message PreviewMemberLifecycleResponse {
+  bool blocked = 1;
+  repeated LifecycleBlocker blockers = 2;
+  // Unpaid contributions that leaving would waive.
+  int32 waived_contribution_count = 3;
+  string waived_contribution_amount = 4;
 }
 
 // Test checkout only. No fund ledger or actual scanned-bank transfer is created.

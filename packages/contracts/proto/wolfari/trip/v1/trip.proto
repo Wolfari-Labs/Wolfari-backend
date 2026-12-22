@@ -17,6 +17,8 @@ service TripService {
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
   rpc LeaveTrip(LeaveTripRequest) returns (LeaveTripResponse);
   rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse);
+  // Read-only consequences of LeaveTrip (no member_id) or RemoveMember (member_id).
+  rpc PreviewMemberDeparture(PreviewMemberDepartureRequest) returns (PreviewMemberDepartureResponse);
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);
   rpc ListInvitations(ListInvitationsRequest) returns (ListInvitationsResponse);
   rpc PreviewInvitation(PreviewInvitationRequest) returns (PreviewInvitationResponse);
@@ -217,6 +219,9 @@ message GetAccessContextResponse {
   wolfari.common.v1.AccessContext context = 1;
   // Read-time observation only; not a write guard. Missing means unknown.
   optional bool finance_closure_locked = 2;
+  // Finance caller only: current Owner and members, so reads evaluate the same rules as writes.
+  optional string owner_user_id = 3;
+  repeated string active_user_ids = 4;
 }
 
 message PlanPolicySettings {
@@ -303,6 +308,25 @@ message RemoveMemberRequest {
   string member_id = 6;
 }
 message RemoveMemberResponse { wolfari.common.v1.Operation operation = 1; }
+message PreviewMemberDepartureRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  optional string member_id = 3;
+}
+message DepartureBlocker { string kind = 1; int32 count = 2; }
+message PreviewMemberDepartureResponse {
+  string member_id = 1;
+  string user_id = 2;
+  bool can_leave = 3;
+  repeated DepartureBlocker blockers = 4;
+  // Absent when Finance was not asked (archived Trip, feature off, already left), never "none".
+  optional int32 waived_contribution_count = 5;
+  optional string waived_contribution_amount = 6;
+  // Packing items that return to the group unassigned and unchecked.
+  int32 packing_item_count = 7;
+  repeated string packing_item_titles = 8;
+  int32 membership_revision = 9;
+}
 message GetOperationResultResponse {
   wolfari.common.v1.Operation operation = 1;
 }

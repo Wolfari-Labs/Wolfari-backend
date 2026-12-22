@@ -2,6 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseProvider } from '@wolfari/database';
 import type { FundSetupContext } from '../domain/fund-setup';
 import { planContributionManagement } from '../domain/contribution-management';
+import { paymentInProgress, type PaymentAttemptFact } from '../domain/contribution-review';
+import { destinationSnapshot } from '../domain/destination-holder';
+import {
+  PaymentDestinationRepository,
+  reissueDestinationSql,
+} from './payment-destination.repository';
 import type {
   ContributionManagementCommand,
   ContributionManagementScope,
@@ -22,8 +28,7 @@ export type ManagementWrite = {
   contributionId?: string;
   body: ContributionManagementCommand;
 };
-const columns =
-  `id,request_id,fund_id,member_user_id,amount::text,status,self_contribution,version,member_reported_at,confirmed_at,confirmed_by_user_id,waived_reason,cancelled_reason,rejected_reason,destination_snapshot->>'destination_type' AS destination_type`;
+const columns = `id,request_id,fund_id,member_user_id,amount::text,status,self_contribution,version,member_reported_at,confirmed_at,confirmed_by_user_id,waived_reason,cancelled_reason,rejected_reason,destination_snapshot->>'destination_type' AS destination_type,replaces_contribution_id`;
 type Client = Pick<DatabaseProvider, 'query'>;
 /** All payment writers must acquire the same Fund lock before inspecting/changing children. */
 export class ContributionManagementRepository {
@@ -34,8 +39,8 @@ export class ContributionManagementRepository {
     correlation: string,
   ): Promise<StoredResult> {
     const fund = (
-      await client.query<{ status: string; finance_version: number }>(
-        'SELECT status,finance_version FROM funds WHERE id=$1 AND trip_id=$2 FOR UPDATE',
+      await client.query<{ status: string; finance_version: number; holder_user_id: string }>(
+        'SELECT status,finance_version,holder_user_id FROM funds WHERE id=$1 AND trip_id=$2 FOR UPDATE',
         [input.fundId, input.tripId],
       )
     ).rows[0];
@@ -59,7 +64,7 @@ export class ContributionManagementRepository {
     if (!requestEdit && !target) throw new FinanceReadError('RESOURCE_NOT_FOUND');
     const ids = rows.map((row) => row.id);
     const attempts = (
-      await client.query<{ status: string; needs_reconciliation: boolean }>(
+      await client.query<PaymentAttemptFact>(
         'SELECT status,needs_reconciliation FROM payment_attempts WHERE contribution_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',
         [ids],
       )
@@ -68,6 +73,10 @@ export class ContributionManagementRepository {
       "SELECT id FROM fund_transactions WHERE contribution_id=ANY($1::uuid[]) AND transaction_type='CONTRIBUTION' LIMIT 1",
       [ids],
     );
+    const reissue = input.scope === 'REISSUE_CONTRIBUTION';
+    const destination = reissue
+      ? await this.reissueDestination(client, input.fundId, target!.destination_type)
+      : undefined;
     const plan = planContributionManagement(input.scope, input.body, {
       owner:
         authority.actorUserId === authority.ownerUserId &&
@@ -83,11 +92,8 @@ export class ContributionManagementRepository {
       pending: target?.status === 'PENDING',
       memberActive: Boolean(target && authority.activeMemberUserIds.has(target.member_user_id)),
       allPending: rows.every((row) => row.status === 'PENDING'),
-      blockedPayment:
-        Boolean(ledger.rowCount) ||
-        attempts.some(
-          (a) => a.needs_reconciliation || ['CREATED', 'PENDING', 'SUCCEEDED'].includes(a.status),
-        ),
+      blockedPayment: Boolean(ledger.rowCount) || paymentInProgress(attempts),
+      destinationReady: Boolean(destination),
     });
     if (plan.changed) {
       if (requestEdit) {
@@ -130,6 +136,29 @@ export class ContributionManagementRepository {
           )
         ).rows;
       }
+      // The old row keeps its snapshot; the new one derives its transfer reference from its own id.
+      if (reissue)
+        rows.push(
+          (
+            await client.query<ContributionReadRow>(
+              `INSERT INTO contributions(id,request_id,fund_id,member_user_id,amount,destination_snapshot,destination_version,self_contribution,replaces_contribution_id)
+               VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9) RETURNING ${columns}`,
+              [
+                randomUUID(),
+                input.requestId,
+                input.fundId,
+                target!.member_user_id,
+                target!.amount,
+                JSON.stringify(
+                  destinationSnapshot(input.fundId, fund.holder_user_id, destination!),
+                ),
+                destination!.version,
+                target!.member_user_id === fund.holder_user_id,
+                target!.id,
+              ],
+            )
+          ).rows[0]!,
+        );
       await client.query(
         'UPDATE funds SET finance_version=$2,updated_at=clock_timestamp() WHERE id=$1',
         [input.fundId, plan.financeVersion],
@@ -145,7 +174,17 @@ export class ContributionManagementRepository {
           plan.version - 1,
           plan.version,
           correlation,
-          JSON.stringify({ operation_id: input.operationId, finance_version: plan.financeVersion }),
+          JSON.stringify({
+            operation_id: input.operationId,
+            finance_version: plan.financeVersion,
+            ...(reissue
+              ? {
+                  reason: input.body.reason,
+                  replaced_by_contribution_id: rows[1]!.id,
+                  destination_id: destination!.id,
+                }
+              : {}),
+          }),
         ],
       );
       for (const row of rows.filter(
@@ -184,7 +223,24 @@ export class ContributionManagementRepository {
       : {
           version: 1,
           tripId: input.tripId,
-          contribution: contributionResponse(rows[0]!, plan.financeVersion),
+          contribution: contributionResponse(rows.at(-1)!, plan.financeVersion),
         };
+  }
+  private async reissueDestination(client: Client, fundId: string, oldType?: string) {
+    const found = (
+      await client.query<{ id: string }>(
+        `SELECT d.id FROM payment_destinations d WHERE ${reissueDestinationSql('$1', '$2')}
+         ORDER BY (d.destination_type=$2) DESC LIMIT 1 FOR UPDATE`,
+        [fundId, oldType],
+      )
+    ).rows[0];
+    return found
+      ? (
+          await new PaymentDestinationRepository(client).findByIds({
+            fundId,
+            destinationIds: [found.id],
+          })
+        )[0]
+      : undefined;
   }
 }

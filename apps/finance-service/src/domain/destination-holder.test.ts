@@ -17,7 +17,12 @@ describe('immutable previous Holder routing', () => {
   it('requires explicit receipt of money by a new Holder and audits no bank data', () => {
     expect(destinationHolder(snapshot, fund)).toBe(previous);
     expect(previousHolderReceiptAudit(previous, previous)).toEqual({});
-    expect(() => previousHolderReceiptAudit(previous, current)).toThrow();
+    expect(() => previousHolderReceiptAudit(previous, current)).toThrow(
+      expect.objectContaining({
+        code: 'STATE_CONFLICT',
+        reason: 'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED',
+      }),
+    );
     expect(previousHolderReceiptAudit(previous, current, true)).toEqual({
       previous_holder_transfer_confirmed: true,
       previous_holder_user_id: previous,

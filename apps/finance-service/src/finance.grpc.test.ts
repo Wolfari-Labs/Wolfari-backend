@@ -21,7 +21,7 @@ function setup(automationSecret: string | undefined = 'c'.repeat(64)) {
     get: vi.fn().mockResolvedValue({ finance_version: 4, status: 1, authorized_recipients: [] }),
   };
   const queries = {
-    getFund: vi.fn().mockResolvedValue({ fund: {} }),
+    getFundView: vi.fn().mockResolvedValue({ fund: {} }),
     listPaymentDestinations: vi.fn().mockResolvedValue({ destinations: [] }),
     listFundTransactions: vi.fn().mockResolvedValue({ items: [] }),
   };
@@ -238,7 +238,7 @@ describe('Finance gRPC boundary', () => {
           caseName === 'missing' ? undefined : s.metadata,
         ),
       ).rejects.toMatchObject({ error: { code: status.PERMISSION_DENIED } });
-      expect(s.queries.getFund).not.toHaveBeenCalled();
+      expect(s.queries.getFundView).not.toHaveBeenCalled();
     },
   );
   it('passes correlation and the incoming deadline budget to the service', async () => {
@@ -255,13 +255,13 @@ describe('Finance gRPC boundary', () => {
   });
   it('returns domain envelopes but never leaks unexpected DB errors', async () => {
     const s = setup();
-    s.queries.getFund.mockRejectedValue(new FinanceReadError('RESOURCE_NOT_FOUND'));
+    s.queries.getFundView.mockRejectedValue(new FinanceReadError('RESOURCE_NOT_FOUND'));
     await expect(
       s.controller.getFund({ trip_id: id, actor_user_id: id }, s.metadata),
     ).rejects.toMatchObject({
       error: { code: status.NOT_FOUND, message: '{"code":"RESOURCE_NOT_FOUND","details":null}' },
     });
-    s.queries.getFund.mockRejectedValue(new Error('PRIVATE SQL ACCOUNT'));
+    s.queries.getFundView.mockRejectedValue(new Error('PRIVATE SQL ACCOUNT'));
     await expect(
       s.controller.getFund({ trip_id: id, actor_user_id: id }, s.metadata),
     ).rejects.toMatchObject({
@@ -349,7 +349,7 @@ describe('Finance Automation context authentication', () => {
     await expect(s.controller.executeTripOperation({}, s.metadata)).rejects.toMatchObject({
       error: { code: status.PERMISSION_DENIED },
     });
-    expect(s.queries.getFund).not.toHaveBeenCalled();
+    expect(s.queries.getFundView).not.toHaveBeenCalled();
   });
   it.each([
     ['VALIDATION_FAILED', status.INVALID_ARGUMENT],

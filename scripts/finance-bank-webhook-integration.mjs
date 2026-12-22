@@ -292,10 +292,12 @@ export async function runBankWebhookTests(h, { newTrip, write, enableBody }) {
   );
   const blocked = await readiness();
   assert.equal(blocked.ready, false);
-  assert.deepEqual(
-    blocked.blockers.find((item) => item.kind === 'BANK_TRANSFERS_REVIEW'),
-    { kind: 'BANK_TRANSFERS_REVIEW', count: reviewIds.length },
-  );
+  const review = blocked.blockers.find((item) => item.kind === 'BANK_TRANSFERS_REVIEW');
+  assert.equal(review.count, reviewIds.length);
+  assert.equal(review.has_more_items, false);
+  assert.deepEqual(review.items.map((item) => item.id).sort(), [...reviewIds].sort());
+  // Every member may read readiness, so an unmatched bank amount is never in it.
+  assert(review.items.every((i) => i.amount === null && i.required_user_id === holder.id));
   assert.equal(blocked.bank_transfers_needing_review, reviewIds.length);
   const financeVersion = async () =>
     (await query('finance', 'SELECT finance_version FROM funds WHERE id=$1', [fund]))[0]

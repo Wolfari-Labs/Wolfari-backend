@@ -117,7 +117,7 @@ describe('handover guards in financial writers', () => {
           };
         if (sql.includes('FROM fund_holder_handovers'))
           return { rows: [{ id: operation }], rowCount: 1 };
-        if (sql.startsWith('SELECT id,status,version FROM contributions'))
+        if (sql.startsWith('SELECT id,status,version,amount::text FROM contributions'))
           return { rows: [{ id: operation, status: 'PENDING', version: 1 }], rowCount: 1 };
         if (sql.includes('INSERT INTO command_receipts'))
           return {

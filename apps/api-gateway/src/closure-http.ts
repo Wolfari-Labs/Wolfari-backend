@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { FinanceClient } from './finance-client';
+import { nonNegativeMoney, optionalCode, optionalId } from './finance-view-http';
 import { projectOperation } from './membership-proxy';
 import {
   authenticate,
@@ -394,6 +395,20 @@ const count = (value: unknown) => {
     throw new Error('Invalid readiness count');
   return value;
 };
+function projectBlockerItem(value: unknown) {
+  const item = responseRecord(value);
+  const id = optionalId(item.id);
+  const status = optionalCode(item.status);
+  const role = optionalCode(item.required_role);
+  if (!id || !status || !role) throw new Error('Invalid readiness item');
+  return {
+    id,
+    status,
+    required_role: role,
+    required_user_id: optionalId(item.required_user_id),
+    amount: item.amount === undefined ? null : nonNegativeMoney(item.amount),
+  };
+}
 export function projectClosureReadiness(value: unknown) {
   const row = responseRecord(value);
   const balance = requiredString(row.current_balance);
@@ -407,12 +422,24 @@ export function projectClosureReadiness(value: unknown) {
       throw new Error('Invalid readiness blocker');
     const total = count(blocker.count);
     if (total < 1) throw new Error('Invalid readiness blocker');
-    return { kind, count: total };
+    if (blocker.items !== undefined && !Array.isArray(blocker.items))
+      throw new Error('Invalid readiness items');
+    return {
+      kind,
+      count: total,
+      ...(blocker.items || blocker.has_more_items !== undefined
+        ? {
+            items: ((blocker.items ?? []) as unknown[]).map(projectBlockerItem),
+            has_more_items: blocker.has_more_items === true,
+          }
+        : {}),
+    };
   });
   const fundStatus = requiredString(row.fund_status);
   if (!['OPEN', 'CLOSING', 'CLOSED'].includes(fundStatus)) throw new Error('Invalid fund status');
   const ready = row.ready === true;
-  if (ready && (blockers.length || fundStatus !== 'OPEN')) throw new Error('Inconsistent readiness');
+  if (ready && (blockers.length || fundStatus !== 'OPEN'))
+    throw new Error('Inconsistent readiness');
   return {
     ready,
     fund_status: fundStatus,

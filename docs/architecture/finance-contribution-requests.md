@@ -193,6 +193,10 @@ rồi gửi lại đúng method/body/key. Replay vẫn kiểm tra quyền đọc
 | 082 PATCH /contributions/{id}                         | amount            | Khoản PENDING, thành viên còn hoạt động, không thu gốc/attempt đang xử lý, cần đối soát hoặc SUCCEEDED |
 | 083 POST /contributions/{id}/waive                    | reason            | Cùng điều kiện082; chuyển WAIVED, lưu lý do/thời điểm                                                  |
 | 084 POST /contributions/{id}/cancel                   | reason            | Cùng điều kiện082; chuyển CANCELLED, lưu lý do/thời điểm                                               |
+| POST /contributions/{id}/reissue                      | reason            | Cùng điều kiện082 và quỹ có đích mặc định đã được Holder hiện tại xác nhận; hủy khoản cũ, tạo khoản mới |
+
+`reissue` trả HTTP201 với khoản mới; xem [bàn giao thủ quỹ](finance-holder-handover.md). Một thành viên chỉ
+có tối đa một khoản chưa hủy trong mỗi đợt.
 
 Title/note vẫn sửa được khi các khoản có trạng thái khác nhau. Omit giữ giá trị cũ,
 null bị từ chối; note rỗng hợp lệ; chưa có thao tác xóa due_at. Cùng giá trị sau chuẩn

@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Wolfari Finance Refund API",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "API111-119 and verifier assignment for shared-fund refunds. The recipient confirms normal refunds. A refund to the Holder requires the distinct Owner, or an assigned active Member when Owner is Holder. Single-member self confirmation is explicitly marked unverified. Reversal requires a Holder request and recipient consent bound to reversal_reason."
   },
   "paths": {
@@ -325,7 +325,52 @@
           "created_at": { "type": "string", "format": "date-time" },
           "updated_at": { "type": "string", "format": "date-time" },
           "version": { "$ref": "#/components/schemas/Version" },
-          "finance_version": { "$ref": "#/components/schemas/Version" }
+          "finance_version": { "$ref": "#/components/schemas/Version" },
+          "payer_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Who pays or paid: the reporting Holder, or the current Holder before a report."
+          },
+          "next_confirmer_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Who must confirm receipt. Null when finished or when a verifier must be assigned first."
+          },
+          "next_confirmation_mode": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "RECIPIENT",
+              "OWNER",
+              "ASSIGNED_MEMBER",
+              "SELF_UNVERIFIED",
+              null
+            ]
+          },
+          "verifier_required": {
+            "type": "boolean",
+            "description": "True when the Owner must assign an independent member before anyone can confirm."
+          },
+          "available_actions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "ASSIGN_VERIFIER",
+                "REPORT_PAID",
+                "CONFIRM_RECEIVED",
+                "CONFIRM_NONRECEIPT",
+                "CANCEL",
+                "REQUEST_REVERSAL",
+                "CONSENT_REVERSAL",
+                "REVERSE"
+              ]
+            },
+            "description": "What the current viewer may do now, computed from the same rules as the write commands. Absent = not evaluated; empty = nothing allowed."
+          }
         }
       },
       "Meta": {

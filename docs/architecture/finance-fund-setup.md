@@ -24,6 +24,16 @@ Code nằm tại:
 - [Guard và recovery Trip](../../apps/trip-workspace-service/src/operations/finance-operation.service.ts).
 - [Schema Finance V001](../../apps/finance-service/migrations/V001.sql).
 
+## Trạng thái theo người xem — API071
+
+`GET /trips/{id}/fund` trả thêm, đều tùy chọn:
+
+- `my_contributions` và `all_contributions`: số tiền và số khoản cần chuyển, chờ xác nhận, đã xác nhận;
+- `viewer`: là chủ chuyến, là thủ quỹ, có mở được đợt góp ngay lúc này không;
+- `setup`: bước kế tiếp `DESTINATION_REQUIRED` (chủ chuyến) → `HOLDER_CONFIRMATION_REQUIRED` (thủ quỹ) → `READY`.
+
+Quyền không đổi: chỉ chủ chuyến tạo đợt góp. Thiếu field nghĩa là chưa đánh giá, không phải bằng 0.
+
 ## Đầu vào bật quỹ — API070
 
 `parseEnableFundInput(body)` nhận một JSON object và chỉ cho phép:

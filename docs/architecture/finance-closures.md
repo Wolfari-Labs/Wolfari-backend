@@ -47,6 +47,11 @@ Repository khóa dòng Fund và kiểm tra tất cả điều kiện trong cùng
 được dùng để giữ khóa vô thời hạn. Unique index đảm bảo mỗi Fund chỉ có một closure pending
 và tối đa một closure completed.
 
+`GET /funds/{id}/closure-readiness` trả cho mỗi điều kiện chưa đạt tối đa 20 mục `items` (ID, trạng thái, vai trò và
+người phải xử lý, số tiền) cùng `has_more_items`. Số đếm và danh sách dùng chung một điều kiện SQL. Giao dịch ngân hàng
+và webhook không kèm số tiền vì mọi thành viên đọc được trang này. Khoản `PENDING` còn ghi thủ quỹ cũ thuộc
+trách nhiệm chủ chuyến (phát hành lại, miễn hoặc hủy).
+
 ## Snapshot và hash
 
 Snapshot schema 1 được dựng dưới cùng Fund lock và chứa:

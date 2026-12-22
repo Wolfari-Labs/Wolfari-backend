@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseProvider } from '@wolfari/database';
 import type { FundSetupContext } from '../domain/fund-setup';
-import {
-  planManualContributionTransition,
-  type ContributionStatus,
-} from '../domain/contribution-transition';
+import type { ContributionStatus } from '../domain/contribution-transition';
 import { assertContributionActionAllowed } from '../domain/contribution-permissions';
+import {
+  paymentInProgress,
+  planContributionReview,
+  type PaymentAttemptFact,
+} from '../domain/contribution-review';
 import type { ManualContributionInput } from '../inputs/manual-contribution.input';
 import { FinanceReadError } from '../finance.errors';
 import {
@@ -14,7 +16,6 @@ import {
 } from '../projections/contribution-response';
 import type { ReceiptRepository } from '../receipts/receipt.repository';
 import type { FundWrite, StoredResult } from './fund-command.repository';
-import { destinationHolder, previousHolderReceiptAudit } from '../domain/destination-holder';
 
 export type ManualWrite = {
   scope: 'REPORT_TRANSFER' | 'CONFIRM_RECEIVED' | 'REJECT_TRANSFER';
@@ -26,8 +27,7 @@ export type ManualWrite = {
 export const isManualWrite = (input: FundWrite): input is FundWrite & ManualWrite =>
   ['REPORT_TRANSFER', 'CONFIRM_RECEIVED', 'REJECT_TRANSFER'].includes(input.scope);
 
-const columns =
-  `id,request_id,fund_id,member_user_id,amount::text,status,self_contribution,version,member_reported_at,confirmed_at,confirmed_by_user_id,waived_reason,cancelled_reason,rejected_reason,destination_snapshot->>'destination_type' AS destination_type`;
+const columns = `id,request_id,fund_id,member_user_id,amount::text,status,self_contribution,version,member_reported_at,confirmed_at,confirmed_by_user_id,waived_reason,cancelled_reason,rejected_reason,destination_snapshot->>'destination_type' AS destination_type`;
 type Client = Pick<DatabaseProvider, 'query'>;
 export class ManualContributionRepository {
   constructor(private readonly files: Pick<ReceiptRepository, 'bind'>) {}
@@ -76,48 +76,31 @@ export class ManualContributionRepository {
     };
     assertContributionActionAllowed(input.scope, permission);
     if (input.body.command.action !== input.scope) throw new FinanceReadError('VALIDATION_FAILED');
-    if (request.status !== 'OPEN' || authority.tripArchived)
-      throw new FinanceReadError('STATE_CONFLICT');
-    const previousHolderAudit =
-      input.body.command.action === 'CONFIRM_RECEIVED'
-        ? previousHolderReceiptAudit(
-            destinationHolder(row.destination_snapshot, input.fundId),
-            fund.holder_user_id,
-            input.body.command.previousHolderTransferConfirmed,
-          )
-        : {};
     const attempts = (
-      await client.query<{ status: string; needs_reconciliation: boolean }>(
+      await client.query<PaymentAttemptFact>(
         'SELECT status,needs_reconciliation FROM payment_attempts WHERE contribution_id=$1 ORDER BY id FOR UPDATE',
         [row.id],
       )
     ).rows;
-    if (
-      attempts.some(
-        (a) => a.needs_reconciliation || ['CREATED', 'PENDING', 'SUCCEEDED'].includes(a.status),
-      )
-    )
-      throw new FinanceReadError('STATE_CONFLICT');
     const original = await client.query(
       "SELECT id FROM fund_transactions WHERE contribution_id=$1 AND transaction_type='CONTRIBUTION'",
       [row.id],
     );
-    let effect;
-    try {
-      effect = planManualContributionTransition(input.body.command, {
-        ...permission,
-        status: row.status,
-        amount: BigInt(row.amount),
-        version: row.version,
-        fundStatus: fund.status,
-        financeVersion: fund.finance_version,
-        currentBalance: BigInt(fund.current_balance),
-        hasOriginalReceipt: Boolean(original.rowCount),
-      });
-    } catch (error) {
-      if (error instanceof RangeError) throw new FinanceReadError('STATE_CONFLICT');
-      throw error;
-    }
+    const { effect, previousHolderAudit } = planContributionReview(input.body.command, {
+      ...permission,
+      fundId: input.fundId,
+      requestStatus: request.status,
+      tripArchived: authority.tripArchived,
+      destinationSnapshot: row.destination_snapshot,
+      paymentInProgress: paymentInProgress(attempts),
+      status: row.status,
+      amount: BigInt(row.amount),
+      version: row.version,
+      fundStatus: fund.status,
+      financeVersion: fund.finance_version,
+      currentBalance: BigInt(fund.current_balance),
+      hasOriginalReceipt: Boolean(original.rowCount),
+    });
     if (row.version === 2147483647 || fund.finance_version === 2147483647)
       throw new FinanceReadError('STATE_CONFLICT');
     const financeVersion = fund.finance_version + 1;

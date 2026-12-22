@@ -3,7 +3,10 @@ import type { DatabaseProvider } from '@wolfari/database';
 import type { FundSetupContext } from '../domain/fund-setup';
 import { calculateLedgerReversal, LedgerReversalNotAllowedError } from '../domain/ledger-reversal';
 import { InsufficientAvailableBalanceError, type RefundForBalance } from '../domain/fund-balance';
-import { assertContributionActionAllowed } from '../domain/contribution-permissions';
+import {
+  assertContributionReversible,
+  type PaymentAttemptFact,
+} from '../domain/contribution-review';
 import type { ContributionReversalInput } from '../inputs/contribution-reversal.input';
 import { FinanceReadError } from '../finance.errors';
 import {
@@ -24,8 +27,7 @@ export const isContributionReversalWrite = (
   input: FundWrite,
 ): input is FundWrite & ContributionReversalWrite => input.scope === 'REVERSE_CONTRIBUTION';
 
-const columns =
-  `id,request_id,fund_id,member_user_id,amount::text,status,self_contribution,version,member_reported_at,confirmed_at,confirmed_by_user_id,waived_reason,cancelled_reason,rejected_reason,destination_snapshot->>'destination_type' AS destination_type`;
+const columns = `id,request_id,fund_id,member_user_id,amount::text,status,self_contribution,version,member_reported_at,confirmed_at,confirmed_by_user_id,waived_reason,cancelled_reason,rejected_reason,destination_snapshot->>'destination_type' AS destination_type`;
 type Client = Pick<DatabaseProvider, 'query'>;
 
 export class ContributionReversalRepository {
@@ -60,41 +62,25 @@ export class ContributionReversalRepository {
       )
     ).rows[0];
     if (!request || !contribution) throw new FinanceReadError('RESOURCE_NOT_FOUND');
-    assertContributionActionAllowed('REVERSE_CONTRIBUTION', {
-      actorUserId: input.actor,
-      memberUserId: contribution.member_user_id,
-      holderUserId: fund.holder_user_id,
-      activeMemberUserIds: authority.activeMemberUserIds,
-    });
-    if (
-      fund.status !== 'OPEN' ||
-      request.status !== 'OPEN' ||
-      authority.tripArchived ||
-      contribution.status !== 'CONFIRMED'
-    )
-      throw new FinanceReadError('STATE_CONFLICT');
-    if (
-      contribution.version !== input.body.expectedVersion ||
-      fund.finance_version !== input.body.expectedFinanceVersion
-    )
-      throw new FinanceReadError('VERSION_CONFLICT');
-    if (contribution.version === 2147483647 || fund.finance_version === 2147483647)
-      throw new FinanceReadError('STATE_CONFLICT');
-
     const attempts = (
-      await client.query<{ status: string; needs_reconciliation: boolean }>(
+      await client.query<PaymentAttemptFact>(
         'SELECT status,needs_reconciliation FROM payment_attempts WHERE contribution_id=$1 ORDER BY id FOR UPDATE',
         [contribution.id],
       )
     ).rows;
-    if (
-      attempts.some(
-        (attempt) =>
-          attempt.needs_reconciliation || ['CREATED', 'PENDING'].includes(attempt.status),
-      ) ||
-      attempts.filter((attempt) => attempt.status === 'SUCCEEDED').length > 1
-    )
-      throw new FinanceReadError('STATE_CONFLICT');
+    assertContributionReversible(input.body, {
+      actorUserId: input.actor,
+      memberUserId: contribution.member_user_id,
+      holderUserId: fund.holder_user_id,
+      activeMemberUserIds: authority.activeMemberUserIds,
+      status: contribution.status,
+      version: contribution.version,
+      fundStatus: fund.status,
+      requestStatus: request.status,
+      tripArchived: authority.tripArchived,
+      financeVersion: fund.finance_version,
+      attempts,
+    });
 
     const originals = (
       await client.query<{

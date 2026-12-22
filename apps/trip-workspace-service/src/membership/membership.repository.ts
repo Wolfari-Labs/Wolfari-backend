@@ -6,7 +6,10 @@ import { parseEventForPublish } from '@wolfari/contracts/events';
 import { fail, lockOperation, MAX_INT32, uuid, type QueryClient } from '../trip-common';
 import { insertPlanUpdated } from '../planning/plan.events';
 import {
+  departureBlockers,
+  ownerBlockers,
   type Command,
+  type DepartureBlockerKind,
   type Intent,
   type LifecycleRow,
   isLifecycle,
@@ -73,6 +76,71 @@ export class MembershipRepository {
     if (!trip) return fail('RESOURCE_NOT_FOUND', 404);
     return { trip, members };
   }
+  /** Trip operations still running for this Trip; a new membership change has to wait for them. */
+  private async busy(client: Pick<QueryClient, 'query'>, tripId: string) {
+    return (
+      (
+        await client.query(
+          "SELECT 1 FROM trip_operations WHERE trip_id=$1 AND state IN ('PROCESSING','PENDING_RECOVERY','NEEDS_REVIEW')",
+          [tripId],
+        )
+      ).rowCount ?? 0
+    );
+  }
+  async roster(tripId: string) {
+    const { rows } = await this.db.query<{ user_id: string; role: string }>(
+      'SELECT user_id,role FROM trip_members WHERE trip_id=$1 AND left_at IS NULL ORDER BY user_id',
+      [tripId],
+    );
+    return {
+      owner_user_id: rows.find((row) => row.role === 'OWNER')?.user_id,
+      active_user_ids: rows.map((row) => row.user_id),
+    };
+  }
+  /** The checks of prepare(), all of them at once, without locks or an operation row. */
+  async preview(
+    input: { actorUserId: string; tripId: string; memberId?: string },
+    enabled: boolean,
+  ) {
+    return this.db.withTransaction(async (client) => {
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+      const members = (
+        await client.query<MemberRow>('SELECT * FROM trip_members WHERE trip_id=$1 ORDER BY id', [
+          input.tripId,
+        ])
+      ).rows;
+      const trip = (
+        await client.query<TripRow>('SELECT * FROM trips WHERE id=$1 AND deleted_at IS NULL', [
+          input.tripId,
+        ])
+      ).rows[0];
+      if (!trip) return fail('RESOURCE_NOT_FOUND', 404);
+      const actor = this.actor(members, input.actorUserId, input.memberId !== undefined);
+      const target =
+        input.memberId === undefined ? actor : members.find((m) => m.id === input.memberId);
+      if (!target) return fail('RESOURCE_NOT_FOUND', 404);
+      const busy = await this.busy(client, trip.id);
+      const kinds: DepartureBlockerKind[] = [
+        ...ownerBlockers(target, members),
+        ...departureBlockers(trip, target),
+        ...(busy ? (['OPERATION_IN_PROGRESS'] as const) : []),
+        ...(enabled ? [] : (['FEATURE_DISABLED'] as const)),
+      ];
+      const packing = (
+        await client.query<{ name: string; total: number }>(
+          `SELECT name,COUNT(*) OVER()::int AS total FROM packing_items
+           WHERE trip_id=$1 AND assigned_member_id=$2 ORDER BY created_at,id LIMIT 20`,
+          [trip.id, target.id],
+        )
+      ).rows;
+      return {
+        target,
+        blockers: [...new Set(kinds)],
+        packing: { count: packing[0]?.total ?? 0, titles: packing.map((item) => item.name) },
+        membershipRevision: trip.membership_revision,
+      };
+    });
+  }
   actor(members: MemberRow[], actor: string, owner: boolean) {
     const member = members.find((m) => m.user_id === actor && m.left_at === null);
     if (!member) return fail('RESOURCE_NOT_FOUND', 404);
@@ -109,27 +177,10 @@ export class MembershipRepository {
       const target =
         input.command === 'LEAVE_MEMBER' ? actor : members.find((m) => m.id === input.memberId);
       if (!target) return fail('RESOURCE_NOT_FOUND', 404);
-      if (target.role === 'OWNER' || !members.some((m) => m.role === 'OWNER' && m.left_at === null))
-        return fail('STATE_CONFLICT', 409);
+      if (ownerBlockers(target, members).length) return fail('STATE_CONFLICT', 409);
       if (trip.membership_revision !== input.expectedRevision)
         return fail('VERSION_CONFLICT', 409, { membership_revision: trip.membership_revision });
-      if (
-        target.left_at ||
-        trip.archived_at ||
-        trip.closure_lock_id ||
-        trip.membership_revision >= MAX_INT32 ||
-        trip.export_revision >= MAX_INT32 ||
-        trip.plan_version >= MAX_INT32
-      )
-        return fail('STATE_CONFLICT', 409);
-      if (
-        (
-          await client.query(
-            "SELECT 1 FROM trip_operations WHERE trip_id=$1 AND state IN ('PROCESSING','PENDING_RECOVERY','NEEDS_REVIEW')",
-            [trip.id],
-          )
-        ).rowCount
-      )
+      if (departureBlockers(trip, target).length || (await this.busy(client, trip.id)))
         return fail('STATE_CONFLICT', 409);
       if (!enabled) return fail('SERVICE_UNAVAILABLE', 503);
       const intent: Intent = {

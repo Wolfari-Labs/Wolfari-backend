@@ -20,6 +20,7 @@ import {
   timestampToIso,
 } from './trip-http';
 import { projectMembership } from './trip-proxy';
+import { countValue as count } from './finance-view-http';
 
 const states = {
   1: 'PROCESSING',
@@ -55,17 +56,41 @@ export function projectOperation(value: unknown) {
     ...(row.next_retry_at ? { next_retry_at: timestampToIso(row.next_retry_at) } : {}),
   };
 }
+export function projectDeparture(value: unknown) {
+  const row = responseRecord(value);
+  const rows = row.blockers ?? [],
+    titles = row.packing_item_titles ?? [];
+  if (!Array.isArray(rows) || !Array.isArray(titles)) throw new Error('Invalid departure preview');
+  const blockers = rows.map((item) => {
+    const blocker = responseRecord(item);
+    return { kind: requiredString(blocker.kind), count: count(blocker.count) };
+  });
+  const canLeave = row.can_leave === true;
+  if (canLeave !== (blockers.length === 0)) throw new Error('Inconsistent departure preview');
+  return {
+    member_id: requiredString(row.member_id),
+    user_id: requiredString(row.user_id),
+    can_leave: canLeave,
+    blockers,
+    // null: Finance was not asked because another blocker already decides. Not the same as none.
+    waived_contributions:
+      row.waived_contribution_amount === undefined
+        ? null
+        : {
+            count: count(row.waived_contribution_count),
+            amount: requiredString(row.waived_contribution_amount),
+          },
+    packing_items: { count: count(row.packing_item_count), titles: titles.map(requiredString) },
+    membership_revision: count(row.membership_revision),
+  };
+}
 type Request = IncomingMessage & { originalUrl?: string };
 export class MembershipProxy {
   private readonly client: TripClient;
   constructor(private readonly validateSession: SessionValidator) {
     const target = process.env.TRIP_GRPC_TARGET ?? '127.0.0.1:3202';
     const secret = process.env.GATEWAY_TRIP_SECRET ?? '';
-    if (
-      !isInternalGrpcTarget(target) ||
-      secret.length < 32 ||
-      productionTransportBlocked()
-    )
+    if (!isInternalGrpcTarget(target) || secret.length < 32 || productionTransportBlocked())
       throw new Error('Invalid membership transport configuration');
     this.client = new TripClient(target, secret);
   }
@@ -78,6 +103,12 @@ export class MembershipProxy {
   }
   async handle(request: Request, response: ServerResponse) {
     const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
+    const preview =
+      /^\/api\/v1\/trips\/([^/]+)\/(?:leave\/preview|members\/([^/]+)\/removal-preview)$/.exec(
+        url.pathname,
+      );
+    if (preview && request.method === 'GET')
+      return this.preview(request, response, url, preview[1]!, preview[2]);
     const members = /^\/api\/v1\/trips\/([^/]+)\/members(?:\/([^/]+))?$/.exec(url.pathname);
     const leave = /^\/api\/v1\/trips\/([^/]+)\/leave$/.exec(url.pathname);
     const poll = /^\/api\/v1\/operations\/([^/]+)$/.exec(url.pathname);
@@ -165,6 +196,37 @@ export class MembershipProxy {
     } catch (error) {
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
       return grpcFailure(response, error, write);
+    }
+  }
+  private async preview(
+    request: Request,
+    response: ServerResponse,
+    url: URL,
+    tripId: string,
+    memberId?: string,
+  ) {
+    const auth = await authenticate(request, response, this.validateSession, false);
+    if (!auth) return;
+    try {
+      if (!uuid.test(tripId) || (memberId !== undefined && !uuid.test(memberId)))
+        throw new RequestError('Invalid ID');
+      ensureQuery(url, []);
+      const result = await this.client.call(
+        'PreviewMemberDeparture',
+        {
+          actor_user_id: auth.actorUserId,
+          trip_id: tripId.toLowerCase(),
+          ...(memberId === undefined ? {} : { member_id: memberId.toLowerCase() }),
+        },
+        auth.correlationId,
+      );
+      return json(response, 200, {
+        data: projectDeparture(result),
+        meta: { correlation_id: auth.correlationId },
+      });
+    } catch (error) {
+      if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
+      return grpcFailure(response, error, false);
     }
   }
   close() {

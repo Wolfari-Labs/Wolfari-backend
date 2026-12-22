@@ -228,7 +228,12 @@ export interface GetAccessContextResponse {
     | AccessContext
     | undefined;
   /** Read-time observation only; not a write guard. Missing means unknown. */
-  finance_closure_locked?: boolean | undefined;
+  finance_closure_locked?:
+    | boolean
+    | undefined;
+  /** Finance caller only: current Owner and members, so reads evaluate the same rules as writes. */
+  owner_user_id?: string | undefined;
+  active_user_ids?: string[] | undefined;
 }
 
 export interface PlanPolicySettings {
@@ -337,6 +342,35 @@ export interface RemoveMemberRequest {
 
 export interface RemoveMemberResponse {
   operation?: Operation | undefined;
+}
+
+export interface PreviewMemberDepartureRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  member_id?: string | undefined;
+}
+
+export interface DepartureBlocker {
+  kind?: string | undefined;
+  count?: number | undefined;
+}
+
+export interface PreviewMemberDepartureResponse {
+  member_id?: string | undefined;
+  user_id?: string | undefined;
+  can_leave?: boolean | undefined;
+  blockers?:
+    | DepartureBlocker[]
+    | undefined;
+  /** Absent when Finance was not asked (archived Trip, feature off, already left), never "none". */
+  waived_contribution_count?: number | undefined;
+  waived_contribution_amount?:
+    | string
+    | undefined;
+  /** Packing items that return to the group unassigned and unchecked. */
+  packing_item_count?: number | undefined;
+  packing_item_titles?: string[] | undefined;
+  membership_revision?: number | undefined;
 }
 
 export interface GetOperationResultResponse {
@@ -1195,6 +1229,13 @@ export interface TripServiceClient {
 
   removeMember(request: RemoveMemberRequest, metadata?: Metadata): Observable<RemoveMemberResponse>;
 
+  /** Read-only consequences of LeaveTrip (no member_id) or RemoveMember (member_id). */
+
+  previewMemberDeparture(
+    request: PreviewMemberDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<PreviewMemberDepartureResponse>;
+
   createInvitation(request: CreateInvitationRequest, metadata?: Metadata): Observable<CreateInvitationResponse>;
 
   listInvitations(request: ListInvitationsRequest, metadata?: Metadata): Observable<ListInvitationsResponse>;
@@ -1376,6 +1417,16 @@ export interface TripServiceController {
     request: RemoveMemberRequest,
     metadata?: Metadata,
   ): Promise<RemoveMemberResponse> | Observable<RemoveMemberResponse> | RemoveMemberResponse;
+
+  /** Read-only consequences of LeaveTrip (no member_id) or RemoveMember (member_id). */
+
+  previewMemberDeparture(
+    request: PreviewMemberDepartureRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<PreviewMemberDepartureResponse>
+    | Observable<PreviewMemberDepartureResponse>
+    | PreviewMemberDepartureResponse;
 
   createInvitation(
     request: CreateInvitationRequest,
@@ -1611,6 +1662,7 @@ export function TripServiceControllerMethods() {
       "listMembers",
       "leaveTrip",
       "removeMember",
+      "previewMemberDeparture",
       "createInvitation",
       "listInvitations",
       "previewInvitation",

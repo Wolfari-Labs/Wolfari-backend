@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Wolfari Finance Expenses",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "API096-104 for shared-activity expenses. Draft, submit and withdraw do not move Fund money; Holder confirmation creates one OUT ledger entry, rejection creates none, and reversal creates one linked IN entry."
   },
   "security": [{ "bearerAuth": [] }],
@@ -361,6 +361,12 @@
           },
           "paid_at": { "type": "string", "format": "date-time", "nullable": true, "description": "When the payment was made; may not be more than 5 minutes after server time." },
           "payment_method": { "type": "string", "minLength": 1, "maxLength": 30, "nullable": true },
+          "advanced_by_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Active member who paid with their own money. Null = nobody. Changes only while DRAFT; does not create a ledger entry."
+          },
           "expected_finance_version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
         }
       },
@@ -375,7 +381,12 @@
           { "required": ["category"] },
           { "required": ["receipt_object_key"] },
           { "required": ["paid_at"] },
-          { "required": ["payment_method"] }
+          { "required": ["payment_method"] },
+          {
+            "required": [
+              "advanced_by_user_id"
+            ]
+          }
         ],
         "properties": {
           "title": { "type": "string", "minLength": 1, "maxLength": 200 },
@@ -390,6 +401,12 @@
           },
           "paid_at": { "type": "string", "format": "date-time", "nullable": true, "description": "When the payment was made; may not be more than 5 minutes after server time." },
           "payment_method": { "type": "string", "minLength": 1, "maxLength": 30, "nullable": true },
+          "advanced_by_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Active member who paid with their own money. Null = nobody. Changes only while DRAFT; does not create a ledger entry."
+          },
           "expected_version": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
           "expected_finance_version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
         },
@@ -470,7 +487,41 @@
           "created_at": { "type": "string", "format": "date-time" },
           "updated_at": { "type": "string", "format": "date-time" },
           "version": { "type": "integer", "minimum": 1 },
-          "finance_version": { "type": "integer", "minimum": 1 }
+          "finance_version": { "type": "integer", "minimum": 1 },
+          "advanced_by_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who advanced the money. Not the payer: `paid_by_user_id` is the Holder who paid from the Fund. Absent = nobody advanced."
+          },
+          "available_balance_after": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 19,
+            "description": "SUBMITTED only: available Fund balance left if this expense is confirmed, never negative."
+          },
+          "shortfall_amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 19,
+            "description": "SUBMITTED only: how much the Fund lacks to confirm this expense; 0 when it is covered."
+          },
+          "available_actions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "UPDATE",
+                "DELETE",
+                "SUBMIT",
+                "WITHDRAW",
+                "CONFIRM",
+                "REJECT",
+                "REVERSE"
+              ]
+            },
+            "description": "What the current viewer may do now, computed from the same rules as the write commands. Absent = not evaluated; empty = nothing allowed."
+          }
         }
       },
       "Meta": {

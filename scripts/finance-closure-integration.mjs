@@ -71,6 +71,42 @@ export async function runClosureTests(h, helpers) {
           )
         : value;
 
+  const unready = await createFund();
+  const pendingId = randomUUID(),
+    pendingRequest = randomUUID();
+  await query(
+    'finance',
+    `INSERT INTO contribution_requests(id,fund_id,title,status,created_by_user_id)
+     VALUES($1,$2,'Readiness fixture','OPEN',$3)`,
+    [pendingRequest, unready.fundId, owner.id],
+  );
+  await query(
+    'finance',
+    `INSERT INTO contributions(id,request_id,fund_id,member_user_id,amount,status,destination_snapshot,destination_version,member_reported_at)
+     VALUES($1,$2,$3,$4,100000,'TRANSFER_REPORTED','{}',1,now())`,
+    [pendingId, pendingRequest, unready.fundId, outsider.id],
+  );
+  const readiness = await request(
+    `/api/v1/funds/${unready.fundId}/closure-readiness`,
+    'GET',
+    undefined,
+    bearer(outsider),
+  );
+  assert.equal(readiness.status, 200, JSON.stringify(readiness.body));
+  const waiting = readiness.body.data.blockers.find((b) => b.items.some((i) => i.id === pendingId));
+  assert.equal(waiting.count, 1);
+  assert.equal(waiting.has_more_items, false);
+  assert.deepEqual(waiting.items, [
+    {
+      id: pendingId,
+      status: 'TRANSFER_REPORTED',
+      required_role: 'HOLDER',
+      required_user_id: holder.id,
+      amount: '100000',
+    },
+  ]);
+  pass('Closure readiness names the record and the person who must act on it');
+
   const lifecycle = await createFund();
   const closure = await createClosure(lifecycle);
   assert.equal(closure.status, 'PENDING_CONFIRMATIONS');

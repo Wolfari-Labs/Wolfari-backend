@@ -11,6 +11,7 @@ import {
 } from '../inputs/refund.input';
 import { refundResponse } from '../projections/refund-response';
 import { RefundRepository, type RefundWriteCommand } from '../repositories/refund.repository';
+import { ViewerStateRepository } from '../repositories/viewer-state.repository';
 import { FundCommandService } from './fund-command.service';
 import { FundQueryService } from './fund-query.service';
 
@@ -31,14 +32,19 @@ export class RefundService {
     private readonly rows: RefundRepository,
     private readonly auth: FundQueryService,
     private readonly commands: FundCommandService,
+    private readonly states: ViewerStateRepository,
   ) {}
   async list(request: FinanceV1.ListRefundsRequest, correlation: string, deadline: number) {
     const actor = readUuid(request.actor_user_id);
     const page = parseRefundPage(request);
-    await this.auth.authorizeFundRead(page.fundId, actor, correlation, deadline);
+    const viewer = await this.auth.authorizeFundViewer(page.fundId, actor, correlation, deadline);
     const result = await this.rows.list(page);
     return {
-      items: result.items.map((row) => refundResponse(row, result.financeVersion)),
+      items: await this.states.refunds(
+        page.fundId,
+        result.items.map((row) => refundResponse(row, result.financeVersion)),
+        viewer,
+      ),
       next_cursor: result.nextCursor,
     };
   }

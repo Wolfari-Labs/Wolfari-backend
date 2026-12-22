@@ -1662,5 +1662,29 @@
     ],
     "deadline_ms": 8000,
     "source": "FR-DS02/FR-DS04 Travel DSS contract freeze v1"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "PreviewMemberDeparture",
+    "callers": ["ApiGateway"],
+    "deadline_ms": 2000,
+    "source": "Member departure preview 2026-12-22"
+  },
+  {
+    "package": "wolfari.finance.v1",
+    "service": "FinanceService",
+    "method": "ReissueContribution",
+    "callers": ["ApiGateway"],
+    "deadline_ms": 2000,
+    "source": "Holder handover reissue 2026-12-22"
+  },
+  {
+    "package": "wolfari.finance.v1",
+    "service": "FinanceService",
+    "method": "PreviewMemberLifecycle",
+    "callers": ["Trip"],
+    "deadline_ms": 1800,
+    "source": "Member departure preview 2026-12-22"
   }
 ]

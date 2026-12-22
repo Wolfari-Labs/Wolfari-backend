@@ -77,6 +77,51 @@ export class LifecycleService implements OnModuleInit, OnApplicationShutdown {
       );
     return operationView(row);
   }
+  roster(tripId: string) {
+    return this.repo.roster(tripId);
+  }
+  /** Consequences of leaving or being removed, before anyone decides. Changes nothing. */
+  async preview(
+    input: TripV1.PreviewMemberDepartureRequest,
+    correlation: string,
+    deadline: number,
+  ): Promise<TripV1.PreviewMemberDepartureResponse> {
+    const tripId = uuid(input.trip_id);
+    const { target, blockers, packing, membershipRevision } = await this.repo.preview(
+      {
+        actorUserId: uuid(input.actor_user_id),
+        tripId,
+        ...(input.member_id === undefined ? {} : { memberId: uuid(input.member_id) }),
+      },
+      this.enabled,
+    );
+    const result = new Map<string, number>(blockers.map((kind) => [kind, 1]));
+    // These already settle the answer; for the rest an unreachable Finance is an error, never "clear".
+    const settled = blockers.some((kind) =>
+      ['FEATURE_DISABLED', 'TRIP_ARCHIVED', 'ALREADY_LEFT'].includes(kind),
+    );
+    let finance;
+    if (!settled) {
+      try {
+        finance = await this.finance.preview(tripId, target.user_id, correlation, deadline);
+      } catch {
+        return fail('SERVICE_UNAVAILABLE', 503);
+      }
+      for (const { kind, count } of finance.blockers ?? []) result.set(kind!, count ?? 1);
+      if (finance.blocked && !finance.blockers?.length) return fail('SERVICE_UNAVAILABLE', 503);
+    }
+    return {
+      member_id: target.id,
+      user_id: target.user_id,
+      can_leave: result.size === 0,
+      blockers: [...result].map(([kind, count]) => ({ kind, count })),
+      waived_contribution_count: finance?.waived_contribution_count,
+      waived_contribution_amount: finance?.waived_contribution_amount,
+      packing_item_count: packing.count,
+      packing_item_titles: packing.titles,
+      membership_revision: membershipRevision,
+    };
+  }
   async getOperation(operationId: unknown, actorId: unknown) {
     const actor = uuid(actorId);
     const row = await this.repo.operation(this.repo.db, uuid(operationId));

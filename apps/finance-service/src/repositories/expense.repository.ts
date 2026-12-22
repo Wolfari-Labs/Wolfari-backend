@@ -56,16 +56,17 @@ export const isExpenseWrite = (input: FundWrite): input is FundWrite & ExpenseWr
     'REVERSE_EXPENSE',
   ].includes(input.scope);
 
-const columns = `id,fund_id,title,description,amount::text,category,receipt_object_key,status,
+export const expenseColumns = `id,fund_id,title,description,amount::text,category,receipt_object_key,status,
 created_by_user_id,submitted_at,paid_at,payment_method,paid_by_user_id,confirmed_at,
-confirmed_by_user_id,rejected_reason,created_at,updated_at,version`;
+confirmed_by_user_id,rejected_reason,created_at,updated_at,version,advanced_by_user_id`;
+const columns = expenseColumns;
 const listColumns = `e.id,e.fund_id,e.title,e.description,e.amount::text,e.category,
 e.receipt_object_key,e.status,e.created_by_user_id,e.submitted_at,e.paid_at,e.payment_method,
 e.paid_by_user_id,e.confirmed_at,e.confirmed_by_user_id,e.rejected_reason,e.created_at,
-e.updated_at,e.version`;
+e.updated_at,e.version,e.advanced_by_user_id`;
 type Client = Pick<DatabaseProvider, 'query'>;
 
-function state(row: ExpenseRow): ExpenseState {
+export function expenseState(row: ExpenseRow): ExpenseState {
   return {
     id: row.id,
     createdByUserId: row.created_by_user_id,
@@ -78,8 +79,10 @@ function state(row: ExpenseRow): ExpenseState {
     receiptObjectKey: row.receipt_object_key,
     paidAt: row.paid_at === null ? null : new Date(row.paid_at),
     paymentMethod: row.payment_method,
+    advancedByUserId: row.advanced_by_user_id ?? null,
   };
 }
+const state = expenseState;
 
 async function lockedRefunds(client: Client, fundId: string): Promise<RefundForBalance[]> {
   return (
@@ -196,8 +199,8 @@ export class ExpenseRepository {
       row = (
         await client.query<ExpenseRow>(
           `INSERT INTO fund_expenses
-          (fund_id,title,description,amount,category,receipt_object_key,paid_at,payment_method,created_by_user_id)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${columns}`,
+          (fund_id,title,description,amount,category,receipt_object_key,paid_at,payment_method,created_by_user_id,advanced_by_user_id)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING ${columns}`,
           [
             input.fundId,
             input.body.title,
@@ -208,6 +211,7 @@ export class ExpenseRepository {
             input.body.paidAt,
             input.body.paymentMethod,
             input.actor,
+            input.body.advancedByUserId ?? null,
           ],
         )
       ).rows[0]!;
@@ -274,6 +278,7 @@ export class ExpenseRepository {
               receipt_object_key=CASE WHEN $8 THEN $9 ELSE receipt_object_key END,
               paid_at=CASE WHEN $10 THEN $11 ELSE paid_at END,
               payment_method=CASE WHEN $12 THEN $13 ELSE payment_method END,
+              advanced_by_user_id=CASE WHEN $14 THEN $15::uuid ELSE advanced_by_user_id END,
               version=version+1,updated_at=clock_timestamp()
             WHERE id=$1 RETURNING ${columns}`,
             [
@@ -290,6 +295,8 @@ export class ExpenseRepository {
               patch.paidAt ?? null,
               patch.paymentMethod !== undefined,
               patch.paymentMethod ?? null,
+              patch.advancedByUserId !== undefined,
+              patch.advancedByUserId ?? null,
             ],
           )
         ).rows[0]!;

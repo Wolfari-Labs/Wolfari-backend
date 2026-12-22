@@ -1,5 +1,5 @@
 import { CommonV1 } from '@wolfari/contracts/grpc';
-import { digest, fail, positiveRevision, uuid } from '../trip-common';
+import { digest, fail, MAX_INT32, positiveRevision, uuid } from '../trip-common';
 import { protobufTimestamp } from '../grpc-common';
 
 export type LifecycleCommand = 'LEAVE_MEMBER' | 'REMOVE_MEMBER';
@@ -54,6 +54,45 @@ export function command(input: Record<string, unknown>, kind: LifecycleCommand):
     ...(kind === 'REMOVE_MEMBER' ? { memberId: uuid(input.member_id) } : {}),
   };
 }
+export type DepartureBlockerKind =
+  | 'OWNER_MUST_TRANSFER'
+  | 'ALREADY_LEFT'
+  | 'TRIP_ARCHIVED'
+  | 'CLOSURE_PENDING'
+  | 'OPERATION_IN_PROGRESS'
+  | 'FEATURE_DISABLED'
+  | 'TRIP_REVIEW_REQUIRED';
+type DepartureMember = { role: string; left_at: Date | null };
+type DepartureTrip = {
+  archived_at: Date | null;
+  closure_lock_id: string | null;
+  membership_revision: number;
+  export_revision: number;
+  plan_version: number;
+};
+/** Ownership is checked before the expected revision; the other rules after it. */
+export const ownerBlockers = (
+  target: DepartureMember,
+  members: readonly DepartureMember[],
+): DepartureBlockerKind[] => [
+  ...(target.role === 'OWNER' ? (['OWNER_MUST_TRANSFER'] as const) : []),
+  ...(members.some((m) => m.role === 'OWNER' && m.left_at === null)
+    ? []
+    : (['TRIP_REVIEW_REQUIRED'] as const)),
+];
+export const departureBlockers = (
+  trip: DepartureTrip,
+  target: DepartureMember,
+): DepartureBlockerKind[] => [
+  ...(target.left_at ? (['ALREADY_LEFT'] as const) : []),
+  ...(trip.archived_at ? (['TRIP_ARCHIVED'] as const) : []),
+  ...(trip.closure_lock_id ? (['CLOSURE_PENDING'] as const) : []),
+  ...([trip.membership_revision, trip.export_revision, trip.plan_version].some(
+    (revision) => revision >= MAX_INT32,
+  )
+    ? (['TRIP_REVIEW_REQUIRED'] as const)
+    : []),
+];
 export function requestHash(input: Command, targetMemberId: string): string {
   return digest({
     version: 1,

@@ -34,6 +34,15 @@ type DestinationRow = {
   updated_at: Date;
 };
 
+/**
+ * Destinations a reissued contribution may use: the confirmed default of the same type, or VIETQR.
+ * A bank-transfer member is never moved to a sandbox wallet. Handover completion deactivates every
+ * destination, so a confirmed one always belongs to the current Holder.
+ */
+export const reissueDestinationSql = (fund: string, oldType: string) =>
+  `d.fund_id=${fund} AND d.active AND d.is_default AND d.confirmed_by_holder_at IS NOT NULL
+   AND d.destination_type IN (${oldType},'VIETQR')`;
+
 @Injectable()
 export class PaymentDestinationRepository {
   constructor(@Inject(DatabaseProvider) private readonly db: Pick<DatabaseProvider, 'query'>) {}

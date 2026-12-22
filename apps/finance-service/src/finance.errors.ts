@@ -26,6 +26,15 @@ export const FINANCE_CONFLICT_REASONS = [
   'CONTRIBUTION_DUE_DATE_LOCKED',
   /** payOS would pay into an account other than this contribution's destination. */
   'PAYMENT_PROVIDER_ACCOUNT_MISMATCH',
+  /** Money went to a former Holder: confirm again with previous_holder_transfer_confirmed. */
+  'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED',
+  /** The contribution still names a former Holder's account; the Owner has to reissue it. */
+  'DESTINATION_HOLDER_CHANGED',
+  'DESTINATION_UNSUPPORTED',
+  'DEFAULT_DESTINATION_NOT_READY',
+  'PAYMENT_IN_PROGRESS',
+  'REQUEST_NOT_OPEN',
+  'CONTRIBUTION_NOT_PENDING',
 ] as const;
 export type FinanceConflictReason = (typeof FINANCE_CONFLICT_REASONS)[number];
 export function isFinanceConflictReason(value: unknown): value is FinanceConflictReason {

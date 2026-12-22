@@ -489,7 +489,7 @@ async function main() {
   }
   pass('cài mới và chạy lại cả 5 migration');
   stage = 'schema-and-constraints';
-  const counts = [8, 37, 21, 20, 16];
+  const counts = [8, 37, 25, 20, 16];
   let fks = 0;
   for (const [index, service] of services.entries())
     await db(service, async (client) => {
@@ -508,8 +508,8 @@ async function main() {
         files[service].map((file) => file.version),
       );
     });
-  assert.equal(fks, 101);
-  pass('97 bảng mô hình + 5 lịch sử, 101 FK');
+  assert.equal(fks, 106);
+  pass('101 bảng mô hình + 5 lịch sử, 106 FK');
   await db('finance', async (client) => {
     await client.query(
       await readFile(
@@ -555,6 +555,15 @@ async function main() {
     );
   });
   pass('Finance V008 accepts payOS LIVE payment attempts beside MoMo Sandbox');
+  await db('finance', async (client) => {
+    await client.query(
+      await readFile(
+        resolve(root, 'apps/finance-service/tests/database/V010_constraints.sql'),
+        'utf8',
+      ),
+    );
+  });
+  pass('Finance V010 keeps one live contribution per member and links a reissue to its original');
   await db('trip', async (client) => {
     await client.query(
       await readFile(

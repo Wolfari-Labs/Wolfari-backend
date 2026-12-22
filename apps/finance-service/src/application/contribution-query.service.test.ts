@@ -27,7 +27,11 @@ function setup() {
   };
   const auth = new FundQueryService(funds, { listByFund: vi.fn() }, trip);
   const rows = { list: vi.fn().mockResolvedValue({ financeVersion: 9, items: [] }) };
-  return { trip, funds, rows, service: new ContributionQueryService(auth, rows) };
+  const states = {
+    contributions: vi.fn(async (_fund, views) => views),
+    contributionRequests: vi.fn(async (_fund, views) => views),
+  };
+  return { trip, funds, rows, states, service: new ContributionQueryService(auth, rows, states) };
 }
 describe('Contribution read authorization', () => {
   it.each(['listRequests', 'listContributions'] as const)(
@@ -52,6 +56,28 @@ describe('Contribution read authorization', () => {
       expect(s.rows.list).toHaveBeenCalledTimes(1);
     },
   );
+  it('evaluates the viewer only with a complete roster from Trip', async () => {
+    const s = setup();
+    await s.service.listContributions(input, id, Date.now() + 5000);
+    expect(s.states.contributions.mock.calls[0]).toMatchObject([
+      id,
+      [],
+      { actorUserId: id, isOwner: false },
+    ]);
+    expect((s.states.contributions.mock.calls[0] as unknown[])[2]).not.toHaveProperty('roster');
+    const base = await s.trip.getAccessContext();
+    s.trip.getAccessContext.mockResolvedValue({
+      ...base,
+      owner_user_id: 'owner',
+      active_user_ids: ['owner', id],
+      finance_closure_locked: true,
+    });
+    await s.service.listContributions(input, id, Date.now() + 5000);
+    expect((s.states.contributions.mock.calls[1] as unknown[])[2]).toMatchObject({
+      closureLocked: true,
+      roster: { ownerUserId: 'owner', activeMemberUserIds: new Set(['owner', id]) },
+    });
+  });
   it('does not read list when Fund is absent, input is invalid or authority is unavailable', async () => {
     const s = setup();
     await expect(

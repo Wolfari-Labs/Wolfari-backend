@@ -1,5 +1,10 @@
 import { handlePaymentInstruction } from './payment-instruction-http';
-import { bankRoute, handleBankTransferResolve, handleBankTransfers, handleBankWebhook } from './bank-webhook-http';
+import {
+  bankRoute,
+  handleBankTransferResolve,
+  handleBankTransfers,
+  handleBankWebhook,
+} from './bank-webhook-http';
 import { handoverRoute, handleHandover } from './handover-http';
 import { BANK_DIRECTORY_PATH, handleBankDirectory } from './bank-directory-http';
 import { expenseRoute, handleExpense } from './expense-http';
@@ -13,7 +18,12 @@ import {
 } from './closure-http';
 import { FinanceReceiptHttp, receiptRoute } from './finance-receipt-http';
 import { handlePayment, paymentRoute } from './payment-http';
-import { qrPaymentRoute, handleQrPayment, paymentReturnRoute, handlePaymentReturn } from './qr-payment-http';
+import {
+  qrPaymentRoute,
+  handleQrPayment,
+  paymentReturnRoute,
+  handlePaymentReturn,
+} from './qr-payment-http';
 import {
   contributionManagementRoute,
   handleContributionManagement,
@@ -29,6 +39,7 @@ import {
 } from './contribution-request-http';
 import { projectOperation } from './membership-proxy';
 import { projectLedgerPage } from './ledger-projection';
+import { codes, countValue, optionalId } from './finance-view-http';
 import {
   authenticate,
   ensureQuery,
@@ -83,6 +94,51 @@ const bool = (value: unknown) => {
   if (typeof value !== 'boolean') throw new Error('Invalid Finance flag');
   return value;
 };
+function projectTotals(value: unknown) {
+  const row = responseRecord(value);
+  const part = (item: unknown) => {
+    const total = responseRecord(item);
+    return { amount: money(total.amount), count: countValue(total.count) };
+  };
+  return {
+    to_transfer: part(row.to_transfer),
+    awaiting_confirmation: part(row.awaiting_confirmation),
+    confirmed: part(row.confirmed),
+  };
+}
+const setupSteps = ['DESTINATION_REQUIRED', 'HOLDER_CONFIRMATION_REQUIRED', 'READY'];
+/** Everything about the current viewer; each part is present only when Finance evaluated it. */
+function projectFundViewer(row: Record<string, unknown>) {
+  const setup = row.setup == null ? undefined : responseRecord(row.setup);
+  if (setup && !setupSteps.includes(String(setup.step))) throw new Error('Invalid Fund setup');
+  const viewer = row.viewer == null ? undefined : responseRecord(row.viewer);
+  return {
+    ...(row.my_contributions == null
+      ? {}
+      : { my_contributions: projectTotals(row.my_contributions) }),
+    ...(row.all_contributions == null
+      ? {}
+      : { all_contributions: projectTotals(row.all_contributions) }),
+    ...(viewer
+      ? {
+          viewer: {
+            is_owner: viewer.is_owner === true,
+            is_holder: viewer.is_holder === true,
+            can_create_contribution_request: viewer.can_create_contribution_request === true,
+          },
+        }
+      : {}),
+    ...(setup
+      ? {
+          setup: {
+            step: String(setup.step),
+            required_roles: codes(setup.required_roles),
+            required_user_id: optionalId(setup.required_user_id),
+          },
+        }
+      : {}),
+  };
+}
 export function projectFund(value: unknown) {
   const row = responseRecord(value);
   const status = { 1: 'OPEN', 2: 'CLOSING', 3: 'CLOSED' }[Number(row.status)];
@@ -104,6 +160,7 @@ export function projectFund(value: unknown) {
     status,
     finance_version: version(row.finance_version),
     closed_at: nullableTimestamp(row.closed_at),
+    ...projectFundViewer(row),
   };
 }
 export function projectDestination(value: unknown) {
@@ -167,7 +224,8 @@ export class FinanceProxy {
     if (qrTrip)
       return handleQrPayment(request, response, url, qrTrip, this.validateSession, this.client);
     const paymentReturn = paymentReturnRoute(url.pathname);
-    if (paymentReturn !== undefined) return handlePaymentReturn(request, response, url, paymentReturn);
+    if (paymentReturn !== undefined)
+      return handlePaymentReturn(request, response, url, paymentReturn);
     const handover = handoverRoute(url.pathname);
     if (handover)
       return handleHandover(request, response, url, handover, this.validateSession, this.client);
@@ -188,7 +246,14 @@ export class FinanceProxy {
       return bank.kind === 'webhook'
         ? handleBankWebhook(request, response, url, this.client)
         : bank.kind === 'resolve'
-          ? handleBankTransferResolve(request, response, url, bank, this.validateSession, this.client)
+          ? handleBankTransferResolve(
+              request,
+              response,
+              url,
+              bank,
+              this.validateSession,
+              this.client,
+            )
           : handleBankTransfers(
               request,
               response,

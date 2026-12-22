@@ -56,7 +56,7 @@ describe('lifecycle finance repository', () => {
             rowCount: 1,
           };
         if (sql.startsWith('SELECT id FROM finance_closures')) return { rows: [], rowCount: 0 };
-        if (sql.startsWith('SELECT id,status,version FROM contributions'))
+        if (sql.startsWith('SELECT id,status,version,amount::text FROM contributions'))
           return {
             rows: [
               { id: firstContribution, status: 'PENDING', version: 2 },
@@ -141,7 +141,7 @@ describe('lifecycle finance repository', () => {
             rowCount: 1,
           };
         if (sql.startsWith('SELECT id FROM finance_closures')) return { rows: [], rowCount: 0 };
-        if (sql.startsWith('SELECT id,status,version FROM contributions'))
+        if (sql.startsWith('SELECT id,status,version,amount::text FROM contributions'))
           return {
             rows: [
               { id: firstContribution, status: 'PENDING', version: 2 },

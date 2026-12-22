@@ -11,6 +11,8 @@ export type ExpenseWrite = {
   receiptObjectKey: string | null;
   paidAt: Date | null;
   paymentMethod: string | null;
+  /** Left undefined when not sent, so the stored hash of an older command still matches. */
+  advancedByUserId?: string;
   expectedFinanceVersion: number;
 };
 export type ExpensePatch = {
@@ -21,6 +23,7 @@ export type ExpensePatch = {
   receiptObjectKey?: string | null;
   paidAt?: Date | null;
   paymentMethod?: string | null;
+  advancedByUserId?: string | null;
   expectedVersion: number;
   expectedFinanceVersion: number;
 };
@@ -91,6 +94,7 @@ const writeFields = [
   'receipt_object_key',
   'paid_at',
   'payment_method',
+  'advanced_by_user_id',
 ] as const;
 
 export function parseCreateExpense(input: unknown): ExpenseWrite {
@@ -103,6 +107,9 @@ export function parseCreateExpense(input: unknown): ExpenseWrite {
     receiptObjectKey: text(body.receipt_object_key, 1024, true),
     paidAt: instant(body.paid_at),
     paymentMethod: text(body.payment_method, 30, true),
+    ...(body.advanced_by_user_id === undefined || body.advanced_by_user_id === null
+      ? {}
+      : { advancedByUserId: readUuid(body.advanced_by_user_id) }),
     expectedFinanceVersion: version(body.expected_finance_version),
   };
 }
@@ -123,6 +130,9 @@ export function parseUpdateExpense(input: unknown): ExpensePatch {
   if (Object.hasOwn(body, 'paid_at')) result.paidAt = instant(body.paid_at);
   if (Object.hasOwn(body, 'payment_method'))
     result.paymentMethod = text(body.payment_method, 30, true);
+  if (Object.hasOwn(body, 'advanced_by_user_id'))
+    result.advancedByUserId =
+      body.advanced_by_user_id === null ? null : readUuid(body.advanced_by_user_id);
   return result;
 }
 

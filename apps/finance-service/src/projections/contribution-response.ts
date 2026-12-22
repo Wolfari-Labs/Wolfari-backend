@@ -50,6 +50,7 @@ export type ContributionReadRow = {
   rejected_reason: string | null;
   destination_type?: 'VIETQR' | 'MOMO_SANDBOX';
   latest_payment_attempt_id?: string;
+  replaces_contribution_id?: string | null;
 };
 export type ContributionRequestReadRow = Omit<
   NewContributionRequestRow,
@@ -86,6 +87,7 @@ export function contributionResponse(
     rejected_reason: row.rejected_reason ?? undefined,
     destination_type: row.destination_type,
     latest_payment_attempt_id: row.latest_payment_attempt_id ?? undefined,
+    replaces_contribution_id: row.replaces_contribution_id ?? undefined,
   };
 }
 export function contributionRequestReadResponse(

@@ -2,7 +2,11 @@ import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
 import { parseVietQrPayload, QR_SVG_SHAPE } from '@wolfari/common';
 import { PaymentInstructionService } from './payment-instruction.service';
-import { paymentInstruction, type PaymentInstructionRow } from '../domain/payment-instruction';
+import {
+  instructionProblem,
+  paymentInstruction,
+  type PaymentInstructionRow,
+} from '../domain/payment-instruction';
 import { projectPaymentInstruction } from '../../../api-gateway/src/payment-instruction-http';
 
 const id = '10000000-0000-4000-8000-000000000001';
@@ -126,6 +130,19 @@ describe('VietQR payment instruction', () => {
     { account_number: '0011 0123' },
   ])('does not guess, truncate or normalize a stored account or bank %j', (change) => {
     expect(() => paymentInstruction(withRecipient(change))).toThrow('STATE_CONFLICT');
+  });
+  it('states why an instruction cannot be paid with the same rules the endpoint applies', () => {
+    expect(instructionProblem(fixture())).toBeUndefined();
+    const cases: [Partial<PaymentInstructionRow>, string][] = [
+      [{ holder_user_id: '20000000-0000-4000-8000-000000000001' }, 'DESTINATION_HOLDER_CHANGED'],
+      [{ status: 'CANCELLED' }, 'CONTRIBUTION_NOT_PENDING'],
+      [{ blocked_payment: true }, 'PAYMENT_IN_PROGRESS'],
+      [{ request_status: 'CLOSED' }, 'REQUEST_NOT_OPEN'],
+      [{ fund_status: 'CLOSING' }, 'CLOSURE_PENDING'],
+      [{ destination_snapshot: {} }, 'DESTINATION_UNSUPPORTED'],
+    ];
+    for (const [change, reason] of cases)
+      expect(instructionProblem({ ...fixture(), ...change })).toBe(reason);
   });
   it('does not fabricate a MoMo link', () => {
     const row = fixture();

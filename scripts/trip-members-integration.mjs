@@ -196,6 +196,34 @@ export async function runMembershipTests(ctx) {
       { ...bearer(member), 'idempotency-key': randomUUID() },
     );
     ok(activity, 201);
+    const preview = (path, user) => request(`${s.path}/${path}`, 'GET', undefined, bearer(user));
+    const unchanged = await getTrip(s.trip.id);
+    const own = await preview('leave/preview', member);
+    ok(own, 200);
+    assert.equal(own.body.data.can_leave, true);
+    assert.deepEqual(own.body.data.waived_contributions, { count: 1, amount: '300000' });
+    ok(await preview(`members/${s.m.id}/removal-preview`, owner), 200);
+    ok(await preview(`members/${s.m.id}/removal-preview`, other), 404);
+    const ownerRow = (
+      await query('trip', "SELECT id FROM trip_members WHERE trip_id=$1 AND role='OWNER'", [
+        s.trip.id,
+      ])
+    )[0];
+    ok(await preview(`members/${ownerRow.id}/removal-preview`, member), 403);
+    assert.deepEqual((await preview('leave/preview', owner)).body.data.blockers, [
+      { kind: 'OWNER_MUST_TRANSFER', count: 1 },
+    ]);
+    financeFixture.modes.set(s.trip.id, 'reject');
+    const refused = (await preview('leave/preview', member)).body.data;
+    assert.equal(refused.can_leave, false);
+    assert.deepEqual(refused.blockers, [{ kind: 'TRANSFER_REPORTED', count: 1 }]);
+    financeFixture.modes.set(s.trip.id, 'unavailable');
+    ok(await preview('leave/preview', member), 503);
+    financeFixture.modes.delete(s.trip.id);
+    assert.deepEqual(await getTrip(s.trip.id), unchanged);
+    pass(
+      'Departure preview states reasons per actor, fails closed without Finance and writes nothing',
+    );
     const before = await getTrip(s.trip.id),
       id = randomUUID();
     const ended = await leave(s, member, id, before.membership_revision);

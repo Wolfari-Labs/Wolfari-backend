@@ -26,6 +26,8 @@ export type ManagementState = {
   memberActive?: boolean;
   blockedPayment: boolean;
   allPending: boolean;
+  /** Reissue only: an active default destination the current Holder has confirmed exists. */
+  destinationReady?: boolean;
 };
 /** Payment facts come from locked rows, never from client-supplied flags. */
 export function planContributionManagement(
@@ -59,7 +61,9 @@ export function planContributionManagement(
   } else {
     if (!state.pending) fail('STATE_CONFLICT', 'INVALID_TRANSITION');
     if (!state.memberActive) fail('STATE_CONFLICT', 'MEMBER_NOT_ACTIVE');
-    if (state.blockedPayment) fail('STATE_CONFLICT');
+    if (state.blockedPayment) fail('STATE_CONFLICT', 'PAYMENT_IN_PROGRESS');
+    if (scope === 'REISSUE_CONTRIBUTION' && !state.destinationReady)
+      fail('STATE_CONFLICT', 'DEFAULT_DESTINATION_NOT_READY');
     changed = scope !== 'UPDATE_CONTRIBUTION_AMOUNT' || body.amount!.toString() !== state.amount;
   }
   if (changed && (state.version === 2147483647 || state.financeVersion === 2147483647))

@@ -20,7 +20,7 @@ export const requiredMigrationCounts = {
   identity: 3,
   trip: 26,
   travel: 11,
-  finance: 9,
+  finance: 10,
   automation: 11,
 } as const satisfies Record<DatabaseServiceName, number>;
 const DATABASE_OPTIONS = Symbol('DATABASE_OPTIONS');
