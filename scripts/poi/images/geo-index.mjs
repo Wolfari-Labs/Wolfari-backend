@@ -129,20 +129,26 @@ export async function nearbyPages(chunks, pois) {
   return [...interleave(regions)];
 }
 
-export function fileRows(pages, titles) {
+function locatedRows(pages, titles, include) {
   const byId = new Map(titles.map((r) => [r.pageid, r]));
   return pages.flatMap(({ pageid, lat, lon }) => {
     const row = byId.get(pageid);
-    if (
-      !row ||
-      row.ns !== 6 ||
-      row.redirect ||
-      row.missing ||
-      !/^File:.+\.(jpe?g|png|tiff?|webp)$/i.test(row.title)
-    )
-      return [];
+    if (!row || row.redirect || row.missing || !include(row)) return [];
     return [{ title: row.title, lat, lon }];
   });
+}
+
+export function fileRows(pages, titles) {
+  return locatedRows(
+    pages,
+    titles,
+    (row) => row.ns === 6 && /^File:.+\.(jpe?g|png|tiff?|webp)$/i.test(row.title),
+  );
+}
+
+// A nearby category is a discovery hint, never an image or a verified place identity.
+function categoryRows(pages, titles) {
+  return locatedRows(pages, titles, (row) => row.ns === 14 && /^Category:[^|]+$/u.test(row.title));
 }
 
 async function byteLength(path) {
@@ -225,6 +231,7 @@ export async function scanDump(dump, pois) {
 
 export async function resolveTitles(http, pages, onProgress) {
   const rows = new Map();
+  const categories = new Map();
   for (let i = 0; i < pages.length; i += 50) {
     const batch = pages.slice(i, i + 50);
     const [body] = await mediawiki(
@@ -246,8 +253,9 @@ export async function resolveTitles(http, pages, onProgress) {
     )
       throw new Error('Incomplete Commons title response at page offset ' + i);
     for (const row of fileRows(batch, titles)) rows.set(row.title, row);
+    for (const row of categoryRows(batch, titles)) categories.set(row.title, row);
     if ((i / 50) % 5 === 0 || i + batch.length === pages.length)
-      await onProgress([...rows.values()], i + batch.length);
+      await onProgress([...rows.values()], i + batch.length, [...categories.values()]);
   }
   return [...rows.values()];
 }
@@ -292,16 +300,18 @@ async function main() {
   const http = createHttp(resolve(out, 'titles-cache'), { log: console.log });
   const progress = resolve(out, 'progress.json');
   const prior = (await byteLength(progress)) ? await readJSON(progress) : null;
-  await resolveTitles(http, pages, async (rows, processed) => {
+  await resolveTitles(http, pages, async (rows, processed, categories) => {
     // During replay leave the most recent durable index available to concurrent local readers.
     if (prior?.fingerprint === fingerprint && processed < prior.processed) return;
     await save(resolve(out, 'files.json'), rows);
+    await save(resolve(out, 'categories.json'), categories);
     const state = {
       date,
       fingerprint,
       processed,
       total: pages.length,
       files: rows.length,
+      categories: categories.length,
       complete: processed === pages.length,
       stats: http.stats,
       updated_at: new Date().toISOString(),

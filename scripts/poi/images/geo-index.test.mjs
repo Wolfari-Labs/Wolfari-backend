@@ -127,3 +127,30 @@ test('batched title discovery validates completeness, handles missing IDs and pr
     /Incomplete Commons/,
   );
 });
+
+test('the same title response yields a distinct, geolocated category index with no extra lookup', async () => {
+  const data = [
+    { ns: 6, title: 'File:Ha Long.jpg' },
+    { ns: 14, title: 'Category:Ha Long Bay' },
+    { ns: 14, title: 'Category:Deleted', missing: true },
+    { ns: 14, title: 'Category:Old Name', redirect: true },
+    { ns: 6, title: 'Category:Wrong namespace' },
+    { ns: 14, title: 'File:Not a category.jpg' },
+    { ns: 14, title: 'Category:Ha Long Bay' },
+  ].map((row, i) => ({ ...row, pageid: i + 1 }));
+  const pages = data.map(({ pageid }) => ({ pageid, lat: 20 + pageid / 100, lon: 107 }));
+  let requests = 0;
+  const http = {
+    json: async () => {
+      requests++;
+      return { query: { pages: [...data].reverse() } };
+    },
+  };
+  const files = await resolveTitles(http, pages, (rows, processed, categories) => {
+    assert.equal(processed, 7);
+    assert.equal(rows.length, 1);
+    assert.deepEqual(categories, [{ title: 'Category:Ha Long Bay', lat: 20.07, lon: 107 }]);
+  });
+  assert.deepEqual(files, [{ title: 'File:Ha Long.jpg', lat: 20.01, lon: 107 }]);
+  assert.equal(requests, 1);
+});
