@@ -105,9 +105,10 @@ async function waitFor(work, label, milliseconds = 20000) {
 function database(pool) {
   return { pool };
 }
-function configuration(url) {
+function configuration(url, enabled = false) {
   return {
-    get: (key) => ({ NODE_ENV: 'test', FINANCE_OUTBOX_ENABLED: 'false', RABBITMQ_URL: url })[key],
+    get: (key) =>
+      ({ NODE_ENV: 'test', FINANCE_OUTBOX_ENABLED: String(enabled), RABBITMQ_URL: url })[key],
   };
 }
 function immutable(row) {
@@ -243,6 +244,24 @@ async function main() {
     await openCapture();
     const config = configuration(brokerUrl);
     const repo = new FinanceOutboxRepository(db);
+
+    stage = 'empty-outbox-startup';
+    const enabled = configuration(brokerUrl, true);
+    const idle = new FinanceOutboxService(repo, new FinanceOutboxPublisher(enabled), enabled);
+    try {
+      idle.onApplicationBootstrap();
+      await waitFor(async () => (await idle.diagnostics()).broker === 'up', 'IDLE_CONNECT');
+      assert.deepEqual(await idle.diagnostics(), {
+        enabled: true,
+        broker: 'up',
+        outbox: { pending: 0, failed: 0 },
+      });
+      assert.equal(await capture.get(queueName, { noAck: true }), false);
+    } finally {
+      await bounded(idle.onApplicationShutdown(), 'IDLE_CLOSE');
+    }
+    pass('enabled publisher connects on an empty outbox without publishing any event');
+
     const publisher = new FinanceOutboxPublisher(config);
     const service = new FinanceOutboxService(repo, publisher, config);
     services.push(service);
