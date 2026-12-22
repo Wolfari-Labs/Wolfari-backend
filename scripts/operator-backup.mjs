@@ -13,6 +13,33 @@ async function ask(message) {
   }
 }
 
+// Older operator bundles omit policy and always use the scheduled contract.
+export function validBackupReport(setup, local) {
+  const policy = setup?.policy === undefined ? 'SCHEDULED' : setup.policy;
+  const manual = policy === 'MANUAL';
+  if (
+    setup?.check !== 'backup-setup' ||
+    local?.check !== 'backup-local' ||
+    !['MANUAL', 'SCHEDULED', 'INVALID'].includes(policy) ||
+    (policy === 'INVALID' && setup.code !== 'UNSAFE') ||
+    typeof setup.serviceReady !== 'boolean' ||
+    typeof setup.timerEnabled !== 'boolean' ||
+    setup.ok !== (setup.code === 'OK') ||
+    (setup.ok && (!setup.serviceReady || setup.timerEnabled === manual)) ||
+    local.confirmedOffsite !== false ||
+    local.restoreVerified !== false ||
+    local.ok !== (local.code === 'OK')
+  )
+    return false;
+  if (local.code === 'OK' || local.code === 'STALE')
+    return (
+      Number.isSafeInteger(local.ageHours) &&
+      local.ageHours >= 0 &&
+      (!manual && local.ageHours >= 36) === (local.code === 'STALE')
+    );
+  return local.ageHours === undefined;
+}
+
 async function preflight(io) {
   await (io.idleWindow ?? idleWindow)();
   const active = activeReceipt(await io.readOps(['version', '--json']));
@@ -24,30 +51,20 @@ async function preflight(io) {
       report.ok === (status === 0) &&
       Array.isArray(report.results) &&
       report.results.length === 2 &&
-      setup.check === 'backup-setup' &&
+      validBackupReport(setup, local) &&
       setup.serviceReady === true &&
-      ['OK', 'DISABLED'].includes(setup.code) &&
-      setup.ok === (setup.code === 'OK') &&
-      setup.timerEnabled === setup.ok &&
-      local.check === 'backup-local' &&
+      (setup.ok ||
+        (setup.code === 'DISABLED' && !setup.timerEnabled && setup.policy !== 'MANUAL')) &&
       ['OK', 'MISSING', 'STALE'].includes(local.code) &&
-      local.ok === (local.code === 'OK') &&
-      report.ok === (setup.ok && local.ok) &&
-      local.confirmedOffsite === false &&
-      local.restoreVerified === false &&
-      (local.code === 'MISSING'
-        ? local.ageHours === undefined
-        : Number.isSafeInteger(local.ageHours) &&
-          local.ageHours >= 0 &&
-          local.ageHours >= 36 === (local.code === 'STALE')),
+      report.ok === (setup.ok && local.ok),
     'Backup not ready. Check wolfari backup status, unit, recipient and previous attempts.',
   );
-  return active.digest;
+  return { digest: active.digest, policy: setup.policy ?? 'SCHEDULED' };
 }
 
 export async function createBackup(io) {
   check(io.interactive, 'Interactive terminal required. Backup not requested.');
-  const digest = await preflight(io);
+  const { digest, policy } = await preflight(io);
   io.log(
     'Cold backup stops application writers and storage. A failure may leave services down. Verify recovery key custody and the maintenance window.',
   );
@@ -61,9 +78,10 @@ export async function createBackup(io) {
     confirmation === 'BACKUP ' + digest.slice(0, 12) && now() - start < 300000,
     'Canceled or expired. No backup requested.',
   );
+  const verified = await preflight(io);
   check(
-    (await preflight(io)) === digest && now() - start < 300000,
-    'Release changed or consent expired. No backup requested.',
+    verified.digest === digest && verified.policy === policy && now() - start < 300000,
+    'Release or backup policy changed, or consent expired. No backup requested.',
   );
   const unknown =
     'Backup request unconfirmed. Inspect the systemd job and backup status before any retry.';

@@ -164,6 +164,34 @@ test('cold backup requests consent twice-checked against active receipt and wind
   assert.equal(calls.at(-1), 'request');
   assert.match(logs.join(' '), /QUEUED only/);
 });
+test('manual backup accepts first or older copies but rejects contradictory or changed policy', async () => {
+  for (const kind of ['first', 'old', 'failed', 'timer', 'stale', 'unknown', 'change']) {
+    const { io, calls, run } = fixture();
+    const read = io.readOps;
+    let checks = 0;
+    io.readOps = (args) => {
+      const response = read(args);
+      if (args[0] !== 'backup') return response;
+      const { results } = JSON.parse(response.stdout);
+      const [setup, local] = results;
+      checks++;
+      Object.assign(setup, { policy: 'MANUAL', code: 'OK', ok: true });
+      if (kind === 'old') Object.assign(local, { code: 'OK', ok: true, ageHours: 200 });
+      if (kind === 'failed')
+        Object.assign(setup, { code: 'FAILED', ok: false, serviceReady: false });
+      if (kind === 'timer') setup.timerEnabled = true;
+      if (kind === 'stale') Object.assign(local, { code: 'STALE', ageHours: 42 });
+      if (kind === 'unknown') setup.policy = canary;
+      if (kind === 'change' && checks === 2)
+        Object.assign(setup, { policy: 'SCHEDULED', timerEnabled: true });
+      const ok = setup.ok && local.ok;
+      return { status: ok ? 0 : 1, stdout: JSON.stringify({ ok, results }) };
+    };
+    const allowed = ['first', 'old'].includes(kind);
+    assert.equal(await run('backup', 'create'), allowed ? 0 : 1, kind);
+    assert.equal(calls.includes('request'), allowed, kind);
+  }
+});
 test('backup refuses non-interactive, unready, stale, drifted and conflicting requests', async () => {
   for (const kind of [
     'tty',

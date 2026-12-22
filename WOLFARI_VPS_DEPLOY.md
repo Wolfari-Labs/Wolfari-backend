@@ -228,7 +228,7 @@ Trong một lần cập nhật, dùng [quy trình phát hành và đóng phiên]
 
 ## 6. VPS và máy phục hồi · Sao lưu và sự cố
 
-Quy trình sao lưu lạnh dừng ghi và có gián đoạn. Thống nhất lịch trước khi bật. Cài `wolfari-backup.service` và `wolfari-backup.timer`, đặt `AGE_RECIPIENT` công khai trong `/etc/wolfari-backup.env`, để khóa giải mã ngoài máy và tạo `/var/backups/wolfari` quyền 0700. Thử `systemctl start wolfari-backup.service` trong bảo trì, kiểm tra dịch vụ trở lại, chuyển bản mã hóa cùng SHA-256 ra ngoài máy. Chỉ bật timer sau khi thử thành công. Timer chạy 03:00 giờ Việt Nam, không tự tải bản sao đi hoặc xóa bản cũ.
+Quy trình sao lưu lạnh dừng ghi và có gián đoạn. Cài `wolfari-backup.service`, đặt `AGE_RECIPIENT` công khai trong `/etc/wolfari-backup.env`, để khóa giải mã ngoài máy và tạo `/var/backups/wolfari` quyền `root:root 0700`. Với [sao lưu thủ công](deployment/WOLFARI_OPS.md#sao-lưu-thủ-công), đặt chính sách `MANUAL` và giữ timer tắt. Trong thời gian bảo trì đã duyệt, dùng [`wolfari backup create`](deployment/OPERATOR_CHANGES.md#yêu-cầu-backup-lạnh), kiểm tra dịch vụ trở lại, chuyển bản mã hóa cùng SHA-256 ra ngoài máy. Chỉ dùng timer 03:00 giờ Việt Nam khi chủ động chọn lịch `SCHEDULED`. Timer không tự tải bản sao đi hoặc xóa bản cũ.
 
 Trên máy phục hồi **trống và cô lập**, chặn gửi thư, webhook và thanh toán, xác thực hash rồi chạy `sudo bash deployment/restore.sh /absolute/backup.age /absolute/age-key.txt RESTORE_EMPTY_PRODUCTION`. Kiểm tra `/etc/wolfari-restored`, chủ sở hữu, image, 5 DB, bucket, hàng đợi, phiên bản code và dữ liệu định tuyến trước khi cho phép ghi. Giữ riêng bản phát hành, graph, cấu hình Caddy, chứng chỉ và công cụ quản trị. Xử lý thư mục giải mã theo quy trình dữ liệu nhạy cảm.
 
