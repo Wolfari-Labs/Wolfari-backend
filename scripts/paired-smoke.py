@@ -284,9 +284,11 @@ def account(browser, owner=False):
     return page, {"authorization": "Bearer " + refresh.value.json()["data"]["access_token"]}
 
 
-def exercise_plan(owner, auth, recipient, member_auth, trip):
+def exercise_plan(owner, auth, recipient, trip_id, trip_name):
     """Check role changes through the same Vite proxy used by both browser sessions."""
     global stage
+    trip = origin + "/api/v1/trips/" + trip_id
+    page = origin + "/app/trips/" + trip_id
     stage = "plan write, replay and stale version"
     plan = owner.request.get(trip + "/plan", headers=auth)
     assert plan.status == 200, plan.status
@@ -300,24 +302,33 @@ def exercise_plan(owner, auth, recipient, member_auth, trip):
     stale = owner.request.post(trip + "/activities",
                                headers={**auth, "idempotency-key": str(uuid.uuid4())}, data=draft)
     assert stale.status == 409 and stale.json()["error"]["code"] == "VERSION_CONFLICT", stale.status
-    view = recipient.request.get(trip + "/plan", headers=member_auth)
+    stage = "another member sees the saved activity"
+    with recipient.expect_response(trip + "/plan") as response:
+        recipient.goto(page + "/itinerary?view=days")
+    view = response.value
     assert view.status == 200, view.status
     assert [a["id"] for a in view.json()["data"]["activities"]] == [created.json()["data"]["id"]]
+    recipient.get_by_text(draft["title"], exact=True).first.wait_for()
     print("PASS shared plan, idempotent write and stale edit refused")
 
     stage = "private PDF as current member"
+    with recipient.expect_response(origin + "/api/v1/auth/refresh") as refreshed:
+        recipient.goto(page + "/crew")
+    assert refreshed.value.status == 200, refreshed.value.status
+    member_auth = {"authorization": "Bearer " + refreshed.value.json()["data"]["access_token"]}
     pdf = recipient.request.get(trip + "/plan.pdf", headers=member_auth)
     assert pdf.status == 200 and pdf.headers["content-type"].startswith("application/pdf"), pdf.status
     assert "no-store" in pdf.headers["cache-control"] and pdf.body().startswith(b"%PDF-")
 
-    stage = "Finance-backed leave and revoked access"
-    current = recipient.request.get(trip, headers=member_auth)
-    assert current.status == 200, current.status
-    operation = str(uuid.uuid4())
-    left = recipient.request.post(trip + "/leave", headers={**member_auth, "idempotency-key": operation},
-                                  data={"reason": "End of isolated acceptance",
-                                        "expected_membership_revision": current.json()["data"]["membership_revision"]})
-    assert left.status in (200, 202), left.status
+    stage = "open leave dialog"
+    recipient.get_by_role("button", name="Rời chuyến", exact=True).first.click()
+    stage = "submit leave dialog"
+    with recipient.expect_response(trip + "/leave") as left:
+        recipient.get_by_role("dialog").get_by_role("button", name="Rời chuyến", exact=True).click()
+    assert left.value.status in (200, 202), left.value.status
+    stage = "Finance-backed leave receipt"
+    operation = left.value.request.header_value("idempotency-key")
+    assert operation and str(uuid.UUID(operation)) == operation
     for _ in range(45):
         receipt = recipient.request.get(origin + "/api/v1/operations/" + operation, headers=member_auth)
         assert receipt.status == 200, receipt.status
@@ -328,11 +339,17 @@ def exercise_plan(owner, auth, recipient, member_auth, trip):
         recipient.wait_for_timeout(1000)
     else:
         raise TimeoutError("Membership transition")
+    stage = "former member denied access"
     for path in ("/plan", "/plan.pdf"):
         denied = recipient.request.get(trip + path, headers=member_auth)
         assert denied.status == 404, denied.status
     assert owner.request.get(trip + "/plan", headers=auth).status == 200
     print("PASS private PDF, Finance-backed leave, former member denied, owner retained access")
+    stage = "redirect to dashboard after leaving trip"
+    recipient.wait_for_url(origin + "/app", timeout=15000)
+    recipient.get_by_role("button", name="Tạo chuyến đi", exact=True).first.wait_for()
+    recipient.get_by_text(trip_name, exact=True).first.wait_for(state="hidden")
+    print("PASS member returns to dashboard without the departed trip")
 
 
 def smoke():
@@ -383,13 +400,10 @@ def smoke():
         recipient.goto(link)
         recipient.get_by_role("button", name="Tham gia chuyến đi", exact=True).first.click()
         recipient.wait_for_url(trip_url + "/overview")
-        with recipient.expect_response(origin + "/api/v1/auth/refresh") as refreshed:
-            recipient.reload()
-        assert refreshed.value.status == 200, refreshed.value.status
+        recipient.reload()
         recipient.get_by_text(name, exact=True).first.wait_for()
         print("PASS Chromium", browser.version, "two accounts, email, refresh, trip, POI, invitation")
-        member_auth = {"authorization": "Bearer " + refreshed.value.json()["data"]["access_token"]}
-        exercise_plan(owner, auth, recipient, member_auth, trips + "/" + trip_id)
+        exercise_plan(owner, auth, recipient, trip_id, name)
         browser.close()
 
 

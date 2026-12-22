@@ -2,9 +2,9 @@
 // may read the developer's OAuth settings, and only Identity receives the secret.
 import { execFileSync, fork, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm, access, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, access, readFile, readdir, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import pg from 'pg';
 import { apps, appEnvironment, databaseUrl, initEnvironment, localGoogleOAuth, readEnv, root, services } from './config.mjs';
@@ -20,6 +20,10 @@ const web = resolve(root, '../Wolfari-web-new');
 const endpoint = execFileSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], {encoding: 'utf8'}).trim();
 if (process.env.DOCKER_HOST || !/^(unix|npipe):/.test(endpoint)) throw Error('LOCAL_DOCKER_REQUIRED');
 const output = process.env.WOLFARI_SMOKE_WEB_DIST || 'dist';
+const location = relative(await realpath(web), await realpath(resolve(web, output)));
+if (isAbsolute(output) || isAbsolute(location) || !location || location === '..' ||
+    location.startsWith('..' + sep) || location.toLowerCase().split(sep).includes('dist-mock'))
+  throw Error('LOCAL_API_BUILD_REQUIRED');
 await access(resolve(web, output, 'index.html'));
 async function liveSettings() {
   const app = await readEnv(resolve(root, 'apps/identity-service/.env'), { optional: true });
