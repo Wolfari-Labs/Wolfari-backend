@@ -26,6 +26,8 @@ export {
   POI_CATEGORIES,
   POI_ACTIVITY_TYPES,
   POI_SEARCH_CATEGORIES,
+  POI_TYPE_WORDS,
+  POI_LANDMARK_CATEGORIES,
   PLACE_SEARCH_CATEGORIES,
   DEFAULT_PLACE_SEARCH_CATEGORIES,
   isPoiCategory,
@@ -35,7 +37,13 @@ export {
   type PoiActivityType,
   type PlaceSearchCategory,
 } from './poi-taxonomy';
-export { VN_PROVINCES, isVnProvinceCode, vnProvinceName, type VnProvinceCode } from './vn-provinces';
+export {
+  VN_PROVINCES,
+  VN_PROVINCE_ALIASES,
+  isVnProvinceCode,
+  vnProvinceName,
+  type VnProvinceCode,
+} from './vn-provinces';
 export {
   PRODUCTION_PROFILE,
   TRIAL_PROFILE,

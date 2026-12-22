@@ -544,6 +544,16 @@
   {
     "package": "wolfari.travel.v1",
     "service": "TravelService",
+    "method": "GetPlace",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 3000,
+    "source": "POI-CURATION - refresh one catalogue place"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
     "method": "GetRoute",
     "callers": [
       "Trip",

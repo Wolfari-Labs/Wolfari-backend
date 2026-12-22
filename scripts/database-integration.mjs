@@ -26,6 +26,7 @@ import {
   checkCachedPriceAlerts,
 } from './provider-cache-integration.mjs';
 import { checkOvertureSnapshots } from './poi-overture-integration.mjs';
+import { checkPlaceSearch } from './poi-search-integration.mjs';
 import { checkMigrationCompatibility } from './migration-compat.integration.mjs';
 
 const require = createRequire(import.meta.url);
@@ -602,6 +603,9 @@ async function main() {
   pass(
     'provider adapters: real cache DB TTL/stale + cached VND stale suppression, fresh alert and observation dedup (HTTP mock only)',
   );
+  stage = 'poi-search';
+  await db('travel', checkPlaceSearch);
+  pass('Tìm địa điểm: tên, địa giới, lớp tuyển chọn, điểm đã lưu, trang tiếp và làm mới lựa chọn');
   stage = 'poi-overture-snapshots';
   await db('travel', (client) => checkOvertureSnapshots(client, databaseUrl(env, 'travel')));
   pass(

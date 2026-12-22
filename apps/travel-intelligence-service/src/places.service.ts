@@ -16,19 +16,22 @@ import { TravelV1 } from '@wolfari/contracts/grpc';
 import {
   DEFAULT_BBOX_LIMIT,
   DEFAULT_LIMIT,
-  GOOD_SIMILARITY,
+  EMPTY_RESULT,
   MAX_BBOX_DEGREES,
+  MAX_EXCLUDED,
   MAX_LIMIT,
+  StaleCursorError,
   VIEWPORT_LIMIT,
   catalogReader,
   catalogSnapshot,
   duplicatesCatalog,
+  readCatalogPlace,
   searchCatalog,
   type CatalogQuery,
   type CatalogPoi,
   type CatalogResult,
 } from './poi-catalog';
-import { heroImages } from './poi-media';
+import { entityHeroImages, heroImages } from './poi-media';
 import { dssSearchRegions, scopeExternalPlaces } from './dss-search';
 import { loadConfiguredDssBoundary } from './dss-catalog-boundary';
 
@@ -47,6 +50,8 @@ export const PLACE_CATEGORIES: Record<PlaceSearchCategory, string> = {
   other: '',
 };
 const attribution = 'Powered by Geoapify | © OpenStreetMap contributors';
+/** wolfari_key: "dn-…" (golden), "ov-…" (Overture). */
+const catalogKey = /^[A-Za-z0-9][\w.:-]{0,119}$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 type Cached = { payload: PlaceSnapshot[]; fetched_at: Date; expires_at: Date; status: string };
 type ExternalResult = { rows: PlaceSnapshot[]; fetched: Date; stale: boolean; warning?: string };
@@ -87,7 +92,10 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     (scope === 'nationwide' && (request.bbox || !query)) ||
     (scope && (request.geocode || (request.query !== undefined && [...query].length < 2)))
   ) throw new Error('VALIDATION_FAILED');
-  if (request.bbox && bboxProblem(request.bbox)) throw new Error('VALIDATION_FAILED');
+  // A name narrows the search through the text index, so only browsing needs a small frame.
+  const frameProblem = request.bbox ? bboxProblem(request.bbox) : null;
+  if (frameProblem && !(frameProblem === 'BBOX_TOO_LARGE' && scope === 'viewport' && query))
+    throw new Error('VALIDATION_FAILED');
   const bbox = request.bbox
     ? ([
         request.bbox.min_longitude,
@@ -96,9 +104,10 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
         request.bbox.max_latitude,
       ] as [number, number, number, number])
     : undefined;
-  // Coordinates are never read by the nationwide SQL branch. Never supply a city as a bias.
-  const lat = request.coordinates?.latitude ?? (bbox ? (bbox[1] + bbox[3]) / 2 : scope === 'nationwide' ? 0 : undefined),
-    lon = request.coordinates?.longitude ?? (bbox ? (bbox[0] + bbox[2]) / 2 : scope === 'nationwide' ? 0 : undefined);
+  // Without a position the search is nationwide. Never supply a city as a bias.
+  const centre = !scope && !bbox ? request.coordinates : undefined;
+  const lat = centre?.latitude, lon = centre?.longitude;
+  const exclude = [...new Set(request.exclude_ids ?? [])];
   const radius = request.radius_m ?? 5000;
   const category = request.category ?? '';
   const groups = placeSearchGroups(category);
@@ -107,10 +116,9 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     !uuid.test(request.actor_user_id ?? '') ||
     !uuid.test(request.trip_id ?? '') ||
     query.length > 200 ||
-    !Number.isFinite(lat) ||
-    !Number.isFinite(lon) ||
-    Math.abs(lat!) > 90 ||
-    Math.abs(lon!) > 180 ||
+    (centre
+      ? !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat!) > 90 || Math.abs(lon!) > 180
+      : !query && !bbox) ||
     !Number.isInteger(radius) ||
     radius < 100 ||
     radius > 20000 ||
@@ -118,7 +126,10 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT)) ||
     (scope === 'viewport' && limit! > VIEWPORT_LIMIT) ||
     (request.geocode && query.length < 2) ||
-    (request.geocode && bbox)
+    (request.geocode && (bbox || request.cursor !== undefined)) ||
+    (request.cursor !== undefined && !/^[\w-]{1,64}$/.test(request.cursor)) ||
+    exclude.length > MAX_EXCLUDED ||
+    exclude.some((key) => !catalogKey.test(key))
   )
     throw new Error('VALIDATION_FAILED');
   const geoapify = [
@@ -127,8 +138,7 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
   return {
     scope: scope as CatalogQuery['scope'],
     query: bbox && !scope ? '' : query,
-    latitude: Number(lat!.toFixed(4)),
-    longitude: Number(lon!.toFixed(4)),
+    ...(centre ? { latitude: Number(lat!.toFixed(4)), longitude: Number(lon!.toFixed(4)) } : {}),
     radius,
     category,
     groups,
@@ -138,6 +148,8 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     bbox,
     geocode: request.geocode === true,
     dssRegions: dssSearchRegions(request.dss_region_codes),
+    ...(exclude.length ? { exclude } : {}),
+    ...(request.cursor !== undefined ? { cursor: request.cursor } : {}),
   };
 }
 export function geoapifyPlaces(payload: unknown, fetchedAt: string): PlaceSnapshot[] {
@@ -198,6 +210,76 @@ export function sourceAttribution(
   ];
 }
 
+type Sign = (place: PlaceSnapshot) => string;
+function signer(request: { actor_user_id?: string; trip_id?: string }, secret: string): Sign {
+  return (place) =>
+    signPlaceSelection(
+      { actor: request.actor_user_id!, trip: request.trip_id!, expires: Date.now() + 86400000, place },
+      secret,
+    );
+}
+const timestamp = (date: Date) => ({ seconds: String(Math.floor(date.getTime() / 1000)), nanos: 0 });
+function catalogPlace(poi: CatalogPoi, sign: Sign, hero?: TravelV1.PlaceImage): TravelV1.Place {
+  const place = catalogSnapshot(poi);
+  const golden = !poi.source_dataset || poi.source_dataset === 'golden';
+  return {
+    id: poi.wolfari_key,
+    name: place.name,
+    address: place.address,
+    coordinates: { latitude: place.latitude, longitude: place.longitude },
+    opening_hours: [],
+    planning_facts_json: JSON.stringify(place.planning_facts),
+    categories: place.categories,
+    attribution: place.attribution,
+    selection_token: sign(place),
+    provider: 'WOLFARI',
+    category: poi.category,
+    category_label: poiCategoryLabel(poi.category),
+    tier: poi.tier,
+    coord_verified: poi.coord_verified,
+    ...(poi.typical_duration_min ? { typical_duration_min: poi.typical_duration_min } : {}),
+    activity_type: poi.activity_type ?? '',
+    dress_code_hint: poi.dress_code_hint ?? '',
+    source_dataset: golden ? 'golden' : poi.source_dataset!,
+    category_group: poiCategoryGroup(poi.category) ?? '',
+    province_code: poi.province_code ?? '',
+    province_name: vnProvinceName(poi.province_code),
+    ...(poi.source_dataset === 'overture' && poi.confidence !== null ? { confidence: poi.confidence } : {}),
+    data_release: poi.source_release ?? '',
+    fetched_at: place.fetched_at ? timestamp(new Date(place.fetched_at)) : undefined,
+    ...(hero ? { hero_image: hero } : {}),
+    ...(poi.entity_id ? { entity_id: poi.entity_id, merged_count: poi.merged_count ?? 1 } : {}),
+    ...(poi.curation_role ? { curation_role: poi.curation_role } : {}),
+  };
+}
+/** Search metadata that only the catalogue knows. */
+function catalogMeta(found: CatalogResult) {
+  return {
+    ...(found.next_cursor ? { next_cursor: found.next_cursor } : {}),
+    ...(found.release ? { curation_release: found.release } : {}),
+    ...(found.area
+      ? {
+          search_area: {
+            kind: found.area.kind,
+            ...(found.area.latitude !== undefined && found.area.longitude !== undefined
+              ? { center: { latitude: found.area.latitude, longitude: found.area.longitude } }
+              : {}),
+            ...(found.area.radius_m !== undefined ? { radius_m: found.area.radius_m } : {}),
+            widened: found.area.widened,
+          },
+        }
+      : {}),
+    suggestions: found.suggestions.map((item) => ({
+      reason: item.reason,
+      category_group: item.category_group ?? '',
+      province_code: item.province_code ?? '',
+      province_name: vnProvinceName(item.province_code),
+      name: item.name ?? '',
+      count: item.count,
+    })),
+  };
+}
+
 @Injectable()
 export class PlacesService {
   private pending = new Map<string, PendingLookup>();
@@ -216,16 +298,15 @@ export class PlacesService {
     const catalogOnly = Boolean(query.bbox || query.scope);
     // Wolfari catalogue first (not for address geocoding); Geoapify only when it falls short.
     const found: CatalogResult = query.geocode
-      ? { snapshot: null, rows: [], truncated: false }
+      ? EMPTY_RESULT
       : await this.catalog(query, signal);
     signal?.throwIfAborted();
     const catalog = found.rows;
-    const good = query.query
-      ? catalog.filter((p) => p.golden_hit || p.exact || (p.sim ?? 0) >= GOOD_SIMILARITY).length
-      : catalog.length;
+    // Geoapify needs a centre for places, and only tops up the first page of a thin answer.
     const wantsExternal =
       query.geocode ||
-      (!catalogOnly && query.geoapify !== '' && (query.query ? good < 3 : good === 0));
+      (!catalogOnly && query.latitude !== undefined && query.cursor === undefined && query.geoapify !== '' &&
+        found.matches < (query.query ? 3 : 1));
     const external = wantsExternal ? await this.external(query, signal) : null;
     signal?.throwIfAborted();
     const secret = this.config.get<string>('PLACE_SELECTION_SECRET') ?? '';
@@ -245,60 +326,9 @@ export class PlacesService {
           bbox_truncated: false,
         },
       };
-    const sign = (place: PlaceSnapshot) =>
-      signPlaceSelection(
-        {
-          actor: request.actor_user_id!,
-          trip: request.trip_id!,
-          expires: Date.now() + 86400000,
-          place,
-        },
-        secret,
-      );
-    const timestamp = (date: Date) => ({
-      seconds: String(Math.floor(date.getTime() / 1000)),
-      nanos: 0,
-    });
-    // POI-IMAGES: photos are optional; a storage or batch problem never fails the search.
-    let photoWarning = false;
-    const heroes = await heroImages(catalogReader(this.database, signal), catalog.slice(0, limit).map((poi) => poi.poi_id)).catch((error) => {
-      signal?.throwIfAborted();
-      photoWarning = true;
-      this.logger.warn(`POI photos unavailable: ${error instanceof Error ? error.message : 'error'}`);
-      return new Map<string, TravelV1.PlaceImage>();
-    });
-    signal?.throwIfAborted();
-    const curated: TravelV1.Place[] = catalog.slice(0, limit).map((poi) => {
-      const place = catalogSnapshot(poi);
-      const golden = !poi.source_dataset || poi.source_dataset === 'golden';
-      return {
-        id: poi.wolfari_key,
-        name: place.name,
-        address: place.address,
-        coordinates: { latitude: place.latitude, longitude: place.longitude },
-        opening_hours: [],
-        planning_facts_json: JSON.stringify(place.planning_facts),
-        categories: place.categories,
-        attribution: place.attribution,
-        selection_token: sign(place),
-        provider: 'WOLFARI',
-        category: poi.category,
-        category_label: poiCategoryLabel(poi.category),
-        tier: poi.tier,
-        coord_verified: poi.coord_verified,
-        ...(poi.typical_duration_min ? { typical_duration_min: poi.typical_duration_min } : {}),
-        activity_type: poi.activity_type ?? '',
-        dress_code_hint: poi.dress_code_hint ?? '',
-        source_dataset: golden ? 'golden' : poi.source_dataset!,
-        category_group: poiCategoryGroup(poi.category) ?? '',
-        province_code: poi.province_code ?? '',
-        province_name: vnProvinceName(poi.province_code),
-        ...(poi.source_dataset === 'overture' && poi.confidence !== null ? { confidence: poi.confidence } : {}),
-        data_release: poi.source_release ?? '',
-        fetched_at: place.fetched_at ? timestamp(new Date(place.fetched_at)) : undefined,
-        ...(heroes.has(poi.poi_id) ? { hero_image: heroes.get(poi.poi_id) } : {}),
-      };
-    });
+    const sign = signer(request, secret);
+    const { heroes, warning: photoWarning } = await this.photos(found, signal);
+    const curated = catalog.map((poi) => catalogPlace(poi, sign, heroes.get(poi.poi_id)));
     const needsBoundary = !!external?.rows.length && !!query.dssRegions;
     const boundary = needsBoundary
       ? await loadConfiguredDssBoundary(this.config.get<string>('DSS_BOUNDARY_DIR')).catch(() => null)
@@ -359,7 +389,7 @@ export class PlacesService {
         provider:
           curated.length && extra.length
             ? 'WOLFARI+GEOAPIFY'
-            : curated.length || catalogOnly
+            : curated.length || !external
               ? 'WOLFARI'
               : 'GEOAPIFY',
         fetched_at: timestamp(fetched),
@@ -374,8 +404,61 @@ export class PlacesService {
         snapshot_id: found.snapshot?.version ?? '',
         data_release: found.snapshot?.release ?? '',
         bbox_truncated: found.truncated,
+        ...catalogMeta(found),
       },
     };
+  }
+  /** Fresh card and selection token for one catalogue place; null when the active snapshot lacks it. */
+  async place(request: TravelV1.GetPlaceRequest, signal?: AbortSignal): Promise<TravelV1.GetPlaceResponse | null> {
+    const key = request.place_id ?? '';
+    if (!uuid.test(request.actor_user_id ?? '') || !uuid.test(request.trip_id ?? '') || !catalogKey.test(key))
+      throw new Error('VALIDATION_FAILED');
+    const secret = this.config.get<string>('PLACE_SELECTION_SECRET') ?? '';
+    if (secret.length < 32) throw new Error('PROVIDER_NOT_CONFIGURED');
+    const { snapshot, release, poi } = await readCatalogPlace(catalogReader(this.database, signal), key, signal);
+    if (!snapshot) throw new Error('POI_CATALOG_UNAVAILABLE');
+    if (!poi) return null;
+    const found = { ...EMPTY_RESULT, snapshot, release, rows: [poi] };
+    const { heroes, warning } = await this.photos(found, signal);
+    return {
+      data: catalogPlace(poi, signer(request, secret), heroes.get(poi.poi_id)),
+      meta: {
+        status: TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS,
+        provider: 'WOLFARI',
+        fetched_at: timestamp(new Date(snapshot.created_at)),
+        stale: false,
+        is_mock: false,
+        warnings: warning ? ['POI_IMAGES_UNAVAILABLE'] : [],
+        attribution: sourceAttribution(poi.source_dataset === 'overture', false),
+        snapshot_id: snapshot.version,
+        data_release: snapshot.release ?? '',
+        bbox_truncated: false,
+        ...(release ? { curation_release: release } : {}),
+      },
+    };
+  }
+  /**
+   * POI-IMAGES: photos are optional; a storage or batch problem never fails the search. A merged
+   * card without its own photo borrows the best one of the records it stands for.
+   */
+  private async photos(found: CatalogResult, signal?: AbortSignal) {
+    const heroes = new Map<string, TravelV1.PlaceImage>();
+    let warning = false;
+    try {
+      const db = catalogReader(this.database, signal);
+      for (const [id, hero] of await heroImages(db, found.rows.map((poi) => poi.poi_id))) heroes.set(id, hero);
+      const bare = found.rows.filter((poi) => !heroes.has(poi.poi_id) && poi.entity_id && (poi.merged_count ?? 1) > 1);
+      if (bare.length && found.release && found.snapshot) {
+        const shared = await entityHeroImages(db, found.snapshot.id, found.release, bare.map((poi) => poi.entity_id!));
+        for (const poi of bare) if (shared.has(poi.entity_id!)) heroes.set(poi.poi_id, shared.get(poi.entity_id!)!);
+      }
+    } catch (error) {
+      signal?.throwIfAborted();
+      warning = true;
+      this.logger.warn(`POI photos unavailable: ${error instanceof Error ? error.message : 'error'}`);
+    }
+    signal?.throwIfAborted();
+    return { heroes, warning };
   }
   /** Catalogue failure (e.g. migrations missing) degrades to the Geoapify-only behaviour. */
   private async catalog(
@@ -386,15 +469,18 @@ export class PlacesService {
       return await searchCatalog(catalogReader(this.database, signal), query, signal);
     } catch (error) {
       signal?.throwIfAborted();
+      if (error instanceof StaleCursorError || (error instanceof Error && error.message === 'VALIDATION_FAILED')) throw error;
       this.logger.warn(
         `POI_CATALOG_UNAVAILABLE ${error instanceof Error ? error.message.slice(0, 120) : ''}`,
       );
-      return { snapshot: null, rows: [] as CatalogPoi[], truncated: false };
+      return EMPTY_RESULT;
     }
   }
   private async external(query: ReturnType<typeof normalizePlaceSearch>, signal?: AbortSignal) {
     signal?.throwIfAborted();
-    const key = createHash('sha256').update(JSON.stringify(query)).digest('hex');
+    // Saved places filter the catalogue only; they must not split the provider cache.
+    const shared = { ...query, exclude: undefined, cursor: undefined };
+    const key = createHash('sha256').update(JSON.stringify(shared)).digest('hex');
     let pending = this.pending.get(key);
     if (!pending) {
       const abort = new AbortController();
@@ -455,7 +541,9 @@ export class PlacesService {
       if (query.geocode) {
         url.searchParams.set('text', query.query);
         url.searchParams.set('format', 'json');
-        url.searchParams.set('bias', `proximity:${query.longitude},${query.latitude}`);
+        if (query.latitude !== undefined)
+          url.searchParams.set('bias', `proximity:${query.longitude},${query.latitude}`);
+        else url.searchParams.set('filter', 'countrycode:vn');
       } else {
         url.searchParams.set('categories', query.geoapify);
         url.searchParams.set(

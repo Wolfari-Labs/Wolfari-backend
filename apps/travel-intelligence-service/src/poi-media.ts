@@ -34,6 +34,17 @@ const HEROES_SQL = `SELECT DISTINCT ON (p.id) p.id AS poi_id, m.sha256, m.width,
   WHERE p.id = ANY($1::uuid[])
   ORDER BY p.id, (m.golden_key IS NOT NULL) DESC, m.final_score DESC NULLS LAST, m.sha256`;
 
+/** The same choice over every record that shares one card of the curation release. */
+const ENTITY_HEROES_SQL = `SELECT DISTINCT ON (e.entity_id) e.entity_id AS poi_id, m.sha256, m.width, m.height, m.author,
+    m.license_code, m.license_url, m.source_url, m.attribution, m.source
+  FROM poi_entity_members e
+  JOIN pois p ON p.snapshot_id = $3 AND p.wolfari_key = e.wolfari_key
+  JOIN poi_media m ON m.batch_id = $2 AND m.role = 'hero' AND m.status = 'accepted'
+   AND (m.golden_key = p.wolfari_key
+        OR m.gers_id IN (SELECT s.source_id FROM poi_sources s WHERE s.poi_id = p.id AND s.source = 'overture'))
+  WHERE e.release_id = $4 AND e.entity_id = ANY($1::text[]) AND e.relation = 'SAME'
+  ORDER BY e.entity_id, (m.golden_key IS NOT NULL) DESC, m.final_score DESC NULLS LAST, m.sha256`;
+
 export async function activeMediaBatch(db: Queryable): Promise<string | null> {
   try {
     const { rows } = await db.query<{ id: string }>('SELECT id FROM poi_media_batches WHERE is_active LIMIT 1');
@@ -46,11 +57,20 @@ export async function activeMediaBatch(db: Queryable): Promise<string | null> {
 }
 
 export async function heroImages(db: Queryable, poiIds: string[]): Promise<Map<string, TravelV1.PlaceImage>> {
+  return readHeroes(db, HEROES_SQL, poiIds, []);
+}
+/** Best photo of each entity (keyed by entity id) among its merged records in one snapshot. */
+export async function entityHeroImages(
+  db: Queryable, snapshot: string, release: string, entityIds: string[],
+): Promise<Map<string, TravelV1.PlaceImage>> {
+  return readHeroes(db, ENTITY_HEROES_SQL, entityIds, [snapshot, release]);
+}
+async function readHeroes(db: Queryable, sql: string, ids: string[], scope: string[]) {
   const heroes = new Map<string, TravelV1.PlaceImage>();
-  if (!poiIds.length) return heroes;
+  if (!ids.length) return heroes;
   const batch = await activeMediaBatch(db);
   if (!batch) return heroes;
-  const { rows } = await db.query<HeroRow>(HEROES_SQL, [poiIds, batch]);
+  const { rows } = await db.query<HeroRow>(sql, [ids, batch, ...scope]);
   for (const row of rows) {
     if (!SHA256.test(row.sha256)) continue;
     heroes.set(row.poi_id, {

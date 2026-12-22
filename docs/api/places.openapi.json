@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Wolfari Places and Selected Locations",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Lưu một kết quả tìm kiếm: POST /api/v1/trips/{trip_id}/selected-locations với `selection_token` (xem plan-items.openapi.json)."
   },
   "servers": [
@@ -22,14 +22,14 @@
     "/api/v1/trips/{tripId}/places/search": {
       "get": {
         "operationId": "searchTripPlaces",
-        "description": "Authenticated trip reader only. Explicit submit. With no scope, q first searches near latitude/longitude and widens nationwide if fewer than 3 good matches. Without q it searches within radius_m. Legacy bbox ignores q and radius_m and orders by tier then confidence. Neither bbox nor an explicit scope calls Geoapify. All bbox searches hide coordinate pile-ups. A scoped name search matches Vietnamese and English names and aliases in the active catalogue, ignoring accents and case. No implicit change of scope. Check meta.status and meta.scope before presenting a scoped result. Only unscoped text or nearby searches can fall back to Geoapify. geocode=true bypasses the catalogue.",
+        "description": "Authenticated trip reader only. The server never assumes a position: meta.search_area says what was searched. q with latitude/longitude searches 50 km around the point first and continues nationwide (search_area.widened) unless the place itself is there. q without a position, bbox or scope searches nationwide. Without q the search needs a position (within radius_m) or a bbox, else 400 with details.reason SEARCH_AREA_REQUIRED. Names match regardless of accents, case, dashes and punctuation, in Vietnamese, English and known aliases. An administrative area at the end of q (\"Chợ Bến Thành Quận 1\") restricts the area. Legacy bbox without scope ignores q and radius_m. Neither bbox nor an explicit scope calls Geoapify; only an unscoped search around a position can fall back to it. bbox searches hide coordinate pile-ups. An empty name search explains itself in meta.suggestions; the server never changes the scope or group by itself. geocode=true bypasses the catalogue. When a curation release is active, browsing leaves out excluded records and access points and shows one card per merged entity; a name search still finds every record.",
         "parameters": [
           {"name":"dss_region_codes","in":"query","description":"Restrict all search branches to these DSS provinces.","style":"form","explode":false,"schema":{"type":"array","uniqueItems":true,"items":{"enum":["01","22","31","46","48","79"]}}},
           {
             "name": "scope",
             "in": "query",
             "required": false,
-            "description": "Opt in to catalogue-only search. viewport requires bbox and accepts an optional name. nationwide requires a name, rejects bbox and never biases results toward a default centre. Neither scope accepts geocode=true. Scoped q must contain at least two characters after normalization and trimming when supplied. Omit scope to retain the original search behavior.",
+            "description": "Opt in to catalogue-only search. viewport requires bbox and accepts an optional name. nationwide requires a name, rejects bbox. Neither scope accepts geocode=true. Scoped q must contain at least two characters after normalization and trimming when supplied. Omit scope to retain the original search behavior.",
             "schema": { "type": "string", "enum": ["viewport", "nationwide"] }
           },
           {
@@ -54,11 +54,11 @@
             "name": "latitude",
             "in": "query",
             "required": false,
+            "description": "Send together with longitude. There is no default.",
             "schema": {
               "type": "number",
               "minimum": -90,
-              "maximum": 90,
-              "default": 16.0544
+              "maximum": 90
             }
           },
           {
@@ -68,8 +68,7 @@
             "schema": {
               "type": "number",
               "minimum": -180,
-              "maximum": 180,
-              "default": 108.2022
+              "maximum": 180
             }
           },
           {
@@ -118,7 +117,7 @@
             "name": "bbox",
             "in": "query",
             "required": false,
-            "description": "Map frame minLon,minLat,maxLon,maxLat (WGS84). At most 2 degrees per side, else 400 BBOX_TOO_LARGE; malformed: 400 INVALID_BBOX.",
+            "description": "Map frame minLon,minLat,maxLon,maxLat (WGS84). At most 2 degrees per side, else 400 BBOX_TOO_LARGE; with scope=viewport and q a frame of any size is accepted. Malformed: 400 INVALID_BBOX.",
             "schema": {
               "type": "string",
               "pattern": "^-?\\d{1,3}(\\.\\d{1,8})?(,-?\\d{1,3}(\\.\\d{1,8})?){3}$"
@@ -134,6 +133,22 @@
               "minimum": 1,
               "maximum": 300
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "meta.next_cursor of the previous page, with the same other parameters (exclude may change). 400 with details.reason PLACES_CURSOR_STALE when the list changed: start again without it. Paging ends after the best 200 names or 500 records of a frame.",
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" }
+          },
+          {
+            "name": "exclude",
+            "in": "query",
+            "required": false,
+            "description": "Catalogue ids already saved in the trip, comma separated. They, and every record merged with them, are left out before limit is applied.",
+            "style": "form",
+            "explode": false,
+            "schema": { "type": "array", "maxItems": 100, "items": { "type": "string", "maxLength": 120, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$" } }
           }
         ],
         "responses": {
@@ -148,7 +163,7 @@
             }
           },
           "400": {
-            "description": "VALIDATION_FAILED, INVALID_BBOX or BBOX_TOO_LARGE. Authentication, authorization, conflict and availability use the other codes. No upstream secrets."
+            "description": "VALIDATION_FAILED (details.reason SEARCH_AREA_REQUIRED or PLACES_CURSOR_STALE when known), INVALID_BBOX or BBOX_TOO_LARGE. Authentication, authorization, conflict and availability use the other codes. No upstream secrets."
           },
           "401": {
             "description": "Validation, authentication, authorization, state/version conflict or unavailable service. No upstream secrets."
@@ -165,6 +180,55 @@
           "503": {
             "description": "Service unavailable, including PLACES_SCOPE_UNSUPPORTED when Travel does not confirm the requested scope."
           }
+        }
+      }
+    },
+    "/api/v1/trips/{tripId}/places/{placeId}": {
+      "get": {
+        "operationId": "getTripPlace",
+        "description": "Current card and a fresh selection_token of one catalogue place, for a member of the trip. Use it when a token expired (24 hours) or a saved choice must be refreshed. Returns exactly the requested record, also when it is merged into another card or left out of browsing.",
+        "parameters": [
+          {
+            "name": "tripId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          },
+          {
+            "name": "placeId",
+            "in": "path",
+            "required": true,
+            "description": "Place.id of a WOLFARI result.",
+            "schema": { "type": "string", "maxLength": 120, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The place with a new selection_token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": { "$ref": "#/components/schemas/Place" },
+                    "meta": {
+                      "type": "object",
+                      "required": ["warnings", "snapshot_id"],
+                      "properties": {
+                        "warnings": { "type": "array", "items": { "type": "string" } },
+                        "snapshot_id": { "type": ["string", "null"], "description": "Active POI snapshot version." }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "description": "VALIDATION_FAILED: unexpected query parameter." },
+          "401": { "description": "Unauthenticated." },
+          "404": { "description": "No access to the trip, or the active catalogue has no such place." },
+          "503": { "description": "Service or catalogue unavailable." }
         }
       }
     }
@@ -385,7 +449,20 @@
           },
           "hero_image": {
             "oneOf": [{ "type": "null" }, { "$ref": "#/components/schemas/PlaceImage" }],
-            "description": "POI-IMAGES (additive): best licensed photo of the place (Wolfari catalogue only); null when none passed the precision and licence rules. Clients show the attribution next to the photo and a neutral icon otherwise."
+            "description": "POI-IMAGES (additive): best licensed photo of the place (Wolfari catalogue only); null when none passed the precision and licence rules. A merged card may show the photo of another of its records. Clients show the attribution next to the photo and a neutral icon otherwise."
+          },
+          "entity_id": {
+            "type": "string",
+            "description": "Real-world entity of the active curation release; absent without one."
+          },
+          "merged_count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Catalogue records shown as this card; present with entity_id."
+          },
+          "curation_role": {
+            "enum": ["DESTINATION", "SERVICE", "ACCESS", "UNKNOWN"],
+            "description": "Role assigned by the active curation release; absent when not reviewed."
           }
         }
       },
@@ -461,6 +538,50 @@
                 "type": "string",
                 "enum": ["viewport", "nationwide"],
                 "description": "Returned only when Travel confirms the requested catalogue scope."
+              },
+              "next_cursor": {
+                "type": ["string", "null"],
+                "description": "Send as cursor for the next page; null on the last one."
+              },
+              "search_area": {
+                "description": "Area really searched; null when the catalogue was not used.",
+                "oneOf": [
+                  { "type": "null" },
+                  {
+                    "type": "object",
+                    "required": ["kind", "center", "radius_m", "widened"],
+                    "properties": {
+                      "kind": { "enum": ["AROUND", "FRAME", "NATIONWIDE"] },
+                      "center": {
+                        "type": ["object", "null"],
+                        "required": ["latitude", "longitude"],
+                        "properties": { "latitude": { "type": "number" }, "longitude": { "type": "number" } }
+                      },
+                      "radius_m": { "type": ["integer", "null"] },
+                      "widened": { "type": "boolean", "description": "The place was not found around the centre, so results are nationwide." }
+                    }
+                  }
+                ]
+              },
+              "suggestions": {
+                "type": "array",
+                "description": "Only for an empty name search: what would find something. The client decides whether to follow one.",
+                "items": {
+                  "type": "object",
+                  "required": ["reason", "category_group", "province_code", "province_name", "name", "count"],
+                  "properties": {
+                    "reason": { "enum": ["OTHER_GROUP", "OTHER_AREA", "SIMILAR_NAME"] },
+                    "category_group": { "type": ["string", "null"], "description": "OTHER_GROUP: value for category." },
+                    "province_code": { "type": ["string", "null"], "description": "OTHER_AREA: province that has the name." },
+                    "province_name": { "type": ["string", "null"] },
+                    "name": { "type": ["string", "null"], "description": "SIMILAR_NAME: value for q." },
+                    "count": { "type": "integer", "minimum": 1, "description": "At least this many matches." }
+                  }
+                }
+              },
+              "curation_release": {
+                "type": ["string", "null"],
+                "description": "Active curation release applied to the results."
               }
             }
           }

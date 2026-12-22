@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { status } from '@grpc/grpc-js';
 import { CorrelationMiddleware } from '@wolfari/common';
 import { TripClient } from './trip-client';
-import { BboxError, PLACE_SEARCH_GROUPS, PlacesProxy, parseBbox, publicPlace } from './places-proxy';
+import { BboxError, PLACE_SEARCH_GROUPS, PlacesProxy, parseBbox, publicPlace, publicSearchMeta } from './places-proxy';
 
 describe('Places bbox parameter (POI-OVERTURE O8)', () => {
   it('parses minLon,minLat,maxLon,maxLat', () => {
@@ -27,6 +27,8 @@ describe('Places bbox parameter (POI-OVERTURE O8)', () => {
     expect(() => parseBbox('105,20,107.5,21')).toThrow('BBOX_TOO_LARGE');
     expect(() => parseBbox('105,19,106,21.5')).toThrow('BBOX_TOO_LARGE');
     expect(parseBbox('105,19,107,21')).toBeTruthy();
+    expect(parseBbox('102,8,110,24', true)).toMatchObject({ min_longitude: 102, max_latitude: 24 });
+    expect(() => parseBbox('110,8,102,24', true)).toThrow('INVALID_BBOX');
   });
   it('accepts the documented category groups', () => {
     expect(PLACE_SEARCH_GROUPS).toContain('services');
@@ -86,7 +88,7 @@ describe('authorized scoped place search', () => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
-  function setup(params: string, scope?: string) {
+  function setup(params: string, scope?: string, path = '/places/search?') {
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('GATEWAY_TRIP_SECRET', 't'.repeat(64));
     vi.stubEnv('TRIP_GRPC_TARGET', '127.0.0.1:3202');
@@ -97,8 +99,12 @@ describe('authorized scoped place search', () => {
     }, 'search').mockResolvedValue({ data: [], meta: {
       status: 2, scope, provider: 'WOLFARI', bbox_truncated: false, warnings: [],
     } });
+    const travel = vi.spyOn(proxy as unknown as {
+      travelCall: (name: string, input: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    }, 'travelCall').mockResolvedValue({ data: { id: 'ov-1', name: 'Hồ Gươm', provider: 'WOLFARI', selection_token: 'fresh' },
+      meta: { snapshot_id: 'v1' } });
     const request = {
-      url: '/api/v1/trips/' + trip + '/places/search?' + params,
+      url: '/api/v1/trips/' + trip + path + params,
       method: 'GET',
       headers: { authorization: 'Bearer fixture' },
     } as IncomingMessage;
@@ -116,7 +122,7 @@ describe('authorized scoped place search', () => {
         proxy.close();
       }
     };
-    return { run, tripCall, search, response };
+    return { run, tripCall, search, travel, response };
   }
   it.each([
     [view + '&q=ph&limit=10', 'viewport'],
@@ -164,5 +170,70 @@ describe('authorized scoped place search', () => {
     expect((await run()).body).toBeNull();
     expect(response.listenerCount('close')).toBe(0);
     expect(search).toHaveBeenCalledTimes(phase === 'membership' ? 0 : 1);
+  });
+  it('sends no position of its own and asks for one when there is nothing to search', async () => {
+    const named = setup('q=' + encodeURIComponent('Hồ Gươm'));
+    expect((await named.run()).status).toBe(200);
+    expect(named.search.mock.calls[0]![0]).not.toHaveProperty('coordinates');
+    const placed = setup('latitude=21.03&longitude=105.85');
+    await placed.run();
+    expect(placed.search.mock.calls[0]![0]).toMatchObject({ coordinates: { latitude: 21.03, longitude: 105.85 } });
+    for (const params of ['', 'category=cafe', 'q=%20']) {
+      const { run, search } = setup(params);
+      expect(await run()).toMatchObject({
+        status: 400, body: { error: { code: 'VALIDATION_FAILED', details: { reason: 'SEARCH_AREA_REQUIRED' } } },
+      });
+      expect(search).not.toHaveBeenCalled();
+    }
+    expect((await setup('q=ho&latitude=21').run()).status).toBe(400);
+  });
+  it('reports a frame that is too large, except for a name', async () => {
+    const wide = 'scope=viewport&bbox=102,8,110,24';
+    const browse = setup(wide);
+    expect(await browse.run()).toMatchObject({ status: 400, body: { error: { code: 'BBOX_TOO_LARGE' } } });
+    expect(browse.search).not.toHaveBeenCalled();
+    expect((await setup(wide + '&q=ho', 'viewport').run()).status).toBe(200);
+  });
+  it('passes the cursor and saved places on, and tells the client when the list changed', async () => {
+    const { run, search } = setup(view + '&cursor=abc_-1&exclude=ov-1,dn-cho-han', 'viewport');
+    search.mockRejectedValueOnce({ code: status.INVALID_ARGUMENT,
+      details: JSON.stringify({ code: 'VALIDATION_FAILED', details: { reason: 'PLACES_CURSOR_STALE' } }) });
+    expect(await run()).toMatchObject({ status: 400, body: { error: { details: { reason: 'PLACES_CURSOR_STALE' } } } });
+    expect(search.mock.calls[0]![0]).toMatchObject({ cursor: 'abc_-1', exclude_ids: ['ov-1', 'dn-cho-han'] });
+    for (const bad of ['&cursor=', '&cursor=a%20b', '&exclude=', '&exclude=ov-1,', '&exclude=' + Array(101).fill('ov-1').join(',')])
+      expect((await setup(view + bad).run()).status).toBe(400);
+  });
+  it('refreshes one place only for a trip member', async () => {
+    const { run, tripCall, travel } = setup('', undefined, '/places/ov-1');
+    const result = await run();
+    expect(tripCall).toHaveBeenCalledWith('GetTrip', { actor_user_id: actor, trip_id: trip },
+      expect.any(String), expect.any(AbortSignal));
+    expect(travel.mock.calls[0]!.slice(0, 2)).toEqual(['GetPlace', { actor_user_id: actor, trip_id: trip, place_id: 'ov-1' }]);
+    expect(result).toMatchObject({ status: 200, body: { data: { id: 'ov-1', selection_token: 'fresh' }, meta: { warnings: [], snapshot_id: 'v1' } } });
+
+    const stranger = setup('', undefined, '/places/ov-1');
+    stranger.tripCall.mockRejectedValueOnce({ code: status.NOT_FOUND });
+    expect((await stranger.run()).status).toBe(404);
+    expect(stranger.travel).not.toHaveBeenCalled();
+    const gone = setup('', undefined, '/places/ov-2');
+    gone.travel.mockRejectedValueOnce({ code: status.NOT_FOUND });
+    expect((await gone.run()).status).toBe(404);
+    for (const path of ['/places/a%2Fb', '/places/%E0%A4', '/places/'])
+      expect((await setup('', undefined, path).run()).status).toBe(404);
+  });
+});
+
+describe('publicSearchMeta', () => {
+  it('projects known fields only and drops unknown values', () => {
+    expect(publicSearchMeta({})).toEqual({ next_cursor: null, search_area: null, suggestions: [], curation_release: null });
+    expect(publicSearchMeta({
+      next_cursor: 'abc', _next_cursor: 'next_cursor', curation_release: 'r1',
+      search_area: { kind: 'AROUND', center: { latitude: 21 }, radius_m: 50000, widened: true, secret: 1 },
+      suggestions: [{ reason: 'OTHER_GROUP', category_group: 'tourism', count: 2, province_code: '' }, { reason: 'NEW' }],
+    })).toEqual({
+      next_cursor: 'abc', curation_release: 'r1',
+      search_area: { kind: 'AROUND', center: { latitude: 21, longitude: 0 }, radius_m: 50000, widened: true },
+      suggestions: [{ reason: 'OTHER_GROUP', category_group: 'tourism', province_code: null, province_name: null, name: null, count: 2 }],
+    });
   });
 });

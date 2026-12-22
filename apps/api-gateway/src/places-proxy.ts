@@ -7,6 +7,7 @@ import { TripClient } from './trip-client';
 import { publicPlaceImage } from './poi-image-http';
 import {
   authenticate,
+  domainFailure,
   ensureQuery,
   fail,
   grpcFailure,
@@ -23,6 +24,9 @@ const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)[
 const PLACE_PROVIDERS = ['WOLFARI', 'GEOAPIFY'];
 const SEARCH_PROVIDERS = ['WOLFARI', 'GEOAPIFY', 'WOLFARI+GEOAPIFY'];
 const SOURCE_DATASETS = ['golden', 'overture', 'geoapify', 'osm'];
+const CURATION_ROLES = ['DESTINATION', 'SERVICE', 'ACCESS', 'UNKNOWN'];
+const SEARCH_AREAS = ['AROUND', 'FRAME', 'NATIONWIDE'];
+const SUGGESTION_REASONS = ['OTHER_GROUP', 'OTHER_AREA', 'SIMILAR_NAME'];
 /** POI-OVERTURE §4.1 `category` values. Omitting the group keeps the tourism default. */
 export const PLACE_SEARCH_GROUPS = [
   'tourism',
@@ -40,8 +44,11 @@ export const PLACE_SEARCH_GROUPS = [
 ];
 /** 400 with a specific error code (INVALID_BBOX, BBOX_TOO_LARGE). */
 export class BboxError extends Error {}
-/** `bbox=minLon,minLat,maxLon,maxLat`, at most 2° per side. */
-export function parseBbox(value: string | null) {
+/** Catalogue key of a WOLFARI place ("dn-…", "ov-…"). */
+const PLACE_ID = /^[A-Za-z0-9][\w.:-]{0,119}$/;
+const MAX_EXCLUDED = 100;
+/** `bbox=minLon,minLat,maxLon,maxLat`, at most 2° per side unless a name narrows the search. */
+export function parseBbox(value: string | null, named = false) {
   if (value === null) return undefined;
   const parts = value.split(',');
   const numbers = parts.map((part) =>
@@ -59,7 +66,7 @@ export function parseBbox(value: string | null) {
     minLat >= maxLat
   )
     throw new BboxError('INVALID_BBOX');
-  if (maxLon - minLon > 2 || maxLat - minLat > 2) throw new BboxError('BBOX_TOO_LARGE');
+  if (!named && (maxLon - minLon > 2 || maxLat - minLat > 2)) throw new BboxError('BBOX_TOO_LARGE');
   return {
     min_longitude: minLon,
     min_latitude: minLat,
@@ -83,7 +90,11 @@ export function publicPlace(value: unknown): Record<string, unknown> {
   delete fields.planning_facts_json;
   if (typeof row.planning_facts_json === 'string' && row.planning_facts_json)
     fields.planning_facts = responseRecord(JSON.parse(row.planning_facts_json));
+  delete fields.entity_id;
+  delete fields.merged_count;
+  delete fields.curation_role;
   const confidence = row.confidence;
+  const merged = row.merged_count;
   const dataset = text('source_dataset');
   return {
     ...fields,
@@ -113,7 +124,60 @@ export function publicPlace(value: unknown): Record<string, unknown> {
     fetched_at: row.fetched_at ? timestampToIso(row.fetched_at) : null,
     // POI-IMAGES (additive, nullable): licensed photo with credits.
     hero_image: publicPlaceImage(row.hero_image),
+    // POI-CURATION (additive): present only when the active release says something.
+    ...(text('entity_id')
+      ? {
+          entity_id: text('entity_id'),
+          merged_count: typeof merged === 'number' && Number.isInteger(merged) && merged > 0 ? merged : 1,
+        }
+      : {}),
+    ...(CURATION_ROLES.includes(text('curation_role')) ? { curation_role: text('curation_role') } : {}),
   };
+}
+/** Paging, the area really searched and what to try instead; shared by both Places endpoints. */
+export function publicSearchMeta(value: object) {
+  const meta = responseRecord(value);
+  const area = meta.search_area ? responseRecord(meta.search_area) : null;
+  const center = area?.center ? responseRecord(area.center) : null;
+  const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
+  return {
+    next_cursor: text(meta.next_cursor),
+    search_area:
+      area && SEARCH_AREAS.includes(String(area.kind))
+        ? {
+            kind: area.kind,
+            // proto-loader omits a coordinate of exactly 0.
+            center: center
+              ? { latitude: Number(center.latitude ?? 0), longitude: Number(center.longitude ?? 0) }
+              : null,
+            radius_m: typeof area.radius_m === 'number' ? area.radius_m : null,
+            widened: area.widened === true,
+          }
+        : null,
+    suggestions: (Array.isArray(meta.suggestions) ? meta.suggestions : []).flatMap((value) => {
+      const item = responseRecord(value);
+      if (!SUGGESTION_REASONS.includes(String(item.reason))) return [];
+      return [
+        {
+          reason: item.reason,
+          category_group: text(item.category_group),
+          province_code: text(item.province_code),
+          province_name: text(item.province_name),
+          name: text(item.name),
+          count: Number(item.count ?? 0),
+        },
+      ];
+    }),
+    curation_release: text(meta.curation_release),
+  };
+}
+function decodePlaceId(value: string): string | null {
+  try {
+    const id = decodeURIComponent(value);
+    return PLACE_ID.test(id) ? id : null;
+  } catch {
+    return null;
+  }
 }
 export class PlacesProxy {
   private readonly trip: TripClient;
@@ -134,7 +198,11 @@ export class PlacesProxy {
       return false;
     }
   }
-  private search(
+  private search(input: Record<string, unknown>, correlation: string, signal: AbortSignal) {
+    return this.travelCall('SearchPlaces', input, correlation, signal);
+  }
+  private travelCall(
+    name: 'SearchPlaces' | 'GetPlace',
     input: Record<string, unknown>,
     correlation: string,
     signal: AbortSignal,
@@ -145,7 +213,7 @@ export class PlacesProxy {
     if (!isInternalGrpcTarget(target) || secret.length < 32)
       return Promise.reject(new Error('Travel unavailable'));
     this.travel ??= new Client(target, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
-    const method = service.SearchPlaces as MethodDefinition<
+    const method = service[name] as MethodDefinition<
       Record<string, unknown>,
       Record<string, unknown>
     >;
@@ -181,8 +249,9 @@ export class PlacesProxy {
     try {
       const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
       // Saving a picked place goes through PlanItemsProxy (POST selected-locations + selection_token).
-      const match = /^\/api\/v1\/trips\/([^/]+)\/places\/search$/.exec(url.pathname);
-      if (!match || !uuid.test(match[1]!) || request.method !== 'GET')
+      const match = /^\/api\/v1\/trips\/([^/]+)\/places\/([^/]+)$/.exec(url.pathname);
+      const placeId = match && match[2] !== 'search' ? decodePlaceId(match[2]!) : null;
+      if (!match || !uuid.test(match[1]!) || request.method !== 'GET' || (match[2] !== 'search' && !placeId))
         return fail(response, 404, 'RESOURCE_NOT_FOUND');
       const tripId = match[1]!.toLowerCase();
       const auth = await authenticate(request, response, this.validate, false);
@@ -192,6 +261,20 @@ export class PlacesProxy {
       await this.trip.call('GetTrip', { actor_user_id: auth.actorUserId, trip_id: tripId },
         auth.correlationId, signal);
       if (signal.aborted) return;
+      if (placeId) {
+        ensureQuery(url, []);
+        const result = await this.travelCall('GetPlace',
+          { actor_user_id: auth.actorUserId, trip_id: tripId, place_id: placeId }, auth.correlationId, signal);
+        if (signal.aborted) return;
+        const meta = responseRecord(result.meta);
+        return json(response, 200, {
+          data: publicPlace(result.data),
+          meta: {
+            warnings: meta.warnings ?? [],
+            snapshot_id: typeof meta.snapshot_id === 'string' && meta.snapshot_id ? meta.snapshot_id : null,
+          },
+        });
+      }
       {
         ensureQuery(url, [
           'q',
@@ -204,16 +287,25 @@ export class PlacesProxy {
           'bbox',
           'limit',
           'scope',
+          'cursor',
+          'exclude',
         ]);
         const regions = url.searchParams.get('dss_region_codes')?.split(',');
         if (regions && (regions.length > DSS_SCOPE.length || new Set(regions).size !== regions.length ||
             regions.some(code => !(DSS_SCOPE as readonly string[]).includes(code))))
           return fail(response, 422, 'UNSUPPORTED_DSS_SCOPE');
-        const bbox = parseBbox(url.searchParams.get('bbox'));
         const limitText = url.searchParams.get('limit');
         const scope = url.searchParams.get('scope');
         const query = url.searchParams.get('q');
         const term = query?.normalize('NFKC').trim() ?? '';
+        const bbox = parseBbox(url.searchParams.get('bbox'), scope === 'viewport' && Boolean(term));
+        const cursor = url.searchParams.get('cursor');
+        const exclude = url.searchParams.get('exclude')?.split(',') ?? [];
+        if (
+          (cursor !== null && !/^[\w-]{1,64}$/.test(cursor)) ||
+          exclude.length > MAX_EXCLUDED ||
+          exclude.some((id) => !PLACE_ID.test(id))
+        ) throw new RequestError('Invalid page');
         if (
           (scope !== null && scope !== 'viewport' && scope !== 'nationwide') ||
           (scope === 'viewport' && !bbox) ||
@@ -227,14 +319,19 @@ export class PlacesProxy {
         const category = url.searchParams.get('category') ?? '';
         if (category && !PLACE_SEARCH_GROUPS.includes(category))
           throw new RequestError('Invalid category');
-        const number = (key: string, fallback: number) => {
+        const number = (key: string) => {
           const value = url.searchParams.get(key);
-          if (value === '') throw new RequestError('Invalid coordinate');
-          const n = value === null ? fallback : Number(value);
+          if (value === null) return null;
+          const n = value === '' ? NaN : Number(value);
           if (!Number.isFinite(n)) throw new RequestError('Invalid coordinate');
           return n;
         };
-        const radius = number('radius_m', 5000);
+        const latitude = number('latitude'), longitude = number('longitude');
+        if ((latitude === null) !== (longitude === null)) throw new RequestError('Invalid coordinate');
+        // Never invent a position: a name alone is searched nationwide, and nothing at all is an error.
+        if (!term && !bbox && latitude === null)
+          return fail(response, 400, 'VALIDATION_FAILED', { details: { reason: 'SEARCH_AREA_REQUIRED' } });
+        const radius = number('radius_m') ?? 5000;
         if (
           !Number.isInteger(radius) ||
           radius < 100 ||
@@ -248,16 +345,15 @@ export class PlacesProxy {
             trip_id: tripId,
             ...(scope ? { scope } : {}),
             ...(query !== null ? { query } : {}),
-            ...(!scope ? { coordinates: {
-                latitude: number('latitude', 16.0544),
-                longitude: number('longitude', 108.2022),
-              }} : {}),
+            ...(!scope && latitude !== null ? { coordinates: { latitude, longitude } } : {}),
             radius_m: radius,
             ...(regions ? { dss_region_codes: regions } : {}),
             category,
             geocode: url.searchParams.get('geocode') === 'true',
             ...(bbox ? { bbox } : {}),
             ...(limitText !== null ? { limit: Number(limitText) } : {}),
+            ...(cursor !== null ? { cursor } : {}),
+            ...(exclude.length ? { exclude_ids: exclude } : {}),
           },
           auth.correlationId,
           signal,
@@ -283,6 +379,7 @@ export class PlacesProxy {
             data_release:
               typeof meta.data_release === 'string' && meta.data_release ? meta.data_release : null,
             bbox_truncated: meta.bbox_truncated === true,
+            ...publicSearchMeta(meta),
           },
         });
       }
@@ -290,6 +387,9 @@ export class PlacesProxy {
       if (signal.aborted) return;
       if (error instanceof BboxError) return fail(response, 400, error.message);
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
+      // The list changed under the cursor; the client starts again from the first page.
+      if (domainFailure(error)?.details?.reason === 'PLACES_CURSOR_STALE')
+        return fail(response, 400, 'VALIDATION_FAILED', { details: { reason: 'PLACES_CURSOR_STALE' } });
       return grpcFailure(response, error, request.method !== 'GET');
     } finally {
       response.removeListener?.('close', cancel);

@@ -122,3 +122,43 @@ export function isPoiCategory(code: unknown): code is PoiCategory {
 export function poiCategoryLabel(code: string): string {
   return isPoiCategory(code) ? POI_CATEGORY_LABELS[code] : '';
 }
+
+/**
+ * Words that say what kind of place a name refers to ("Hồ Tây", "Han Market"), with the taxonomy
+ * codes where the catalogue files such places. Search uses them to rank the right kind first and
+ * to tell a bare type ("bảo tàng") from a proper name; they never hide a result.
+ */
+export const POI_TYPE_WORDS: readonly (readonly [words: readonly string[], codes: readonly PoiCategory[]])[] =
+  Object.freeze([
+    [['sân bay', 'cảng hàng không', 'nhà ga', 'ga', 'bến xe', 'bến tàu', 'bến cảng', 'airport',
+      'railway station', 'bus station'], ['transport_hub']],
+    [['chợ đêm', 'chợ nổi', 'chợ', 'night market', 'market'], ['market', 'shopping']],
+    [['bảo tàng', 'museum'], ['museum', 'gallery']],
+    [['chùa', 'đền', 'miếu', 'đình', 'nhà thờ', 'thánh đường', 'thiền viện', 'pagoda', 'temple',
+      'church', 'cathedral'], ['temple', 'historic']],
+    [['di tích', 'lăng', 'thành cổ', 'địa đạo', 'cột cờ', 'tháp', 'tượng đài', 'dinh', 'citadel'],
+      ['historic', 'attraction', 'museum']],
+    [['phố cổ', 'ancient town', 'old quarter'], ['old_quarter', 'historic', 'attraction']],
+    [['phố đi bộ', 'walking street'], ['walking_street', 'attraction', 'historic']],
+    [['cầu', 'bridge'], ['bridge', 'attraction', 'historic']],
+    [['bãi biển', 'bãi tắm', 'biển', 'beach'], ['beach', 'nature_area']],
+    [['thác', 'waterfall'], ['waterfall', 'nature_area']],
+    [['hang', 'động', 'cave'], ['cave', 'nature_area']],
+    [['hồ', 'vịnh', 'núi', 'đảo', 'suối', 'sông', 'rừng', 'đèo', 'vườn quốc gia', 'lake', 'bay',
+      'mountain', 'island', 'national park'], ['nature_area', 'viewpoint', 'beach', 'park', 'attraction']],
+    [['công viên', 'park'], ['park', 'nature_area', 'theme_park', 'water_park']],
+    [['nhà hát', 'theatre', 'theater', 'opera house'], ['performance_venue', 'attraction']],
+    [['làng nghề', 'làng gốm'], ['craft_village']],
+    [['nhà hàng', 'quán ăn', 'bún', 'cơm', 'bánh mì', 'bánh tôm', 'hải sản',
+      'restaurant'], ['restaurant', 'food_street']],
+    [['cà phê', 'cafe', 'coffee', 'trà sữa'], ['cafe']],
+    [['khách sạn', 'nhà nghỉ', 'homestay', 'hotel', 'hostel', 'resort', 'villa'], ['accommodation']],
+    [['bar', 'pub', 'karaoke'], ['bar_nightlife']],
+    [['siêu thị', 'trung tâm thương mại', 'cửa hàng', 'shop', 'mall', 'plaza', 'mart'], ['shopping']],
+    [['spa', 'massage'], ['wellness']],
+    [['atm', 'bệnh viện', 'nhà thuốc', 'taxi', 'hospital', 'pharmacy'], ['traveler_service']],
+  ]);
+/** Sights and transport hubs: what a bare proper name most likely means when every group is searched. */
+export const POI_LANDMARK_CATEGORIES: readonly PoiCategory[] = Object.freeze([
+  ...TOURISM, 'transport_hub',
+]);

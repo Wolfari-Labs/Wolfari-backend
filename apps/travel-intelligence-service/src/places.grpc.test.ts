@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
-import { Metadata } from '@grpc/grpc-js';
+import { Metadata, status } from '@grpc/grpc-js';
 import { ConfigService } from '@nestjs/config';
+import { StaleCursorError } from './poi-catalog';
 import { PlacesController } from './places.grpc';
 import type { PlacesService } from './places.service';
 it('Travel rejects missing/wrong service authentication before any provider call', async () => {
@@ -45,4 +46,22 @@ it('forwards cancellation to Travel work and removes the listener', async () => 
   await expect(controller.searchPlaces({}, metadata,
     call as unknown as Parameters<typeof controller.searchPlaces>[2])).rejects.toThrow('Cancelled');
   expect(call.listenerCount('cancelled')).toBe(0);
+});
+
+it('guards GetPlace, and maps an unknown place and a stale cursor to client errors', async () => {
+  const place = vi.fn(async (): Promise<unknown> => null);
+  const search = vi.fn(async () => { throw new StaleCursorError(); });
+  const controller = new PlacesController({ place, search } as unknown as PlacesService,
+    new ConfigService({ GATEWAY_TRAVEL_SECRET: 's'.repeat(64) }));
+  await expect(controller.getPlace({ place_id: 'ov-1' }, new Metadata())).rejects.toThrow();
+  expect(place).not.toHaveBeenCalled();
+  const metadata = new Metadata();
+  metadata.set('x-caller-service', 'ApiGateway');
+  metadata.set('x-service-secret', 's'.repeat(64));
+  await expect(controller.getPlace({ place_id: 'ov-1' }, metadata)).rejects.toMatchObject({ error: { code: status.NOT_FOUND } });
+  place.mockResolvedValueOnce({ data: { id: 'ov-1' } });
+  await expect(controller.getPlace({ place_id: 'ov-1' }, metadata)).resolves.toEqual({ data: { id: 'ov-1' } });
+  await expect(controller.searchPlaces({ query: 'x' }, metadata)).rejects.toMatchObject({ error: {
+    code: status.INVALID_ARGUMENT, message: expect.stringContaining('PLACES_CURSOR_STALE'),
+  } });
 });

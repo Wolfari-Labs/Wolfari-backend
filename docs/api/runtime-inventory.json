@@ -678,6 +678,11 @@
       "document": "places.openapi.json"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/places/{id}",
+      "document": "places.openapi.json"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/trips/{id}/packing-items",
       "document": "plan-items.openapi.json"
@@ -1019,7 +1024,7 @@
     "payment-http.ts": "587526c8ce7871d10f368ba00ba46fae2d93783a8007ad9c782e5dda27856ba6",
     "payment-instruction-http.ts": "36967543d80a976ccf537b1e70088247622c36dc8a234a3af0a269e501ca9542",
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
-    "places-proxy.ts": "3ef66713b0a68f59fa3965c978d7be284810b0b3e4645d6f9612da7f7261ecd6",
+    "places-proxy.ts": "2dd62ea67e0f48a9ada6845882b8951259e223381e6ffd123d7b786dee702f34",
     "plan-items-proxy.ts": "c309cfc34df817c050f992f7447dec007c372260eaf75ee3e47cdcb0d4405e70",
     "plan-proxy.ts": "a915e9541da7d86f1be35b8475bc7f1ee343426688eaa059978c4bfdf2c0097a",
     "poi-image-http.ts": "a59a28fb096b78a53526d75f0be280bc1a0cd3437733d7a3f0f52f8c076ddb39",
@@ -1028,7 +1033,7 @@
     "readiness.controller.ts": "3e8d5e202780aa70edf95bc204bdba1f006bf9cf2ec73bbb9397d398efa35f4f",
     "recommendation-proxy.ts": "e52dfbb67e36f82a9a0f971d80c975e9a89ec42660325f0c8fb6036bbfae9162",
     "refund-http.ts": "788baa9e7010cb02faa10ed4cc698591054469ec1751a43453f0be4d5c42680d",
-    "travel-places-proxy.ts": "34f3134e6a4eab247b560daf3533049cbdc622e9a3ac7757abcd2026a2327576",
+    "travel-places-proxy.ts": "f5b296c394b2d67aebd03ecb4e6f3cf323e4fe5079d21d3c254ab25039707678",
     "travel-proxy.ts": "9b24206f42fdaeea29641927cedb3aa4721e5cca28612cb7b4a43b5ab94c61a4",
     "trip-cover-http.ts": "abfb427c83eb760a7e8a91a5e84b503755fe9b7d8febd300358d71ea22238d96",
     "trip-http.ts": "a6174d11c86f0afaaa9051688db8af9a6988a32adf0901da55680818780cc2c4",

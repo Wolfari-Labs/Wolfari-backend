@@ -127,7 +127,8 @@ describe('Geoapify adapter', () => {
 
 describe('MAP-POI catalogue merge', () => {
   const secret = 's'.repeat(64);
-  const poi = (key: string, sim: number, extra: Record<string, unknown> = {}) => ({
+  const poi = (key: string, extra: Record<string, unknown> = {}) => ({
+    id: key,
     wolfari_key: key,
     tier: 1,
     name_vi: key,
@@ -143,7 +144,7 @@ describe('MAP-POI catalogue merge', () => {
     dress_code_hint: null,
     attribution: '© OpenStreetMap contributors',
     snapshot_at: new Date('2026-11-18T11:26:28Z'),
-    sim,
+    sim: null,
     distance_m: 100,
     ...extra,
   });
@@ -175,9 +176,9 @@ describe('MAP-POI catalogue merge', () => {
   it('returns curated results first with MAP-POI fields; 3 good hits skip Geoapify', async () => {
     const svc = service(
       [
-        poi('dn-cho-han', 1, { name_vi: 'Chợ Hàn' }),
-        poi('dn-cho-con', 0.5),
-        poi('dn-cho-hoi-an', 0.6),
+        poi('dn-cho-han', { name_vi: 'Chợ Hàn' }),
+        poi('dn-cho-han-2', { name_vi: 'Chợ Hàn 2' }),
+        poi('dn-cho-han-3', { name_vi: 'Khu ăn uống Chợ Hàn' }),
       ],
       async () => geoapify('x', 16, 108),
     );
@@ -208,7 +209,7 @@ describe('MAP-POI catalogue merge', () => {
   });
   it('appends de-duplicated Geoapify results when fewer than 3 good catalogue hits', async () => {
     const svc = service(
-      [poi('dn-cho-han', 1, { name_vi: 'Chợ Hàn' })],
+      [poi('dn-cho-han', { name_vi: 'Chợ Hàn' })],
       async () =>
         new Response(
           JSON.stringify({
@@ -228,7 +229,7 @@ describe('MAP-POI catalogue merge', () => {
     expect(result.meta?.provider).toBe('WOLFARI+GEOAPIFY');
   });
   it('keeps catalogue results when Geoapify fails', async () => {
-    const svc = service([poi('dn-cau-rong', 0.9)], async () => new Response('', { status: 429 }));
+    const svc = service([poi('dn-cau-rong')], async () => new Response('', { status: 429 }));
     const result = await svc.search({ ...request, query: 'cau rong' });
     expect(result.data!.map((p) => p.id)).toEqual(['dn-cau-rong']);
     expect(result.meta).toMatchObject({
@@ -238,7 +239,7 @@ describe('MAP-POI catalogue merge', () => {
     });
   });
   it('lists nearby catalogue points without q and only falls back when none', async () => {
-    const near = service([poi('dn-cho-han', 0)], async () => geoapify('x', 16, 108));
+    const near = service([poi('dn-cho-han')], async () => geoapify('x', 16, 108));
     expect((await near.search(request)).meta?.provider).toBe('WOLFARI');
     expect(globalThis.fetch).not.toHaveBeenCalled();
     const empty = service([], async () => geoapify('Hoi An', 16.0544, 108.2022));
@@ -254,7 +255,7 @@ describe('MAP-POI catalogue merge', () => {
     expect(result.data!.map((p) => p.provider)).toEqual(['GEOAPIFY']);
   });
   it('caps merged results at 20', async () => {
-    const many = Array.from({ length: 20 }, (_, i) => poi(`dn-${i}`, 0.2));
+    const many = Array.from({ length: 20 }, (_, i) => poi(`dn-${i}`, { name_vi: `Quán X ${i}` }));
     const svc = service(many, async () => geoapify('extra', 16.1, 108.3));
     expect((await svc.search({ ...request, query: 'x' })).data).toHaveLength(20);
   });
@@ -267,7 +268,7 @@ describe('MAP-POI catalogue merge', () => {
           return { rows: [{ id: 'snap', version: 'test-v1', created_at: new Date() }] };
         if (sql.includes('FROM poi_media_batches')) return { rows: [{ id: 'photo-batch' }] };
         if (sql.includes('JOIN poi_media')) throw Error('photo statement timeout');
-        if (sql.includes('FROM pois')) return { rows: [poi('dn-cho-han', 1, { poi_id: 'one' })] };
+        if (sql.includes('FROM pois')) return { rows: [poi('dn-cho-han', { poi_id: 'one' })] };
         throw Error('unexpected lookup');
       }),
     };
@@ -300,7 +301,7 @@ describe('MAP-POI catalogue merge', () => {
     expect(() => normalizePlaceSearch({ ...request, ...patch })).toThrow('VALIDATION_FAILED');
   });
   it('keeps the legacy bbox default of 150 while viewport defaults to ten signed results', async () => {
-    const many = Array.from({ length: 50 }, (_, i) => poi('dn-' + i, 0.9));
+    const many = Array.from({ length: 50 }, (_, i) => poi('dn-' + i));
     const svc = service(many, async () => { throw Error('unexpected provider'); });
     const legacy = await svc.search({ ...request, query: 'ignored', bbox });
     expect(legacy.data).toHaveLength(50);
@@ -337,6 +338,76 @@ describe('MAP-POI catalogue merge', () => {
   });
 });
 
+describe('search area, paging and refresh', () => {
+  const secret = 's'.repeat(64);
+  const place = (key: string, extra: Record<string, unknown> = {}) => ({
+    poi_id: `id-${key}`, wolfari_key: key, tier: 9, name_vi: 'Hồ Gươm', name_en: null, aliases: [],
+    category: 'nature_area', latitude: 21.0288, longitude: 105.8525, coord_verified: false, address: null,
+    typical_duration_min: null, activity_type: null, dress_code_hint: null, attribution: null, province_code: '01',
+    confidence: 0.9, source_dataset: 'overture', distance_m: null, sim: null, ...extra,
+  });
+  function setup(rows: Record<string, unknown>[], release?: string, config: Record<string, string> = {}) {
+    const db = {
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        if (sql.includes('FROM poi_snapshots')) return { rows: [{ id: 'snap', version: 'v1', created_at: new Date() }] };
+        if (sql.includes('FROM poi_curation_releases')) return { rows: release ? [{ id: release }] : [] };
+        if (sql.includes('FROM poi_media_batches')) return { rows: [{ id: 'photos' }] };
+        if (sql.includes('AS merged_count')) return { rows: [{ entity_id: 'e1', canonical_key: 'ov-1', merged_count: 3 }] };
+        if (sql.includes('JOIN poi_media'))
+          return { rows: sql.includes('FROM poi_entity_members') ? [{ poi_id: 'e1', sha256: 'a'.repeat(64), width: 640, height: 480,
+            author: null, license_code: 'CC0-1.0', license_url: null, source_url: 'https://example.test', attribution: 'x', source: 'x' }] : [] };
+        if (sql.includes('FROM pois')) return { rows: params.includes('ov-gone') ? [] : rows };
+        return { rows: [], rowCount: 1 };
+      }),
+    };
+    return { db, svc: new PlacesService(db as unknown as DatabaseProvider,
+      new ConfigService({ PLACE_SELECTION_SECRET: secret, ...config })) };
+  }
+  const unplaced = { ...request, coordinates: undefined };
+  it('searches a name nationwide without a position, never asks Geoapify and says so', async () => {
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    const { svc } = setup([place('ov-1')], undefined, { GEOAPIFY_API_KEY: 'unit-private' });
+    const result = await svc.search({ ...unplaced, query: 'hồ gươm' });
+    expect(result.data!.map((p) => p.id)).toEqual(['ov-1']);
+    expect(result.meta?.search_area).toEqual({ kind: 'NATIONWIDE', widened: false });
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(() => normalizePlaceSearch(unplaced)).toThrow('VALIDATION_FAILED');
+  });
+  it('accepts a frame wider than 2 degrees for a name only', () => {
+    const bbox = { min_longitude: 102, min_latitude: 8, max_longitude: 110, max_latitude: 24 };
+    expect(normalizePlaceSearch({ ...unplaced, scope: 'viewport', query: 'hồ gươm', bbox }).bbox).toEqual([102, 8, 110, 24]);
+    expect(() => normalizePlaceSearch({ ...unplaced, scope: 'viewport', query: undefined, bbox })).toThrow('VALIDATION_FAILED');
+    expect(() => normalizePlaceSearch({ ...unplaced, scope: 'viewport', query: 'hồ gươm', bbox: { ...bbox, max_latitude: 7 } }))
+      .toThrow('VALIDATION_FAILED');
+  });
+  it('bounds and checks saved places and the cursor', () => {
+    const named = { ...unplaced, query: 'hồ gươm' };
+    expect(normalizePlaceSearch({ ...named, exclude_ids: ['ov-1', 'ov-1'] }).exclude).toEqual(['ov-1']);
+    for (const bad of [{ exclude_ids: Array.from({ length: 101 }, (_, i) => `ov-${i}`) }, { exclude_ids: ["'; --"] }, { cursor: 'a b' }])
+      expect(() => normalizePlaceSearch({ ...named, ...bad })).toThrow('VALIDATION_FAILED');
+  });
+  it('re-reads one place with a fresh token bound to the actor and trip', async () => {
+    const { svc } = setup([place('ov-1', { id: 'id-ov-1' })]);
+    const ids = { actor_user_id: request.actor_user_id, trip_id: request.trip_id };
+    const result = await svc.place({ ...ids, place_id: 'ov-1' });
+    expect(result!.data).toMatchObject({ id: 'ov-1', name: 'Hồ Gươm', province_name: 'Hà Nội' });
+    expect(readPlaceSelection(result!.data!.selection_token!, secret, ids.actor_user_id, ids.trip_id).place.provider_place_id).toBe('ov-1');
+    expect(() => readPlaceSelection(result!.data!.selection_token!, secret, ids.trip_id, ids.actor_user_id)).toThrow();
+    expect(await svc.place({ ...ids, place_id: 'ov-gone' })).toBeNull();
+    await expect(svc.place({ ...ids, place_id: '../x' })).rejects.toThrow('VALIDATION_FAILED');
+  });
+  it('gives a merged card the photo of the records it stands for', async () => {
+    const entity = { entity_id: 'e1', relation: null, canonical: true, explore_status: 'ELIGIBLE', role: 'DESTINATION' };
+    const { svc } = setup([place('ov-1', entity)], 'r1');
+    const result = await svc.search({ ...unplaced, query: 'hồ gươm' });
+    expect(result.data![0]).toMatchObject({
+      entity_id: 'e1', merged_count: 3, curation_role: 'DESTINATION', hero_image: { sha256: 'a'.repeat(64) },
+    });
+    expect(result.meta?.curation_release).toBe('r1');
+  });
+});
+
 describe('POI-OVERTURE search request', () => {
   const box = { min_longitude: 108.1, min_latitude: 16.0, max_longitude: 108.3, max_latitude: 16.1 };
   it('keeps tourism as the default until the web ships the 4-group UI', () => {
@@ -355,7 +426,7 @@ describe('POI-OVERTURE search request', () => {
     const q = normalizePlaceSearch({ ...request, coordinates: undefined, bbox: box, query: 'ignored' });
     expect(q.bbox).toEqual([108.1, 16.0, 108.3, 16.1]);
     expect(q.query).toBe('');
-    expect(q.latitude).toBeCloseTo(16.05);
+    expect(q).not.toHaveProperty('latitude');
     for (const bad of [
       { ...box, max_longitude: 110.5 },
       { ...box, min_latitude: 16.2 },

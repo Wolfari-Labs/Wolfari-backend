@@ -1,5 +1,9 @@
 # Protobuf và event contract Wolfari
 
+## Tìm địa điểm — 23/12/2026
+
+`GetPlace` (ApiGateway→Travel) đưa catalog lên 165 RPC. `SearchPlaces` thêm `cursor`, `exclude_ids` và các trường `search_area`, `suggestions`, `next_cursor`, `curation_release` của `ProviderMetadata`; `Place` thêm `entity_id`, `merged_count`, `curation_role`. Tất cả là trường tùy chọn. Xem [tìm và duyệt địa điểm](poi-search.md).
+
 ## Đồng bộ main — 16/11/2026
 
 Catalog hợp nhất có **130 RPC**: giữ Places/selected locations của trial và nhận Finance handover, bank transfers, Dress Code từ main `fdf83d6`. Generated TypeScript phải sinh lại bằng `contracts:generate`; không sửa tay để che drift.

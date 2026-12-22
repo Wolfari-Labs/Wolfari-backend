@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Travel place search",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "servers": [
     {
@@ -13,6 +13,7 @@
     "/api/v1/travel/places": {
       "get": {
         "operationId": "searchPlaces",
+        "description": "Name search over the whole country; this endpoint takes no position and assumes none. Returns up to 8 places.",
         "security": [
           {
             "bearerAuth": []
@@ -41,7 +42,7 @@
         ],
         "responses": {
           "200": {
-            "description": "data is a place array; meta includes SUCCESS/NO_RESULT/ERROR, provider, fetched_at, stale, is_mock=false, warnings and attribution. Missing server key returns ERROR/PROVIDER_NOT_CONFIGURED, never mock results."
+            "description": "data is a place array; meta includes SUCCESS/NO_RESULT/ERROR, provider, fetched_at, stale, is_mock=false, warnings and attribution, plus search_area, suggestions and curation_release as in places.openapi.json. Missing server key returns ERROR/PROVIDER_NOT_CONFIGURED, never mock results."
           },
           "401": {
             "description": "Unauthenticated"
