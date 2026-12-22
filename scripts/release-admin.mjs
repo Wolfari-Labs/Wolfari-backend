@@ -1,6 +1,6 @@
-// The only SSH transport for P0 release windows and read-only operator queries.
+// SSH transport. The read-only allowlist never accepts a maintenance action.
 import { spawnSync } from 'node:child_process';
-import { lstatSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { isAbsolute, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { requireCheck as check } from './release-candidate.mjs';
@@ -10,6 +10,12 @@ const commands = [
   'version --json',
   'health --json',
   'status --json',
+  'readiness --json',
+  'features --json',
+  'backup status --json',
+  'releases --json',
+  'migrations --json',
+  'rollback plan --json',
   'doctor',
   'errors',
   ...[
@@ -37,7 +43,13 @@ export function opsCommand(args) {
   );
   const command = args.join(' ');
   check(
-    commands.includes(command) || /^version --expect-digest [a-f0-9]{64} --json$/.test(command),
+    commands.includes(command) ||
+      /^version --expect-digest [a-f0-9]{64} --json$/.test(command) ||
+      (args[0] === 'logs' &&
+        commands.includes(args.slice(0, 2).join(' ')) &&
+        /^(?: --since (?:15m|1h|24h))?(?: --level (?:info|warn|error|fatal))?$/.test(
+          ' ' + args.slice(2).join(' '),
+        )),
     'Invalid read-only operation',
   );
   return 'sudo -n /usr/local/sbin/wolfari-ops ' + command;
@@ -97,7 +109,14 @@ function ssh(command, input, timeout) {
 }
 
 export function readOps(args) {
-  return ssh(opsCommand(args), '', 35_000);
+  return ssh(opsCommand(args), '', args[0] === 'readiness' ? 180_000 : 35_000);
+}
+
+// Only the separately reviewed, pinned program can start the existing maintenance unit.
+export function requestBackup(digest) {
+  check(/^[a-f0-9]{64}$/.test(digest) && typeof digest === 'string', 'Invalid backup release.');
+  const program = readFileSync(new URL('../deployment/request-backup.py', import.meta.url), 'utf8');
+  return ssh('sudo -n python3 -I - ' + digest, program, 35_000);
 }
 
 export function releaseWindow(args, input) {

@@ -4,7 +4,7 @@ CLI cho máy Linux AMD64 dùng Node 24, systemd, journald và Docker rootful. Kh
 
 ## Cài sau khi review
 
-Quản trị viên dùng phiên riêng. Đối chiếu bốn file trong `scripts/` với đúng commit Backend đã duyệt và giữ bản đã đối chiếu trong thư mục riêng `/root/reviewed-wolfari-ops` do root quản lý. File `approved.sha256` ở đó chứa bốn checksum đã xác nhận độc lập, theo tên file bên dưới. Kiểm tra trước rằng thư mục nguồn, thư mục đích, các thư mục cha và Node 24 trong PATH đều thuộc root, không phải symlink ngoài dự kiến và user ứng dụng hay user deploy không có quyền ghi. Không lấy file từ `current`, thư mục upload hay checkout có thể bị thay đổi trong lúc cài.
+Quản trị viên dùng phiên riêng. Đối chiếu năm file trong `scripts/` với đúng commit Backend đã duyệt và giữ bản đã đối chiếu trong thư mục riêng `/root/reviewed-wolfari-ops` do root quản lý. File `approved.sha256` ở đó chứa năm checksum đã xác nhận độc lập, theo tên file bên dưới. Kiểm tra trước rằng thư mục nguồn, thư mục đích, các thư mục cha và Node 24 trong PATH đều thuộc root, không phải symlink ngoài dự kiến và user ứng dụng hay user deploy không có quyền ghi. Không lấy file từ `current`, thư mục upload hay checkout có thể bị thay đổi trong lúc cài.
 
 Chạy trong Bash với quyền root, sau khi kiểm tra các điều kiện trên. Nếu đã có bản cũ, lưu bản cũ trong thư mục riêng của quản trị viên trước khi thay.
 
@@ -13,7 +13,7 @@ set -eu
 cd /root/reviewed-wolfari-ops
 sha256sum --check --strict approved.sha256
 install -d -o root -g root -m 0755 /usr/local/lib/wolfari-ops
-install -o root -g root -m 0644 wolfari-ops.mjs cli-entrypoint.mjs config.mjs trial-health.mjs /usr/local/lib/wolfari-ops/
+install -o root -g root -m 0644 ops-readiness.mjs wolfari-ops.mjs cli-entrypoint.mjs config.mjs trial-health.mjs /usr/local/lib/wolfari-ops/
 cat > wolfari-ops <<'SH'
 #!/bin/sh
 exec /usr/bin/env -i PATH=/usr/local/bin:/opt/node24/bin:/usr/bin:/bin node /usr/local/lib/wolfari-ops/wolfari-ops.mjs "$@"
@@ -36,6 +36,13 @@ wolfari-ops logs identity
 wolfari-ops errors
 wolfari-ops doctor
 wolfari-ops disk
+wolfari-ops readiness --json
+wolfari-ops features --json
+wolfari-ops backup status --json
+wolfari-ops releases --json
+wolfari-ops migrations --json
+wolfari-ops rollback plan --json
+wolfari-ops logs trip --since 1h --level warn
 ```
 
 Mã thoát `0` nghĩa là đã thực hiện thành công phạm vi lệnh, `1` là có lỗi hoặc không kiểm tra được, `2` là sai cú pháp hoặc thiếu xác nhận. Ba lệnh `status`, `health`, `version` nhận `--json` ở cuối. Xem trường `ok` và từng dòng `results`. Các lệnh mặc định chỉ đọc.
@@ -51,6 +58,18 @@ Mã thoát `0` nghĩa là đã thực hiện thành công phạm vi lệnh, `1` 
 | `disk`               | Đọc số MiB và inode trên các filesystem chứa release, Docker, log và backup. Nhiều đường dẫn có thể cùng filesystem. Không cộng các dòng với nhau. Không quét cây dữ liệu hoặc xóa file.                                                                                                                                                                                                                                                                                            |
 
 `.prepared` chứng minh bước chuẩn bị đã ghi receipt. Chuyển `current` và quan sát tiến trình vẫn chưa xác minh HTML, JavaScript hoặc API mà người dùng nhận bên ngoài. Vì vậy `publicServing=unverified` cho đến khi kiểm tra riêng bằng [quy trình phát hành](./README.md). Không dùng kết quả CLI thay cho smoke HTTPS.
+
+## Đọc kết quả kiểm tra mở rộng
+
+Các lệnh trên chỉ đọc. Các lệnh hỗ trợ `--json` trả về `{ok,results}`, mỗi dòng có `check`, `ok` và mã trạng thái nếu áp dụng. Mã thoát 1 báo có vấn đề hoặc chưa đủ bằng chứng. Mã 2 báo sai cú pháp. Kiểm tra mã từng dòng trước khi kết luận.
+
+- `readiness` tổng hợp `doctor --full`, trạng thái dịch vụ, dung lượng và inode trống trên các filesystem release, Docker và log (cảnh báo khi còn tối đa 10%), backup cục bộ, cờ chức năng và hai outbox. Timeout SSH của lệnh này là 180 giây. Dùng `doctor --full` hoặc `status` để khoanh vùng dòng lỗi. Đây là kiểm tra theo yêu cầu, không tự phát hành hay khởi động lại dịch vụ.
+- Đọc `/health/dependencies` của Trip và Finance qua loopback, giới hạn 5 giây và 8 KiB mỗi phản hồi. `FAILED` khi có sự kiện lỗi hoặc worker bật mà mất kết nối. `PENDING` khi còn sự kiện chờ, kể cả khi tắt worker. Số lượng tức thời chưa cho biết tuổi sự kiện. Nếu chỉ có `PENDING`, đối chiếu mẫu tiếp theo trước khi xử lý. `DISABLED` với hàng đợi trống cho biết worker đang tắt. Không dùng CLI để phát lại sự kiện.
+- `features` chỉ đưa ra trạng thái của các cờ đã định trước trong cấu hình ứng dụng và hai cờ DSS trong bundle Web. Chỉ đọc bundle khi HTML và JS khớp SHA-256 trong manifest. `MISMATCH` báo Web bật công cụ DSS khi Backend tắt hoặc cặp Finance và Automation lệch nhau. `UNAVAILABLE` báo thiếu bằng chứng. Kiểm tra riêng hành vi sau khi thay cấu hình.
+- `backup status` kiểm tra service, timer, quyền thư mục và cấu hình nhận bản mã hóa. Kiểm tra metadata tệp mới nhất theo mẫu UTC `YYYYMMDDTHHMMSSZ.age` của timer. Tệp cũ từ 36 giờ, tệp còn dang dở hoặc thiếu tệp đều trả mã 1. Không mở bản sao, gửi thư hay kiểm tra khóa giải mã. `confirmedOffsite=false` và `restoreVerified=false` nghĩa là chưa kiểm chứng bằng lệnh này. Đối chiếu kho ngoài VPS và biên nhận diễn tập riêng.
+- `migrations` đối chiếu phiên bản và SHA-256 trong bảng `schema_migrations` của năm database với bản hiện hành qua giao dịch `READ ONLY`. `PENDING` là thiếu phiên bản cuối, `DRIFT` là lệch lịch sử. Không áp dụng SQL thay đổi dữ liệu.
+- `releases` liệt kê tối đa 128 thư mục đúng mẫu cặp SHA và đọc manifest cùng biên nhận chuẩn bị. `rollback plan` kiểm tra thêm lịch sử database. `BLOCKED` khi không có bản khác cùng schema, `REVIEW_REQUIRED` khi có bản cùng schema cần xem xét. Cần xác minh lại archive, nghiệp vụ, cấu hình, backup và phương án phục hồi trước khi chuyển bản. Cả hai lệnh đều không đổi `current`.
+- `logs APP` nhận `--since 15m|1h|24h` rồi `--level info|warn|error|fatal`. Có thể bỏ một trong hai. Lọc đúng mức yêu cầu sau khi lấy tối đa 50 bản ghi gần nhất trong khoảng đã chọn. Mặc định 15 phút, mọi mức.
 
 ## Khởi động lại một app
 

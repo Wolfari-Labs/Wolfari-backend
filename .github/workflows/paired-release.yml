@@ -186,7 +186,7 @@ jobs:
             candidate.json
           if-no-files-found: error
           compression-level: 0
-          retention-days: 7
+          retention-days: 30
       - name: Record GitHub ZIP ID and digest separately from installer SHA256
         if: steps.dedup.outputs.build == 'true'
         env:
@@ -264,3 +264,7 @@ jobs:
           WEB_SHA: ${{ needs.authorize.outputs.web }}
           DIGEST: ${{ needs.authorize.outputs.digest }}
         run: bash deployment/upload-candidate.sh
+      - name: Explain promotion failures
+        if: failure()
+        run: |
+          echo 'Promotion failed. Inspect this run and compare the live receipt, health and release window before retrying. Follow deployment/PAIRED_RELEASE.md for recovery.' >> "$GITHUB_STEP_SUMMARY"

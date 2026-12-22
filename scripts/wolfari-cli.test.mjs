@@ -474,3 +474,99 @@ test('P0 verification rejects required config drift before writing or opening pr
     assert.deepEqual(urls, []);
   }
 });
+
+test('ops diagnostics use a finite SSH vocabulary, with no path to restart or backup creation', async () => {
+  for (const args of [
+    ['readiness'],
+    ['features'],
+    ['backup', 'status'],
+    ['releases'],
+    ['migrations'],
+    ['rollback', 'plan'],
+  ]) {
+    const { run, io, events } = fixture();
+    io.readOps = (args) => {
+      events.push(opsCommand(args));
+      return json(
+        [{ check: 'diagnostics', ok: false, code: 'UNAVAILABLE', secret: canary }],
+        false,
+      );
+    };
+    assert.equal(await run(...args), 1);
+    assert.deepEqual(events, ['sudo -n /usr/local/sbin/wolfari-ops ' + args.join(' ') + ' --json']);
+  }
+  for (const params of [
+    ['--level', 'fatal'],
+    ['--since', '24h'],
+    ['--since', '1h', '--level', 'error'],
+  ]) {
+    const { run, events } = fixture();
+    assert.equal(await run('logs', 'trip', ...params), 0);
+    assert.equal(
+      events.at(-1),
+      'sudo -n /usr/local/sbin/wolfari-ops logs trip ' + params.join(' '),
+    );
+  }
+  for (const args of [
+    ['readiness', '--json'],
+    ['backup', 'status', '--force'],
+    ['rollback', 'execute'],
+    ['rollback plan'],
+    ['logs', 'trip', '--level', 'info', '--since', '1h'],
+    ['logs', 'trip', '--since', '24h;id'],
+    ['logs', 'trip', '--level', 'verbose'],
+    ['logs', 'trip', '--since', '1h', '--level', 'fatal', '--all'],
+    ['releases', 'more'],
+    ['migrations', 'apply'],
+  ]) {
+    const { run, events } = fixture();
+    assert.equal(await run(...args), 2);
+    assert.deepEqual(events, []);
+  }
+  for (const args of [
+    ['backup', 'create'],
+    ['backup', 'create', '--json'],
+    ['backup', 'status', '--force'],
+    ['rollback', 'execute', '--json'],
+    ['releases', '--json', '--json'],
+    ['logs', 'identity', '--since', '0'],
+    ['logs', 'identity', '--since', '1h', '--level', 'debug'],
+    ['logs', 'identity', '--level', 'warn&&id'],
+  ])
+    assert.throws(() => opsCommand(args));
+});
+
+test('diagnostic parser refuses incomplete data, bad types and ambiguous rollback evidence', async () => {
+  const current = { check: 'abcdef123456-123456abcdef', ok: true, code: 'CURRENT' };
+  const service = {
+    check: 'backup-setup',
+    ok: true,
+    code: 'OK',
+    serviceReady: true,
+    timerEnabled: true,
+  };
+  const local = {
+    check: 'backup-local',
+    ok: true,
+    code: 'OK',
+    ageHours: 1,
+    confirmedOffsite: false,
+    restoreVerified: false,
+  };
+  for (const [command, rows] of [
+    ['releases', [current, current]],
+    ['releases', [{ ...current, check: canary }]],
+    ['releases', [{ ...current, code: canary }]],
+    ['rollback plan', [current, { check: 'rollback', ok: true, code: 'REVIEW_REQUIRED' }]],
+    ['backup status', [service]],
+    ['backup status', [service, { ...local, ageHours: 40 }]],
+    ['backup status', [service, { ...local, restoreVerified: true }]],
+    ['readiness', [{ check: 'runtime', ok: true, code: 'OK' }]],
+    ['features', [{ check: 'DSS_CAPABILITIES_ENABLED', ok: true, code: 'DISABLED' }]],
+    ['migrations', [{ check: 'migrations-trip', ok: true, code: 'OK', expected: 26, applied: 25 }]],
+  ]) {
+    const { io, run } = fixture();
+    io.readOps = () => json(rows);
+    assert.equal(await run(...command.split(' ')), 1);
+  }
+});

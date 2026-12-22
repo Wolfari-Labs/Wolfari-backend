@@ -12,6 +12,8 @@ const tools = [
   'scripts/release-admin.mjs',
   'scripts/release-discovery.mjs',
   'scripts/release-config.mjs',
+  'scripts/operator-changes.mjs',
+  'scripts/operator-backup.mjs',
   'scripts/release-candidate.mjs',
   'scripts/inspect-candidate.py',
   'scripts/cli-entrypoint.mjs',
@@ -19,10 +21,11 @@ const tools = [
   'scripts/env-audit.mjs',
   'scripts/config.mjs',
   'deployment/release-window.py',
+  'deployment/request-backup.py',
   'deployment/install-release.sh',
 ];
 
-function tree(api, repo, sha) {
+export function tree(api, repo, sha, all = false) {
   check(objectId.test(sha), 'Unknown configuration revision.');
   const result = api('repos/' + repo + '/git/trees/' + sha + '?recursive=1');
   check(
@@ -31,12 +34,22 @@ function tree(api, repo, sha) {
   );
   return new Map(
     result.tree
-      .filter((x) => x.type === 'blob' && /^100(644|755)$/.test(x.mode) && objectId.test(x.sha))
-      .map((x) => [x.path, x.sha]),
+      .filter((x) =>
+        all
+          ? x.type !== 'tree'
+          : x.type === 'blob' && /^100(644|755)$/.test(x.mode) && objectId.test(x.sha),
+      )
+      .map((x) => {
+        check(
+          typeof x.path === 'string' && x.path.length > 0 && objectId.test(x.sha),
+          'Invalid tree entry.',
+        );
+        return [x.path, all ? x.mode + ':' + x.sha : x.sha];
+      }),
   );
 }
 
-function text(api, repo, oid) {
+export function text(api, repo, oid) {
   const item = api('repos/' + repo + '/git/blobs/' + oid);
   check(
     item.sha === oid && item.encoding === 'base64' && item.size <= 1024 * 1024,
