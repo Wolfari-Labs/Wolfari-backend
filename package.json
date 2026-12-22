@@ -40,6 +40,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "dev": "node scripts/dev.mjs",
+    "dev:pair": "node scripts/dev-pair.mjs",
     "dev:check": "node scripts/cli.mjs dev:check",
     "env:init": "node scripts/cli.mjs env:init",
     "infra:up": "node scripts/cli.mjs infra:up",

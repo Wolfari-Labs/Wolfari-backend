@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 // @ts-expect-error CLI modules do not ship declaration files.
 import { runOps } from './wolfari-ops.mjs';
 // @ts-expect-error CLI modules do not ship declaration files.
+import { runCli } from './wolfari-cli.mjs';
+// @ts-expect-error CLI modules do not ship declaration files.
 import { probeHealth } from './trial-health.mjs';
 
 const current = '/srv/wolfari/current';
@@ -156,6 +158,7 @@ describe('wolfari-ops', () => {
       mkdirSync(lib);
       for (const file of [
         'wolfari-ops.mjs',
+        'ops-readiness.mjs',
         'cli-entrypoint.mjs',
         'config.mjs',
         'trial-health.mjs',
@@ -522,4 +525,278 @@ describe('wolfari-ops', () => {
       expect(io.wait).toHaveBeenCalledTimes(mode === 'timeout' ? 0 : 4);
     },
   );
+});
+
+// Exercise the actual Linux -> Windows report boundary without shells, sockets or real credentials.
+function rolloutFixture() {
+  const { io, state } = fixture();
+  const at = Date.parse('2026-12-22T04:00:00Z');
+  const old = 'cccccccccccc-dddddddddddd';
+  const backup = '20261222T030000Z.age';
+  const publicFiles = {
+    'Wolfari-web-new/dist/index.html': '<script type="module" src="/assets/index-abc.js"></script>',
+    'Wolfari-web-new/dist/assets/index-abc.js':
+      '{VITE_TRAVEL_DSS_OPTIMIZE:"false",VITE_TRAVEL_DSS_VALIDATE:"false"}',
+  };
+  const migrations = [
+    'identity-service',
+    'trip-workspace-service',
+    'travel-intelligence-service',
+    'finance-service',
+    'automation-service',
+  ].map((name) => 'Wolfari-backend/apps/' + name + '/migrations/V001.sql');
+  Object.assign(
+    state.manifest.files,
+    Object.fromEntries(
+      Object.entries(publicFiles).map(([key, v]) => [
+        key,
+        createHash('sha256').update(v).digest('hex'),
+      ]),
+    ),
+    Object.fromEntries(migrations.map((path) => [path, checksum])),
+  );
+  const previous = structuredClone(state.manifest);
+  previous.repositories = { 'Wolfari-backend': 'c'.repeat(40), 'Wolfari-web-new': 'd'.repeat(40) };
+  const settings = {
+    oldFiles: previous.files as Record<string, string>,
+    backups: [backup],
+    now: at,
+    enabled: false,
+    timer: true,
+    permissions: 0o600,
+    web: publicFiles['Wolfari-web-new/dist/assets/index-abc.js'],
+    trip: 0,
+    finance: 0,
+    history: 'V001|' + checksum,
+    symlink: false,
+  };
+  const fake = {
+    ...io,
+    now: () => settings.now,
+    readdir: vi.fn(async (path: string) => {
+      if (path === '/var/backups/wolfari') return settings.backups;
+      if (path === '/srv/wolfari/releases')
+        return [release.split('/').at(-1)!, old, '.prepare.xx', secret];
+      throw Error(secret);
+    }),
+    lstat: vi.fn(async (path: string) => {
+      const original = await io.lstat(path);
+      if (path === '/var/backups/wolfari') return { ...original, mode: 0o700 };
+      if (path === '/etc/wolfari-backup.env' || path.endsWith('.age'))
+        return {
+          ...original,
+          mode: settings.permissions,
+          gid: 0,
+          nlink: 1,
+          mtimeMs: at - 3600000,
+          isFile: () => true,
+        };
+      if (path.endsWith('.html') || path.endsWith('.js'))
+        return { ...original, isFile: () => true };
+      if (settings.symlink && path.endsWith(old))
+        return { ...original, isDirectory: () => false, isSymbolicLink: () => true };
+      return original;
+    }),
+    read: vi.fn(async (path: string) => {
+      if (path === '/etc/wolfari-backup.env') return 'AGE_RECIPIENT=age1' + 'q'.repeat(58);
+      if (path.endsWith(old + '/release-manifest.json')) return JSON.stringify(previous);
+      if (path.endsWith('/dist/index.html')) return publicFiles['Wolfari-web-new/dist/index.html'];
+      if (path.endsWith('/dist/assets/index-abc.js')) return settings.web;
+      const original = await io.read(path);
+      if (path.endsWith('/.env'))
+        return (
+          original +
+          '\n' +
+          [
+            'TRIP_MEMBERSHIP_LIFECYCLE_ENABLED=false',
+            'TRIP_OUTBOX_ENABLED=true',
+            'DSS_CAPABILITIES_ENABLED=false',
+            'FINANCE_OUTBOX_ENABLED=' + settings.enabled,
+            'PAYOS_MODE=disabled',
+            'MOMO_CHECKOUT_MODE=disabled',
+            'MOMO_SANDBOX_MODE=disabled',
+            'AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED=false',
+            'AUTOMATION_FINANCE_NOTIFICATION_ENABLED=' + settings.enabled,
+            'REMINDER_WORKER_ENABLED=false',
+            'PRICE_WATCH_WORKER_ENABLED=false',
+            'PUSH_DELIVERY_ENABLED=false',
+          ].join('\n')
+        );
+      return original;
+    }),
+    dependencies: vi.fn(async (port: string) => {
+      if (port === '3102') return { broker: 'up', secret, outbox: { failed: settings.trip } };
+      if (port === '3104')
+        return {
+          enabled: settings.enabled,
+          broker: settings.enabled ? 'up' : 'down',
+          outbox: { pending: settings.finance, failed: 0 },
+          secret,
+        };
+      throw Error(secret);
+    }),
+    run: vi.fn(async (file: string, args: string[], timeout?: number) => {
+      if (file === '/usr/bin/systemctl' && args.at(-1)?.startsWith('wolfari-backup.')) {
+        if (!settings.timer) return 'LoadState=not-found';
+        return args.at(-1)?.endsWith('.timer')
+          ? 'LoadState=loaded\nActiveState=active\nUnitFileState=enabled'
+          : 'LoadState=loaded\nActiveState=inactive\nResult=success';
+      }
+      if (file === '/usr/bin/docker' && args[0] === 'exec') {
+        expect(args.at(-1)).toMatch(/^BEGIN READ ONLY;.*SELECT version,sha256.*ROLLBACK;$/);
+        expect(args).not.toContain('-t');
+        return settings.history;
+      }
+      if (file === '/usr/bin/flock') throw Error('mutation attempted');
+      return io.run(file, args, timeout);
+    }),
+  };
+  const run = async (...args: string[]) => {
+    const lines: string[] = [];
+    const exit = await runCli(args, {
+      log: (line: string) => lines.push(line),
+      readOps: async (argv: string[]) => {
+        const result = await runOps(argv, fake);
+        expect(result.output).not.toContain(secret);
+        return { status: result.exit, stdout: result.output };
+      },
+    });
+    const output = lines.join('\n');
+    expect(output).not.toContain(secret);
+    return { exit, output };
+  };
+  return { run, settings, fake, state };
+}
+
+describe('read-only diagnostics', () => {
+  it('keeps a disabled worker separate from a backlog, with no mutations or external providers', async () => {
+    const { run, settings, fake } = rolloutFixture();
+    const result = await run('readiness');
+    expect(result.exit, result.output).toBe(0);
+    expect(result.output).toContain(
+      'finance-outbox DISABLED enabled=false broker=down pending=0 failed=0',
+    );
+    settings.trip = 7;
+    settings.finance = 3;
+    const broken = await run('readiness');
+    expect(broken.exit).toBe(1);
+    expect(broken.output).toContain('doctor-full OK');
+    expect(broken.output).toContain(
+      'trip-outbox FAILED enabled=true broker=up pending=0 failed=7',
+    );
+    expect(broken.output).toContain(
+      'finance-outbox PENDING enabled=false broker=down pending=3 failed=0',
+    );
+    expect(fake.dependencies.mock.calls.flat()).toEqual(['3102', '3104', '3102', '3104']);
+    expect(
+      fake.run.mock.calls.every(
+        ([file, args]) =>
+          file !== '/usr/bin/flock' && !args.includes('restart') && !args.includes('start'),
+      ),
+    ).toBe(true);
+  });
+  it('does not treat unknown counters, untrusted config or failed dependencies as healthy', async () => {
+    const { run, settings, fake, state } = rolloutFixture();
+    settings.trip = -1;
+    fake.dependencies.mockRejectedValueOnce(Error(secret));
+    expect((await run('readiness')).output).toContain('trip-outbox UNAVAILABLE');
+    expect((await run('readiness')).exit).toBe(1);
+    state.configMode = 0o644;
+    fake.dependencies.mockClear();
+    expect((await run('readiness')).output).toContain('UNAVAILABLE diagnostics');
+    expect(fake.dependencies).not.toHaveBeenCalled();
+  });
+  it('distinguishes missing, stale, unsafe or partial local copies from a verified off-host restore', async () => {
+    const { run, settings, fake } = rolloutFixture();
+    const ok = await run('backup', 'status');
+    expect(ok.exit, ok.output).toBe(0);
+    expect(ok.output).toContain('ageHours=1 offsite=unverified restore=unverified');
+    settings.now += 36 * 3600000;
+    expect((await run('backup', 'status')).output).toContain('backup-local STALE');
+    settings.permissions = 0o644;
+    expect((await run('backup', 'status')).output).toContain('backup-setup UNSAFE');
+    settings.permissions = 0o600;
+    settings.backups.push('file.age.partial');
+    expect((await run('backup', 'status')).output).toContain('backup-local INCOMPLETE');
+    settings.backups = [];
+    settings.timer = false;
+    const missing = await run('backup', 'status');
+    expect(missing.output).toContain('backup-setup DISABLED');
+    expect(missing.output).toContain('backup-local MISSING');
+    expect(missing.exit).toBe(1);
+    expect(fake.read.mock.calls.flat().some((path) => path.endsWith('.age'))).toBe(false);
+    expect(fake.run.mock.calls.every(([, args]) => args[0] === 'show')).toBe(true);
+  });
+  it('refuses unknown Web flags, and reports both verified build switches when Backend DSS is disabled', async () => {
+    const { run, settings, state } = rolloutFixture();
+    expect((await run('features')).exit).toBe(0);
+    settings.web = settings.web.replaceAll('false', 'true');
+    expect((await run('features')).output).toContain('VITE_TRAVEL_DSS_OPTIMIZE UNAVAILABLE');
+    Object.assign(state.manifest.files, {
+      'Wolfari-web-new/dist/assets/index-abc.js': createHash('sha256')
+        .update(settings.web)
+        .digest('hex'),
+    });
+    const result = await run('features');
+    expect(result.output).toContain('VITE_TRAVEL_DSS_OPTIMIZE MISMATCH');
+    expect(result.output).toContain('VITE_TRAVEL_DSS_VALIDATE MISMATCH');
+    expect(result.exit).toBe(1);
+    expect((await run('readiness')).output).toContain('features FAILED');
+  });
+  it('checks live histories and refuses to recommend a schema-changing, missing or untrusted release', async () => {
+    const { run, settings, fake } = rolloutFixture();
+    expect((await run('migrations')).exit).toBe(0);
+    expect((await run('releases')).output).toContain('aaaaaaaaaaaa-bbbbbbbbbbbb CURRENT');
+    expect((await run('rollback', 'plan')).output).toContain('rollback REVIEW_REQUIRED');
+    settings.oldFiles['Wolfari-backend/apps/trip-workspace-service/migrations/V001.sql'] =
+      'f'.repeat(64);
+    const blocked = await run('rollback', 'plan');
+    expect(blocked.exit).toBe(1);
+    expect(blocked.output).toContain('DIFFERENT_SCHEMA');
+    expect(blocked.output).toContain('rollback BLOCKED');
+    settings.history = '';
+    expect((await run('migrations')).output).toContain(
+      'migrations-trip PENDING applied=0 expected=1',
+    );
+    settings.history = 'V001|' + 'a'.repeat(64);
+    expect((await run('migrations')).output).toContain('migrations-trip DRIFT');
+    expect((await run('rollback', 'plan')).output).toContain('rollback UNAVAILABLE');
+    settings.history = secret;
+    expect((await run('migrations')).exit).toBe(1);
+    settings.symlink = true;
+    expect((await run('releases')).exit).toBe(1);
+    expect(
+      fake.run.mock.calls
+        .filter(([file]) => file === '/usr/bin/docker')
+        .every(([, args]) => args[0] === 'exec' && args.includes('-X')),
+    ).toBe(true);
+  });
+  it('uses bounded fixed journal filters and never accepts raw journal arguments', async () => {
+    const { run, state, fake } = rolloutFixture();
+    state.journal = ['warn', 'error']
+      .map((level) =>
+        JSON.stringify({
+          _SYSTEMD_UNIT: identity,
+          __REALTIME_TIMESTAMP: '1700000000000000',
+          MESSAGE: JSON.stringify({ level, secret }),
+        }),
+      )
+      .join('\n');
+    const result = await run('logs', 'identity', '--since', '1h', '--level', 'warn');
+    expect(result.exit).toBe(0);
+    expect(result.output).toContain('level=warn');
+    expect(result.output).not.toContain('level=error');
+    expect(fake.run.mock.calls[0][1]).toEqual(
+      expect.arrayContaining(['--since=-1h', '--lines=50']),
+    );
+    for (const invalid of [
+      ['--since', '0'],
+      ['--level', 'warn', '--level', 'fatal'],
+      ['--since', '15m', '--foo', 'warn'],
+      ['--level', 'all'],
+    ]) {
+      expect((await runOps(['logs', 'identity', ...invalid], fake)).exit).toBe(2);
+    }
+    expect(fake.run).toHaveBeenCalledTimes(1);
+  });
 });

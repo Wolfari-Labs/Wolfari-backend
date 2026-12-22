@@ -143,7 +143,9 @@ internal static class WolfariLauncher {
 
     static int Main(string[] args) {
         try {
-            if (args.Length > 2 || args.Any(arg => !Regex.IsMatch(arg, @"\A[a-z-]{1,64}\z"))) {
+            // Never quote or re-parse a free-form argument. Node validates the full command grammar.
+            if (args.Length > 6 || (args.Length > 2 && args[0] != "logs") ||
+                args.Any(arg => !Regex.IsMatch(arg, @"\A(?:[a-z-]{1,64}|15m|1h|24h)\z"))) {
                 Console.Error.WriteLine("Invalid arguments. See wolfari --help.");
                 return 2;
             }

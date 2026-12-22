@@ -105,7 +105,11 @@ try {
     browserEnv.WOLFARI_SMOKE_ISSUER = new URL('/authorize', google.env.GOOGLE_OAUTH_TOKEN_URL).href;
     browserEnv.WOLFARI_SMOKE_BROWSER_KEY = browserKey;
   }
-  appOverrides['trip-workspace-service'].TRIP_INVITATION_LINK_BASE_URL = origin;
+  Object.assign(appOverrides['trip-workspace-service'], {
+    TRIP_INVITATION_LINK_BASE_URL: origin,
+    // Exercise the real local Trip -> Finance lifecycle on disposable accounts.
+    TRIP_MEMBERSHIP_LIFECYCLE_ENABLED: 'true',
+  });
   // Never fetch live weather or use any third-party provider in acceptance.
   appOverrides['travel-intelligence-service'].TRAVEL_WEATHER_MOCK = 'true';
   await initEnvironment(root, { target: temporary, rootOverrides, appOverrides });

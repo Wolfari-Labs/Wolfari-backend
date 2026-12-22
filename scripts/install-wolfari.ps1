@@ -162,9 +162,10 @@ function Invoke-WolfariInstaller {
         'scripts/install-wolfari.ps1','scripts/wolfari-cli-launcher.cs','scripts/wolfari-cli.mjs',
         'scripts/release-ops.mjs','scripts/release-admin.mjs','scripts/release-discovery.mjs',
         'scripts/release-config.mjs','scripts/release-local.mjs','scripts/release-candidate.mjs','scripts/inspect-candidate.py',
+        'scripts/operator-changes.mjs','scripts/operator-backup.mjs',
         'scripts/cli-entrypoint.mjs','scripts/env-host.mjs','scripts/env-audit.mjs',
         'scripts/config.mjs','scripts/trial-health.mjs','deployment/release-window.py',
-        'deployment/install-release.sh','package.json'
+        'deployment/install-release.sh','deployment/request-backup.py','package.json'
     )
     $pins = @($sources | ForEach-Object { $_ + '|' + (Get-WolfariHash ([IO.Path]::Combine($checkout,$_.Replace('/','\')))) })
     $refs = @($sources | ForEach-Object { $ReviewedCommit + ':' + $_ })

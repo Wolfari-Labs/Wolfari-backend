@@ -75,6 +75,8 @@ test(
       'release-ops.mjs',
       'release-admin.mjs',
       'release-config.mjs',
+      'operator-changes.mjs',
+      'operator-backup.mjs',
       'release-local.mjs',
       'env-audit.mjs',
       'env-host.mjs',
@@ -83,7 +85,7 @@ test(
       copyFileSync(join(import.meta.dirname, file), join(scripts, file));
     }
     mkdirSync(join(checkout, 'deployment'));
-    for (const file of ['release-window.py', 'install-release.sh'])
+    for (const file of ['release-window.py', 'install-release.sh', 'request-backup.py'])
       copyFileSync(
         join(import.meta.dirname, '..', 'deployment', file),
         join(checkout, 'deployment', file),
@@ -133,7 +135,8 @@ test(
              Array.IndexOf(args,"StrictHostKeyChecking=yes") == -1 ||
              Array.IndexOf(args,"UpdateHostKeys=no") == -1 ||
              args[args.Length-2] != "admin@invalid.example" ||
-             args[args.Length-1] != "sudo -n /usr/local/sbin/wolfari-ops logs identity")
+             (args[args.Length-1] != "sudo -n /usr/local/sbin/wolfari-ops logs identity" &&
+              args[args.Length-1] != "sudo -n /usr/local/sbin/wolfari-ops logs identity --since 1h --level error"))
             return 98;
           Console.WriteLine("LOG logs code=NO_MATCHING_RECORDS_IN_SAMPLE");
           return 0;
@@ -194,6 +197,12 @@ foreach($dir in @('Thư mục riêng','unrelated','Wolfari-Deploy')){
     try {
         $result = & "$PSHOME\powershell.exe" -NoProfile -NonInteractive -Command 'wolfari logs identity; exit $LASTEXITCODE'
         if ($LASTEXITCODE -ne 0 -or "$result" -notmatch 'No matching records') {throw "Fresh shell failed: $result"}
+        $filtered = & wolfari logs identity --since 1h --level error
+        if ($LASTEXITCODE -ne 0 -or "$filtered" -notmatch 'No matching records') {throw 'Filtered logs failed'}
+        & wolfari logs identity --since '1h&whoami'
+        if ($LASTEXITCODE -ne 2) {throw 'Injected filter'}
+        & wolfari backup create
+        if ($LASTEXITCODE -ne 1) {throw 'Noninteractive backup'}
         & wolfari 'logs' 'identity&calc'
         if ($LASTEXITCODE -ne 2) {throw 'Injected command'}
         & wolfari version extra

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Wolfari health and alert locally every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+AccuracySec=30s
+Unit=wolfari-monitor.service
+
+[Install]
+WantedBy=timers.target

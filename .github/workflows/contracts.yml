@@ -3,6 +3,10 @@ name: Contracts and foundation
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
 
 jobs:
   paired-preflight:
@@ -20,10 +24,30 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Read an optional Wolfari-Web-SHA from the PR body
+        id: peer
+        run: node scripts/ci-p1.mjs Web
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: web
+        with:
+          repository: Wolfari-Labs/Wolfari-web-new
+          ref: ${{ steps.peer.outputs.ref }}
+          path: .ci-web
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /src/lib/api/generated/source-manifest.json
+      - name: Compare Backend OpenAPI with the Web manifest
+        env:
+          WEB_SHA: ${{ steps.web.outputs.commit }}
+        run: |
+          echo "Web contract commit \`$WEB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          node scripts/ci-p1-contract.mjs .ci-web
       - name: Rehearse promotion, ownership and failure paths offline
         run: |
           node --test scripts/release-candidate.test.mjs scripts/release-ops.test.mjs
           python3 -I deployment/test-release-window.py
+          python3 -I -B deployment/test-request-backup.py -v
+          python3 -I -B deployment/test-restore-archive.py -v
           python3 -I deployment/test-verify-release.py
           for script in deployment/*.sh; do bash -n "$script"; done
           bash deployment/test-release.sh
@@ -54,9 +78,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Test release hints and identify documentation-only pushes
+        if: runner.os == 'Linux'
+        run: |
+          node --test scripts/ci-p1.test.mjs
+          node scripts/ci-p1.mjs Web
       - run: corepack enable
       - run: corepack pnpm install --frozen-lockfile
       - run: corepack pnpm env:init
@@ -66,7 +96,11 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: node --test scripts/env-audit.test.mjs scripts/env-sync.test.mjs scripts/release-discovery.test.mjs scripts/wolfari-cli.test.mjs scripts/wolfari-cli-windows.test.mjs
+        run: >-
+          node --test scripts/env-audit.test.mjs scripts/env-sync.test.mjs
+          scripts/release-discovery.test.mjs scripts/wolfari-cli.test.mjs
+          scripts/wolfari-cli-windows.test.mjs scripts/operator-changes.test.mjs
+          scripts/public-monitor.test.mjs scripts/ops-monitor.test.mjs scripts/dev-pair.test.mjs
       - run: corepack pnpm contracts:lint
       - run: corepack pnpm contracts:check
       - run: corepack pnpm contracts:rest
@@ -244,3 +278,45 @@ jobs:
           name: mobile-completion-plan-pdf
           path: .cache/mobile-completion/plan.pdf
           retention-days: 7
+
+  backend-gate:
+    name: Backend CI gate
+    if: always()
+    needs:
+      - paired-preflight
+      - contracts
+      - database-integration
+      - identity-integration
+      - trip-integration
+      - trip-invitations-integration
+      - trip-members-integration
+      - finance-integration
+      - finance-outbox-integration
+      - price-watch-integration
+      - demo1-acceptance
+      - finance-notification-integration
+      - notification-integration
+      - mobile-completion-integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Report incomplete or failed checks
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          results = json.loads(os.environ['RESULTS'])
+          failures = []
+          if len(results) != 14 or 'paired-preflight' not in results:
+              failures.append('incomplete job results')
+          for job, data in results.items():
+              expected = 'skipped' if job == 'paired-preflight' and os.environ['GITHUB_EVENT_NAME'] == 'push' else 'success'
+              if data['result'] != expected:
+                  failures.append(f"{job} ({data['result']})")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              print('Backend CI failed: ' + ', '.join(failures) if failures else 'All applicable Backend checks passed.', file=summary)
+          if failures:
+              sys.exit('::error::Review failed or incomplete checks: ' + ', '.join(failures))
+          PY

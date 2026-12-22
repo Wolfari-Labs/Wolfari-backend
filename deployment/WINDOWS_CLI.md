@@ -82,6 +82,28 @@ Tệp chỉ chứa đích SSH và đường dẫn tuyệt đối đến khóa. H
 | `wolfari errors`                | Mẫu lỗi đã lọc của cả bảy app. Giới hạn 50 bản ghi journal cuối trong 15 phút trước khi lọc, có thể thiếu dòng cũ hơn.                                                                  |
 | `wolfari doctor`                | Chẩn đoán nhanh bằng P0 và thông tin Node. Không chạy readiness đầy đủ hoặc gọi provider.                                                                                               |
 
+### Kiểm tra khi chuẩn bị phát hành
+
+Xem [so sánh bản phát hành và quản lý cấu hình](OPERATOR_CHANGES.md) cho `wolfari diff`, `wolfari config diff` và điều kiện dùng `wolfari backup create`. Lệnh tạo backup yêu cầu chấp thuận gián đoạn riêng.
+
+Cập nhật [bộ CLI Linux đã review](WOLFARI_OPS.md) trên VPS trước khi dùng các lệnh mới. Các lệnh sau chỉ đọc. Dùng `doctor` để kiểm tra nhanh và `readiness` để xem nhóm kiểm tra mở rộng trước và sau phát hành.
+
+```powershell
+wolfari readiness
+wolfari features
+wolfari backup status
+wolfari migrations
+wolfari releases
+wolfari rollback plan
+wolfari logs trip --since 1h --level warn
+```
+
+`readiness` kiểm tra thêm database, routing, storage, broker, outbox Trip và Finance, dung lượng, backup cục bộ cùng cờ chức năng. `PENDING` phản ánh số sự kiện đang chờ tại thời điểm lấy mẫu. `DISABLED` phân biệt worker chủ động tắt với lỗi. Khi dữ liệu hoặc bằng chứng thiếu, kiểm tra dòng `UNAVAILABLE`. `features` đối chiếu cấu hình Backend và hai cờ DSS trong bundle đã cài. `backup status` chỉ xác nhận metadata cục bộ. Cần kiểm tra riêng bản lưu ngoài VPS và kết quả phục hồi.
+
+`migrations` so sánh lịch sử trên năm database với manifest đang chạy. `releases` liệt kê cặp SHA và tình trạng schema. `rollback plan` trả `REVIEW_REQUIRED` nếu có bản khác cùng schema và `BLOCKED` nếu không có. Không tự đổi bản. Xem [phạm vi kiểm tra và mã kết quả](WOLFARI_OPS.md#đọc-kết-quả-kiểm-tra-mở-rộng) trước khi quyết định phục hồi.
+
+Có thể chọn `--since 15m|1h|24h`, `--level info|warn|error|fatal` hoặc cả hai theo thứ tự trên cho `logs APP`. Lệnh vẫn lấy tối đa 50 bản ghi trước khi lọc.
+
 Không đối số hoặc `--help` hiện trợ giúp. `$LASTEXITCODE` bằng 0 khi có kết quả thành công theo phạm vi lệnh, 1 khi thiếu bằng chứng, đang chờ, lỗi kết nối, từ chối hoặc chưa xác minh xong, 2 khi dùng sai cú pháp. `version` trả 0 cả khi có cập nhật và đã xác định được hai đầu main. Không suy ra PASS chỉ từ mã 0 của một tiến trình con.
 
 Ví dụ minh họa đã rút gọn, không phải bằng chứng production.

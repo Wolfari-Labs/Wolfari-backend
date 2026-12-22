@@ -2,12 +2,20 @@
 // Installed separately by an administrator. Only built-ins and reviewed sibling files.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, readFile, realpath, statfs } from 'node:fs/promises';
+import { lstat, readFile, readdir, realpath, statfs } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 import { parseEnv, promisify } from 'node:util';
 import { isEntrypoint } from './cli-entrypoint.mjs';
 import { apps } from './config.mjs';
 import { healthEndpoints, probeHealth } from './trial-health.mjs';
+import {
+  backupStatus,
+  features,
+  migrations,
+  outbox,
+  releaseList,
+  trusted,
+} from './ops-readiness.mjs';
 
 const current = '/srv/wolfari/current';
 const config = '/etc/wolfari';
@@ -19,7 +27,8 @@ const units = apps.map((app) => ({
 }));
 const allUnits = [...units.map((app) => app.unit), 'wolfari-infra.service', 'caddy.service'];
 const help = `wolfari-ops status | health | version [--expect-digest SHA256]  (each supports --json)
-wolfari-ops logs APP | errors | disk | doctor [--full]
+wolfari-ops logs APP [--since 15m|1h|24h] [--level info|warn|error|fatal] | errors | disk | doctor [--full]
+wolfari-ops readiness | features | backup status | releases | migrations | rollback plan  (each supports --json)
 wolfari-ops restart APP --execute
 APP = ${units.map((app) => app.alias).join(' | ')}
 Read-only except restart. Exit 0 completed, 1 check failed/unavailable, 2 invalid usage.`;
@@ -27,6 +36,26 @@ const digestPattern = /^[0-9a-f]{64}$/;
 const exec = promisify(execFile);
 const host = {
   lstat,
+  readdir,
+  now: Date.now,
+  async dependencies(port) {
+    const response = await fetch('http://127.0.0.1:' + port + '/health/dependencies', {
+      signal: AbortSignal.timeout(5000),
+      redirect: 'error',
+    });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('application/json')) {
+      await response.body?.cancel();
+      throw new Error();
+    }
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of response.body) {
+      bytes += chunk.byteLength;
+      if (bytes > 8192) throw new Error();
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  },
   realpath,
   statfs,
   read: (path) => readFile(path, 'utf8'),
@@ -208,13 +237,6 @@ async function health(io, selected = units) {
 }
 
 // Never execute tools through a mutable current link. Pin to a trusted release first.
-async function trusted(io, path, directory = false) {
-  const meta = await io.lstat(path);
-  if (!(directory ? meta.isDirectory() : meta.isFile()) || meta.uid !== 0 || meta.mode & 0o6022)
-    throw new Error('UNTRUSTED_PATH');
-  return meta;
-}
-
 async function version(io, expected, states) {
   let stage = 'CURRENT_MISSING_OR_UNSAFE';
   const details = { publicServing: 'unverified' };
@@ -439,12 +461,27 @@ function logEntry(line, selected, errors) {
   return row(app.name, true, details);
 }
 
-async function logs(io, app) {
+function logFilter(args) {
+  const [since, level] = args[0] === '--since' ? [args[1], args[3]] : ['15m', args[1]];
+  if (
+    !['15m', '1h', '24h'].includes(since) ||
+    (level !== undefined && !['info', 'warn', 'error', 'fatal'].includes(level))
+  )
+    return;
+  const expected = [
+    ...(args[0] === '--since' ? ['--since', since] : []),
+    ...(level ? ['--level', level] : []),
+  ];
+  if (args.length === expected.length && args.every((arg, i) => arg === expected[i]))
+    return { since, level };
+}
+
+async function logs(io, app, { since = '15m', level } = {}) {
   const selected = app ? [app] : units;
   try {
     const output = await io.run('/usr/bin/journalctl', [
       '--no-pager',
-      '--since=-15min',
+      '--since=-' + (since === '15m' ? '15min' : since),
       '--lines=50',
       '--output=json',
       '--output-fields=_SYSTEMD_UNIT,PRIORITY,MESSAGE',
@@ -454,7 +491,7 @@ async function logs(io, app) {
       .split('\n')
       .slice(-50)
       .map((line) => logEntry(line, selected, !app))
-      .filter(Boolean);
+      .filter((row) => row && (!level || row.level === level));
     return rows.length
       ? rows
       : [row(app ? 'logs' : 'errors', true, { code: 'NO_MATCHING_RECORDS_IN_SAMPLE' })];
@@ -512,12 +549,83 @@ async function restart(io, app) {
   return [...checks, failed(app.name, 'POST_RESTART_CHECK_FAILED')];
 }
 
+const diagnosticCommands = [
+  'readiness',
+  'features',
+  'backup status',
+  'releases',
+  'migrations',
+  'rollback plan',
+];
+
+async function diagnostics(io, command) {
+  try {
+    if (!(await marker(io))) throw new Error();
+    if (command === 'backup status') return await backupStatus(io);
+    const active = await version(io);
+    if (!active.summary.ok || !active.files) throw new Error();
+    const checks = async () => {
+      if (command === 'migrations') return migrations(io, active);
+      if (command === 'releases' || command === 'rollback plan')
+        return releaseList(io, active, command === 'rollback plan');
+      if (!(await checkPermissions(io))) throw new Error();
+      if (command === 'features') return features(io, active);
+      const [full, runtime, trip, finance, backup, flags, mounts] = await Promise.all([
+        doctor(io, true),
+        status(io),
+        outbox(io, 'trip'),
+        outbox(io, 'finance'),
+        backupStatus(io),
+        features(io, active),
+        disk(io),
+      ]);
+      const summarize = (key, rows) => row(key, good(rows), { code: good(rows) ? 'OK' : 'FAILED' });
+      const filesystems = mounts.slice(0, 3);
+      const space =
+        good(filesystems) &&
+        filesystems.every(
+          (m) =>
+            Number(m.availableMiB) > Number(m.totalMiB) * 0.1 &&
+            Number(m.inodesFree) > Number(m.inodesTotal) * 0.1,
+        );
+      return [
+        summarize('doctor-full', full),
+        summarize('runtime', runtime),
+        trip,
+        finance,
+        ...backup,
+        summarize('features', flags),
+        row('disk', space, {
+          code: space ? 'OK' : good(filesystems) ? 'LOW_SPACE' : 'UNAVAILABLE',
+        }),
+      ];
+    };
+    const rows = await checks();
+    if ((await io.realpath(current)) !== active.summary.release) throw new Error();
+    return rows;
+  } catch {
+    return [failed('diagnostics', 'UNAVAILABLE')];
+  }
+}
+
 export async function runOps(argv, io = host) {
   const [command, ...args] = argv;
-  const json = ['status', 'health', 'version'].includes(command) && args.at(-1) === '--json';
+  const json =
+    [
+      'status',
+      'health',
+      'version',
+      'readiness',
+      'features',
+      'backup',
+      'releases',
+      'migrations',
+      'rollback',
+    ].includes(command) && args.at(-1) === '--json';
   if (json) args.pop();
   const app = units.find((item) => item.alias === args[0]);
   let rows;
+  const request = [command, ...args].join(' ');
   if (command === '--help' && !args.length) return { exit: 0, output: help };
   if (command === 'status' && !args.length) rows = await status(io);
   else if (command === 'health' && !args.length) rows = await health(io);
@@ -530,7 +638,13 @@ export async function runOps(argv, io = host) {
   else if (command === 'doctor' && (!args.length || (args.length === 1 && args[0] === '--full')))
     rows = await doctor(io, !!args.length);
   else if (command === 'disk' && !args.length) rows = await disk(io);
-  else if (command === 'logs' && app && args.length === 1) rows = await logs(io, app);
+  else if (
+    diagnosticCommands.includes(request) &&
+    [command, ...args].every((arg) => /^[a-z]+$/.test(arg))
+  )
+    rows = await diagnostics(io, request);
+  else if (command === 'logs' && app && logFilter(args.slice(1)))
+    rows = await logs(io, app, logFilter(args.slice(1)));
   else if (command === 'errors' && !args.length) rows = await logs(io);
   else if (command === 'restart' && app && args.length === 2 && args[1] === '--execute')
     rows = await restart(io, app);

@@ -284,6 +284,57 @@ def account(browser, owner=False):
     return page, {"authorization": "Bearer " + refresh.value.json()["data"]["access_token"]}
 
 
+def exercise_plan(owner, auth, recipient, member_auth, trip):
+    """Check role changes through the same Vite proxy used by both browser sessions."""
+    global stage
+    stage = "plan write, replay and stale version"
+    plan = owner.request.get(trip + "/plan", headers=auth)
+    assert plan.status == 200, plan.status
+    draft = {"title": "Thăm chợ Hàn", "activity_type": "OTHER", "position": 0,
+             "expected_plan_version": plan.json()["data"]["plan_version"]}
+    headers = {**auth, "idempotency-key": str(uuid.uuid4())}
+    created = owner.request.post(trip + "/activities", headers=headers, data=draft)
+    assert created.status == 201, created.status
+    replay = owner.request.post(trip + "/activities", headers=headers, data=draft)
+    assert replay.status == 201 and replay.json()["data"] == created.json()["data"], replay.status
+    stale = owner.request.post(trip + "/activities",
+                               headers={**auth, "idempotency-key": str(uuid.uuid4())}, data=draft)
+    assert stale.status == 409 and stale.json()["error"]["code"] == "VERSION_CONFLICT", stale.status
+    view = recipient.request.get(trip + "/plan", headers=member_auth)
+    assert view.status == 200, view.status
+    assert [a["id"] for a in view.json()["data"]["activities"]] == [created.json()["data"]["id"]]
+    print("PASS shared plan, idempotent write and stale edit refused")
+
+    stage = "private PDF as current member"
+    pdf = recipient.request.get(trip + "/plan.pdf", headers=member_auth)
+    assert pdf.status == 200 and pdf.headers["content-type"].startswith("application/pdf"), pdf.status
+    assert "no-store" in pdf.headers["cache-control"] and pdf.body().startswith(b"%PDF-")
+
+    stage = "Finance-backed leave and revoked access"
+    current = recipient.request.get(trip, headers=member_auth)
+    assert current.status == 200, current.status
+    operation = str(uuid.uuid4())
+    left = recipient.request.post(trip + "/leave", headers={**member_auth, "idempotency-key": operation},
+                                  data={"reason": "End of isolated acceptance",
+                                        "expected_membership_revision": current.json()["data"]["membership_revision"]})
+    assert left.status in (200, 202), left.status
+    for _ in range(45):
+        receipt = recipient.request.get(origin + "/api/v1/operations/" + operation, headers=member_auth)
+        assert receipt.status == 200, receipt.status
+        state = receipt.json()["data"]["state"]
+        if state == "SUCCEEDED":
+            break
+        assert state in ("PROCESSING", "PENDING_RECOVERY")
+        recipient.wait_for_timeout(1000)
+    else:
+        raise TimeoutError("Membership transition")
+    for path in ("/plan", "/plan.pdf"):
+        denied = recipient.request.get(trip + path, headers=member_auth)
+        assert denied.status == 404, denied.status
+    assert owner.request.get(trip + "/plan", headers=auth).status == 200
+    print("PASS private PDF, Finance-backed leave, former member denied, owner retained access")
+
+
 def smoke():
     global stage
     with sync_playwright() as pw:
@@ -332,9 +383,13 @@ def smoke():
         recipient.goto(link)
         recipient.get_by_role("button", name="Tham gia chuyến đi", exact=True).first.click()
         recipient.wait_for_url(trip_url + "/overview")
-        recipient.reload()
+        with recipient.expect_response(origin + "/api/v1/auth/refresh") as refreshed:
+            recipient.reload()
+        assert refreshed.value.status == 200, refreshed.value.status
         recipient.get_by_text(name, exact=True).first.wait_for()
         print("PASS Chromium", browser.version, "two accounts, email, refresh, trip, POI, invitation")
+        member_auth = {"authorization": "Bearer " + refreshed.value.json()["data"]["access_token"]}
+        exercise_plan(owner, auth, recipient, member_auth, trips + "/" + trip_id)
         browser.close()
 
 

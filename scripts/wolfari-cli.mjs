@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { activeReceipt, discoverRelease, readOps } from './release-discovery.mjs';
 import { runRelease } from './release-ops.mjs';
+import { operatorDiff } from './operator-changes.mjs';
+import { createBackup } from './operator-backup.mjs';
 import { isEntrypoint } from './cli-entrypoint.mjs';
 import { apps } from './config.mjs';
 import { healthEndpoints } from './trial-health.mjs';
@@ -35,25 +37,81 @@ const doctorChecks = [
   ...checks,
 ];
 const usage = [
-  'wolfari plan | status | version | health | logs APP | errors | doctor',
+  'wolfari plan | status | version | health | errors | doctor',
+  'wolfari readiness | features | backup status | releases | migrations | rollback plan',
+  'wolfari logs APP [--since 15m|1h|24h] [--level info|warn|error|fatal]',
   'wolfari deploy [--no-browser]   Wait for a package, confirm PUBLISH, then review production.',
   'APP = ' + [...aliases.values()].join(' | ') + ' (or full application name)',
-  'Read-only except deploy. See deployment/WINDOWS_CLI.md.',
+  'wolfari diff | config diff',
+  'wolfari backup create   Requests a cold backup after interactive maintenance confirmation.',
+  'Read-only except deploy and backup create. See deployment/WINDOWS_CLI.md.',
 ].join('\n');
+
+const backupChecks = ['backup-setup', 'backup-local'];
+const diagnostics = {
+  readiness: [
+    'doctor-full',
+    'runtime',
+    'trip-outbox',
+    'finance-outbox',
+    ...backupChecks,
+    'features',
+    'disk',
+  ],
+  features: [
+    'TRIP_MEMBERSHIP_LIFECYCLE_ENABLED',
+    'TRIP_OUTBOX_ENABLED',
+    'DSS_CAPABILITIES_ENABLED',
+    'FINANCE_OUTBOX_ENABLED',
+    'PAYOS_MODE',
+    'MOMO_CHECKOUT_MODE',
+    'MOMO_SANDBOX_MODE',
+    'AUTOMATION_DRESSCODE_NOTIFICATION_ENABLED',
+    'AUTOMATION_FINANCE_NOTIFICATION_ENABLED',
+    'REMINDER_WORKER_ENABLED',
+    'PRICE_WATCH_WORKER_ENABLED',
+    'PUSH_DELIVERY_ENABLED',
+    'VITE_TRAVEL_DSS_OPTIMIZE',
+    'VITE_TRAVEL_DSS_VALIDATE',
+  ],
+  migrations: ['identity', 'trip', 'travel', 'finance', 'automation'].map(
+    (name) => 'migrations-' + name,
+  ),
+  'backup status': backupChecks,
+  releases: [],
+  'rollback plan': ['rollback'],
+};
 
 function parse(args) {
   const [command, arg] = args;
+  if (args.length === 1 && command === 'diff') return { command };
+  if (
+    args.length === 2 &&
+    ((command === 'config' && arg === 'diff') || (command === 'backup' && arg === 'create'))
+  )
+    return { command: command + ' ' + arg };
   if (!args.length || (args.length === 1 && command === '--help')) return { command: 'help' };
   if (
     args.length === 1 &&
     ['plan', 'status', 'version', 'health', 'errors', 'doctor', 'deploy'].includes(command)
   )
     return { command };
-  if (args.length !== 2) return;
-  if (command === 'deploy' && arg === '--no-browser') return { command, noBrowser: true };
-  if (command === 'logs') {
+  const diagnostic = args.join(' ');
+  if (Object.hasOwn(diagnostics, diagnostic) && args.every((value) => /^[a-z]+$/.test(value)))
+    return { command: diagnostic };
+  if (args.length === 2 && command === 'deploy' && arg === '--no-browser')
+    return { command, noBrowser: true };
+  if (command === 'logs' && args.every((value) => /^[a-z0-9-]+$/.test(value))) {
     const alias = aliases.get(arg) ?? arg;
-    if ([...aliases.values()].includes(alias)) return { command, alias };
+    const filters = args.slice(2);
+    if (
+      [...aliases.values()].includes(alias) &&
+      (!filters.length ||
+        /^(?: --since (?:15m|1h|24h))?(?: --level (?:info|warn|error|fatal))?$/.test(
+          ' ' + filters.join(' '),
+        ))
+    )
+      return { command, alias, filters };
   }
 }
 
@@ -201,7 +259,7 @@ function showChecks(command, expected, rows, ok, log) {
 
 // P0 has no JSON option for these three commands. Never echo an SSH transcript,
 // provider message, journal body, arbitrary code or a field that is not in its contract.
-function textReport({ status, stdout }, { command, alias }, log) {
+function textReport({ status, stdout }, { command, alias, filters = [] }, log) {
   valid([0, 1].includes(status) && typeof stdout === 'string' && stdout.trim().length > 0);
   const lines = stdout.trim().split(/\r?\n/);
   if (command === 'doctor') {
@@ -213,7 +271,9 @@ function textReport({ status, stdout }, { command, alias }, log) {
     return showChecks('doctor', doctorChecks, rows, status === 0, log);
   }
   log(
-    'Sample: last 15 minutes, at most 50 journal records before filtering. Older records may be omitted.',
+    'Sample: last ' +
+      (filters[0] === '--since' && filters[1] !== '15m' ? filters[1] : '15 minutes') +
+      ', at most 50 journal records before filtering. Older records may be omitted.',
   );
   valid(lines.length <= 50);
   if (status !== 0) {
@@ -232,6 +292,7 @@ function textReport({ status, stdout }, { command, alias }, log) {
         (!alias || aliases.get(name) === alias) &&
         /^timestamp=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(time) &&
         /^level=(info|warn|error|fatal|debug|verbose|unknown)$/.test(level) &&
+        (!filters.includes('--level') || level === 'level=' + filters.at(-1)) &&
         (alias || ['level=error', 'level=fatal'].includes(level)),
     );
     const safe = fields.filter(
@@ -246,6 +307,124 @@ function textReport({ status, stdout }, { command, alias }, log) {
     log([name, time, level, ...safe].join(' '));
   }
   return 0;
+}
+
+function diagnosticReport(command, response, log) {
+  const { results, ok } = structured(response);
+  const expected = diagnostics[command];
+  const records = new Map();
+  const listing = command === 'releases' || command === 'rollback plan';
+  const resultCodes = [
+    'OK',
+    'ENABLED',
+    'DISABLED',
+    'CURRENT',
+    'SAME_SCHEMA',
+    'DIFFERENT_SCHEMA',
+    'REVIEW_REQUIRED',
+  ];
+  const problems = [
+    'UNAVAILABLE',
+    'FAILED',
+    'BUSY',
+    'UNSAFE',
+    'MISSING',
+    'STALE',
+    'INCOMPLETE',
+    'PENDING',
+    'DRIFT',
+    'BLOCKED',
+    'MISMATCH',
+    'LOW_SPACE',
+  ];
+  const count = (n) => Number.isSafeInteger(n) && n >= 0;
+  if (
+    !ok &&
+    results.length === 1 &&
+    results[0].check === 'diagnostics' &&
+    results[0].code === 'UNAVAILABLE'
+  ) {
+    log('UNAVAILABLE diagnostics. Check the release, permissions and installed ops version.');
+    return 1;
+  }
+  for (const row of results) {
+    const { check, code } = row;
+    const pair = listing && /^[a-f0-9]{12}-[a-f0-9]{12}$/.test(check);
+    valid(!records.has(check) && (expected.includes(check) || pair));
+    valid(
+      row.ok
+        ? resultCodes.includes(code)
+        : problems.includes(code) || (code === 'DISABLED' && check === 'backup-setup'),
+    );
+    const details = [];
+    if (pair)
+      valid(
+        row.ok
+          ? ['CURRENT', 'SAME_SCHEMA', 'DIFFERENT_SCHEMA'].includes(code)
+          : code === 'UNAVAILABLE',
+      );
+    else if (check === 'rollback') valid(!row.ok || code === 'REVIEW_REQUIRED');
+    else if (command === 'features') valid(!row.ok || ['ENABLED', 'DISABLED'].includes(code));
+    else if (check.endsWith('-outbox') && code !== 'UNAVAILABLE') {
+      valid(
+        count(row.failed) &&
+          count(row.pending) &&
+          typeof row.enabled === 'boolean' &&
+          ['up', 'down'].includes(row.broker),
+      );
+      valid(
+        row.ok === (row.failed === 0 && row.pending === 0 && (!row.enabled || row.broker === 'up')),
+      );
+      valid(!row.ok || code === (row.enabled ? 'OK' : 'DISABLED'));
+      details.push(
+        'enabled=' + row.enabled,
+        'broker=' + row.broker,
+        'pending=' + row.pending,
+        'failed=' + row.failed,
+      );
+    } else if (check.startsWith('migrations-') && code !== 'UNAVAILABLE') {
+      valid(
+        count(row.applied) &&
+          count(row.expected) &&
+          row.expected > 0 &&
+          (!row.ok || (row.applied === row.expected && code === 'OK')),
+      );
+      details.push('applied=' + row.applied, 'expected=' + row.expected);
+    } else if (check === 'backup-setup') {
+      valid(
+        typeof row.serviceReady === 'boolean' &&
+          typeof row.timerEnabled === 'boolean' &&
+          (!row.ok || (row.serviceReady && row.timerEnabled && code === 'OK')),
+      );
+      details.push('serviceReady=' + row.serviceReady, 'timerEnabled=' + row.timerEnabled);
+    } else if (check === 'backup-local') {
+      valid(
+        row.confirmedOffsite === false &&
+          row.restoreVerified === false &&
+          (!row.ok || (code === 'OK' && count(row.ageHours) && row.ageHours < 36)),
+      );
+      if (count(row.ageHours)) details.push('ageHours=' + row.ageHours);
+      details.push('offsite=unverified', 'restore=unverified');
+    } else valid(!row.ok || code === 'OK');
+    records.set(check, [check, code, ...details].join(' '));
+  }
+  valid(expected.every((check) => records.has(check)));
+  if (listing) {
+    valid(
+      results.length <= 129 &&
+        (!ok || results.filter((row) => row.code === 'CURRENT').length === 1),
+    );
+    if (command === 'rollback plan' && ok) valid(results.some((row) => row.code === 'SAME_SCHEMA'));
+    log(
+      'Schema comparison only. No rollback executed or authorized. Verify the archive, data and configuration separately.',
+    );
+  }
+  if (command === 'features')
+    log(
+      'Configured backend flags and installed Web bundle. Runtime behavior requires a separate check.',
+    );
+  for (const line of records.values()) log(line);
+  return ok ? 0 : 1;
 }
 
 async function release(io, { command, noBrowser }) {
@@ -341,13 +520,24 @@ export async function runCli(args, io) {
   try {
     if (['plan', 'deploy'].includes(command)) return await release(io, options);
     if (command === 'version') return await version(io);
+    if (command === 'diff' || command === 'config diff')
+      return await operatorDiff(command === 'config diff', io);
+    if (command === 'backup create') return await createBackup(io);
+    if (Object.hasOwn(diagnostics, command))
+      return diagnosticReport(command, await io.readOps([...command.split(' '), '--json']), io.log);
     if (['status', 'health'].includes(command)) {
       const { ok, results } = structured(await io.readOps([command, '--json']));
       return showChecks(command, command === 'status' ? statusChecks : checks, results, ok, io.log);
     }
     if (command === 'doctor')
+      io.log('Quick checks only. Run wolfari readiness for storage, broker, outboxes and backup.');
+    if (command === 'doctor')
       io.log('CLI Node ' + process.versions.node + ' / ' + process.platform + ' / ' + process.arch);
-    return textReport(await io.readOps(alias ? [command, alias] : [command]), options, io.log);
+    return textReport(
+      await io.readOps(alias ? [command, alias, ...options.filters] : [command]),
+      options,
+      io.log,
+    );
   } catch (error) {
     if (command === 'version') io.log('UNKNOWN');
     io.log(
