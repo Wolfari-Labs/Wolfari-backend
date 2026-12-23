@@ -89,6 +89,14 @@ node scripts/poi/curation/hours-merge.mjs <web.csv>                             
 
 `hours-web` nên chạy dưới 200 luồng cùng lúc; nhiều hơn làm nghẽn mạng và trang nào cũng báo lỗi. Sau đó chạy `build`, `load`, `verify`, `activate` như thường lệ. Mã `SAME` dùng chung giờ của bản ghi có nguồn tốt nhất. Phải áp `V012` trước khi chạy bản travel-intelligence này.
 
+## Thời lượng ghé cho DSS (2026-12-23)
+
+Thời lượng ghé là ước tính, không nằm trong catalogue. Bảng ở `packages/dss-core/src/duration-estimate.ts`, version `dss-duration-v2`. Giờ đã đặt, số phút người dùng nhập, số phút đã lưu và số phút riêng của địa điểm luôn được ưu tiên hơn bảng này.
+
+v2 thêm sáu nhóm trước đây trả `NEEDS_DURATION`: thiên nhiên, hang động, thác, đường mòn, cắm trại và nơi biểu diễn. Ba nhóm lẫn nhiều loại điểm (thiên nhiên, đường mòn, nơi biểu diễn) được điều chỉnh theo tên. Lưu trú, bến xe, dịch vụ và nhóm `other` vẫn không có thời lượng tự động.
+
+Trip kiểm version của thời lượng, nên phải triển khai Trip trước Travel.
+
 ## Sửa tọa độ các điểm bị ghim sai (2026-12-23)
 
 Release của bước này: `cur-9a427a15-8b28c0a87444`. Bản trước: `cur-9a427a15-9c33147c0f60`.

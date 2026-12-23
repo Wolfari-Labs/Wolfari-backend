@@ -18,6 +18,7 @@ export interface EngineVisit {
   node: number | null;
   interval?: TimeRange;
   taxonomy: string;
+  name?: string | null;
   overrideMinutes?: number | null;
   savedMinutes?: number | null;
   poiMinutes?: number | null;

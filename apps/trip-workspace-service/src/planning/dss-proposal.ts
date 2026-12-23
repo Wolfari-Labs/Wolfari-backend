@@ -7,7 +7,7 @@ import type {
   RouteOrderRequest,
   VisitOutcome,
 } from '@wolfari/dss-core';
-import { parseDssInstant } from '@wolfari/dss-core';
+import { DURATION_POLICY_VERSIONS, parseDssInstant } from '@wolfari/dss-core';
 import { fail } from '../trip-common';
 import { canonicalHash } from './dss-input';
 import {
@@ -192,7 +192,7 @@ export function validateDecision(
               t.duration_origin,
             ) &&
             (t.duration_origin === 'POLICY_ESTIMATE'
-              ? t.duration_policy_version === 'dss-duration-v1'
+              ? DURATION_POLICY_VERSIONS.includes(t.duration_policy_version ?? '')
               : t.duration_policy_version === null),
         );
         if (o.status === 'RETAINED_FIXED') {

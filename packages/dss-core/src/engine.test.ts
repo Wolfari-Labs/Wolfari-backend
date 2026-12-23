@@ -103,7 +103,7 @@ describe('day evaluation and bounded scheduling', () => {
     h.stale = true;
     const d = setup([
       visit('stale', 0, { hours: h }),
-      visit('cave', 1, { taxonomy: 'cave', savedMinutes: null }),
+      visit('unknown', 1, { taxonomy: 'other', savedMinutes: null }),
     ]);
     const r = solveRouteDay(d).result;
     expect(r.outcomes[0].status).toBe('SCHEDULED_CONDITIONAL');
@@ -137,7 +137,7 @@ describe('day evaluation and bounded scheduling', () => {
         visit('overnight', 0, { requested: false, interval: range(-20, 15), hours: null }),
         visit('fixed', 1, { interval: range(120, 180) }),
         visit('missing', 2, { node: null, unavailableReason: 'MISSING_COORDINATE' }),
-        visit('unknown', 3, { taxonomy: 'cave', savedMinutes: null }),
+        visit('unknown', 3, { taxonomy: 'other', savedMinutes: null }),
         visit('early', 4, { savedMinutes: 30 }),
       ]);
       const r = solveRouteDay({ ...d, applyMode }).result;

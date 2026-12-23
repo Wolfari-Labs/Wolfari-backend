@@ -116,6 +116,7 @@ export class DssService implements OnApplicationShutdown {
         facts: withEstimatedHours(row.facts, saved.name, taxonomy),
         region: row.resolvedRegion?.code ?? null,
         taxonomy,
+        name: saved.name,
       });
     }
     return { byId, catalog: pinned.snapshotId ?? 'SAVED_SNAPSHOT' };

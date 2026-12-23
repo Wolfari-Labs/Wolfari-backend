@@ -425,6 +425,8 @@ Bảng dưới là **giả định sản phẩm**, không phải facts của đ�
 | entertainment | 90 | sports_recreation | 60 |
 | wellness | 60 | | |
 
+Cập nhật 2026-12-23, chủ dự án duyệt: version hiện hành là **dss-duration-v2**. Bản này giữ nguyên bảng trên và thêm nature_area 90, cave 90, waterfall 60, trailhead 120, campground 120, performance_venue 90. Trong nature_area, trailhead và performance_venue, tên địa điểm điều chỉnh giá trị, ví dụ vườn quốc gia 240, núi và đảo 180, hồ và sông 45, đèo và quảng trường 30. Chỉ transport_hub, accommodation, traveler_service và other còn thuộc diện không có automatic duration. Nguồn duy nhất của bảng là packages/dss-core/src/duration-estimate.ts. Trip nhận cả v1 lẫn v2, nên triển khai Trip trước Travel. Đoạn dưới là quy định gốc của v1.
+
 Không có automatic duration cho nature_area, cave, waterfall, campground, trailhead, performance_venue, transport_hub, accommodation, traveler_service và other nếu không có duration hợp lệ đã lưu hoặc explicit input. Không dùng broad activity_type để lách trường hợp này. Preview hiển thị estimate và cho sửa; không ghi estimate thành hours hoặc dữ liệu đã xác minh. Apply lưu nguồn/version cùng duration được chấp nhận.
 
 ### 13.2. Evaluator ba trạng thái
