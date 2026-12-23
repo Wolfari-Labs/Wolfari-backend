@@ -250,4 +250,4 @@ Giữa hai vòng, việc đọc thêm các nhóm từ dễ nhầm còn phát hi�
 - Đây là lần duyệt của mô hình trên tên, metadata và ảnh, **chưa phải nghiệm thu §10** của báo cáo kiểm tra. Nghiệm thu cần người duyệt độc lập. Với 0 lỗi trên 300, cận trên 95% của tỷ lệ sai vẫn khoảng 1%.
 - `REVIEW` là hàng đợi, không phải kết luận. Snapshot mới có thể sinh thêm mã vào đây.
 - Ghim đặt sai vị trí bị loại khi đã có bản ghi khác đúng chỗ, hoặc khi chưa có nguồn để sửa (`misplaced_pin`); nơi đã có nguồn được sửa ở `coordinates.csv`. Mã dồn chung một tọa độ cũng ở `REVIEW` dù có ảnh.
-- Độ phủ dữ liệu trên 50.475 mã: thời lượng 49, tên khác 29, tọa độ đã xác minh 49, giờ mở cửa 0, ảnh 1.613. Trong 1.727 mã `ELIGIBLE` của release trước: 49, 29, 49, 0 và 1.584. Thời lượng, tên khác và tọa độ xác minh đều chỉ có ở Đà Nẵng. Công cụ không điền thay dữ liệu thiếu.
+- Độ phủ dữ liệu của snapshot trên 50.475 mã, đo ở release đầu: thời lượng 49, tên khác 29, tọa độ đã xác minh 49, giờ mở cửa 0, ảnh 1.613. Thời lượng, tên khác và tọa độ xác minh của snapshot đều chỉ có ở Đà Nẵng. Giờ và thời lượng cho các mã còn lại nằm ở lớp riêng, xem hai mục "cho DSS" ở trên; phần lớn là ước lượng.
