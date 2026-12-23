@@ -282,7 +282,11 @@ export async function runAdminIdentityTests({
   pass('audit log: who, whom, why and when; filters validated; text stored as text');
 
   const overview = (await get('overview')).body.data;
-  assert.equal(overview.users.total, all.length);
+  // Anonymized rows are no longer anyone's account, so the totals leave them out.
+  assert.equal(
+    overview.users.total,
+    (await query("SELECT count(*)::int AS n FROM users WHERE status<>'ANONYMIZED'"))[0].n,
+  );
   assert.equal(
     overview.users.locked,
     (await query("SELECT count(*)::int AS n FROM users WHERE status='LOCKED'"))[0].n,
