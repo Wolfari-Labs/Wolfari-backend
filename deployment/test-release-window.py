@@ -21,14 +21,21 @@ class WindowTest(unittest.TestCase):
                        for path in root.glob('apps/*/migrations/V[0-9]*.sql'))
         def fingerprint(items):
             return window.hashlib.sha256(json.dumps(items, separators=(',', ':')).encode()).hexdigest()
+        # Merged, but no production release may carry them until their own window is reviewed.
+        unreleased = ['Wolfari-backend/apps/automation-service/migrations/V012.sql',
+                      'Wolfari-backend/apps/travel-intelligence-service/migrations/V011.sql']
+        self.assertEqual([row[0] for row in files if row[0] in unreleased], unreleased)
+        reviewed = [row for row in files if row[0] not in unreleased]
         added = 'Wolfari-backend/apps/trip-workspace-service/migrations/V026.sql'
-        old = [row for row in files if row[0] != added]
+        old = [row for row in reviewed if row[0] != added]
         self.assertEqual(fingerprint(old), window.V025)
-        self.assertEqual(fingerprint(files), window.V026)
+        self.assertEqual(fingerprint(reviewed), window.V026)
         active = dict(schema=window.V025, digest=window.V025_RELEASE)
         self.assertEqual(window.migration_plan(active, window.V026), 'TRIP_V026')
         self.assertIsNone(window.migration_plan(active, window.V025))
         for source, target in [(active, '0'*64), (dict(active, digest='0'*64), window.V026),
+                               (active, fingerprint(files)),
+                               (dict(active, schema=window.V026), fingerprint(files)),
                                (dict(active, schema=window.V026), window.V025)]:
             with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
                 window.migration_plan(source, target)
