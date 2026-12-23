@@ -49,9 +49,30 @@ corepack pnpm poi:curation rollback --to <release>|none
 
 Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs`.
 
+## Đọc hết các mã chưa có quyết định (2026-12-23)
+
+Release đang dùng trên DB dev: `cur-9a427a15-4aab5e8f06cb`. Bản trước: `cur-9a427a15-94dfc44bff69`.
+
+| | Trước | Sau |
+| --- | ---: | ---: |
+| `ELIGIBLE` | 1.779 | 2.301 |
+| `REVIEW` | 50 | 50 |
+| `EXCLUDED` | 37.702 | 46.080 |
+| Đã đọc, giữ lại, chưa đủ chắc để đề xuất (không có dòng quyết định) | 10.944 | 2.044 |
+| Mã hiện khi khám phá | 12.773 | 4.395 |
+| – trong đó là nơi thờ tự | 685 (5%) | 566 (13%) |
+
+- 10.944 tên đã được đọc: 543 lên `ELIGIBLE`, 8.355 bị loại (6.478 không phải điểm đến, 1.656 trùng, 221 ghim lệch), 2.044 giữ nguyên để vẫn hiện sau các mã `ELIGIBLE`. Hai mã còn lại nằm trong thực thể đã gộp.
+- Cầu, chợ, công viên, khu vui chơi trẻ em, sân khấu và mục "attraction" mặc định bị loại, trừ nơi có tiếng. Bãi biển, thiên nhiên, bảo tàng, phòng tranh và bãi cắm trại mặc định được giữ, trừ mã trùng, lệch hoặc rõ là không phải.
+- 22 mã `ELIGIBLE` cũ bị loại bằng tay: cầu vượt, hầm đi bộ, nhà máy, tòa nhà.
+- Tỷ lệ nơi thờ tự tăng vì tổng số giảm; số mã giảm 119.
+- Đọc mẫu sau khi dựng: 350 mã `read_not_a_destination` của đợt này không có ca sai rõ; 70 mã `duplicate_record` có 1 ca sai nhãn (Cầu Tân Thuận 2, vẫn đáng loại). Người đọc mẫu cũng là mô hình đã duyệt.
+- Cái giá: chia lưới 0,1°, 1.051 trong 2.088 ô có bản ghi không còn mã nào để khám phá (trước là 569).
+- Một số nơi có thật nay chỉ còn bản ghi ghim lệch nên không hiện: thung lũng Bắc Sơn, Pha Luông, thác Ma Hao, đồi Tức Dụp, hồ Sông Sắt. Cần sửa tọa độ trước khi mở lại.
+
 ## Duyệt hết hàng đợi REVIEW và giảm nơi thờ tự (2026-12-23)
 
-Release đang dùng trên DB dev: `cur-9a427a15-94dfc44bff69`. Bản trước: `cur-9a427a15-1d525d2be819`.
+Release của lần này: `cur-9a427a15-94dfc44bff69`. Bản trước: `cur-9a427a15-1d525d2be819`.
 
 | | Trước | Sau |
 | --- | ---: | ---: |
@@ -67,7 +88,7 @@ Release đang dùng trên DB dev: `cur-9a427a15-94dfc44bff69`. Bản trước: `
 - Nơi thờ tự nổi tiếng nhưng thiếu ảnh được giữ bằng tay. Vị trí được so giữa các bản ghi cùng tên trong snapshot; chưa đối chiếu được với nguồn bản đồ bên ngoài.
 - Đọc mẫu sau khi dựng: 300 mã `worship_without_evidence` có 1 ca có thể tranh luận (chùa Thiền Tôn, Huế); 250 mã `read_not_a_destination` không có ca sai rõ. Người đọc mẫu cũng là mô hình đã duyệt, nên đây không phải kiểm tra độc lập.
 - Cái giá: trong 740 ô 0,02°, số vị trí trống tăng từ 179 lên 3.403 trên 7.400. Chia lưới 0,1°, 569 trong 2.087 ô có bản ghi không còn mã nào để khám phá (trước là 7), chủ yếu ở nông thôn.
-- 10.944 mã chưa có quyết định chưa được đọc trong lần này; còn nhiều cầu, chợ và công viên khu dân cư.
+- 10.944 mã chưa có quyết định được đọc ở lần sau, xem mục trên.
 
 ## Số đo của release trước (`cur-9a427a15-1d525d2be819`, 2026-12-23)
 
