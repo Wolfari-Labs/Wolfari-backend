@@ -14,6 +14,7 @@ Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu t
 | Tệp | Nội dung |
 | --- | --- |
 | `rules.json` | Cụm từ và danh mục theo từng quy tắc, danh sách bảo vệ, từ chỉ điểm đến |
+| `businesses.json` | Quy tắc cho nhà hàng, cà phê và lưu trú |
 | `roles.csv` | Quyết định vai trò theo từng mã |
 | `reviewed.csv` | Các mã đã đọc tên và kết luận không phải điểm đến, trùng hoặc ghim lệch; luôn là `EXCLUDED` |
 | `entities.csv`, `members.csv` | Thực thể, mã chính, tên thường gọi, quan hệ của từng mã |
@@ -31,6 +32,7 @@ Kết quả hàng loạt không commit. `build` dựng lại đúng cùng nội 
 - Nơi thờ tự (nhóm `temple`, hoặc tên bắt đầu bằng chùa, đền, đình, nhà thờ…) cần bằng chứng mới được đề xuất: ảnh đã duyệt, định danh ngoài, golden hoặc quyết định tay. Thiếu bằng chứng thì `EXCLUDED` (`worship_without_evidence`), kể cả khi tên có chữ "di tích"; vẫn tìm được bằng tên. Nơi nổi tiếng mà thiếu ảnh phải được thêm vào `roles.csv`.
 - Ngoài nhóm du lịch, bản ghi có tên bắt đầu bằng chùa, đền, nhà thờ, giáo xứ… (đủ dấu) là nơi thờ tự bị nguồn xếp nhầm: `EXCLUDED` (`worship_filed_elsewhere`) theo cùng điều kiện bằng chứng. Chữ "Đình" đứng riêng không tính, vì còn là tên người trên biển hiệu; danh sách từ và ngoại lệ ở `rules.json`.
 - Khi tìm bằng tên, nơi thờ tự `EXCLUDED` chỉ trả lời nếu câu tìm có từ chỉ nơi thờ tự ("chùa Bằng"), trùng đúng tên, hoặc có dưới 3 kết quả khác; trường hợp cuối thì xếp sau cùng (`quietWorship` trong `poi-catalog.ts`).
+- Nhà hàng, cà phê, lưu trú (`businesses.mjs`) chỉ có dòng quyết định khi bị loại. Lý do: tên nói rõ ngành khác, địa chỉ, nhà trọ dài hạn hoặc quảng cáo; bản sao cùng tên trong 150 m; nguồn tự chấm độ tin cậy dưới 0,3, hoặc dưới 0,6 khi tên không có chữ nào về ăn uống, lưu trú. Mã có ảnh hoặc định danh không bị loại.
 - Thứ tự ưu tiên: `roles.csv`, rồi thực thể, rồi `reviewed.csv`, rồi quy tắc. Các mã `SAME` luôn cùng trạng thái.
 - Không tự gộp theo tên hay khoảng cách. Mỗi thành viên có lý do và bằng chứng riêng.
 - Tên của mã trong CSV phải khớp snapshot; nếu nguồn đổi tên, `build` dừng và yêu cầu duyệt lại dòng đó. Riêng `reviewed.csv`: dòng đã cũ bị bỏ qua, mã đó quay về quy tắc, và số dòng cũ nằm ở `stale_reviews` trong manifest.
@@ -51,9 +53,35 @@ corepack pnpm poi:curation rollback --to <release>|none
 
 Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs`.
 
+## Lọc nhà hàng, cà phê và lưu trú (2026-12-23)
+
+Release đang dùng trên DB dev: `cur-9a427a15-9c33147c0f60`. Bản trước: `cur-9a427a15-986044a23097`.
+
+| Nhóm | Tổng | Bị loại | Còn hiện |
+| --- | ---: | ---: | ---: |
+| Nhà hàng | 175.512 | 31.920 | 143.592 |
+| Cà phê | 144.294 | 21.007 | 123.287 |
+| Lưu trú | 57.772 | 9.730 | 48.042 |
+
+| Lý do | Số mã |
+| --- | ---: |
+| `weak_confidence` (dưới 0,3) | 27.996 |
+| `weak_confidence_unclear_name` (dưới 0,6, tên không rõ) | 22.070 |
+| `other_trade` | 7.415 |
+| `business_advert` | 1.760 |
+| `address_not_business` | 1.644 |
+| `long_term_rental` | 1.203 |
+| `duplicate_record` | 415 |
+| `worship_filed_elsewhere` (từ lần trước) | 154 |
+
+- Hai lý do về độ tin cậy có loại oan nơi có thật; đổi lại danh sách bớt mã rác. Các nơi này vẫn tìm được bằng tên.
+- Còn sót: khoảng 27.000 mã được giữ có tên không nói rõ là gì. Quy tắc theo tên không phân biệt được chúng với quán thật mang tên riêng.
+- Quy tắc được chỉnh qua ba lượt đọc mẫu. Người đọc là mô hình, không phải xác minh thực địa.
+- Quán bar, mua sắm, dịch vụ và các nhóm khác chưa được lọc.
+
 ## Giảm nơi thờ tự còn khoảng 250 (2026-12-23)
 
-Release đang dùng trên DB dev: `cur-9a427a15-986044a23097`. Bản trước: `cur-9a427a15-4aab5e8f06cb`.
+Release của lần này: `cur-9a427a15-986044a23097`. Bản trước: `cur-9a427a15-4aab5e8f06cb`.
 
 | | Trước | Sau |
 | --- | ---: | ---: |

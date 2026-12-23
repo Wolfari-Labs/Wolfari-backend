@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { root } from '../../config.mjs';
 import { parseCsv } from '../csv.mjs';
+import { decideBusiness, markAdverts, markCopies } from './businesses.mjs';
 import { buildRelease, contentHash, releaseProblems } from './entities.mjs';
 import { buildQueues, pairKind } from './queues.mjs';
 import { assertSnapshot } from './release.mjs';
@@ -14,7 +15,8 @@ import { accented, entitySearchText } from './text.mjs';
 
 const DATA = resolve(root, 'data/poi/curation');
 const rules = JSON.parse(await readFile(resolve(DATA, 'rules.json'), 'utf8'));
-const compiled = compileRules(rules);
+const businesses = JSON.parse(await readFile(resolve(DATA, 'businesses.json'), 'utf8'));
+const compiled = compileRules(rules, businesses);
 const BY = 'model-review:2026-12-23';
 
 let next = 0;
@@ -82,6 +84,37 @@ test('worship places filed as shops or restaurants leave those lists', () => {
   assert.deepEqual(decide(row('Chùa Thái Hòa', 'restaurant', misfiled), compiled).reasons, ['worship_filed_elsewhere']);
   assert.equal(status('Chùa Hương', 'accommodation', { ...misfiled, ...hero }), null);
   assert.equal(status('Chùa Hương', 'accommodation', { ...misfiled, tier: 1 }), 'ELIGIBLE');
+});
+
+const business = (name, group = 'restaurant', extra = {}) => row(name, group, { business_group: group, ...extra });
+const left = (...args) => decideBusiness(business(...args), compiled.business)?.reasons[0] ?? null;
+
+test('food and lodging lists drop other trades, addresses, rentals and adverts', () => {
+  for (const [name, group, reason] of [['Nha Khoa Thành An', 'accommodation', 'other_trade'], ['Công Ty TNHH An Phát', 'restaurant', 'other_trade'],
+    ['Mỹ Dung Uốn Tóc', 'restaurant', 'other_trade'], ['Xã Duy Hải', 'accommodation', 'address_not_business'], ['Nhà Trọ Mai Anh', 'accommodation', 'long_term_rental'],
+    ['Xe Tải Hoàng Thành 0973.706.693', 'restaurant', 'business_advert'], ['Sang quán cafe gấp', 'cafe', 'business_advert']])
+    assert.equal(left(name, group), reason, name);
+  for (const [name, group] of [['Trường Sơn Quán', 'restaurant'], ['Xưởng Cafe', 'cafe'], ['Nhà gỗ Xứ Đoài', 'accommodation'], ['Khách Sạn Sao Mai 0963427377', 'accommodation'],
+    ['Quán Trọ Bamboo Inn', 'accommodation'], ['𝐋𝐨̣̂𝐜 𝐂𝐨𝐟𝐟𝐞𝐞', 'cafe'], ['Minh Tuyền', 'restaurant']])
+    assert.equal(left(name, group), null, name);
+});
+
+test('weak source confidence needs a clear name, and evidence overrules both', () => {
+  assert.equal(left('Phở Bắc Hải', 'restaurant', { confidence: 0.2 }), 'weak_confidence');
+  assert.equal(left('Phở Bắc Hải', 'restaurant', { confidence: 0.4 }), null);
+  assert.equal(left('Minh Tuyền', 'restaurant', { confidence: 0.4 }), 'weak_confidence_unclear_name');
+  assert.equal(left('Minh Tuyền', 'restaurant', { confidence: 0.1, evidence: true }), null);
+});
+
+test('one phone number in many names is an advert; a copy next door is dropped', () => {
+  const spam = Array.from({ length: 10 }, (_, i) => business(`Bánh kem Huyện ${i} 0.965.732.754`, 'cafe'));
+  markAdverts(spam, businesses.repeated_phone);
+  assert.equal(decideBusiness(spam[0], compiled.business).reasons[0], 'business_advert');
+  const [weak, strong, far, cafe] = [business('Phở Thìn', 'restaurant', { confidence: 0.6 }), business('PHỞ THÌN', 'restaurant', { confidence: 0.9 }),
+    business('Phở Thìn', 'restaurant', { latitude: 21.05 }), business('Phở Thìn', 'cafe')];
+  markCopies([weak, strong, far, cafe], businesses.copy_meters);
+  assert.deepEqual([weak, strong, far, cafe].map((item) => item.copy_of), [strong.key, undefined, undefined, undefined]);
+  assert.equal(decideBusiness(weak, compiled.business).reasons[0], 'duplicate_record');
 });
 
 test('a reviewed row leaves out one record until its name changes', () => {

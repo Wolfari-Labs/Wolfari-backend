@@ -26,7 +26,7 @@ import { AUDIT_COUNTS, buildQueues, queueCounts } from './queues.mjs';
 import { compileRules } from './rules.mjs';
 import { assertSnapshot, loadRelease, storedProblems, switchRelease } from './release.mjs';
 import { coverage, indexRelease, landmarkReport, mapReport, sample } from './report.mjs';
-import { activeInputs, attachOverture, readMisfiledWorship, readRows, sha256File } from './source.mjs';
+import { activeInputs, attachOverture, readBusinesses, readMisfiledWorship, readRows, sha256File } from './source.mjs';
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
@@ -42,13 +42,14 @@ const { values: args, positionals } = parseArgs({
 });
 const DATA = resolve(root, 'data/poi/curation');
 const WORK = resolve(root, '.local/poi/curation');
-const FILES = ['rules.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'];
+const FILES = ['rules.json', 'businesses.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'];
 const PARTS = ['curation', 'entities', 'members'];
 
 const csv = async (name) => parseCsv(await readFile(resolve(DATA, name), 'utf8')).records;
 async function decisionFiles() {
   const [entities, members, pairs, roles, reviewed] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'].map(csv));
-  return { rules: JSON.parse(await readFile(resolve(DATA, 'rules.json'), 'utf8')), entities, members, pairs, roles, reviewed };
+  const json = async (name) => JSON.parse(await readFile(resolve(DATA, name), 'utf8'));
+  return { rules: await json('rules.json'), businesses: await json('businesses.json'), entities, members, pairs, roles, reviewed };
 }
 const inputHashes = async () => Object.fromEntries(await Promise.all(FILES.map(async (name) => [name, await sha256File(resolve(DATA, name))])));
 
@@ -98,12 +99,20 @@ async function candidates(client) {
   console.log(`Đã ghi ${wanted.length} mã và ${queues.idPairs.length + queues.pairs.length} cặp vào ${WORK}`);
 }
 
+/** Records outside the tourism group that the rules leave out. */
+async function otherGroups(client, inputs, files) {
+  const compiled = compileRules(files.rules, files.businesses);
+  const misfiled = await readMisfiledWorship(client, inputs, compiled);
+  const businesses = await readBusinesses(client, inputs, compiled, new Set(misfiled.map((row) => row.key)));
+  return { rows: [...misfiled, ...businesses.left_out], misfiled: misfiled.length, businesses: businesses.read };
+}
+
 async function build(client) {
   const inputs = await activeInputs(client);
   const rows = await readRows(client, inputs);
   const files = await decisionFiles();
-  const misfiled = await readMisfiledWorship(client, inputs, compileRules(files.rules));
-  const all = [...rows, ...misfiled];
+  const others = await otherGroups(client, inputs, files);
+  const all = [...rows, ...others.rows];
   const release = buildRelease(all, files);
   const stale = files.reviewed.length - currentReviews(rows, files.reviewed).length;
   const problems = releaseProblems(release, all);
@@ -113,7 +122,7 @@ async function build(client) {
   const id = `cur-${inputs.snapshot.id.slice(0, 8)}-${hash.slice(0, 12)}`;
   const manifest = {
     kind: 'poi-curation-v1', release: id, snapshot: inputs.snapshot, media_batch: inputs.batch,
-    tourism_records: rows.length, misfiled_worship: misfiled.length, inputs: await inputHashes(), counts: releaseCounts(release), stale_reviews: stale, content_sha256: hash,
+    tourism_records: rows.length, misfiled_worship: others.misfiled, business_records: others.businesses, inputs: await inputHashes(), counts: releaseCounts(release), stale_reviews: stale, content_sha256: hash,
   };
   await writeAll(resolve(WORK, id), {
     'manifest.json': `${JSON.stringify(manifest, null, 1)}\n`,
@@ -178,8 +187,7 @@ async function verify(client) {
   const { manifest, release } = await builtRelease();
   await assertSnapshot(client, manifest);
   const inputs = await activeInputs(client);
-  const { rules } = await decisionFiles();
-  const rows = [...await readRows(client, inputs), ...await readMisfiledWorship(client, inputs, compileRules(rules))];
+  const rows = [...await readRows(client, inputs), ...(await otherGroups(client, inputs, await decisionFiles())).rows];
   const problems = [...await storedProblems(client, manifest), ...releaseProblems(release, rows)];
   const now = await inputHashes();
   for (const name of FILES) if (now[name] !== manifest.inputs[name]) problems.push(`${name} đã đổi sau khi dựng; chạy lại build`);

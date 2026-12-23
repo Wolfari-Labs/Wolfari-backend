@@ -1,12 +1,14 @@
 // POI-CURATION: turns data/poi/curation/rules.json into explore decisions (pure, no I/O).
 // Names are judged with their accents; see accented() for why folding is not enough.
+import { compileBusinessRules, decideBusiness } from './businesses.mjs';
 import { accented, folded, phraseMatcher } from './text.mjs';
 
 /** Place names that contain a destination word (hồ, đình, điện, phủ) without naming one. */
 const LOCALITIES = /(?:thành phố|thanh pho|tp) (?:hồ chí minh|ho chi minh)|(?:hồ chí minh|ho chi minh) city|(?:mỹ|ba) đình|điện biên(?: phủ)?|phủ lý|tp hcm/gu;
 const PHONE = /(?:^|\D)(?:\+?84|0)(?:[ .-]?\d){8,9}(?!\d)/;
 
-export function compileRules(config) {
+/** `businesses` is needed only for rows with a `business_group`. */
+export function compileRules(config, businesses = null) {
   const accentedOnly = new Set(config.accented_only.map(accented));
   /** A phrase also matches typed without accents, unless that spelling is another common word. */
   const matcher = (phrases, anchor) => phraseMatcher([...new Set(phrases.flatMap((phrase) => {
@@ -14,6 +16,7 @@ export function compileRules(config) {
     return accentedOnly.has(text) ? [text] : [text, folded(phrase)];
   }))].sort((a, b) => b.length - a.length), { anchor });
   return {
+    business: businesses && compileBusinessRules(businesses),
     contains: matcher(config.protect.contains, 'any'),
     starts: matcher(config.protect.starts, 'start'),
     rules: config.rules.map((rule) => ({
@@ -60,6 +63,7 @@ function firstRule(row, name, compiled, { headed, heritage, subject }) {
  * REVIEW instead, where a hand decision can settle it.
  */
 export function decide(row, compiled) {
+  if (row.business_group) return decideBusiness(row, compiled.business);
   const name = accented(row.name_vi);
   const golden = row.tier <= 3;
   const evidence = [golden && 'golden', hasHero(row) && 'accepted_hero', hasIdentifier(row) && 'external_identifier']

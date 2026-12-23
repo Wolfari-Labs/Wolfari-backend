@@ -6,17 +6,19 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { root } from '../../config.mjs';
+import { decideBusiness, markAdverts, markCopies } from './businesses.mjs';
 import { isMisfiledWorship } from './rules.mjs';
 
-export function tourismCodes() {
+function searchCategories() {
   try {
-    return createRequire(import.meta.url)(resolve(root, 'packages/common/dist/poi-taxonomy.js'))
-      .POI_SEARCH_CATEGORIES.tourism;
+    return createRequire(import.meta.url)(resolve(root, 'packages/common/dist/poi-taxonomy.js')).POI_SEARCH_CATEGORIES;
   } catch (error) {
     if (error.code !== 'MODULE_NOT_FOUND') throw error;
     throw new Error('Thiếu packages/common/dist; chạy corepack pnpm --filter @wolfari/common build rồi chạy lại.');
   }
 }
+
+export const tourismCodes = () => searchCategories().tourism;
 
 export async function activeInputs(client) {
   const snapshot = (await client.query('SELECT id, version FROM poi_snapshots WHERE is_active')).rows[0];
@@ -67,6 +69,30 @@ export async function readMisfiledWorship(client, inputs, compiled) {
      WHERE snapshot_id = $1 AND discoverable AND category <> ALL($2::text[])`, [inputs.snapshot.id, [...tourismCodes()]]);
   const keys = rows.filter((row) => isMisfiledWorship(row.name_vi, compiled)).map((row) => row.key);
   return (await readRows(client, inputs, { keys })).map((row) => ({ ...row, misfiled_worship: true }));
+}
+
+const BUSINESS_GROUPS = ['restaurant', 'cafe', 'accommodation'];
+/** Restaurants, cafes and lodging that the rules leave out; the other hundreds of thousands stay in the database. */
+export async function readBusinesses(client, { snapshot, batch }, compiled, skip = new Set()) {
+  const categories = searchCategories();
+  const group = new Map(BUSINESS_GROUPS.flatMap((name) => categories[name].map((code) => [code, name])));
+  const { rows } = await client.query(
+    `SELECT wolfari_key AS key, tier, name_vi, category, latitude::float8 AS latitude, longitude::float8 AS longitude,
+       province_code AS province, confidence::float8 AS confidence
+     FROM pois WHERE snapshot_id = $1 AND discoverable AND category = ANY($2::text[])`, [snapshot.id, [...group.keys()]]);
+  const known = await client.query(
+    `WITH evidence AS (
+       SELECT gers_id, golden_key FROM poi_media WHERE batch_id = $2 AND status = 'accepted'
+       UNION SELECT gers_id, golden_key FROM poi_entity_links WHERE batch_id = $2)
+     SELECT p.wolfari_key AS key FROM evidence e JOIN poi_sources s ON s.source = 'overture' AND s.source_id = e.gers_id
+       JOIN pois p ON p.id = s.poi_id AND p.snapshot_id = $1
+     UNION SELECT golden_key FROM evidence WHERE golden_key IS NOT NULL`, [snapshot.id, batch]);
+  const evidence = new Set(known.rows.map((row) => row.key));
+  const all = rows.filter((row) => !skip.has(row.key))
+    .map((row) => ({ ...row, business_group: group.get(row.category), evidence: evidence.has(row.key), photos: [], links: {} }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1));
+  markCopies(markAdverts(all, compiled.business.repeated_phone), compiled.business.copy_meters);
+  return { read: all.length, left_out: all.filter((row) => decideBusiness(row, compiled.business)) };
 }
 
 /** Adds `source` = { path, basic, website, phone, social, brand } from the raw Overture extract. */

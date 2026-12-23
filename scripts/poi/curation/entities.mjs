@@ -36,7 +36,7 @@ export function buildRelease(rows, files) {
     if (row.name_vi !== name) throw new Error(`${where}: tên của ${key} đã đổi thành "${row.name_vi}"; duyệt lại dòng này.`);
     return row;
   };
-  const compiled = compileRules(files.rules);
+  const compiled = compileRules(files.rules, files.businesses);
   const ruleDate = `${files.rules.version}T00:00:00.000Z`;
   const decisions = new Map();
   for (const row of rows) {
