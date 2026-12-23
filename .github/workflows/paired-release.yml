@@ -137,9 +137,9 @@ jobs:
         env:
           VITE_REQUIRE_VERIFIED_EMAIL: 'true'
           VITE_DATA_MODE: api
-          # Keep both controls off until the production DSS catalog and routing inputs are approved.
-          VITE_TRAVEL_DSS_OPTIMIZE: 'false'
-          VITE_TRAVEL_DSS_VALIDATE: 'false'
+          # Ship both DSS tools in the API bundle. Runtime support is checked by Travel.
+          VITE_TRAVEL_DSS_OPTIMIZE: 'true'
+          VITE_TRAVEL_DSS_VALIDATE: 'true'
           VITE_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.VITE_GOOGLE_OAUTH_CLIENT_ID }}
         run: |
           set -euo pipefail

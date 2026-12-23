@@ -109,6 +109,7 @@ const hostErrors = new Set([
   'RELEASE_LOCK_BUSY',
   'REVIEWED_INSTALLER_REQUIRED',
   'SCHEMA_CHANGED',
+  'FORWARD_SCHEMA_DRIFT',
   'SCHEMA_OR_CONFIG_BLOCKED',
   'TRIP_SCHEMA_DRIFT',
   'UNSAFE_LOCK',
@@ -140,7 +141,7 @@ function host(operation, state) {
     const parsed = JSON.parse(output);
     if (operation !== 'close') {
       showHost(parsed, () => {});
-      if (operation === 'open' || operation === 'open-v026')
+      if (['open', 'open-v026', 'open-65'].includes(operation))
         check(
           parsed.digest === state.base && parsed.migration === state.migration,
           'Current changed',
@@ -323,14 +324,31 @@ export async function closeWindow(state, io = live) {
   io.log('Closed. DEPLOY_ENABLED=false');
 }
 
+function transition(kind) {
+  if (kind === 'TRIP_V026')
+    return {
+      operation: 'open-v026',
+      label: 'Trip V025 -> V026 (selected_locations.position)',
+      consent: 'MIGRATE V026',
+    };
+  if (kind === 'FORWARD_65')
+    return {
+      operation: 'open-65',
+      label: '59 -> 65 (Trip V027, Travel V011-V013, Finance V010, Automation V012)',
+      consent: 'MIGRATE 59 TO 65',
+    };
+  check(kind == null, 'Unknown schema transition.');
+  return null;
+}
+
 export async function publish(state, candidate, io = live) {
   const { api, write } = io;
   check(
     state.migration == null ||
-      (state.migration === 'TRIP_V026' &&
+      (transition(state.migration) &&
         state.migrationConsent === state.digest &&
         /^[a-f0-9]{64}$/.test(state.digest)),
-    'Explicit Trip V026 confirmation required.',
+    'Explicit migration confirmation required.',
   );
   await io.verify(candidate, state);
   await yieldEvents();
@@ -407,7 +425,7 @@ export async function publish(state, candidate, io = live) {
         io.journal(state);
         await yieldEvents();
         check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
-        io.host(state.migration === 'TRIP_V026' ? 'open-v026' : 'open', state);
+        io.host(transition(state.migration)?.operation ?? 'open', state);
         deadline = io.now() + 15 * 60000;
         await yieldEvents();
         check(!io.interrupted?.(), 'Interrupted. Check Actions before another attempt.');
@@ -483,10 +501,7 @@ export function idleWindow(api = github) {
 }
 
 function showHost(active, log) {
-  check(
-    active.migration === null || active.migration === 'TRIP_V026',
-    'Unknown schema transition.',
-  );
+  check(active.migration === null || transition(active.migration), 'Unknown schema transition.');
   check(
     active.services?.status === 13 &&
       active.services.health === 14 &&
@@ -505,7 +520,7 @@ function showHost(active, log) {
   log('Current ' + active.backend + ' / ' + active.web + ' tar=' + active.digest);
   log(
     'VPS status 13/13, health 14/14, migration: ' +
-      (active.migration ? 'Trip V025 -> V026 (selected_locations.position)' : 'none') +
+      (transition(active.migration)?.label ?? 'none') +
       ', window closed. Config 06: validated; deprecated=' +
       active.config.deprecated +
       ', unknown=' +
@@ -537,11 +552,16 @@ export function auditCurrent(current, log) {
 
 export async function confirmRelease(state, ask) {
   delete state.migrationConsent;
-  if (state.migration === 'TRIP_V026') {
+  const step = transition(state.migration);
+  if (step) {
     check(
       (await ask(
-        'Accept Trip V026, maintenance downtime and no automatic backup or rollback? Type MIGRATE V026: ',
-      )) === 'MIGRATE V026',
+        'Accept ' +
+          step.label +
+          ', maintenance downtime and no automatic backup or rollback? Type ' +
+          step.consent +
+          ': ',
+      )) === step.consent,
       'Canceled before migration approval.',
     );
   }
@@ -549,7 +569,7 @@ export async function confirmRelease(state, ask) {
     (await ask('Publish this exact pair and tar SHA256? Type PUBLISH: ')) === 'PUBLISH',
     'Canceled before publish.',
   );
-  if (state.migration === 'TRIP_V026') state.migrationConsent = state.digest;
+  if (step) state.migrationConsent = state.digest;
 }
 
 export async function runRelease({
@@ -608,7 +628,10 @@ export async function runRelease({
     showHost(active, log);
     if (state.migration)
       log(
-        'Trip V026 requires MIGRATE V026 before PUBLISH. No automatic backup. A failed upgrade can leave writers stopped until manual recovery.',
+        transition(state.migration).label +
+          ' requires ' +
+          transition(state.migration).consent +
+          ' before PUBLISH. No automatic backup. A failed upgrade can leave writers stopped until manual recovery.',
       );
     reviewConfig(active, candidate, log, github, execute);
     check(

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { closeWindow, confirmRelease, publish, requestPackage, secrets } from './release-ops.mjs';
-import { reviewedWebValidator } from './release-config.mjs';
+import { forwardContract, reviewedWebValidator } from './release-config.mjs';
 import { backendRepo, webRepo, clientFingerprint } from './release-candidate.mjs';
 
 function fixture(sequence = ['waiting', 'completed']) {
@@ -167,6 +167,27 @@ test('Trip V026 requires separate consent tied to this tar and preserves human r
   assert.deepEqual(events, ['dispatch', 'open-v026', 'review', 'close', 'clear']);
 });
 
+test('59 to 65 only opens its own migration window after both confirmations', async () => {
+  const { io, state, events } = fixture();
+  state.migration = 'FORWARD_65';
+  state.digest = '3'.repeat(64);
+  await assert.rejects(
+    confirmRelease(state, async () => 'MIGRATE V026'),
+    /migration approval/,
+  );
+  await assert.rejects(publish(state, {}, io), /confirmation required/);
+  const replies = ['MIGRATE 59 TO 65', 'PUBLISH'];
+  await confirmRelease(state, async () => replies.shift());
+  await assert.rejects(
+    publish({ ...state, digest: '4'.repeat(64) }, {}, io),
+    /confirmation required/,
+  );
+  assert.deepEqual(events, []);
+  io.onReview = () => events.push('review');
+  await publish(state, {}, io);
+  assert.deepEqual(events, ['dispatch', 'open-65', 'review', 'close', 'clear']);
+});
+
 test('normal publication still asks only for PUBLISH', async () => {
   const prompts = [];
   await confirmRelease({ migration: null }, async (q) => {
@@ -327,3 +348,23 @@ for (const stage of ['verify', 'journal', 'open', 'enable'])
     if (stage !== 'open') assert(!events.includes('open'));
     assert.deepEqual(config, { DEPLOY_ENABLED: 'false' });
   });
+
+test('59 to 65 configuration review rejects other releases, host drift and extra files', () => {
+  const host = { migration: 'FORWARD_65', config: { unknown: 0, deprecated: 0 } };
+  const old = new Map([
+    ['src/lib/config.ts', 'aa5e91636dbb4316decc8d462a9762f7831a5cd7'],
+    ['vite.config.ts', '75bd8f975f5f97f63af68f0b00f2a939f4427847'],
+  ]);
+  const current = new Map([
+    ['src/lib/config.ts', 'd4141710d331ab5cb8b6d30888a16c333d77c36b'],
+    ['vite.config.ts', 'ef51abed2df4d11bb7fc15417908ac207702eb6b'],
+  ]);
+  const matches = (active, files = [...current.keys()]) =>
+    forwardContract(active, 'web', old, current, files);
+  assert.equal(matches(host), true);
+  assert.equal(matches({ ...host, migration: null }), false);
+  assert.equal(matches({ ...host, config: { unknown: 1, deprecated: 0 } }), false);
+  assert.equal(matches(host, [...current.keys(), 'unexpected']), false);
+  current.set('vite.config.ts', '0'.repeat(40));
+  assert.equal(matches(host), false);
+});

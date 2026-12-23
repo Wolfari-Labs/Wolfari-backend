@@ -100,6 +100,60 @@ export function reviewedWebValidator(before, target) {
   );
 }
 
+// Only the exact source and target blobs reviewed for this production window.
+// The old gateway does not forward either console variable. Reject unknown settings
+// so a previously ignored admin flag cannot silently become active on upgrade.
+const forwardValidators = {
+  backend: [
+    [
+      'apps/api-gateway/.env.example',
+      'ced3e3e15dc48a3870ea8eecd75c5c673fc64944',
+      '2b4dd4275687ae47623d4ac4c71384fb569e2080',
+    ],
+    [
+      'apps/automation-service/src/price-watch/price-watch-settings.ts',
+      'd6e71645ca69a1846a53d5d99abae7b993e7c14a',
+      '97c29d75ef82ada4f98700955552ff4f2a44e210',
+    ],
+    [
+      'packages/common/src/deployment.ts',
+      '2166bc79aedc84396ffed21436d7cbcb35a6f233',
+      '2371d2c670fffe0df5755067f289ac877e1252b1',
+    ],
+    [
+      'scripts/config.mjs',
+      '2e551c455f979956f1c2b10cfc64bd7783921854',
+      'ba821f9dfe409416806702c90f3417a8bf7cf797',
+    ],
+  ],
+  web: [
+    [
+      'src/lib/config.ts',
+      'aa5e91636dbb4316decc8d462a9762f7831a5cd7',
+      'd4141710d331ab5cb8b6d30888a16c333d77c36b',
+    ],
+    [
+      'vite.config.ts',
+      '75bd8f975f5f97f63af68f0b00f2a939f4427847',
+      'ef51abed2df4d11bb7fc15417908ac207702eb6b',
+    ],
+  ],
+};
+
+export function forwardContract(active, key, before, target, files) {
+  const pins = forwardValidators[key];
+  return (
+    active.migration === 'FORWARD_65' &&
+    active.config?.unknown === 0 &&
+    active.config?.deprecated === 0 &&
+    files.length === pins.length &&
+    pins.every(
+      ([path, from, to]) =>
+        files.includes(path) && before.get(path) === from && target.get(path) === to,
+    )
+  );
+}
+
 export function reviewConfig(active, candidate, log, api = github, requireCurrentTools = true) {
   const changes = [];
   for (const [key, repo] of [
@@ -115,8 +169,17 @@ export function reviewConfig(active, candidate, log, api = github, requireCurren
       (id) => text(api, repo, id),
       log,
     );
+    const forward = forwardContract(active, key, before, target, files);
+    if (active.migration === 'FORWARD_65')
+      check(forward, 'Unreviewed 59 to 65 configuration change.');
     for (const file of files) {
-      if (key === 'web' && file === 'src/lib/config.ts' && reviewedWebValidator(before, target)) {
+      if (forward) {
+        log('59 to 65 configuration pin matched: ' + key + '/' + file);
+      } else if (
+        key === 'web' &&
+        file === 'src/lib/config.ts' &&
+        reviewedWebValidator(before, target)
+      ) {
         log('Reviewed Web validator transition: Travel DSS build flags.');
       } else changes.push(key + '/' + file);
     }

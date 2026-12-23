@@ -15,9 +15,28 @@ wolfari deploy
 
 **Package** là run đóng gói. **Promote** là run triển khai, có ID khác. Chỉ link promote trong thông báo yêu cầu duyệt mới dùng cho production. Không cần nhập SHA, ID hay tải ZIP khi vận hành bình thường. CLI không tự phê duyệt, đóng gói lại hoặc sửa cấu hình.
 
+### Nâng bộ 59 migration lên 65
+
+Chỉ dùng chuỗi migration nối tiếp của nhánh phát hành. Năm file V001 gộp dành cho máy cài mới sẽ bị từ chối. Bản phát hành ghép Backend với Web-new, giữ giao diện quản trị tắt và không nhập dữ liệu địa điểm hay ảnh từ máy dev.
+
+| Dịch vụ    | Trước | Sau  | Tác động                                                                                          |
+| ---------- | ----- | ---- | ------------------------------------------------------------------------------------------------- |
+| Identity   | V003  | V003 | Giữ nguyên                                                                                        |
+| Trip       | V026  | V027 | Thêm bảng điểm đến nháp                                                                           |
+| Travel     | V010  | V013 | Thêm bảng lọc POI, giờ mở cửa, nhật ký vận hành và mặc định nhà cung cấp                          |
+| Finance    | V009  | V010 | Thay ràng buộc duy nhất của khoản góp bằng index có điều kiện, thêm liên kết cấp lại và người ứng |
+| Automation | V011  | V012 | Thêm cấu hình nhà cung cấp và nhật ký vận hành                                                    |
+
+1. Kiểm tra cặp SHA đã review, CI và gói của hai đầu main. Chạy `python -I deployment/test-forward-65.py` với image PostgreSQL 17 đã có trên máy. Bài thử dùng container riêng không có mạng, kiểm tra sáu lần rollback, dữ liệu mẫu và checksum. Chạy `python3 -I deployment/test-release-window.py` trên Linux và `node --test scripts/release-ops.test.mjs`.
+2. Cập nhật launcher từ bản đã review. Chạy `wolfari plan` ở chế độ chỉ đọc. Kiểm tra đúng bộ 59 → 65, bản nguồn, checksum, hai SHA, digest tar, cấu hình và sức khỏe. Mọi sai lệch phải được điều tra trước khi tiếp tục. Phiên chỉ được mở từ đúng bản đang chạy đã ghim. Không sửa lịch sử migration.
+3. Chờ duyệt lịch bảo trì. Trước khi nâng cấp, ngăn ghi mới, đối chiếu outbox, chụp bản sao mã hóa tại mốc bảo trì và kiểm tra phục hồi riêng theo [hướng dẫn VPS](../WOLFARI_VPS_DEPLOY.md). Giữ bản phát hành nguồn và cấu hình tương ứng. Việc sao lưu có thể làm gián đoạn dịch vụ. Dừng nếu chưa xác nhận được khả năng phục hồi.
+4. Chạy lại kế hoạch với đúng gói. Chỉ sau khi duyệt mới dùng `wolfari deploy`, xác nhận `MIGRATE 59 TO 65` rồi `PUBLISH`, sau đó duyệt environment production của đúng phiên trên GitHub. Installer dừng các dịch vụ ghi trước khi nâng. Mỗi file có transaction riêng, cả bốn DB không cùng một transaction.
+5. Nếu lỗi sau khi bắt đầu ghi, giữ các dịch vụ ghi dừng. Đối chiếu receipt từng DB, link current, bản prepared và nhật ký. Đóng quyền đúng phiên. Không tự chạy lại SQL hay trỏ về binary cũ. Phục hồi đồng bộ từ cùng mốc vào môi trường cách ly, kiểm tra đủ 59 receipt và dữ liệu trước khi chuyển lại theo kế hoạch phục hồi đã duyệt.
+6. Sau thành công, xác minh quyền đã đóng, đúng hai SHA, 65 receipt, health, readiness, outbox, HTTPS và asset. Kiểm tra đọc chuyến, quỹ, địa điểm và cài đặt thông báo trước khi mở lại lưu lượng.
+
 ### Riêng lần nâng Trip V025 lên V026
 
-Sau khi merge bản sửa CLI, chờ CI và gói mới cho đúng hai đầu main. [Cập nhật launcher](#cập-nhật-và-gỡ) từ clone sạch của commit đã review. Chạy `wolfari plan` và kiểm tra dòng `Trip V025 -> V026 (selected_locations.position)`. Lệnh này chỉ đọc. `SCHEMA_CHANGED` vẫn chặn mọi thay đổi schema khác. `TRIP_SCHEMA_DRIFT` yêu cầu kiểm tra lịch sử và cấu trúc bảng thực tế.
+Sau khi merge bản sửa CLI, chờ CI và gói mới cho đúng hai đầu main. [Cập nhật launcher](#cập-nhật-và-gỡ) từ clone sạch của commit đã review. Chạy `wolfari plan` và kiểm tra dòng `Trip V025 -> V026 (selected_locations.position)`. Lệnh này chỉ đọc. `SCHEMA_CHANGED` vẫn chặn mọi thay đổi schema ngoài các đợt đã ghim. `TRIP_SCHEMA_DRIFT` yêu cầu kiểm tra lịch sử và cấu trúc bảng thực tế.
 
 Chọn thời gian bảo trì. `wolfari deploy` yêu cầu nhập riêng `MIGRATE V026` rồi `PUBLISH` trước khi chờ duyệt production trên GitHub. Installer thực thi migration khi đã dừng dịch vụ ghi. Các điểm cũ giữ giá trị `NULL` cho đến khi người dùng sắp xếp. Không chạy SQL thủ công. Các lần phát hành cùng schema chỉ cần `PUBLISH` và duyệt GitHub.
 

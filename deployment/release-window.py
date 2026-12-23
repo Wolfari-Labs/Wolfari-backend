@@ -1,6 +1,5 @@
 """Send from a reviewed checkout over the administrator channel only. No deploy-user entrypoint."""
 import base64
-import fcntl
 import hashlib
 import json
 import os
@@ -17,6 +16,8 @@ OWNER = 'user.wolfari.session'
 # SHA-256 of the complete sorted migration inventories, not just Trip's last file.
 V025 = '65a94080c16d0a22dd204e7c89f180bdbc7222acf890841cc4c59953dab1f33c'
 V026 = 'ff35398a866634a14c194ba076a84840f47fb8a75a386c3c4d5d41b47d93c23d'
+SCHEMA_65 = 'd129d382fafc4d5ca44f180ee44a4437b9732fc4a5261564aa16c20c9b525f59'
+RELEASE_59 = '87e0637061997ae966b919f104a4559a7600889a8b60c9be0bc940e245134598'
 V025_RELEASE = '6ff044d310e539c0bf18850ef18af38689f30d7fdc9a2cbefe715e57d92ffb1b'
 
 
@@ -82,6 +83,8 @@ def marker(folder, operation, digest, session):
 def migration_plan(active, schema):
     if active['schema'] == schema:
         return None
+    if (active['schema'], schema, active['digest']) == (V026, SCHEMA_65, RELEASE_59):
+        return 'FORWARD_65'
     # This exception is one-way and restricted to the reviewed, running release.
     require((active['schema'], schema, active['digest']) == (V025, V026, V025_RELEASE),
             'SCHEMA_CHANGED')
@@ -111,6 +114,47 @@ ROLLBACK;
     require(result.returncode == 0 and result.stdout.strip() == b't', 'TRIP_SCHEMA_DRIFT')
 
 
+# check_schema verifies every applied checksum first. Check target object collisions
+# and the Finance key that the forward migration replaces, using the service owners.
+FORWARD_CHECKS = {
+    'trip': (26, """to_regclass('public.trip_destination_drafts') IS NULL
+        AND to_regclass('public.trip_members') IS NOT NULL"""),
+    'travel': (10, """to_regclass('public.provider_configs') IS NOT NULL
+        AND NOT EXISTS (SELECT FROM unnest(ARRAY['poi_curation_releases','poi_entities',
+          'poi_entity_members','poi_curation','poi_hours','admin_audit_logs']) AS t(name)
+          WHERE to_regclass('public.' || name) IS NOT NULL)"""),
+    'automation': (11, """to_regclass('public.provider_configs') IS NULL
+        AND to_regclass('public.admin_audit_logs') IS NULL"""),
+    'finance': (9, """EXISTS (SELECT FROM pg_constraint
+        WHERE conrelid='public.contributions'::regclass AND conname='uq_contributions_2'
+          AND contype='u' AND convalidated
+          AND pg_get_constraintdef(oid)='UNIQUE (request_id, member_user_id)')
+        AND NOT EXISTS (SELECT FROM pg_attribute WHERE NOT attisdropped AND
+          ((attrelid='public.contributions'::regclass AND attname='replaces_contribution_id')
+          OR (attrelid='public.fund_expenses'::regclass AND attname='advanced_by_user_id')))"""),
+}
+
+
+def forward_query(service):
+    count, predicate = FORWARD_CHECKS[service]
+    return f"""BEGIN TRANSACTION READ ONLY;
+SET LOCAL statement_timeout = '3s';
+SELECT current_database() = '{service}_db' AND current_user = '{service}_app'
+    AND (SELECT count(*) = {count} AND max(version) = 'V{count:03d}' FROM public.schema_migrations)
+    AND ({predicate});
+ROLLBACK;
+""".encode()
+
+
+def check_forward():
+    for service in FORWARD_CHECKS:
+        result = subprocess.run(['/usr/bin/docker', 'exec', '-i', 'wolfari-production-postgres-1',
+                                 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', service + '_app',
+                                 '-d', service + '_db'], input=forward_query(service),
+                                capture_output=True, timeout=10, env={'PATH': '/usr/bin:/bin'})
+        require(result.returncode == 0 and result.stdout.strip() == b't', 'FORWARD_SCHEMA_DRIFT')
+
+
 def approvals(operation, digest, session, migration=None):
     primary = CONTROL / 'approved'
     secondary = CONTROL / 'migrations'
@@ -125,7 +169,8 @@ def approvals(operation, digest, session, migration=None):
         require(operation == 'open', 'CURRENT_CHANGED')
         marker(primary, 'open', digest, session)
         return
-    require(operation == 'open-v026' and migration == 'TRIP_V026', 'MIGRATION_CONFIRMATION_REQUIRED')
+    require((operation, migration) in (('open-v026', 'TRIP_V026'), ('open-65', 'FORWARD_65')),
+            'MIGRATION_CONFIRMATION_REQUIRED')
     marker(secondary, 'open', digest, session)
     try:
         marker(primary, 'open', digest, session)
@@ -189,7 +234,8 @@ def check_services():
 
 
 def main(operation, be, web, digest, schema, session, expected, installer):
-    require(os.geteuid() == 0 and operation in ('plan', 'open', 'open-v026', 'close', 'audit')
+    import fcntl
+    require(os.geteuid() == 0 and operation in ('plan', 'open', 'open-v026', 'open-65', 'close', 'audit')
             and all(re.fullmatch('[a-f0-9]{40}', s) for s in (be, web)), 'INVALID_REQUEST')
     for path in [Path('/etc'), CONTROL, CONTROL / 'approved', CONTROL / 'migrations',
                  Path('/srv'), BASE, BASE / 'bin', BASE / 'releases']:
@@ -230,8 +276,11 @@ def main(operation, be, web, digest, schema, session, expected, installer):
     trusted(current / 'Wolfari-backend', True)
     active['config'] = check_configuration(current)
     check_schema(current)
-    if active['migration']:
+    if active['migration'] == 'TRIP_V026':
         check_trip_v025()
+    elif active['migration'] == 'FORWARD_65':
+        require(active['config'] == {'unknown': 0, 'deprecated': 0}, 'CONFIG_AUDIT_BLOCKED')
+        check_forward()
     active['services'] = check_services()
     approvals(operation, digest, session, active['migration'])
     return active
