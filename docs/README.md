@@ -30,6 +30,7 @@ Phụ lục sau baseline: [Demo 1 v1.0](architecture/demo-1-addendum-v1.0.md), [
 ### Identity, Trip và Planning
 
 - [Identity](architecture/identity-phase1.md).
+- [Web quản trị](architecture/admin-console.md): quyền Admin, khóa tài khoản, nhật ký; [OpenAPI](api/admin.openapi.json).
 - [Trip core](architecture/trip-core.md), [Plan access control](architecture/trip-plan-access-control.md) và [hướng dẫn tích hợp Planning](architecture/trip-plan-access-control-handoff.md).
 - [Invitations và vận hành email](architecture/trip-invitations.md).
 - [Dress code writes](architecture/trip-dress-codes.md): API050–053 từ main; không đồng nghĩa Web đã có UI ghi.

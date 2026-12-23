@@ -1,3 +1,6 @@
+import { runAdminOperationTests } from './admin-operations-integration.mjs';
+import { runAdminProviderTests } from './admin-providers-integration.mjs';
+import { runAdminTripTests } from './admin-trips-integration.mjs';
 import { runMobileCompletion } from './mobile-completion-integration.mjs';
 import { runDresscodeWorkflowScenarios } from './dresscode-workflow-integration.mjs';
 import { runFinanceHistoryTests } from './finance-history-integration.mjs';
@@ -510,6 +513,7 @@ async function main() {
     WEB_ORIGIN: `http://127.0.0.1:${ports.gateway}`,
     // Suites register many accounts from one loopback IP (5 sign-ups/hour at multiplier 1).
     GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER: '20',
+    GATEWAY_ADMIN_ENABLED: String(allFinance),
   });
   assert.equal((await fetch(`http://127.0.0.1:${ports.gateway}/health/ready`)).status, 200);
   pass('Gateway, Identity and Trip are ready');
@@ -837,7 +841,25 @@ async function main() {
       },
     });
     result.forbidden.push(...ledger.forbidden);
-    if (allFinance) result.forbidden.push(...(await history()).forbidden);
+    if (allFinance) {
+      result.forbidden.push(...(await history()).forbidden);
+      const signedIn = async (name, role) => {
+        const user = await account(name, role);
+        const origin = `http://127.0.0.1:${ports.gateway}`;
+        return { id: user.id, name, headers: { ...bearer(user), origin } };
+      };
+      const admin = {
+        request,
+        query,
+        admin: await signedIn('Admin Operator', 'ADMIN'),
+        member: await signedIn('Admin Case Member'),
+        pass,
+      };
+      const { trip } = await runAdminTripTests(admin);
+      const automation = children.some((child) => child.appName === 'automation-service');
+      await runAdminOperationTests({ ...admin, trip, automation });
+      await runAdminProviderTests(admin);
+    }
     for (const child of children)
       for (const value of [
         ...result.forbidden,

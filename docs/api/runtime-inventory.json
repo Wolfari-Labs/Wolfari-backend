@@ -3,6 +3,101 @@
   "scope": "Reviewed OpenAPI inventory and Gateway routing-source fingerprints; executable Plan/Fund coverage in demo1-openapi.test.ts. Not proof that all target SRS APIs exist.",
   "operations": [
     {
+      "method": "GET",
+      "path": "/api/v1/admin/overview",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/users",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/users/{id}",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{id}/lock",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{id}/unlock",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{id}/revoke-sessions",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/users/{id}/impact",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/trips",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/trips/{id}",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/trips/{id}/support-view",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/health",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/events",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/events/{id}/replay",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/operations",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/operations/{id}/retry",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/providers",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/configs/{id}/{id}",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit-logs",
+      "document": "admin.openapi.json"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/trips/{id}/dresscode/clothing-notices/preview",
       "document": "dresscode.openapi.json"
@@ -1044,6 +1139,7 @@
     }
   ],
   "sources": {
+    "admin-proxy.ts": "0451083e931c325c96d352b149058091237ed9f070a4f722b1b641357d1b9a42",
     "bank-directory-http.ts": "434cdaa8647b4cdc8eec07926bbd4d7d189a9b8931f8c9653df2dd9a57e1b75e",
     "bank-webhook-http.ts": "c18c1d9534454c9a63b28e98a8d57050ed36a101cf9eb858c0899d0ab5968b14",
     "closure-http.ts": "6a2ad47bb7cf4c148a488e0329a368727ae6963a2bfb0337a4e6c931a4f236f2",
@@ -1058,7 +1154,7 @@
     "finance-view-http.ts": "fb297506b8eaa19cfa40c2ebf60621277d2fa465aa52a70ca19106dc60d73e24",
     "financial-note-http.ts": "6e6bf2861cdecae8241d98a16b44d3e06300bf0fa57dd1857b8aabff6f2d2a9e",
     "handover-http.ts": "00431d6965eaba03ce5ec16468219005b5ce91da7faf937eb2f70be9076707c9",
-    "identity-proxy.ts": "f84874165669fc5af4af5ef06c374d508a73dae0de4d574fd4fb35b3f46fe563",
+    "identity-proxy.ts": "67998bb264cb681e63c3d76df3d37c663917ff34ac3b22ff610d6bb92350f938",
     "invitation-proxy.ts": "6980f2fe9773636e273ad1eb8e3057dfe2d3da37a1ee89a9aff9085cb58ed6e0",
     "membership-proxy.ts": "a90be33028fd9ecf165c96b09bf7651910a6d24dca2674d0691de2d536ddfaf1",
     "notification-proxy.ts": "13689ffa1d3d730b2bd047c6c786040747794c579d605617dfbabb55d8be8aef",

@@ -33,6 +33,7 @@ import {
   type CatalogResult,
 } from './poi-catalog';
 import { entityHeroImages, heroImages } from './poi-media';
+import { allowedDailyCalls } from './provider-settings';
 import { dssSearchRegions, scopeExternalPlaces } from './dss-search';
 import { loadConfiguredDssBoundary } from './dss-catalog-boundary';
 
@@ -521,14 +522,15 @@ export class PlacesService {
       const apiKey = this.config.get<string>('GEOAPIFY_API_KEY');
       if (!apiKey || (this.config.get<string>('PLACE_SELECTION_SECRET')?.length ?? 0) < 32)
         throw new Error('PROVIDER_NOT_CONFIGURED');
+      const limit = await allowedDailyCalls(this.database, 'GEOAPIFY');
       // Atomic persistent daily + 2/s limiter. A restart does not reset the quota.
       const permit = await this.database
         .query(`INSERT INTO provider_usage(provider,usage_day,calls,last_call_at)
         VALUES('GEOAPIFY',(now() AT TIME ZONE 'UTC')::date,1,clock_timestamp()) ON CONFLICT(provider) DO UPDATE
         SET calls=CASE WHEN provider_usage.usage_day=EXCLUDED.usage_day THEN provider_usage.calls+1 ELSE 1 END,
         usage_day=EXCLUDED.usage_day,last_call_at=EXCLUDED.last_call_at
-        WHERE (provider_usage.usage_day<>EXCLUDED.usage_day OR provider_usage.calls<1000)
-          AND provider_usage.last_call_at<=clock_timestamp()-interval '500 milliseconds' RETURNING calls`);
+        WHERE (provider_usage.usage_day<>EXCLUDED.usage_day OR provider_usage.calls<$1)
+          AND provider_usage.last_call_at<=clock_timestamp()-interval '500 milliseconds' RETURNING calls`, [limit]);
       signal.throwIfAborted();
       if (!permit.rowCount) throw new Error('PROVIDER_RATE_LIMITED');
       const url = new URL(

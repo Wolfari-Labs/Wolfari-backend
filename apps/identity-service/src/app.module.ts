@@ -6,14 +6,16 @@ import { IdentityService } from './identity.service';
 import { NotificationEligibilityService } from './notification-eligibility.service';
 import { IdentityController } from './identity.controller';
 import { IdentityGrpcController } from './identity.grpc';
+import { AdminController } from './admin.controller';
+import { AdminService } from './admin.service';
 import { AvatarService } from './avatar.service';
 import { IdentityDependenciesController, OutboxService } from './outbox.service';
 import { createGoogleOAuth, GOOGLE_OAUTH } from './google-oauth';
 
 @Module({
   imports: [InfrastructureModule.forApp('identity-service'), DatabaseModule.forService('identity')],
-  controllers: [IdentityController, IdentityGrpcController, IdentityDependenciesController],
-  providers: [IdentityService, AvatarService, OutboxService, NotificationEligibilityService, {
+  controllers: [IdentityController, AdminController, IdentityGrpcController, IdentityDependenciesController],
+  providers: [IdentityService, AdminService, AvatarService, OutboxService, NotificationEligibilityService, {
     provide: GOOGLE_OAUTH,
     inject: [ConfigService],
     useFactory: (config: ConfigService) => createGoogleOAuth(Object.fromEntries([

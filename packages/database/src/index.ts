@@ -19,9 +19,9 @@ export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | '
 export const requiredMigrationCounts = {
   identity: 3,
   trip: 27,
-  travel: 12,
+  travel: 13,
   finance: 10,
-  automation: 11,
+  automation: 12,
 } as const satisfies Record<DatabaseServiceName, number>;
 const DATABASE_OPTIONS = Symbol('DATABASE_OPTIONS');
 const DATABASE_NAME = Symbol('DATABASE_NAME');
@@ -194,6 +194,12 @@ class ReadinessController {
     if (result.status !== 'ok') throw new ServiceUnavailableException(result);
     return result;
   }
+}
+
+/** One-connection access for server-side commands that run outside a Nest application. */
+export function openDatabase(values: Record<string, unknown>, service: DatabaseServiceName) {
+  const options = { ...databaseConfig(values, service), max: 1 };
+  return new DatabaseProvider(new Pool(options), options, service);
 }
 
 @Module({})

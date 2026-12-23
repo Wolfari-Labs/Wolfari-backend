@@ -1,3 +1,10 @@
+/** One switch for whichever flight price source is configured. */
+export const FLIGHT_PRICE_RULE = {
+  provider: 'FLIGHT_PRICE',
+  module: 'PRICE',
+  maxDailyLimit: null,
+} as const;
+
 type PriceConfig = { get(key: string): string | undefined };
 
 export function configuredFlightProvider(config: PriceConfig): string | undefined {

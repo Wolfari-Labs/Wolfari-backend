@@ -5,7 +5,7 @@ info:
   description: >-
     Gateway REST contract for email and Google authentication, account linking, profile,
     sessions and private avatar. Identity owns the data. Email change, deletion,
-    unlinking and admin account controls remain outside this implementation.
+    unlinking remain outside this implementation. Admin controls are in admin.openapi.json.
 servers:
   - url: http://127.0.0.1:3000/api/v1
     description: Local only; production requires HTTPS and Secure cookies.

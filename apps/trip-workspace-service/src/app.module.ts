@@ -18,6 +18,8 @@ import { LifecycleService } from './operations/lifecycle.service';
 import { FinanceOperationService } from './operations/finance-operation.service';
 import { PlanGrpcHandlers } from './planning/plan.grpc';
 import { DressCodeService } from './planning/dress-code.service';
+import { TripAdminController } from './admin.controller';
+import { TripAdminService } from './admin.service';
 import { Module } from '@nestjs/common';
 import { DressCodeImageService } from './planning/dress-code-image.service';
 import { TripCoverService } from './trip-cover.service';
@@ -36,8 +38,9 @@ import { TripOutboxService, TripDependenciesController } from './trip-outbox.ser
     InfrastructureModule.forApp('trip-workspace-service'),
     DatabaseModule.forService('trip'),
   ],
-  controllers: [TripGrpcController, TripDependenciesController],
+  controllers: [TripGrpcController, TripDependenciesController, TripAdminController],
   providers: [
+    TripAdminService,
     DresscodeService,
     DresscodeGrpcHandlers,
     DresscodeNotificationContextService,

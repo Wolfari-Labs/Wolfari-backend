@@ -489,7 +489,7 @@ async function main() {
   }
   pass('cài mới và chạy lại cả 5 migration');
   stage = 'schema-and-constraints';
-  const counts = [8, 38, 26, 20, 16];
+  const counts = [8, 38, 27, 20, 18];
   let fks = 0;
   for (const [index, service] of services.entries())
     await db(service, async (client) => {
@@ -509,7 +509,7 @@ async function main() {
       );
     });
   assert.equal(fks, 108);
-  pass('103 bảng mô hình + 5 lịch sử, 108 FK');
+  pass('106 bảng mô hình + 5 lịch sử, 108 FK');
   await db('finance', async (client) => {
     await client.query(
       await readFile(

@@ -4,6 +4,27 @@ export { CorrelationMiddleware, currentCorrelationId, normalizeCorrelationId } f
 export { validateAppEnvironment } from './environment';
 export { InfrastructureModule, type AppName } from './infrastructure.module';
 export { StructuredLogger } from './structured-logger';
+export {
+  ADMIN_EVENT_REPLAYED,
+  ADMIN_OPERATION_RETRIED,
+  ADMIN_SUPPORT_VIEWED,
+  AdminError,
+  AdminErrors,
+  AdminOperator,
+  adminData,
+  adminFields,
+  adminGuard,
+  adminId,
+  adminInstant,
+  adminOperator,
+  adminPage,
+  adminPageOf,
+  adminReason,
+  foldedPattern,
+  foldedSql,
+} from './admin-internal';
+export { AdminProviders, providerSetting, type ProviderRule } from './admin-providers';
+export { adminErrorCode, AdminOutbox, type AdminEvent } from './admin-outbox';
 export { isCalendarDate } from './calendar-date';
 export {
   dayAnchors,

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { providerSetting } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,10 +15,13 @@ import {
   type PriceProviderResult,
 } from './price-watch-worker.domain';
 import type { NormalizedPriceQuery } from './price-watch.domain';
+import { FLIGHT_PRICE_RULE } from './price-watch-settings';
 import { fetchSearchApiFare } from './searchapi.provider';
 export const FLIGHT_PRICE_PROVIDER = 'FLIGHT_PRICE_PROVIDER';
 export interface FlightPriceProvider {
   fetch(request: PriceProviderRequest): Promise<PriceProviderResult>;
+  /** False while an operator has switched price checks off. */
+  enabled?(): Promise<boolean>;
 }
 
 /**
@@ -125,10 +129,15 @@ export class ConfiguredFlightPriceProvider implements FlightPriceProvider {
     private readonly database: DatabaseProvider,
     private readonly mock: MockFlightPriceProvider,
   ) {}
+  async enabled() {
+    return (await providerSetting(this.database, FLIGHT_PRICE_RULE)).enabled;
+  }
   async fetch(request: PriceProviderRequest): Promise<PriceProviderResult> {
     const provider = configuredFlightProvider(this.config);
     if (request.query.provider !== provider)
       throw new PriceProviderFailure('PROVIDER_NOT_SUPPORTED', false);
+    // Switched off after this check was claimed: it runs again later.
+    if (!(await this.enabled())) throw new PriceProviderFailure('PROVIDER_DISABLED', true);
     if (provider === 'MOCK_FLIGHT') {
       if (this.config.get<string>('NODE_ENV') === 'production')
         throw new PriceProviderFailure('PROVIDER_NOT_SUPPORTED', false);

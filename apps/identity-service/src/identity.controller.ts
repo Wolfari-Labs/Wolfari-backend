@@ -5,9 +5,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IdentityError, IdentityService } from './identity.service';
 import { AvatarService } from './avatar.service';
 
-function data(value: unknown) { return { data: value, meta: { correlation_id: currentCorrelationId() } }; }
+export function data(value: unknown) { return { data: value, meta: { correlation_id: currentCorrelationId() } }; }
 function accepted() { return data({ message_code: 'REQUEST_ACCEPTED', correlation_id: currentCorrelationId() }); }
-function strict(input: unknown, allowed: string[]): Record<string, unknown> {
+export function strict(input: unknown, allowed: string[]): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowed.includes(key))) throw new IdentityError('VALIDATION_FAILED', 400);
   return input as Record<string, unknown>;
 }
@@ -20,7 +20,7 @@ export function oneOf(input: unknown, shapes: string[][]): Record<string, unknow
 }
 
 @Catch()
-class SafeErrors implements ExceptionFilter {
+export class SafeErrors implements ExceptionFilter {
   catch(error: unknown, host: import('@nestjs/common').ArgumentsHost) {
     const response = host.switchToHttp().getResponse<ServerResponse>();
     const known = error instanceof IdentityError;

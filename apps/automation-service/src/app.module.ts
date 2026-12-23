@@ -1,6 +1,7 @@
 import { DeliveryContextClient } from './delivery/delivery-context.client';
 import { ReminderService } from './delivery/reminder.service';
 import { PushDeliveryService } from './delivery/push-delivery.service';
+import { AutomationAdminController, AutomationAdminService } from './admin.controller';
 import { Module } from '@nestjs/common';
 import { InfrastructureModule } from '@wolfari/common';
 import { DatabaseModule } from '@wolfari/database';
@@ -45,8 +46,10 @@ import { DresscodeNotificationService } from './dresscode-notification/dresscode
     AccountEmailDependenciesController,
     InvitationDependenciesController,
     PriceWatchGrpcController,
+    AutomationAdminController,
   ],
   providers: [
+    AutomationAdminService,
     DresscodeNotificationClient,
     DresscodeNotificationConsumer,
     DresscodeNotificationRepository,

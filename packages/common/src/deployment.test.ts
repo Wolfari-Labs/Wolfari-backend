@@ -125,6 +125,20 @@ describe('single host deployment boundary', () => {
         validateDeploymentEnvironment({ ...base, WEB_ORIGIN: origin }, 'export-worker'),
       ).toThrow();
   });
+  it('accepts no console origin or a separate public one', () => {
+    const check = (ADMIN_WEB_ORIGIN: string) => () =>
+      validateDeploymentEnvironment(
+        { ...base, WEB_ORIGIN: 'https://wolfari.example.com', ADMIN_WEB_ORIGIN },
+        'export-worker',
+      );
+    for (const origin of ['', 'https://admin.example.com']) expect(check(origin)).not.toThrow();
+    for (const origin of [
+      'http://admin.example.com',
+      'https://admin.example.com/',
+      'https://wolfari.example.com',
+    ])
+      expect(check(origin)).toThrow('ADMIN_WEB_ORIGIN');
+  });
   it('preserves development and test defaults', () => {
     expect(() =>
       validateDeploymentEnvironment({ NODE_ENV: 'test' }, 'identity-service'),
