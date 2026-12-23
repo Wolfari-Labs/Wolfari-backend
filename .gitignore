@@ -18,3 +18,7 @@ docs/agents
 
 # Local README captures, drafts and QA previews
 /.readme-work/
+
+# Python bytecode from the release tooling
+__pycache__/
+*.pyc
