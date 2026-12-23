@@ -8,7 +8,7 @@ Kiểm thử biên gồm 7/8/128/129 ký tự ASCII và Unicode; integration dù
 
 ## Phạm vi và quyết định
 
-Identity hiện thực email auth và Google OAuth cho FR-ID01/FR-ID02 trên schema hiện có. Phạm vi nền được đồng bộ vào bộ SRS v2.3, DDL/API/Event v1.1 và ERD v1.2 chính thức; xem [danh mục tài liệu](../README.md). Đổi email, xóa tài khoản, unlink Google, khóa/mở khóa bởi Admin và Google Sign-In native trên mobile chưa thuộc phạm vi này. Web-new đã có callback và thao tác liên kết trong Hồ sơ. Không sửa V001 hay bổ sung migration cho OAuth.
+Identity hiện thực email auth và Google OAuth cho FR-ID01/FR-ID02 trên schema hiện có. Phạm vi nền được đồng bộ vào bộ SRS v2.3, DDL/API/Event v1.1 và ERD v1.2 chính thức; xem [danh mục tài liệu](../README.md). Khóa/mở khóa bởi Admin được bổ sung sau, xem [Web quản trị](admin-console.md). Đổi email, xóa tài khoản, unlink Google và Google Sign-In native trên mobile chưa thuộc phạm vi này. Web-new đã có callback và thao tác liên kết trong Hồ sơ. Không sửa V001 hay bổ sung migration cho OAuth.
 
 Google bổ sung API003 `POST /auth/google`, API170 `POST /auth/reauthenticate` và API169 `POST /me/oauth/google`. Mã Google được đổi qua adapter trước khi mở transaction; xác minh ID token, email đã xác minh và định danh `sub`. Email trùng với tài khoản chưa liên kết trả `409 STATE_CONFLICT`, `details.reason=GOOGLE_LINK_REQUIRED`; người dùng phải đăng nhập tài khoản cũ, xác thực lại rồi chủ động liên kết. Sau liên kết, email/password và Google truy cập cùng `user_id`. Tài khoản chỉ có Google có thể tạo mật khẩu qua flow quên mật khẩu. Gate đăng ký áp dụng cho user Google mới; user đã liên kết tiếp tục đăng nhập theo trạng thái tài khoản.
 

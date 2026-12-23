@@ -196,6 +196,12 @@ class ReadinessController {
   }
 }
 
+/** One-connection access for server-side commands that run outside a Nest application. */
+export function openDatabase(values: Record<string, unknown>, service: DatabaseServiceName) {
+  const options = { ...databaseConfig(values, service), max: 1 };
+  return new DatabaseProvider(new Pool(options), options, service);
+}
+
 @Module({})
 export class DatabaseModule {
   static forService(service: DatabaseServiceName): DynamicModule {

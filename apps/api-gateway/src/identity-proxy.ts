@@ -48,7 +48,7 @@ function error(response: ServerResponse, status: number, code: string) {
   );
 }
 
-class Limit {
+export class Limit {
   private readonly entries = new Map<string, { count: number; until: number }>();
   private nextSweep = 0;
   check(key: string, count: number, windowMs: number): boolean {
