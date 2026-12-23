@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { DatabaseProvider } from '@wolfari/database';
 import { TravelV1 } from '@wolfari/contracts/grpc';
 import { createHash } from 'node:crypto';
+import { allowedDailyCalls } from './provider-settings';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /** Rough Vietnam bounding box (mainland + near-shore islands covered by the OSRM extract). */
@@ -191,6 +192,7 @@ export class RouteService {
       url.searchParams.set('overview', 'full');
       url.searchParams.set('geometries', 'geojson');
       await publicSlot(url.hostname);
+      await allowedDailyCalls(this.database, 'OSRM');
       const response = await fetch(url, {
         headers: {
           'User-Agent': this.config.get<string>('OSRM_USER_AGENT')?.trim() || DEFAULT_USER_AGENT,

@@ -1,4 +1,5 @@
 import { runAdminOperationTests } from './admin-operations-integration.mjs';
+import { runAdminProviderTests } from './admin-providers-integration.mjs';
 import { runAdminTripTests } from './admin-trips-integration.mjs';
 import { runMobileCompletion } from './mobile-completion-integration.mjs';
 import { runDresscodeWorkflowScenarios } from './dresscode-workflow-integration.mjs';
@@ -856,6 +857,7 @@ async function main() {
       const { trip } = await runAdminTripTests(admin);
       const automation = children.some((child) => child.appName === 'automation-service');
       await runAdminOperationTests({ ...admin, trip, automation });
+      await runAdminProviderTests(admin);
     }
     for (const child of children)
       for (const value of [

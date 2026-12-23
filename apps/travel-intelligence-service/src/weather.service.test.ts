@@ -172,6 +172,32 @@ describe('WeatherService', () => {
       warnings: ['PROVIDER_UNAVAILABLE'],
     });
   });
+  it('uses the operator’s switch and lower limit on the next call, and only then', async () => {
+    const fetch = ok(body);
+    vi.stubGlobal('fetch', fetch);
+    const { db, svc } = service();
+    const settings: Array<Record<string, unknown> | undefined> = [
+      { enabled: false, config: {} },
+      { enabled: true, config: { daily_limit: 50 } },
+      { enabled: true, config: { daily_limit: 9001 } },
+      undefined,
+    ];
+    const plain = db.query.getMockImplementation()!;
+    db.query.mockImplementation(async (sql: string) =>
+      sql.includes('provider_configs')
+        ? { rows: [settings.shift()].filter(Boolean) as never }
+        : plain(sql),
+    );
+    const ask = () => svc.weather({ coordinate: daNang, date: '2026-11-25' }, now);
+    expect((await ask()).meta?.warnings).toEqual(['PROVIDER_DISABLED']);
+    expect(fetch).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i++) await ask();
+    expect(fetch).toHaveBeenCalledTimes(3);
+    const limits = db.query.mock.calls
+      .filter(([sql]) => sql.includes('INTO provider_usage'))
+      .map((call) => (call as unknown as [string, number[]])[1][0]);
+    expect(limits).toEqual([50, 9000, 9000]);
+  });
   it('stops calling once the daily quota is used', async () => {
     const fetch = ok(body);
     vi.stubGlobal('fetch', fetch);
@@ -288,7 +314,7 @@ describe('past days (Open-Meteo archive)', () => {
     vi.stubGlobal('fetch', ok(body));
     await svc.weather({ coordinate: daNang, date: '2026-11-25' }, now);
     const keys = db.query.mock.calls
-      .filter(([sql]) => String(sql).startsWith('SELECT'))
+      .filter(([sql]) => String(sql).includes('FROM provider_cache'))
       .map((call) => (call as unknown as [string, string[]])[1][0]);
     expect(new Set(keys).size).toBe(2);
   });

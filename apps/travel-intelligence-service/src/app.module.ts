@@ -1,4 +1,5 @@
 import { DssController } from './dss/dss.grpc';
+import { TravelAdminController, TravelAdminService } from './admin.controller';
 import { DssService } from './dss/dss.service';
 import { Module } from '@nestjs/common';
 import { DresscodeRankingService } from './dresscode/dresscode-ranking.service';
@@ -34,8 +35,10 @@ import { ClothingNoticesWeatherAdapter } from './clothing-notices/weather.adapte
     RecommendationController,
     DssController,
     PoiImageController,
+    TravelAdminController,
   ],
   providers: [
+    TravelAdminService,
     PlacesService,
     RouteService,
     WeatherService,

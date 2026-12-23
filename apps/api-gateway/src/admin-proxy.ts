@@ -12,12 +12,16 @@ import { fail, json, requestBody, RequestError, type SessionValidator } from './
 const PREFIX = '/api/v1/admin';
 const id = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const routes: Array<[string, RegExp]> = [
-  ['GET', /^\/api\/v1\/admin\/(overview|users|trips|audit-logs|health|events|operations|jobs)$/],
+  [
+    'GET',
+    /^\/api\/v1\/admin\/(overview|users|trips|audit-logs|health|events|operations|jobs|providers)$/,
+  ],
   ['GET', new RegExp(`^/api/v1/admin/(users|trips)/${id}$`, 'i')],
   ['GET', new RegExp(`^/api/v1/admin/users/${id}/impact$`, 'i')],
   ['POST', new RegExp(`^/api/v1/admin/trips/${id}/support-view$`, 'i')],
   ['POST', new RegExp(`^/api/v1/admin/events/${id}/replay$`, 'i')],
   ['POST', new RegExp(`^/api/v1/admin/operations/${id}/retry$`, 'i')],
+  ['PUT', /^\/api\/v1\/admin\/configs\/(travel|automation)\/[A-Z]{1,30}$/],
   ['POST', new RegExp(`^/api/v1/admin/users/${id}/(lock|unlock|revoke-sessions)$`, 'i')],
 ];
 const services = {
@@ -29,10 +33,13 @@ const services = {
 } as const;
 
 type Request = IncomingMessage & { originalUrl?: string };
-type Service = 'identity' | 'trip' | 'finance' | 'automation';
-/** The services that publish events and keep their own admin log. */
-const isLogged = (value: unknown): value is Service =>
+type Service = keyof typeof services;
+/** The services that publish events. */
+const hasEvents = (value: unknown): value is Service =>
   value === 'identity' || value === 'trip' || value === 'finance';
+/** Every service keeps its own admin log. */
+const isService = (value: unknown): value is Service =>
+  typeof value === 'string' && Object.hasOwn(services, value);
 type Data = Record<string, unknown>;
 interface Answer {
   status: number;
@@ -72,6 +79,11 @@ export class AdminProxy {
     finance: {
       url: process.env.FINANCE_HTTP_URL ?? '',
       secret: process.env.GATEWAY_FINANCE_SECRET ?? '',
+      path: '/internal/admin',
+    },
+    travel: {
+      url: process.env.TRAVEL_HTTP_URL ?? '',
+      secret: process.env.GATEWAY_TRAVEL_SECRET ?? '',
       path: '/internal/admin',
     },
     automation: {
@@ -209,8 +221,9 @@ export class AdminProxy {
       const services = query.getAll('service');
       query.delete('service');
       const service = services[0] ?? 'identity';
-      if (services.length > 1 || !isLogged(service)) return this.invalid(operator);
-      const answer = await call(service, path + (query.size ? `?${query}` : ''));
+      const known = path === '/events' ? hasEvents(service) : isService(service);
+      if (services.length > 1 || !known) return this.invalid(operator);
+      const answer = await call(service as Service, path + (query.size ? `?${query}` : ''));
       return service === 'identity' ? answer : this.withNames(answer, operator);
     }
     if (path.endsWith('/support-view')) {
@@ -228,8 +241,25 @@ export class AdminProxy {
     }
     if (path.endsWith('/replay')) {
       const { service, ...rest } = body ?? {};
-      if (!isLogged(service)) return this.invalid(operator);
+      if (!hasEvents(service)) return this.invalid(operator);
       return this.call(service, method, path, rest, operator);
+    }
+    if (path === '/providers') {
+      const [travel, automation] = await Promise.all([
+        this.optional(call('travel')),
+        this.optional(call('automation')),
+      ]);
+      return {
+        status: 200,
+        body: {
+          data: { travel: travel?.items ?? null, automation: automation?.items ?? null },
+          meta: { correlation_id: operator.correlationId },
+        } as Answer['body'],
+      };
+    }
+    if (path.startsWith('/configs/')) {
+      const [, , service, module] = path.split('/');
+      return call(service as Service, `/configs/${module}`);
     }
     if (path === '/jobs') return call('automation', path + search);
     if (path === '/operations') return this.withNames(await call('trip', path + search), operator);
@@ -254,7 +284,7 @@ export class AdminProxy {
   private async health(operator: Operator): Promise<Answer> {
     const queue = (service: Service) =>
       this.optional(this.call(service, 'GET', '/queue', undefined, operator));
-    const [states, identity, trip, finance, jobs] = await Promise.all([
+    const [states, identity, trip, finance, automation] = await Promise.all([
       this.serviceStates(),
       queue('identity'),
       queue('trip'),
@@ -273,7 +303,8 @@ export class AdminProxy {
             finance: finance?.events ?? null,
           },
           operations: trip?.operations ?? null,
-          jobs,
+          jobs: automation?.jobs ?? null,
+          dead_letters: automation?.dead_letters ?? null,
         },
         meta: { correlation_id: operator.correlationId },
       } as Answer['body'],

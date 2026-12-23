@@ -1,4 +1,24 @@
 erDiagram
+  provider_configs {
+    varchar_50_ provider PK
+    varchar_30_ module PK
+    boolean enabled
+    jsonb config
+    uuid updated_by_user_id
+    timestamptz updated_at
+    integer version
+  }
+  admin_audit_logs {
+    uuid id PK
+    uuid actor_user_id
+    varchar_80_ action
+    varchar_50_ target_type
+    varchar_100_ target_id
+    text reason
+    uuid correlation_id
+    jsonb metadata
+    timestamptz occurred_at
+  }
   device_tokens {
     uuid id PK
     uuid user_id

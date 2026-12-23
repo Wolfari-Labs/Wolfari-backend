@@ -66,6 +66,8 @@ export class PriceWatchWorkerService implements OnApplicationBootstrap, OnApplic
   }
 
   async runCycle(now = new Date()): Promise<void> {
+    // Nothing is scheduled while switched off, so switching on again starts with the current slot.
+    if ((await this.provider.enabled?.()) === false) return;
     await this.repository.scheduleDue(now, this.batchSize);
     await this.repository.failExhaustedLeases(this.batchSize);
     for (let count = 0; count < this.batchSize; count++) {

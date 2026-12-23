@@ -1,4 +1,15 @@
-import { Controller, Get, Injectable, Query, UseFilters, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Injectable,
+  Param,
+  Put,
+  Query,
+  UseFilters,
+  UseGuards,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   adminData,
   AdminError,
@@ -8,9 +19,25 @@ import {
   adminGuard,
   adminPage,
   adminPageOf,
+  AdminOperator,
+  AdminProviders,
 } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
+import { connect } from 'amqplib';
+import {
+  configuredFlightProvider,
+  FLIGHT_PRICE_RULE,
+  liveFlightProviderReady,
+} from './price-watch/price-watch-settings';
 
+/** Every consumer of this service parks what it gave up on in `<queue>.dlq`. */
+export const DEAD_LETTERS = {
+  ACCOUNT_EMAIL: 'wolfari.automation.account-email.v1.dlq',
+  INVITATION: 'wolfari.automation.invitations.v1.dlq',
+  PRICE_WATCH: 'wolfari.automation.price-watch.v1.dlq',
+  DRESSCODE: 'wolfari.automation.dresscode-notifications.v1.dlq',
+  FINANCE: 'wolfari.automation.finance-notifications.v1.dlq',
+};
 const KINDS = ['EMAIL', 'PUSH', 'REMINDER', 'PRICE'];
 /**
  * One shape for the three job tables. RETRYING: failed at least once and will run again.
@@ -36,7 +63,63 @@ const JOBS = `(
 
 @Injectable()
 export class AutomationAdminService {
-  constructor(private readonly db: DatabaseProvider) {}
+  readonly settings: AdminProviders;
+  constructor(
+    private readonly db: DatabaseProvider,
+    private readonly config: ConfigService,
+  ) {
+    this.settings = new AdminProviders(db, [FLIGHT_PRICE_RULE]);
+  }
+
+  /** Message counts only, nothing is consumed. Null: the broker did not answer. */
+  async deadLetters(): Promise<Record<string, number | null> | null> {
+    const url = this.config.get<string>('RABBITMQ_URL');
+    const connection = url && (await connect(url, { timeout: 2000 }).catch(() => null));
+    if (!connection) return null;
+    connection.on('error', () => {});
+    try {
+      return Object.fromEntries(
+        await Promise.all(
+          Object.entries(DEAD_LETTERS).map(async ([name, queue]) => {
+            // A missing queue closes its channel, so each count has its own.
+            const channel = await connection.createChannel();
+            channel.on('error', () => {});
+            const count = await channel.checkQueue(queue).then(
+              (found) => found.messageCount,
+              () => null,
+            );
+            return [name, count] as const;
+          }),
+        ),
+      );
+    } catch {
+      return null;
+    } finally {
+      await connection.close().catch(() => {});
+    }
+  }
+
+  async providers() {
+    const [settings, attempts] = await Promise.all([
+      this.settings.list(),
+      this.db.query<{ calls: number; last_call: Date | null; last_success: Date | null }>(
+        `SELECT count(*) FILTER(WHERE started_at>=date_trunc('day',now(),'UTC'))::int AS calls,
+          max(started_at) AS last_call,
+          max(completed_at) FILTER(WHERE status IN ('SUCCEEDED','NO_RESULT')) AS last_success
+         FROM price_query_attempts`,
+      ),
+    ]);
+    const source = configuredFlightProvider(this.config);
+    const used = attempts.rows[0];
+    return settings.map((row) => ({
+      ...row,
+      source: source ?? null,
+      configured: source === 'MOCK_FLIGHT' || liveFlightProviderReady(this.config, source),
+      calls_today: used?.calls ?? 0,
+      last_call_at: used?.last_call?.toISOString() ?? null,
+      last_success_at: used?.last_success?.toISOString() ?? null,
+    }));
+  }
 
   async summary() {
     const { rows } = await this.db.query<Record<string, string | number>>(
@@ -91,7 +174,7 @@ export class AutomationAdminService {
   }
 }
 
-/** Operator console reads. Gateway only. Read-only: each worker owns its own retries. */
+/** Operator console. Gateway only. Jobs are read-only: each worker owns its own retries. */
 @Controller('internal/admin')
 @UseGuards(adminGuard('GATEWAY_AUTOMATION_SECRET'))
 @UseFilters(AdminErrors)
@@ -100,7 +183,34 @@ export class AutomationAdminController {
 
   @Get('queue')
   async queue() {
-    return adminData(await this.admin.summary());
+    const [jobs, dead_letters] = await Promise.all([
+      this.admin.summary(),
+      this.admin.deadLetters(),
+    ]);
+    return adminData({ jobs, dead_letters });
+  }
+
+  @Get('providers')
+  async providers() {
+    return adminData({ items: await this.admin.providers() });
+  }
+
+  @Put('configs/:module')
+  async update(
+    @Param('module') module: string,
+    @Body() body: unknown,
+    @AdminOperator() operator: string,
+  ) {
+    return adminData(await this.admin.settings.update(module, body, operator));
+  }
+
+  @Get('audit-logs')
+  async audit(@Query() query: unknown) {
+    return adminData(
+      await this.admin.settings.audit(
+        adminFields(query, ['actor_user_id', 'target_id', 'from', 'to', 'limit', 'cursor']),
+      ),
+    );
   }
 
   @Get('jobs')

@@ -23,6 +23,7 @@ export {
   foldedPattern,
   foldedSql,
 } from './admin-internal';
+export { AdminProviders, providerSetting, type ProviderRule } from './admin-providers';
 export { adminErrorCode, AdminOutbox, type AdminEvent } from './admin-outbox';
 export { isCalendarDate } from './calendar-date';
 export {

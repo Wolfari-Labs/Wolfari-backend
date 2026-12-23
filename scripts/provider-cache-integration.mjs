@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
+const {AdminProviders}=require('../packages/common/dist/index.js');
+const {TRAVEL_PROVIDERS}=require('../apps/travel-intelligence-service/dist/provider-settings.js');
 const {PlacesService}=require('../apps/travel-intelligence-service/dist/places.service.js');
 const {PriceWatchWorkerRepository}=require('../apps/automation-service/dist/price-watch/price-watch-worker.repository.js');
 const {PriceAlertRepository}=require('../apps/automation-service/dist/price-watch/price-alert.repository.js');
@@ -25,6 +27,14 @@ export async function checkPlacesCache(client) {
   await client.query("UPDATE provider_usage SET last_call_at=now()-interval '2 seconds'");
   globalThis.fetch=async()=>new Response('',{status:429});
   const stale=await service.search(input);assert.equal(stale.meta.stale,true);assert.equal(stale.data.length,1);assert.deepEqual(stale.meta.warnings,['PROVIDER_RATE_LIMITED']);
+  // Operator console: the switch works on the next call and keeps what is cached.
+  const admin=new AdminProviders({query:client.query.bind(client),withTransaction:work=>work(client)},[TRAVEL_PROVIDERS.GEOAPIFY]);
+  const change=(expected_version,enabled)=>admin.update('PLACES',{config_key:'GEOAPIFY',enabled,config:{},expected_version,reason:'Integration check of the switch'},randomUUID());
+  await change(1,false);await client.query("UPDATE provider_usage SET last_call_at=now()-interval '2 seconds'");
+  calls=0;globalThis.fetch=async()=>{calls++;return new Response('{"features":[]}');};
+  const off=await service.search(input);assert.equal(calls,0);assert.equal(off.data.length,1);assert.deepEqual(off.meta.warnings,['PROVIDER_DISABLED']);
+  await assert.rejects(change(1,true),{status:409});await change(2,true);
+  assert.deepEqual((await admin.audit({})).items.map(row=>row.detail).sort(),['enabled=false','enabled=true']);
   await client.query('DELETE FROM provider_cache');await client.query("UPDATE provider_usage SET last_call_at=now()-interval '2 seconds'");
   globalThis.fetch=async()=>new Response('{"features":[]}');
   assert.equal((await service.search(input)).data.length,0);

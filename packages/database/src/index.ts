@@ -19,9 +19,9 @@ export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | '
 export const requiredMigrationCounts = {
   identity: 3,
   trip: 26,
-  travel: 10,
+  travel: 11,
   finance: 9,
-  automation: 11,
+  automation: 12,
 } as const satisfies Record<DatabaseServiceName, number>;
 const DATABASE_OPTIONS = Symbol('DATABASE_OPTIONS');
 const DATABASE_NAME = Symbol('DATABASE_NAME');

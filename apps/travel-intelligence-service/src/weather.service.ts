@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { DatabaseProvider } from '@wolfari/database';
 import { TravelV1 } from '@wolfari/contracts/grpc';
 import { createHash } from 'node:crypto';
+import { allowedDailyCalls, TRAVEL_PROVIDERS } from './provider-settings';
 import { VIETNAM_BBOX } from './route.service';
 
 /**
@@ -18,7 +19,7 @@ import { VIETNAM_BBOX } from './route.service';
 export const WEATHER_TTL_MS = 3 * 3600_000;
 export const FORECAST_DAYS = 16;
 /** Open-Meteo's free tier allows 10,000 calls a day; stay well under it. */
-export const DAILY_CALL_LIMIT = 9000;
+export const DAILY_CALL_LIMIT = TRAVEL_PROVIDERS.OPEN_METEO.maxDailyLimit;
 /** The archive (ERA5 reanalysis) starts in 1940. */
 export const ARCHIVE_FIRST_DATE = '1940-01-01';
 /** A day counts as rainy from this much precipitation. */
@@ -312,12 +313,14 @@ export class WeatherService {
         provider: PROVIDER,
       };
     try {
+      const limit = await allowedDailyCalls(this.database, 'OPEN_METEO');
       const permit = await this.database.query(
         `INSERT INTO provider_usage(provider,usage_day,calls,last_call_at)
         VALUES('${PROVIDER}',(now() AT TIME ZONE 'UTC')::date,1,clock_timestamp()) ON CONFLICT(provider) DO UPDATE
         SET calls=CASE WHEN provider_usage.usage_day=EXCLUDED.usage_day THEN provider_usage.calls+1 ELSE 1 END,
         usage_day=EXCLUDED.usage_day,last_call_at=EXCLUDED.last_call_at
-        WHERE provider_usage.usage_day<>EXCLUDED.usage_day OR provider_usage.calls<${DAILY_CALL_LIMIT} RETURNING calls`,
+        WHERE provider_usage.usage_day<>EXCLUDED.usage_day OR provider_usage.calls<$1 RETURNING calls`,
+        [limit],
       );
       if (!permit.rowCount) throw new Error('PROVIDER_RATE_LIMITED');
       const response = await fetch(url, { signal: AbortSignal.timeout(4000), redirect: 'error' });

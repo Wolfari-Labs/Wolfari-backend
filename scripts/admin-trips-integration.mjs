@@ -246,7 +246,7 @@ export async function runAdminTripTests({ request, query, admin, member, pass })
     const other = await get(`audit-logs?service=${service}&actor_user_id=${member.id}`);
     assert.equal(other.body.data.items.length, 0);
   }
-  for (const bad of ['service=travel', 'service=trip&service=finance', 'service=trip&action=X'])
+  for (const bad of ['service=export', 'service=trip&service=finance', 'service=trip&action=X'])
     assert.equal((await get(`audit-logs?${bad}`)).status, 400, bad);
   assert.equal((await get('audit-logs?service=identity&limit=1')).status, 200);
   pass('support views are listed per service with operator, trip and reason');

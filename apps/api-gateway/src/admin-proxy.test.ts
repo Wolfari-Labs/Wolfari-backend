@@ -96,6 +96,8 @@ const endpoints: Array<[string, string]> = [
   ['GET', 'admin/jobs'],
   ['POST', `admin/events/${target}/replay`],
   ['POST', `admin/operations/${target}/retry`],
+  ['GET', 'admin/providers'],
+  ['PUT', 'admin/configs/travel/WEATHER'],
 ];
 const body = JSON.stringify({ reason: 'Báo cáo lừa đảo', expected_version: 1 });
 
@@ -199,7 +201,7 @@ describe('AdminProxy', () => {
     expect((await call('POST', `admin/trips/${target}/support-view`, 'admin', wrong)).status).toBe(
       400,
     );
-    expect((await call('GET', 'admin/audit-logs?service=travel', 'admin')).status).toBe(400);
+    expect((await call('GET', 'admin/audit-logs?service=toString', 'admin')).status).toBe(400);
     expect(calls).toHaveLength(1);
   });
 
@@ -228,7 +230,12 @@ describe('AdminProxy', () => {
     });
     const health = await call('GET', 'admin/health', 'admin');
     expect(await health.json()).toMatchObject({
-      data: { events: { trip: null, finance: null }, operations: null, jobs: null },
+      data: {
+        events: { trip: null, finance: null },
+        operations: null,
+        jobs: null,
+        dead_letters: null,
+      },
     });
   });
 

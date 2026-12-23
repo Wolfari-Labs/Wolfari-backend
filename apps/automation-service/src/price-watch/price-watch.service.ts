@@ -52,7 +52,7 @@ export class PriceWatchService {
         membershipId: context.membershipId,
       },
     );
-    this.validateProvider(value);
+    await this.validateProvider(value);
     return this.repository.create({
       userId,
       tripId,
@@ -100,7 +100,7 @@ export class PriceWatchService {
       userId,
       membershipId: context.membershipId,
     });
-    this.validateProvider(next);
+    await this.validateProvider(next);
     return this.repository.update(id, version, next, (locked) =>
       this.creator(locked, userId, context),
     );
@@ -118,7 +118,7 @@ export class PriceWatchService {
     const id = watchUuid(request.watch_id);
     const version = expectedVersion(request.expected_version);
     const current = await this.requiredWatch(id);
-    if (command === 'RESUME') this.validateProvider(this.normalized(current));
+    if (command === 'RESUME') await this.validateProvider(this.normalized(current));
     const context = await this.writeContext(current.trip_id, userId, correlationId);
     const authorize = (locked: PriceWatchRecord) => {
       if (command === 'STOP' && context.role === 'OWNER') return;
@@ -138,7 +138,8 @@ export class PriceWatchService {
   }
 
   /** Whether a watch for `provider` can be created and checked right now. */
-  private providerAvailable(provider: string) {
+  private async providerAvailable(provider: string) {
+    if (!(await this.repository.checksEnabled())) return false;
     const configured = configuredFlightProvider(this.config);
     if (provider === 'MOCK_FLIGHT')
       return this.config.get<string>('NODE_ENV') !== 'production' && configured === 'MOCK_FLIGHT';
@@ -149,9 +150,10 @@ export class PriceWatchService {
     );
   }
 
-  private validateProvider(value: NormalizedWatchWrite) {
-    if (this.providerAvailable(value.query.provider)) return;
-    if (value.query.provider === 'MOCK_FLIGHT') return priceWatchFail('VALIDATION_FAILED');
+  private async validateProvider(value: NormalizedWatchWrite) {
+    if (await this.providerAvailable(value.query.provider)) return;
+    if (value.query.provider === 'MOCK_FLIGHT' && (await this.repository.checksEnabled()))
+      return priceWatchFail('VALIDATION_FAILED');
     return priceWatchFail('SERVICE_UNAVAILABLE', { reason: 'PRICE_PROVIDER_NOT_CONFIGURED' });
   }
 
@@ -159,15 +161,15 @@ export class PriceWatchService {
    * The source new watches use (the same default as create), what it can compare and whether a
    * watch can be created now. Clients build their form from this instead of a build-time guess.
    */
-  capabilities(
+  async capabilities(
     request: AutomationV1.GetPriceWatchCapabilitiesRequest,
-  ): AutomationV1.GetPriceWatchCapabilitiesResponse {
+  ): Promise<AutomationV1.GetPriceWatchCapabilitiesResponse> {
     watchUuid(request.actor_user_id);
     const provider = configuredFlightProvider(this.config) ?? 'TRAVELPAYOUTS_CACHE';
     const supported = providerCapabilities(provider);
     return {
       provider,
-      available: this.providerAvailable(provider),
+      available: await this.providerAvailable(provider),
       journey_types: [...supported.journey_types],
       cabin_classes: [...supported.cabin_classes],
       max_adults: supported.max_adults,

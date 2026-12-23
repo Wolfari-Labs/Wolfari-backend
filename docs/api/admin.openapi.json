@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Wolfari Admin API",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "description": "Operator console (FR-AD01): overview, accounts, read-only trips, health, failed work and the admin audit logs. Every route needs a live session whose system_role is ADMIN in the Identity database. All routes answer 404 unless the Gateway runs with GATEWAY_ADMIN_ENABLED=true. There is no route that grants the ADMIN role."
   },
   "servers": [
@@ -1360,6 +1360,188 @@
         ]
       }
     },
+    "/admin/providers": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "The outside services Wolfari calls, their switch, limit and use today. Covers API154.",
+        "operationId": "listAdminProviders",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["travel", "automation"],
+                      "properties": {
+                        "travel": {
+                          "type": ["array", "null"],
+                          "items": {
+                            "$ref": "#/components/schemas/AdminProvider"
+                          },
+                          "description": "Null: the service did not answer."
+                        },
+                        "automation": {
+                          "type": ["array", "null"],
+                          "items": {
+                            "$ref": "#/components/schemas/AdminProvider"
+                          },
+                          "description": "Null: the service did not answer."
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": []
+      }
+    },
+    "/admin/configs/{service}/{module}": {
+      "put": {
+        "tags": ["Admin"],
+        "summary": "API155 - Switch a provider on or off, or lower its daily limit. Works on the next call; cached data stays.",
+        "operationId": "updateAdminProvider",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/ProviderSetting"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["travel", "automation"]
+            }
+          },
+          {
+            "name": "module",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["WEATHER", "PLACES", "ROUTE", "PRICE"]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["config_key", "enabled", "config", "expected_version", "reason"],
+                "properties": {
+                  "config_key": {
+                    "type": "string",
+                    "description": "The provider shown for this module."
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "config": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "daily_limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "At most max_daily_limit; leave out for the maximum."
+                      }
+                    }
+                  },
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500,
+                    "description": "Why. Stored in the audit log; do not put secrets here."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/audit-logs": {
       "get": {
         "tags": ["Admin"],
@@ -1427,7 +1609,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["identity", "trip", "finance"],
+              "enum": ["identity", "trip", "finance", "travel", "automation"],
               "default": "identity"
             }
           },
@@ -1693,7 +1875,8 @@
               "ADMIN_REVOKED",
               "ADMIN_SUPPORT_VIEWED",
               "ADMIN_EVENT_REPLAYED",
-              "ADMIN_OPERATION_RETRIED"
+              "ADMIN_OPERATION_RETRIED",
+              "ADMIN_PROVIDER_UPDATED"
             ]
           },
           "target": {
@@ -1743,7 +1926,7 @@
           },
           "detail": {
             "type": ["string", "null"],
-            "description": "The event or operation type, when the action was about one."
+            "description": "The event or operation type, or the settings that changed."
           }
         }
       },
@@ -2331,7 +2514,7 @@
       "AdminHealth": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["checked_at", "services", "events", "operations", "jobs"],
+        "required": ["checked_at", "services", "events", "operations", "jobs", "dead_letters"],
         "properties": {
           "checked_at": {
             "type": "string",
@@ -2420,6 +2603,34 @@
               }
             },
             "description": "Null: Automation did not answer."
+          },
+          "dead_letters": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["ACCOUNT_EMAIL", "INVITATION", "PRICE_WATCH", "DRESSCODE", "FINANCE"],
+            "properties": {
+              "ACCOUNT_EMAIL": {
+                "type": ["integer", "null"],
+                "minimum": 0
+              },
+              "INVITATION": {
+                "type": ["integer", "null"],
+                "minimum": 0
+              },
+              "PRICE_WATCH": {
+                "type": ["integer", "null"],
+                "minimum": 0
+              },
+              "DRESSCODE": {
+                "type": ["integer", "null"],
+                "minimum": 0
+              },
+              "FINANCE": {
+                "type": ["integer", "null"],
+                "minimum": 0
+              }
+            },
+            "description": "Messages Automation gave up on, per consumer. Null: the broker did not answer; a null count: no such queue."
           }
         }
       },
@@ -2560,6 +2771,116 @@
             "format": "date-time"
           },
           "due_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        }
+      },
+      "ProviderSetting": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "module",
+          "enabled",
+          "daily_limit",
+          "max_daily_limit",
+          "version",
+          "updated_at"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string",
+            "enum": ["WEATHER", "PLACES", "ROUTE", "PRICE"]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "daily_limit": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Calls per UTC day. Null: not limited here."
+          },
+          "max_daily_limit": {
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminProvider": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "provider",
+          "module",
+          "enabled",
+          "daily_limit",
+          "max_daily_limit",
+          "version",
+          "updated_at",
+          "source",
+          "configured",
+          "calls_today",
+          "last_call_at",
+          "last_success_at"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string",
+            "enum": ["WEATHER", "PLACES", "ROUTE", "PRICE"]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "daily_limit": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Calls per UTC day. Null: not limited here."
+          },
+          "max_daily_limit": {
+            "type": ["integer", "null"],
+            "minimum": 0
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": ["string", "null"],
+            "description": "What answers right now: the provider itself, or a local mock."
+          },
+          "configured": {
+            "type": "boolean",
+            "description": "Whether the server holds what the provider needs. Keys are never returned."
+          },
+          "calls_today": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Null: calls are not counted."
+          },
+          "last_call_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "last_success_at": {
             "type": ["string", "null"],
             "format": "date-time"
           }
