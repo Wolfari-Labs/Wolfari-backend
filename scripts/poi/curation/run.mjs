@@ -21,7 +21,7 @@ import { root } from '../../config.mjs';
 import { safeError } from '../../migrations.mjs';
 import { parseCsv, serializeCsv } from '../csv.mjs';
 import { DEFAULT_ENV, connectTravel, travelUrl } from '../poi-db.mjs';
-import { buildRelease, contentHash, currentReviews, releaseCounts, releaseProblems } from './entities.mjs';
+import { buildRelease, contentHash, currentReviews, movedPlaces, releaseCounts, releaseProblems } from './entities.mjs';
 import { AUDIT_COUNTS, buildQueues, queueCounts } from './queues.mjs';
 import { compileRules } from './rules.mjs';
 import { assertSnapshot, loadRelease, storedProblems, switchRelease } from './release.mjs';
@@ -42,14 +42,14 @@ const { values: args, positionals } = parseArgs({
 });
 const DATA = resolve(root, 'data/poi/curation');
 const WORK = resolve(root, '.local/poi/curation');
-const FILES = ['rules.json', 'businesses.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'];
+const FILES = ['rules.json', 'businesses.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv', 'coordinates.csv'];
 const PARTS = ['curation', 'entities', 'members'];
 
 const csv = async (name) => parseCsv(await readFile(resolve(DATA, name), 'utf8')).records;
 async function decisionFiles() {
-  const [entities, members, pairs, roles, reviewed] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'].map(csv));
+  const [entities, members, pairs, roles, reviewed, coordinates] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv', 'coordinates.csv'].map(csv));
   const json = async (name) => JSON.parse(await readFile(resolve(DATA, name), 'utf8'));
-  return { rules: await json('rules.json'), businesses: await json('businesses.json'), entities, members, pairs, roles, reviewed };
+  return { rules: await json('rules.json'), businesses: await json('businesses.json'), entities, members, pairs, roles, reviewed, coordinates };
 }
 const inputHashes = async () => Object.fromEntries(await Promise.all(FILES.map(async (name) => [name, await sha256File(resolve(DATA, name))])));
 
@@ -122,7 +122,7 @@ async function build(client) {
   const id = `cur-${inputs.snapshot.id.slice(0, 8)}-${hash.slice(0, 12)}`;
   const manifest = {
     kind: 'poi-curation-v1', release: id, snapshot: inputs.snapshot, media_batch: inputs.batch,
-    tourism_records: rows.length, misfiled_worship: others.misfiled, business_records: others.businesses, inputs: await inputHashes(), counts: releaseCounts(release), stale_reviews: stale, content_sha256: hash,
+    tourism_records: rows.length, misfiled_worship: others.misfiled, business_records: others.businesses, inputs: await inputHashes(), counts: releaseCounts(release), moved: movedPlaces(release), stale_reviews: stale, content_sha256: hash,
   };
   await writeAll(resolve(WORK, id), {
     'manifest.json': `${JSON.stringify(manifest, null, 1)}\n`,

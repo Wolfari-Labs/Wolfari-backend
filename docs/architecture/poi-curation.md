@@ -17,6 +17,7 @@ Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu t
 | `businesses.json` | Quy tắc cho nhà hàng, cà phê và lưu trú |
 | `roles.csv` | Quyết định vai trò theo từng mã |
 | `reviewed.csv` | Các mã đã đọc tên và kết luận không phải điểm đến, trùng hoặc ghim lệch; luôn là `EXCLUDED` |
+| `coordinates.csv` | Vị trí đúng của mã bị ghim sai: tọa độ, mã tỉnh, khu vực, nguồn. Mã phải có dòng không bị loại trong `roles.csv` |
 | `entities.csv`, `members.csv` | Thực thể, mã chính, tên thường gọi, quan hệ của từng mã |
 | `pairs.csv` | Cặp đã xem và giữ riêng (`KEEP_SEPARATE`) hoặc chưa kết luận (`UNSURE`) |
 | `landmarks.csv` | 34 cụm tên của báo cáo kiểm tra §8.2, chỉ dùng để đo |
@@ -53,9 +54,46 @@ corepack pnpm poi:curation rollback --to <release>|none
 
 Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs`.
 
+## Sửa tọa độ các điểm bị ghim sai (2026-12-23)
+
+Release đang dùng trên DB dev: `cur-9a427a15-8b28c0a87444`. Bản trước: `cur-9a427a15-9c33147c0f60`.
+
+297 mã có lý do `misplaced_pin` đã được đối chiếu với danh mục. Phần lớn là bản sao của nơi đã có mã đúng vị trí nên vẫn bị loại. 21 nơi không còn mã nào đúng được sửa tọa độ và chuyển sang `ELIGIBLE`:
+
+| Tên trong danh mục | Khu vực | Tọa độ mới |
+| --- | --- | --- |
+| Bắc Bộ Phủ | 12 Ngô Quyền, Hoàn Kiếm, Hà Nội | 21.02665, 105.85527 |
+| Tượng Đài Hò Kéo Pháo - Điện Biên | Mường Phăng, Điện Biên | 21.47025, 103.05968 |
+| Pha Luông - Nóc nhà cao nguyên Mộc Châu | Chiềng Sơn, Mộc Châu, Sơn La | 20.67273, 104.63462 |
+| Bac Son Valley | Bắc Sơn, Lạng Sơn | 21.89891, 106.33462 |
+| Tiptop Halong Bay | Đảo Ti Tốp, vịnh Hạ Long, Quảng Ninh | 20.85902, 107.08091 |
+| Động Thiên Cung-Hạ Long | Đảo Đầu Gỗ, vịnh Hạ Long, Quảng Ninh | 20.91268, 107.01721 |
+| Vịnh Lan Hạ/Nơi đến của tự nhiên. | Cát Bà, Hải Phòng | 20.75157, 107.10428 |
+| Tượng Đài Trường Chinh, Xuân Trường, Nam Định | Xuân Trường, Nam Định (Ninh Bình) | 20.29169, 106.33176 |
+| Suối Nước Nóng Kênh Gà - Ninh Bình | Kênh Gà, Gia Viễn, Ninh Bình | 20.33064, 105.81508 |
+| Biển Kỳ Ninh_kỳ Anh_hà Tĩnh | Kỳ Ninh, Kỳ Anh, Hà Tĩnh | 18.13072, 106.33452 |
+| Làng hương Thuỷ Xuân | Huyền Trân Công Chúa, Thủy Xuân, Huế | 16.43320, 107.56270 |
+| Chín Hầm Huế Viet Nam | An Tây, Huế | 16.41554, 107.60587 |
+| Hồ Khe Tân | Đại Lộc, Quảng Nam (Đà Nẵng) | 15.78536, 108.00424 |
+| Suối Tiên Quế Sơn Quãng Nam | Quế Sơn, Quảng Nam (Đà Nẵng) | 15.72682, 108.21488 |
+| Hồ Sông Sắt, Bác Ái, Ninh Thuận | Bác Ái, Ninh Thuận (Khánh Hòa) | 11.86903, 108.95121 |
+| Vực Hòm, An Lĩnh, Tuy An, Phú Yên | An Lĩnh, Tuy An, Phú Yên (Đắk Lắk) | 13.19666, 109.15088 |
+| Hang Động Núi Lửa Chư B'Lưk | Nam Đà, Krông Nô, Đắk Nông (Lâm Đồng) | 12.47583, 107.94500 |
+| Khu Du Lich Managui | Km 152 quốc lộ 20, Madagui, Lâm Đồng | 11.41970, 107.57800 |
+| Mui Ke Ga Phan Thiet | Tân Thành, Hàm Thuận Nam, Bình Thuận (Lâm Đồng) | 10.69991, 107.99297 |
+| Hồ Đá Xanh - Bà Rịa Vũng Tàu | Bà Rịa - Vũng Tàu (TP. Hồ Chí Minh) | 10.51017, 107.14736 |
+| Đồi Tức Dụp | Ô Lâm, Tri Tôn, An Giang | 10.37561, 104.95670 |
+
+- Nguồn của từng dòng nằm ở cột `source` trong `coordinates.csv`: chủ yếu là bản trích OpenStreetMap ngày 21/11/2026 có sẵn trên máy, đối chiếu thêm với Wikidata, Wikipedia, mã khác trong danh mục hoặc tên xã khi có. Chưa ai kiểm tra thực địa; `coord_verified` vẫn là `false`.
+- Hồ và vịnh dùng điểm giữa vùng nước, không phải lối vào.
+- Thủy cung Times City cũng hiện lại: bản ghi đúng vị trí từng bị loại vì trùng, trong khi hai bản kia cũng đã bị loại.
+- Chưa sửa vì không có nguồn xác nhận: thác Ma Hao, Ma Thiên Lãnh và Suối Đá (Tây Ninh), sống lưng khủng long Mù Cang Chải, nghĩa trang Việt - Lào (Anh Sơn). Các nơi này vẫn ẩn khi khám phá.
+
+Cách hoạt động: `build` ghi vị trí mới vào `evidence.location` của quyết định và chép danh sách ngắn vào `manifest.moved`. Tìm kiếm, bản đồ, thẻ địa điểm, chữ ký chọn điểm và gợi ý trang phục đọc danh sách này. Bảng `pois` không đổi, nên `rollback` trả lại cả tọa độ cũ. Dịch vụ travel-intelligence phải được build và khởi động lại trước khi bật release này; bản cũ của dịch vụ sẽ hiện 21 nơi này ở vị trí sai.
+
 ## Lọc nhà hàng, cà phê và lưu trú (2026-12-23)
 
-Release đang dùng trên DB dev: `cur-9a427a15-9c33147c0f60`. Bản trước: `cur-9a427a15-986044a23097`.
+Release của lần này: `cur-9a427a15-9c33147c0f60`. Bản trước: `cur-9a427a15-986044a23097`.
 
 | Nhóm | Tổng | Bị loại | Còn hiện |
 | --- | ---: | ---: | ---: |
@@ -117,7 +155,7 @@ Release của lần này: `cur-9a427a15-4aab5e8f06cb`. Bản trước: `cur-9a42
 - Tỷ lệ nơi thờ tự tăng vì tổng số giảm; số mã giảm 119.
 - Đọc mẫu sau khi dựng: 350 mã `read_not_a_destination` của đợt này không có ca sai rõ; 70 mã `duplicate_record` có 1 ca sai nhãn (Cầu Tân Thuận 2, vẫn đáng loại). Người đọc mẫu cũng là mô hình đã duyệt.
 - Cái giá: chia lưới 0,1°, 1.051 trong 2.088 ô có bản ghi không còn mã nào để khám phá (trước là 569).
-- Một số nơi có thật nay chỉ còn bản ghi ghim lệch nên không hiện: thung lũng Bắc Sơn, Pha Luông, thác Ma Hao, đồi Tức Dụp, hồ Sông Sắt. Cần sửa tọa độ trước khi mở lại.
+- Một số nơi có thật nay chỉ còn bản ghi ghim lệch nên không hiện: thung lũng Bắc Sơn, Pha Luông, thác Ma Hao, đồi Tức Dụp, hồ Sông Sắt. Trừ thác Ma Hao, các nơi này đã được sửa ở mục "Sửa tọa độ các điểm bị ghim sai".
 
 ## Duyệt hết hàng đợi REVIEW và giảm nơi thờ tự (2026-12-23)
 
@@ -168,5 +206,5 @@ Giữa hai vòng, việc đọc thêm các nhóm từ dễ nhầm còn phát hi�
 
 - Đây là lần duyệt của mô hình trên tên, metadata và ảnh, **chưa phải nghiệm thu §10** của báo cáo kiểm tra. Nghiệm thu cần người duyệt độc lập. Với 0 lỗi trên 300, cận trên 95% của tỷ lệ sai vẫn khoảng 1%.
 - `REVIEW` là hàng đợi, không phải kết luận. Snapshot mới có thể sinh thêm mã vào đây.
-- Ghim đặt sai vị trí bị loại khi đã có bản ghi khác đúng chỗ, còn lại ở `REVIEW` (`misplaced_pin`); tọa độ chưa được sửa. Mã dồn chung một tọa độ cũng ở `REVIEW` dù có ảnh.
+- Ghim đặt sai vị trí bị loại khi đã có bản ghi khác đúng chỗ, hoặc khi chưa có nguồn để sửa (`misplaced_pin`); nơi đã có nguồn được sửa ở `coordinates.csv`. Mã dồn chung một tọa độ cũng ở `REVIEW` dù có ảnh.
 - Độ phủ dữ liệu trên 50.475 mã: thời lượng 49, tên khác 29, tọa độ đã xác minh 49, giờ mở cửa 0, ảnh 1.613. Trong 1.727 mã `ELIGIBLE` của release trước: 49, 29, 49, 0 và 1.584. Thời lượng, tên khác và tọa độ xác minh đều chỉ có ở Đà Nẵng. Công cụ không điền thay dữ liệu thiếu.

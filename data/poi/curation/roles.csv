@@ -43,12 +43,15 @@ ov-078f1384-a855-42d4-9b9a-aa7922169845,Đỉnh Núi Fansipan,EXCLUDED,UNKNOWN,m
 ov-07adf466-ac00-4a17-be7f-13d3e9f978af,Phố đi bộ Thành cổ Sơn Tây,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-0829616c-e107-4414-9d9b-2fc4d0d3e3bf,Đồng hoa Vĩnh Hiệp,REVIEW,UNKNOWN,uncertain_destination,Có thể đón khách nhưng tên và dữ liệu chưa đủ để kết luận,model-review:2026-12-23
 ov-085db2f7-c46d-4718-995c-29c639c01e87,Núi Đá Voi Mẹ - Yang Tao,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-08899f9e-c38c-47bd-b0f2-8b76754807e3,Biển Kỳ Ninh_kỳ Anh_hà Tĩnh,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-08cf7e89-b781-4a43-ac5b-cf959b9f6c31,Bãi Cọc Cao Quỳ Bạch Đằng Giang Phường Lưu Kiếm TP Hải Phòng,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-09259cdf-12e5-4d0f-bcd4-617962f6f939,Ocean City - Mega Grand World,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-094c6f28-ab87-48da-b7c1-374fd841a965,Di Tich Lich Su Dia Dao An Thoi,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-0966113e-e6f7-4ed8-99e2-5aa6b35bd50c,Làng hương Thuỷ Xuân,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-0991dac7-34c1-4eb0-bc1f-42797f1238c6,Trạm Đèn Biển Ba Làng An,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-099f1b63-7e8c-4cc0-a5d6-ae9cbb4bda2d,Chùa Bà Đanh,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-09c02b54-930e-4ed3-9e55-79ba8831dc49,Phuoc Kieu Village,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-09d8d493-e631-40b8-945c-e17534d6429f,Bac Son Valley,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-0a2c9618-3749-439a-8654-57fcd7826ce3,越南峴港山茶山半島 靈應寺,EXCLUDED,UNKNOWN,duplicate_record,Trùng một địa điểm đã có bản ghi khác được giữ,model-review:2026-12-23
 ov-0a58dbc9-4bbf-4750-b1a4-08d4c1f9fbe5,Đình Kim Ngân,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-0a9179d1-7338-479d-a764-4933d8e600e6,"Dien Ngoc Hoang Temple, Ho Chi Minh, Vietnam",EXCLUDED,UNKNOWN,duplicate_record,Trùng một địa điểm đã có bản ghi khác được giữ,model-review:2026-12-23
@@ -107,6 +110,7 @@ ov-15da70c5-1016-4012-85b5-f27881277ad2,Chùa Trung Hành-Hưng Khánh Tự,EXCL
 ov-15ed0b39-8ef1-4771-af5a-88385243b885,Quảng Trường Nguyễn Tất Thành,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-160b71c0-5757-4eeb-9d25-056d1f24bf99,"Du Già, Yên Minh, Hà Giang",ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-165322be-8bf4-444a-9afb-1783669072c9,Tượng Đài Chiến Thắng Junction City,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-16677127-dffb-4a1a-a2dc-1f1e33983903,Hang Động Núi Lửa Chư B'Lưk,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-16e49a67-ad8c-4b12-b152-d4d1018fd03a,Truyền Hình K+ Thanh Hóa,EXCLUDED,SERVICE,not_a_destination,"Tên và liên hệ cho thấy đây là cửa hàng, dịch vụ hoặc nhà ở, không phải điểm tham quan",model-review:2026-12-23
 ov-1703649b-7133-4bea-beaf-409fb9e16002,Nhà Hát Tuổi Trẻ,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-174b9a6e-8386-4940-b042-a2189571d826,Hồ Đak Ke,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
@@ -119,8 +123,10 @@ ov-17f7d770-a124-4b05-bd32-ac2d9a72fec0,Bãi đá cổ Mường Hoa,ELIGIBLE,DES
 ov-17fff68f-aedc-4e9a-8dff-cdf0cbfca6d3,Đền Đồng Nhân,EXCLUDED,UNKNOWN,duplicate_record,Trùng một địa điểm đã có bản ghi khác được giữ,model-review:2026-12-23
 ov-18270fcd-d5a1-41fb-9796-4e3be34e0511,Thành cổ Trung Đô,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-1886595f-f736-4bf3-bb4a-347aab5b71a4,Chùa Bối Khê,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
+ov-18c3885e-73a1-4f9c-b73f-238873612894,Hồ Khe Tân,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-18c665be-c8f2-4bc5-a73f-bf4656d6714e,Di Tích Lịch Sử Nhà Tù Pleiku,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-190df147-63c0-4e7f-bb81-a06ece0bb4ab,Lăng Mộ Trương Vĩnh Ký,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-19420a70-7384-49f7-bc50-a906216e9679,Đồi Tức Dụp,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-19738568-2299-4e57-b566-10ccc7b1e1de,Chùa Phổ Quang,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-19774a3a-c49c-40b9-80ff-c5f8abffde93,Chùa Long Khánh,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-19a4b996-6444-4d27-b870-db40404408e0,Chùa Giác Nguyên,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
@@ -140,6 +146,7 @@ ov-1bcd1201-8a27-4fd4-a46e-8616bf059b27,Bạch Đằng WaterBus,ELIGIBLE,DESTINA
 ov-1bf65932-e1df-470b-aec4-f1cc4e923960,Khu Du Lịch Đồi Thông Hai Mộ Khu Du Lich Doi Thong Hai Mo,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-1c0fab52-4409-4325-8cf0-3fd33f586cf1,Chùa Tây Tạng,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-1c1e4e45-941b-4276-8fb9-d31c70bd85b6,Đền Tiên La,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-1c2f1db1-2785-4c5a-b62d-4a1a5583c17b,Tượng Đài Hò Kéo Pháo - Điện Biên,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-1d2993fc-e8c2-433a-981c-1883c2b39c4f,Phủ Giáp Ba,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-1d3b96ee-801f-4fd5-98b9-e80b240d6446,Thác Damri Thành Phố Bảo Lộc,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-1df07450-2015-477a-980e-b14d9ad64b30,Chùa Trầm,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
@@ -168,6 +175,7 @@ ov-20ff82a8-dfb4-4f65-9ed1-ff4546132a97,Chùa Nam Nhã - Cần Thơ,EXCLUDED,UNK
 ov-213d58d0-798b-4233-9dd6-73b4c0c3357e,Đền Mẫu Sòng Sơn,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-21915a1d-e082-4abb-acce-2f1e4387a27e,Làng Dệt Thổ Cẩm Chăm Mỹ Nghiệp,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-21d049f7-f428-463c-959c-ca68b61028d6,Đền An Sinh Đông Triều Quảng Ninh,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-21e24061-4efe-4d95-9359-61d95c1e9e7e,VinKE và Vinpearl Aquarium,ELIGIBLE,DESTINATION,known_destination,Bản ghi đúng vị trí duy nhất của thủy cung Times City; hai bản ghi kia đã loại,model-review:2026-12-23
 ov-21eadeee-32dd-4315-a177-42c215cf2d2e,The Hung Kings Temple,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-221591ef-ed68-4feb-a215-c67b785cb512,Nhà Máy Điện Gió Bạc Liêu,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-2252b823-bced-47d9-b176-301026ef1fe9,Dalat Opera House,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
@@ -240,6 +248,7 @@ ov-2ecc1709-9071-45fd-8c64-0baa168375ba,Làng du lịch Mỹ Khánh,ELIGIBLE,DES
 ov-2f3a118f-688e-4da3-b873-7a625b1f23ef,Khu Di Tích Lịch Sử Truông Bồn - Đô Lương - Nghệ An,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-2f3f34bf-88e9-46de-9a82-1ad418b12dea,Tượng Đài Nghĩa Sĩ Cần Giuộc,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-2f63a622-1410-4573-9229-df29d32a37a4,Nhà Trăm Cột Long Hựu Đông,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-2f70541a-732a-44c6-8f9f-ddbed300b58e,Tiptop Halong Bay,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-2f7d3915-50dd-472a-8261-84ddab6be23b,City Farm Ecopark,REVIEW,UNKNOWN,uncertain_destination,Có thể đón khách nhưng tên và dữ liệu chưa đủ để kết luận,model-review:2026-12-23
 ov-2f95de56-81cd-4838-9916-14b9af35eafb,Trận đồi Độc Lập,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-2fc9d5a4-9074-4ff8-9a2a-dc0c5b40ddd6,Chùa Tam Sơn,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
@@ -269,6 +278,7 @@ ov-342f7661-621d-44d1-b896-da25a6c6e72b,Đền thờ Mai An Tiêm,EXCLUDED,UNKNO
 ov-3498a24c-aced-4306-ba7a-1c514fc0eab3,Phủ Tuy Lý Vương,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-34b2fb9c-4085-428b-99c9-ded78fa9bd97,Thung Ui - Tây Hoa Lư,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-34c693a0-7eef-413b-bbe8-ea0042e17c60,Chùa Tiên - Mẫu Đầm Đa Hoà Bình,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
+ov-35b05af2-c668-4736-9faa-a467dd6adb8f,Hồ Đá Xanh - Bà Rịa Vũng Tàu,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-3616c41e-691d-436b-ab79-1b1c21a3a0ac,Điểm Tham Quan Du Lịch Vườn Tiêu Phú Quốc Dũng Nga Diem Tham Quan Du Lich Vuon Tieu Phu Quoc Dung Nga,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-36332261-3518-4479-b593-6b7705932805,Chư Mom Ray National Park,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-36557416-a560-4321-9b07-47270f79b3a3,Chùa Tiên Tích,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
@@ -346,6 +356,7 @@ ov-43e53d13-815a-4cf8-b81a-9b8f6318275c,Bánh Xe Bầu Trời - Sky Wheel,ELIGIB
 ov-442bd6d2-8884-45c0-a705-704e44a4722b,"Đỉnh núi Phan Xi Păng - Nóc Nhà Đông Dương, Sa Pa, Lào Cai",EXCLUDED,UNKNOWN,misplaced_pin,Tên là một địa danh nổi tiếng nhưng ghim nằm xa vị trí đã biết; đã có bản ghi khác cho đúng nơi này,model-review:2026-12-23
 ov-444512b0-72cb-49de-a87c-06dc960a59bd,Nhà hát Kịch IDECAF,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-4449b3b3-2293-44eb-9362-b28539e75c03,Đình An Hội,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
+ov-444eb966-f6ea-49f4-a49b-3c9ae52c7806,"Hồ Sông Sắt, Bác Ái, Ninh Thuận",ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-44a64e9e-9800-4119-be30-88593e0730db,Nhà Thờ Cái Mơn,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-44d17fc8-113b-46fd-9a74-8445d0635c49,Đình Cổ Vũ,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-451fb65f-31e6-4a21-9dff-0807248cbc52,Dinh Bà Phú Quốc,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
@@ -395,6 +406,7 @@ ov-4cb8e955-0a36-443a-8b1b-2cf8103d49b7,Cầu Bến Tượng,EXCLUDED,UNKNOWN,no
 ov-4ceb439d-74b1-43b7-b310-e714227812dd,Nhà thờ Thánh Nữ Jeanne d'Arc,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-4cfd7935-9fea-42c2-bd74-07ee7b213811,Tịnh Xá Ngọc Điền,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-4d3e87a3-ba3f-402f-a3b0-c057deb493f2,Tháp Chàm Poklongarai,EXCLUDED,UNKNOWN,duplicate_record,Trùng một địa điểm đã có bản ghi khác được giữ,model-review:2026-12-23
+ov-4d6cc9d8-2bd3-4068-b9f4-275d4bac96a6,"Tượng Đài Trường Chinh, Xuân Trường, Nam Định",ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-4d6e0a03-daa1-4396-a493-c9ac1d726352,Làng bích họa biển Cảnh Dương,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-4dae1bd3-31da-467d-9b3a-a827f4d657c5,"Nhìu Cồ San, Lào Cai - 2965m",ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-4e5604d5-b703-4aa2-9e1c-d9e002fc0d16,A Sầu Valley,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
@@ -436,6 +448,7 @@ ov-54b0584a-5b85-4ce8-b94c-5b9718dbfb69,Cù Lao Xanh,ELIGIBLE,DESTINATION,known_
 ov-54bd48a8-86c1-4e66-b4e4-bc7d08482339,"ATK Tân Trào, Sơn Dương, Tuyên Quang",ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-54bed015-7818-4142-ad59-00bac7a18a29,Quảng Trường 2 Tháng 4,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-54dc4997-8383-4482-8eb7-2adf7290bed7,Ap 6 Xã An Phước,EXCLUDED,UNKNOWN,not_a_destination_name,"Tên chỉ là đơn vị hành chính, công trình hoặc dịch vụ, không phải điểm đến",model-review:2026-12-23
+ov-54fdc162-610a-443c-a76d-e025745fe4fc,Pha Luông - Nóc nhà cao nguyên Mộc Châu,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-5506270b-45d0-4fea-942c-27199e2c760a,Confucius Temple,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-5538278f-84fa-473c-89b0-54f6f569337f,Tháp Đồng Dương,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-55e5f44c-991c-44eb-9f8c-d1b7a947449f,Đường Hầm Hỏa Xa Đà Lạt,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
@@ -488,6 +501,7 @@ ov-5f62e5f3-a0a5-483a-b8bd-dac21626a9ec,Nhà Thờ Chính Tòa Nha Tho Chinh Toa
 ov-5f9491d9-4bd1-4d7f-b36d-1bb498f038c1,Di Tích Căn Cứ Khu Ủy Sài Gòn - Gia Định,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-5fafcf6f-da2c-47ca-b410-2cbaf9fcacfd,Chùa Dạm - Nam Sơn - Bắc Ninh,EXCLUDED,UNKNOWN,duplicate_record,Trùng một địa điểm đã có bản ghi khác được giữ,model-review:2026-12-23
 ov-5fce193c-2400-4727-b775-a3046c2288b6,Trung Tâm Bảo Tồn Tranh Dân Gian Đông Hồ,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-5fd3432f-2ace-4375-97e4-4a93d766d796,Suối Tiên Quế Sơn Quãng Nam,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-60333bc5-3598-4eb4-bee6-a18a7054c8a0,Nhà thờ đổ Hải Lý,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-60499a6b-8610-4f98-9f0e-2e03250a8256,Tháp Cổ Vĩnh Hưng,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-604b626d-c9d2-42e2-8bba-d76ccc3b1f47,Đình Bình Đông-Q8,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
@@ -590,6 +604,7 @@ ov-737b82f6-9996-4de3-83f8-7a0b63fc268b,Bãi Biển Hải Tiến,ELIGIBLE,DESTIN
 ov-73825a50-d858-4165-b943-964ebcd939f8,Nhà Thờ Vị Hưng,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-73873eeb-b327-470d-9569-78d5f0bc7110,Chợ Viềng Phủ Dầy,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-73954a3f-2f6c-4048-a606-8734efd1e346,Đài Lòng Thương Xót Chúa,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
+ov-73dff976-e8b7-4e72-be31-72ba6cabb214,Bắc Bộ Phủ,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-73e12b06-83c4-4760-864f-f3d521731d19,Aquabay Ecopark,REVIEW,UNKNOWN,uncertain_destination,Có thể đón khách nhưng tên và dữ liệu chưa đủ để kết luận,model-review:2026-12-23
 ov-742664b1-7843-4a87-acac-5f2b4085d2d6,Khu Di Tich Ben Tau Khong So Vung Ro,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-743fa448-02f0-4c06-a536-9b0076cd4a38,Nhà Thờ Hòa Ninh,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
@@ -603,7 +618,7 @@ ov-75b32cf4-1d1c-44c2-ae5b-c588b48c5b8e,Chùa Mía,ELIGIBLE,DESTINATION,known_de
 ov-75e489be-619c-4635-a583-de8c4fb1c073,"White Sand Dunes, Mui Ne, Vietnam",EXCLUDED,UNKNOWN,misplaced_pin,Tên là một địa danh nổi tiếng nhưng ghim nằm xa vị trí đã biết; đã có bản ghi khác cho đúng nơi này,model-review:2026-12-23
 ov-760b2f6c-2266-4306-9563-cb0752d6b79f,Bãi Cửa Cạn Bai Cua Can,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-76bf2f5d-5913-4805-b875-13b9a639b299,Vũ Quang National Park,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
-ov-76c2d4aa-4bf8-49ba-afb6-3d8e705610b0,Chín Hầm Huế Viet Nam,REVIEW,UNKNOWN,misplaced_pin,Địa danh nổi tiếng nhưng ghim lệch và chưa có bản ghi nào đúng vị trí; cần sửa tọa độ,model-review:2026-12-23
+ov-76c2d4aa-4bf8-49ba-afb6-3d8e705610b0,Chín Hầm Huế Viet Nam,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-777aed53-56fb-46ce-8809-f83fd81392ba,Bãi ông Lang,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-778616ee-77c4-47c8-bfd2-419cdc7360be,Bãi biển Đá Móng Rồng,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-77ce714d-84c2-46b5-876c-40e17520be46,Nhà Thờ Chánh Tòa Mỹ Tho,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
@@ -819,7 +834,7 @@ ov-9ef377f1-2cf9-4446-b33b-35388072e7ce,Saigon Opera House,ELIGIBLE,DESTINATION,
 ov-9f10cdf2-761a-4b9d-bb7c-8f31867d0b53,Núi Moso Kiên Giang,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-9f5913ed-a0a8-42c3-b528-b71132d88361,Chùa Mễ Sở.,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-a0022273-7d08-4b66-b03d-a60b7e223d70,Đồi Con Heo - Vũng Tàu,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
-ov-a003353d-c824-4bfa-bd54-3a1eaf42ffe1,Vịnh Lan Hạ/Nơi đến của tự nhiên.,REVIEW,UNKNOWN,misplaced_pin,Địa danh nổi tiếng nhưng ghim lệch và chưa có bản ghi nào đúng vị trí; cần sửa tọa độ,model-review:2026-12-23
+ov-a003353d-c824-4bfa-bd54-3a1eaf42ffe1,Vịnh Lan Hạ/Nơi đến của tự nhiên.,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-a01aa425-a57a-45d4-933f-a02ff7091e30,Làng du lịch Ông Đề,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-a04484f3-c4a5-44f6-bd25-920b0a5beccd,Vườn Quốc gia Tà Đùng,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-a067030b-8f46-4d88-87d7-6837179ab9f6,"Điểm bay dù lượn Tam Đường, Lai Châu",ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
@@ -959,6 +974,7 @@ ov-b99f4831-6b38-42dc-a081-e5b56d3a80d0,Đồng Diều Thủ Thiêm - Thủ Đ�
 ov-b9a7ae50-c01e-4c92-9677-e83b3258c6f3,Khu Bảo Tồn Biển Hòn Cau,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-ba14341e-ca19-4b69-b0ae-7dafe54b5ac0,Trà Nhiêu ECological,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-ba1f3996-d1ce-4d8c-ae6d-2bc80924fc15,Chùa Vạn Phật Quang,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
+ov-ba22b24e-6e8d-409c-8090-18a63aa2f3e3,Suối Nước Nóng Kênh Gà - Ninh Bình,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-ba860653-4cc0-4876-b2fb-50328c8a808e,Chùa Quốc Ân - TP Huế - Thừa Thiên Huế,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-bad75572-2b42-4d67-b760-d6f81649e86d,碧寺洞,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-baf836cd-389a-4cbf-a7bd-22b9f0eaddba,Chợ Đêm An Hội,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
@@ -1070,6 +1086,7 @@ ov-cd9d25a8-ad37-4c7d-8695-47a10cf84c13,chùa Huỳnh Đạo,EXCLUDED,UNKNOWN,li
 ov-cd9ebddf-770d-4b1e-b4a1-6f0c3c53960b,Chùa Ông Núi,EXCLUDED,UNKNOWN,duplicate_record,Trùng một địa điểm đã có bản ghi khác được giữ,model-review:2026-12-23
 ov-cda09d99-6053-4b8a-9471-003d9bfb458a,HẢI ĐĂNG - Vũng Tàu,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-ce730711-8adc-4990-9edd-13257149393f,Biển Bãi Lữ,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-ce7ae988-aa4e-40d4-ac37-d248a3c56595,Khu Du Lich Managui,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-cee29c1e-77a1-4e49-9838-ed5f9907b2bb,Dien Bien Phu Victory Museum,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-cf3f9b36-e3f8-4296-81cc-35c5a4581aca,Thác Tình Yêu,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-cf44e4cb-b8ed-4545-9e31-00d25a9dc241,Di Tích Lịch Sử Dốc Miếu,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
@@ -1087,6 +1104,7 @@ ov-d18605e2-c6d3-4241-8a55-fb7220c225aa,Chùa Thanh Mai,EXCLUDED,UNKNOWN,little_
 ov-d1a1c130-b9e3-4778-a379-6b869d063b3d,Di Tích Chứng Tích Tội Ác Chiến Tranh Tháp Chuông Nhà Thờ Tam Hòa Di Tich Chung Tich Toi Ac Chien Tranh Thap Chuong Nha Tho Tam Hoa,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-d1b4e679-18b3-43a2-ab30-49333a2f65c6,Suối Bang,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-d1ba6bea-fe2a-4dad-b660-49834f9687a9,Bai Bien Tu Nham,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-d1be8f43-e0fa-45af-b980-af0c34117fde,"Vực Hòm, An Lĩnh, Tuy An, Phú Yên",ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-d1f52ce2-f761-436d-a348-7ab549507a5f,Thung Lũng Mận Nà Ka,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-d20d951a-2ceb-4455-aec3-60e06e6fe4e2,Đồi Mâm Xôi Mù Căng Chải,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-d212d078-8ef3-4233-9b03-9229ed86b913,Hồ Gươm,EXCLUDED,UNKNOWN,misplaced_pin,Tên là một địa danh nổi tiếng nhưng ghim nằm xa vị trí đã biết; đã có bản ghi khác cho đúng nơi này,model-review:2026-12-23
@@ -1168,6 +1186,7 @@ ov-df8896c3-8b7d-44cd-9e03-2d9d9429406f,Phung Hung Ancient House,ELIGIBLE,DESTIN
 ov-df9ee708-f476-4a78-93f7-d37c2511f493,Tượng Đài Trương Định,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-dfa3bd9e-ca0b-4b51-a61f-4ff0b4be9277,Bach Thuan Garden Village,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-e0095f70-c2e2-4269-997a-5d2789f426f6,"Núi Lớn, Vũng Tàu",ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-e02a6ba6-9755-4018-96a7-016e66dcd66d,Mui Ke Ga Phan Thiet,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-e0593bc3-3df0-45a9-bb7e-0fbc66b7199c,Chùa Ngọc Hồi - Thanh Trì - Hà Nội,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-e06d1c78-bc23-4413-86cc-546137196875,Chùa Kim Sơn - Kim Mã - Hà Nội,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
 ov-e0d29cdd-99a2-4aaf-9b10-18f2ada5a439,Saint Denis Church,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23
@@ -1183,6 +1202,7 @@ ov-e1e35810-ad89-4295-8e23-37d3d3fd1906,Bãi Đầm Trầu,ELIGIBLE,DESTINATION,
 ov-e1ffd681-4d4e-4898-95ec-ad0dc064c01d,Hồ Ba Bể - Bắc Kạn,EXCLUDED,UNKNOWN,misplaced_pin,Tên là một địa danh nổi tiếng nhưng ghim nằm xa vị trí đã biết; đã có bản ghi khác cho đúng nơi này,model-review:2026-12-23
 ov-e22366a7-f97d-4c38-bfee-a54db12aa48d,Cồn Tiên,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-e2c2ce9b-cd43-4397-b8c9-2ec3c439c6e2,Vườn quốc gia Lò Gò Xa Mát,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
+ov-e2d3fd11-a056-4cab-99e2-b62ff554cee7,Động Thiên Cung-Hạ Long,ELIGIBLE,DESTINATION,known_destination,Địa danh có thật nhưng ghim nguồn sai; vị trí đã sửa ở coordinates.csv,model-review:2026-12-23
 ov-e35a540c-15b0-44f3-b98a-4b071cafb7d9,The Factory Contemporary Arts Centre,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-e3eca757-18d7-4e78-89df-34d14a92bf59,Núi Cấm,ELIGIBLE,DESTINATION,known_destination,"Địa danh có thật theo hiểu biết chung và khớp tên, tỉnh; chưa xác minh thực địa",model-review:2026-12-23
 ov-e41fad23-deeb-43a0-9b13-6d219c3e5424,Chùa Thiên Minh Quận 9,EXCLUDED,UNKNOWN,little_known_worship,Nơi thờ tự có ảnh hoặc định danh nhưng ít người ngoài địa phương biết đến; giảm để danh sách cân bằng,model-review:2026-12-23

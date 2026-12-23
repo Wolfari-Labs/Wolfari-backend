@@ -29,6 +29,7 @@ type Poi = {
   indoor: boolean | null;
   latitude: string | number;
   longitude: string | number;
+  moved?: { latitude: number; longitude: number } | null;
   source_dataset: string;
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -182,14 +183,18 @@ export class ClothingNoticesService {
     const pois = keys.length
       ? (
           await this.database.query<Poi>(
-            `SELECT p.wolfari_key,p.category,p.indoor,p.latitude::text,p.longitude::text,p.source_dataset
+            `SELECT p.wolfari_key,p.category,p.indoor,p.latitude::text,p.longitude::text,p.source_dataset,
+              (SELECT jsonb_build_object('latitude',m->'latitude','longitude',m->'longitude')
+               FROM poi_curation_releases r CROSS JOIN jsonb_array_elements(r.manifest->'moved') m
+               WHERE r.snapshot_id=s.id AND r.is_active AND m->>'wolfari_key'=p.wolfari_key) AS moved
              FROM pois p JOIN poi_snapshots s ON s.id=p.snapshot_id AND s.is_active
              WHERE p.wolfari_key=ANY($1::text[])`,
             [keys],
           )
         ).rows
       : [];
-    const byKey = new Map(pois.map((poi) => [poi.wolfari_key, poi]));
+    // A place whose source pin was wrong is saved in plans with the location its release gives it.
+    const byKey = new Map(pois.map((poi) => [poi.wolfari_key, { ...poi, ...poi.moved }]));
     const activities: ResolvedActivity[] = context.activities.map((activity) => {
       const candidate =
         activity.provider === 'WOLFARI' ? byKey.get(activity.provider_place_id ?? '') : undefined;

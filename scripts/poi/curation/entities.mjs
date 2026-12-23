@@ -24,7 +24,7 @@ export function currentReviews(rows, reviewed) {
 }
 
 /**
- * Builds a release. `files` holds the parsed decision files: rules, entities, members, pairs, roles, reviewed.
+ * Builds a release. `files` holds the parsed decision files: rules, entities, members, pairs, roles, reviewed, coordinates.
  * Precedence for one record: hand role, then its entity's canonical record, then a read-and-left-out
  * row of reviewed.csv, then the rules. A stale reviewed row is ignored, so the rules decide again.
  */
@@ -59,6 +59,25 @@ export function buildRelease(rows, files) {
       evidence: { note: role.note, ...(automatic ? { rule_decision: `${automatic.explore_status} ${automatic.reasons[0]}` } : {}) },
       decided_by: role.decided_by, decided_at: reviewedOn(role, 'roles.csv'),
     });
+  }
+
+  // A wrong pin is corrected in the decision itself, so it is versioned and rolled back with it.
+  const moved = new Set();
+  for (const item of files.coordinates ?? []) {
+    const row = known(item.wolfari_key, item.catalogue_name, 'coordinates.csv');
+    const [latitude, longitude] = [Number(item.latitude), Number(item.longitude)];
+    if (moved.has(row.key)) throw new Error(`coordinates.csv: ${row.key} xuất hiện hai lần.`);
+    if (!hand.has(row.key) || decisions.get(row.key).explore_status === 'EXCLUDED')
+      throw new Error(`coordinates.csv: ${row.key} cần một dòng không bị loại trong roles.csv.`);
+    if (row.tier <= 3) throw new Error(`coordinates.csv: ${row.key} là điểm golden; sửa trong danang_golden.overrides.csv.`);
+    if (!(latitude > 8 && latitude < 23.5 && longitude > 102 && longitude < 110) || !/^\d{2}$/.test(item.province_code) || !item.address || !item.source)
+      throw new Error(`coordinates.csv: ${row.key} thiếu hoặc sai tọa độ, tỉnh, địa chỉ, nguồn.`);
+    reviewedOn(item, 'coordinates.csv');
+    moved.add(row.key);
+    decisions.get(row.key).evidence.location = {
+      latitude, longitude, province_code: item.province_code, address: item.address, source: item.source,
+      decided_by: item.decided_by, replaces: { latitude: row.latitude, longitude: row.longitude },
+    };
   }
 
   const read = new Set();
@@ -137,6 +156,10 @@ export function buildRelease(rows, files) {
   };
   return release;
 }
+
+/** Corrected locations, copied to the manifest because the reader needs the short list on every request. */
+export const movedPlaces = (release) => release.curation.flatMap(({ wolfari_key, evidence: { location } }) => (location
+  ? [{ wolfari_key, latitude: location.latitude, longitude: location.longitude, province_code: location.province_code, address: location.address }] : []));
 
 /** Same content always gives the same hash; key order inside objects does not matter. */
 export function contentHash(release) {

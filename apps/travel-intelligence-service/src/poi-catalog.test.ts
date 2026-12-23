@@ -13,6 +13,7 @@ import {
   BROWSE_POOL,
   type CatalogPoi,
   type CatalogQuery,
+  type MovedPlace,
 } from './poi-catalog';
 import { foldName } from './poi-query';
 
@@ -72,6 +73,7 @@ const row = (key: string, name: string, over: Partial<Row> = {}): Row => ({
 });
 type Fake = {
   release?: string | Error;
+  moved?: MovedPlace[];
   /** Answers of the candidate statements, in order. */
   pools?: (Row[] | Error)[];
   /** Records the wide page statement can return besides those of `pools`. */
@@ -79,7 +81,7 @@ type Fake = {
   saved?: string[];
 };
 /** Answers each statement by what it reads; `candidates` keeps the ranked-list statements. */
-function fakeDb({ release, pools = [], extra = [], saved = [] }: Fake = {}) {
+function fakeDb({ release, moved, pools = [], extra = [], saved = [] }: Fake = {}) {
   const all = [...pools.flatMap((pool) => (pool instanceof Error ? [] : pool)), ...extra];
   const left = [...pools];
   const candidates: { sql: string; params: unknown[] }[] = [];
@@ -87,7 +89,7 @@ function fakeDb({ release, pools = [], extra = [], saved = [] }: Fake = {}) {
     if (sql.includes('FROM poi_snapshots')) return { rows: [SNAPSHOT] };
     if (sql.includes('FROM poi_curation_releases')) {
       if (release instanceof Error) throw release;
-      return { rows: release ? [{ id: release }] : [] };
+      return { rows: release ? [{ id: release, moved }] : [] };
     }
     if (sql.includes('AS merged_count')) {
       const ids = params[1] as string[];
@@ -499,5 +501,33 @@ describe('catalogue connection', () => {
     ]);
     expect(client.release.mock.calls).toEqual(cancel ? [[true]] : [[]]);
     expect(client.listenerCount('error')).toBe(0);
+  });
+});
+
+describe('places whose source pin is wrong', () => {
+  const wrong = row('hill', 'Đồi Tức Dụp', { category: 'attraction', latitude: 10.456, longitude: 106.37, province_code: '82', coord_pileup: true, address: 'cũ' });
+  const other = { wolfari_key: 'lake', latitude: 11.869, longitude: 108.951, province_code: '56', address: 'Bác Ái' };
+  const moved = [{ wolfari_key: 'hill', latitude: 10.37561, longitude: 104.9567, province_code: '91', address: 'Tri Tôn, An Giang' }, other];
+  const bbox = [104.9, 10.3, 105, 10.4] as const;
+  it('lists the record in the frame of its corrected place and signs that place', async () => {
+    const f = fakeDb({ release: 'r1', moved, pools: [[wrong]] });
+    const found = await searchCatalog(f.db, { query: '', bbox, radius: 5000, codes: ['attraction'] });
+    const { sql, params } = f.candidates[0]!;
+    expect(sql).toContain('coalesce(moved.latitude, p.latitude::float8)');
+    expect(sql).toMatch(/p\.latitude BETWEEN .* OR p\.wolfari_key = ANY\(\$\d+::text\[\]\)\) AND p\.wolfari_key <> ALL/s);
+    expect(params).toContainEqual(['hill']);
+    expect(params).toContainEqual(['lake']);
+    expect(found.rows[0]).toMatchObject({ latitude: 10.37561, longitude: 104.9567, province_code: '91', address: 'Tri Tôn, An Giang', coord_pileup: false });
+    expect(catalogSnapshot(found.rows[0]!)).toMatchObject({ latitude: 10.37561, longitude: 104.9567,
+      planning_facts: { coordinates: { value: { latitude: 10.37561, longitude: 104.9567, quality: 'PROVIDER_REPORTED' } } } });
+  });
+  it('reads the corrected place by key', async () => {
+    const f = fakeDb({ release: 'r1', moved, pools: [[wrong]] });
+    expect((await readCatalogPlace(f.db, 'hill')).poi).toMatchObject({ latitude: 10.37561, province_code: '91' });
+  });
+  it('leaves statements unchanged for a release without corrections', async () => {
+    const f = fakeDb({ release: 'r1', pools: [[wrong]] });
+    await searchCatalog(f.db, { query: '', bbox, radius: 5000, codes: ['attraction'] });
+    expect(f.candidates[0]!.sql).not.toContain('moved');
   });
 });

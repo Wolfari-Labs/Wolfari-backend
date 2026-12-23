@@ -1,6 +1,6 @@
 // POI-CURATION: release storage in travel_db. Loading, checking and switching are separate steps, so
 // a release is never visible before it has been verified.
-import { contentHash } from './entities.mjs';
+import { contentHash, movedPlaces } from './entities.mjs';
 
 const TABLES = {
   curation: ['poi_curation', `wolfari_key text, explore_status text, role text, reasons text[], method text, evidence jsonb,
@@ -79,8 +79,12 @@ export async function storedProblems(client, manifest) {
   if (!stored) return [`Release ${manifest.release} chưa được nạp.`];
   const problems = [];
   if (stored.snapshot_id !== manifest.snapshot.id) problems.push('snapshot trong DB khác manifest');
-  if (contentHash(await readRelease(client, manifest.release)) !== manifest.content_sha256)
-    problems.push('nội dung trong DB khác tệp đã dựng');
+  const content = await readRelease(client, manifest.release);
+  if (contentHash(content) !== manifest.content_sha256) problems.push('nội dung trong DB khác tệp đã dựng');
+  // jsonb does not keep key order, so the values are compared.
+  const places = (list) => JSON.stringify(list.map((p) => [p.wolfari_key, p.latitude, p.longitude, p.province_code, p.address]));
+  if (places(stored.manifest.moved ?? []) !== places(movedPlaces(content)))
+    problems.push('danh sách tọa độ sửa trong manifest khác các quyết định');
   const orphans = await client.query(
     `SELECT count(*)::int AS n FROM (
        SELECT wolfari_key FROM poi_curation WHERE release_id = $1

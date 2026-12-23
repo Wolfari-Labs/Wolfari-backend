@@ -145,10 +145,11 @@ class Params {
     return `$${this.values.push(value)}`;
   }
 }
-const distanceSql = (lat: string, lon: string) => `(2 * 6371000 * asin(sqrt(least(1,
-  power(sin(radians(p.latitude::float8 - ${lat}) / 2), 2) +
-  cos(radians(${lat})) * cos(radians(p.latitude::float8)) *
-  power(sin(radians(p.longitude::float8 - ${lon}) / 2), 2)))))`;
+type Point = { latitude: string; longitude: string };
+const distanceSql = (at: Point, lat: string, lon: string) => `(2 * 6371000 * asin(sqrt(least(1,
+  power(sin(radians(${at.latitude} - ${lat}) / 2), 2) +
+  cos(radians(${lat})) * cos(radians(${at.latitude})) *
+  power(sin(radians(${at.longitude} - ${lon}) / 2), 2)))))`;
 const COLUMNS = `p.id AS poi_id, p.wolfari_key, p.tier, p.name_vi, p.name_en, p.aliases, p.category,
   p.latitude::float8 AS latitude, p.longitude::float8 AS longitude, p.coord_verified, p.address,
   p.typical_duration_min, p.activity_type, p.dress_code_hint, p.attribution, p.province_code,
@@ -172,16 +173,46 @@ type Filters = {
   frame?: Frame;
   /** Coordinate pile-ups stay off the map. */
   mapOnly?: boolean;
+  /** Records whose source pin is wrong, with the location the active release gives them. */
+  moved?: readonly MovedPlace[];
 };
+const inFrame = (frame: Frame, at: { latitude: number; longitude: number }) =>
+  at.longitude >= frame[0] && at.longitude <= frame[2] && at.latitude >= frame[1] && at.latitude <= frame[3];
 function filterSql(params: Params, f: Filters) {
-  const regions = f.regions ? dssCatalogScopeSql(f.regions, params.values.push([...f.regions])) : '';
-  const frame = f.frame
-    ? ` AND p.latitude BETWEEN ${params.add(f.frame[1])} AND ${params.add(f.frame[3])}
-    AND p.longitude BETWEEN ${params.add(f.frame[0])} AND ${params.add(f.frame[2])}`
+  const moved = f.moved ?? [];
+  // A moved record answers by its corrected place. Its few keys are listed next to the plain
+  // condition, which therefore keeps using the coordinate index.
+  const placed = (condition: string, here: (place: MovedPlace) => boolean) => {
+    if (!moved.length) return condition;
+    const keys = (inside: boolean) => params.add(moved.filter((m) => here(m) === inside).map((m) => m.wolfari_key));
+    return `((${condition}) OR p.wolfari_key = ANY(${keys(true)}::text[])) AND p.wolfari_key <> ALL(${keys(false)}::text[])`;
+  };
+  const { regions, frame } = f;
+  const inRegions = regions
+    ? ` AND ${placed(dssCatalogScopeSql(regions, params.values.push([...regions])).replace(/^ AND /, ''),
+        (m) => regions.includes(m.province_code))}` : '';
+  const framed = frame
+    ? ` AND ${placed(`p.latitude BETWEEN ${params.add(frame[1])} AND ${params.add(frame[3])}
+    AND p.longitude BETWEEN ${params.add(frame[0])} AND ${params.add(frame[2])}`, (m) => inFrame(frame, m))}`
     : '';
+  const pileups = !f.mapOnly ? '' : `\n    AND (NOT p.coord_pileup OR p.tier IN (1, 2, 3)${
+    moved.length ? ` OR p.wolfari_key = ANY(${params.add(moved.map((m) => m.wolfari_key))}::text[])` : ''})`;
   return `p.discoverable AND p.snapshot_id = ${params.add(f.snapshot)}
-    AND p.category = ANY(${params.add([...f.codes])}::text[])${regions}${frame}${
-      f.mapOnly ? '\n    AND (NOT p.coord_pileup OR p.tier IN (1, 2, 3))' : ''}`;
+    AND p.category = ANY(${params.add([...f.codes])}::text[])${inRegions}${framed}${pileups}`;
+}
+/** Location of a record in SQL: the corrected one when the release has it, else the source pin. */
+function locationSql(params: Params, moved: readonly MovedPlace[] = []) {
+  if (!moved.length)
+    return { join: '', latitude: 'p.latitude::float8', longitude: 'p.longitude::float8', province: 'p.province_code' };
+  const list = params.add(JSON.stringify(moved.map(({ wolfari_key, latitude, longitude, province_code }) =>
+    ({ wolfari_key, latitude, longitude, province_code }))));
+  return {
+    join: `LEFT JOIN jsonb_to_recordset(${list}::jsonb) AS moved(wolfari_key text, latitude float8, longitude float8, province_code text)
+    ON moved.wolfari_key = p.wolfari_key`,
+    latitude: 'coalesce(moved.latitude, p.latitude::float8)',
+    longitude: 'coalesce(moved.longitude, p.longitude::float8)',
+    province: 'coalesce(moved.province_code, p.province_code)',
+  };
 }
 /** Decisions of the active release for the rows of `row`; a canonical record always has its entity. */
 function curationSql(params: Params, release: string | null, row: string) {
@@ -241,6 +272,7 @@ type NameMode = 'words' | 'inside' | 'fuzzy';
  */
 function nameSql(q: PlaceQuery, f: Filters, mode: NameMode, centre: Centre | null, everywhere = false) {
   const params = new Params();
+  const at = locationSql(params, f.moved);
   // Two letters match a tenth of the catalogue: folding every name would take seconds. search_text
   // starts with the name, so its beginning is enough to choose the short list.
   const short = mode === 'words' && !q.area && q.core.join('').length <= 2;
@@ -259,9 +291,9 @@ function nameSql(q: PlaceQuery, f: Filters, mode: NameMode, centre: Centre | nul
         params.add(q.area.local.map((name) => `% ${name} %`))}::text[]))`
     : 'false';
   const area = !q.area || everywhere ? '' : ` AND (l.whole OR ${
-    q.area.codes.length ? `p.province_code = ANY(${params.add(q.area.codes)}::text[])` : local})`;
+    q.area.codes.length ? `${at.province} = ANY(${params.add(q.area.codes)}::text[])` : local})`;
   const distance = centre
-    ? distanceSql(`${params.add(centre.latitude)}::float8`, `${params.add(centre.longitude)}::float8`)
+    ? distanceSql(at, `${params.add(centre.latitude)}::float8`, `${params.add(centre.longitude)}::float8`)
     : 'NULL::float8';
   const fit = q.types
     ? `CASE WHEN p.category = ANY(${params.add([...q.types])}::text[]) THEN 2
@@ -307,13 +339,13 @@ function nameSql(q: PlaceQuery, f: Filters, mode: NameMode, centre: Centre | nul
         ON m.release_id = ${params.add(f.release)} AND m.entity_id = n.entity_id AND m.relation = 'SAME'
     )
     SELECT ${columns.replace('l.kind, l.sim::float8', 'NULL::float8')}
-    FROM keys k JOIN pois p ON p.wolfari_key = k.wolfari_key
+    FROM keys k JOIN pois p ON p.wolfari_key = k.wolfari_key ${at.join}
     WHERE ${filters} LIMIT ${TEXT_POOL}
   ) by_entity` : '';
   const sql = `WITH best AS MATERIALIZED (
   SELECT id, sim, local_hit, distance_m FROM (
     SELECT ${columns}, l.size, p.tier IN (1, 2, 3) AS golden, ${fit} AS fit, p.confidence, p.wolfari_key
-    FROM pois p ${from}
+    FROM pois p ${at.join} ${from}
     WHERE ${filters}
       AND ${words('p.search_text')}${area}
   ) hit
@@ -322,12 +354,12 @@ function nameSql(q: PlaceQuery, f: Filters, mode: NameMode, centre: Centre | nul
 ), found AS (
   SELECT id, sim, local_hit, distance_m FROM best${entities}
 )
-SELECT p.id, p.wolfari_key, p.tier, p.category, p.confidence::float8 AS confidence, p.latitude::float8 AS latitude,
-  p.longitude::float8 AS longitude, p.name_vi, p.name_en, p.aliases, p.province_code,
+SELECT p.id, p.wolfari_key, p.tier, p.category, p.confidence::float8 AS confidence, ${at.latitude} AS latitude,
+  ${at.longitude} AS longitude, p.name_vi, p.name_en, p.aliases, ${at.province} AS province_code,
   b.sim, b.local_hit, b.distance_m, ${curation.columns},
   ${f.release ? `CASE WHEN e.entity_id IS NOT NULL THEN
     ARRAY[e.name_vi::text, e.name_en::text] || e.aliases || string_to_array(e.search_text, ' | ') END` : 'NULL::text[]'} AS entity_names
-FROM found b JOIN pois p ON p.id = b.id
+FROM found b JOIN pois p ON p.id = b.id ${at.join}
   ${curation.joins}
   ${f.release ? `LEFT JOIN poi_entities e ON e.release_id = ${params.add(f.release)} AND e.entity_id = ${curation.entity}` : ''}`;
   return { sql, values: params.values };
@@ -438,7 +470,8 @@ function rankNames(q: PlaceQuery, rows: readonly NameCandidate[], namesOnly: boo
 /** Map frame or radius without text. EXCLUDED records and access points never enter the list. */
 function browseSql(f: Filters, centre: Centre, radius: number | null) {
   const params = new Params();
-  const distance = distanceSql(`${params.add(centre.latitude)}::float8`, `${params.add(centre.longitude)}::float8`);
+  const at = locationSql(params, f.moved);
+  const distance = distanceSql(at, `${params.add(centre.latitude)}::float8`, `${params.add(centre.longitude)}::float8`);
   const filters = filterSql(params, f);
   const curation = curationSql(params, f.release, 'p');
   const within = radius === null ? '' : ` AND ${distance} <= ${params.add(radius)}`;
@@ -448,8 +481,8 @@ function browseSql(f: Filters, centre: Centre, radius: number | null) {
     ? `(c.explore_status IS NOT DISTINCT FROM 'REVIEW'), p.tier, (c.explore_status IS DISTINCT FROM 'ELIGIBLE'),
     (m.relation IS NOT DISTINCT FROM 'COMPONENT')` : 'p.tier';
   const sql = `SELECT p.id, p.wolfari_key, p.tier, p.category, p.confidence::float8 AS confidence,
-    p.latitude::float8 AS latitude, p.longitude::float8 AS longitude, ${distance} AS distance_m, ${curation.columns}
-  FROM pois p
+    ${at.latitude} AS latitude, ${at.longitude} AS longitude, ${distance} AS distance_m, ${curation.columns}
+  FROM pois p ${at.join}
   ${curation.joins}
   WHERE ${filters}${within}${kept}
   ORDER BY ${order}, ${radius === null ? 'p.confidence DESC' : 'distance_m'}, p.wolfari_key
@@ -577,14 +610,20 @@ function box({ latitude, longitude }: Centre, meters: number): Frame {
   const dLon = meters / (111320 * Math.max(Math.cos((latitude * Math.PI) / 180), 0.01));
   return [longitude - dLon, latitude - dLat, longitude + dLon, latitude + dLat];
 }
+/** A record whose source pin is wrong, with the location a release gives it. */
+export type MovedPlace = {
+  wolfari_key: string; latitude: number; longitude: number; province_code: string; address: string;
+};
+type ActiveRelease = { id: string | null; moved: readonly MovedPlace[] };
 /** Decisions are optional: before V011, or with no active release, search works without them. */
-async function activeRelease(db: Queryable, snapshot: string): Promise<string | null> {
+async function activeRelease(db: Queryable, snapshot: string): Promise<ActiveRelease> {
   try {
-    const { rows } = await db.query<{ id: string }>(
-      'SELECT id FROM poi_curation_releases WHERE snapshot_id = $1 AND is_active LIMIT 1', [snapshot]);
-    return rows[0]?.id ?? null;
+    const { rows } = await db.query<{ id: string; moved: MovedPlace[] | null }>(
+      `SELECT id, manifest->'moved' AS moved FROM poi_curation_releases
+       WHERE snapshot_id = $1 AND is_active LIMIT 1`, [snapshot]);
+    return { id: rows[0]?.id ?? null, moved: rows[0]?.moved ?? [] };
   } catch {
-    return null;
+    return { id: null, moved: [] };
   }
 }
 
@@ -604,13 +643,13 @@ export async function searchCatalog(db: Queryable, input: CatalogQuery, signal?:
     return await run(db, input, text, snapshot, release, signal);
   } catch (error) {
     signal?.throwIfAborted();
-    if (!release || error instanceof StaleCursorError) throw error;
-    return run(db, input, text, snapshot, null, signal);
+    if (!release.id || error instanceof StaleCursorError) throw error;
+    return run(db, input, text, snapshot, { id: null, moved: [] }, signal);
   }
 }
 
 async function run(
-  db: Queryable, input: CatalogQuery, text: string, snapshot: ActiveSnapshot, release: string | null, signal?: AbortSignal,
+  db: Queryable, input: CatalogQuery, text: string, snapshot: ActiveSnapshot, { id: release, moved }: ActiveRelease, signal?: AbortSignal,
 ): Promise<CatalogResult> {
   const viewport = input.scope === 'viewport';
   const limit = viewport
@@ -622,7 +661,7 @@ async function run(
     input.radius, input.codes, input.dssRegions, input.bbox])).digest('base64url').slice(0, 12);
   const offset = input.cursor === undefined ? 0 : readCursor(input.cursor, tag);
   const filters: Filters = {
-    snapshot: snapshot.id, release, codes: input.codes, regions: input.dssRegions, frame: input.bbox, mapOnly: !!input.bbox,
+    snapshot: snapshot.id, release, codes: input.codes, regions: input.dssRegions, frame: input.bbox, mapOnly: !!input.bbox, moved,
   };
   const byName = Boolean(text && (input.scope || !input.bbox));
   const found = byName
@@ -782,7 +821,12 @@ async function readPage(
   const { rows } = await db.query<Omit<CatalogPoi, 'snapshot_at' | 'distance_m'>>(
     `SELECT ${COLUMNS} FROM pois p WHERE ${where} AND p.wolfari_key = ANY(${params.add(wanted.flatMap((w) => w.keys))}::text[])`,
     params.values);
-  const byKey = new Map(rows.map((row) => [row.wolfari_key, row]));
+  const moved = new Map(filters.moved?.map((place) => [place.wolfari_key, place]));
+  // Facts recorded for the wrong pin are rebuilt from the corrected one by catalogSnapshot().
+  const byKey = new Map(rows.map((row) => {
+    const place = moved.get(row.wolfari_key);
+    return [row.wolfari_key, place ? { ...row, ...place, coord_pileup: false, planning_facts: null } : row];
+  }));
   return wanted.flatMap(({ row, keys }) => {
     const poi = keys.map((key) => byKey.get(key)).find((found) => found && (!within || found.wolfari_key === row.wolfari_key ||
       distanceMeters(within.latitude, within.longitude, found.latitude, found.longitude) <= within.radius));
@@ -815,7 +859,7 @@ async function suggest(db: Queryable, q: PlaceQuery, filters: Filters, signal?: 
     const cards = limited
       ? mergeEntities(rankNames(q, await readNames(db, q, everywhere, 'words', null, true), true, true)) : [];
     const inArea = ({ row }: Card<NameHit>) =>
-      (!frame || (row.longitude >= frame[0] && row.longitude <= frame[2] && row.latitude >= frame[1] && row.latitude <= frame[3])) &&
+      (!frame || inFrame(frame, row)) &&
       (!filters.regions || filters.regions.includes(row.province_code ?? '')) &&
       (!q.area || (q.area.codes.length ? q.area.codes.includes(row.province_code ?? '') : row.local_hit));
     const inGroup = ({ row }: Card<NameHit>) => filters.codes.includes(row.category);
@@ -856,7 +900,7 @@ export async function readCatalogPlace(db: Queryable, key: string, signal?: Abor
   if (!snapshot) return { snapshot: null, release: null, poi: null };
   const release = await activeRelease(db, snapshot.id);
   signal?.throwIfAborted();
-  const read = async (id: string | null) => {
+  const read = async ({ id, moved }: ActiveRelease) => {
     const params = new Params();
     const curation = curationSql(params, id, 'p');
     const { rows } = await db.query<Candidate>(
@@ -867,14 +911,14 @@ export async function readCatalogPlace(db: Queryable, key: string, signal?: Abor
       params.values);
     // The caller asked for this very record, so it is never swapped for the canonical one.
     const page = rows.map((row) => ({ row: { ...row, canonical: true }, keys: [row.wolfari_key] }));
-    return (await readPage(db, page, { snapshot: snapshot.id, release: id, codes: ALL_CODES }, snapshot))[0] ?? null;
+    return (await readPage(db, page, { snapshot: snapshot.id, release: id, codes: ALL_CODES, moved }, snapshot))[0] ?? null;
   };
   try {
-    return { snapshot, release, poi: await read(release) };
+    return { snapshot, release: release.id, poi: await read(release) };
   } catch (error) {
     signal?.throwIfAborted();
-    if (!release) throw error;
-    return { snapshot, release: null, poi: await read(null) };
+    if (!release.id) throw error;
+    return { snapshot, release: null, poi: await read({ id: null, moved: [] }) };
   }
 }
 

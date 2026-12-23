@@ -5,7 +5,7 @@ import test from 'node:test';
 import { root } from '../../config.mjs';
 import { parseCsv } from '../csv.mjs';
 import { decideBusiness, markAdverts, markCopies } from './businesses.mjs';
-import { buildRelease, contentHash, releaseProblems } from './entities.mjs';
+import { buildRelease, contentHash, movedPlaces, releaseProblems } from './entities.mjs';
 import { buildQueues, pairKind } from './queues.mjs';
 import { assertSnapshot } from './release.mjs';
 import { sample } from './report.mjs';
@@ -198,12 +198,27 @@ test('samples depend only on the seed', () => {
 
 test('committed decision files are complete and honest about who decided', async () => {
   const read = async (name) => parseCsv(await readFile(resolve(DATA, name), 'utf8')).records;
-  const [entities, members, pairs, roles, reviewed] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv'].map(read));
+  const [entities, members, pairs, roles, reviewed, coordinates] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv', 'coordinates.csv'].map(read));
   const ids = new Set(entities.map((item) => item.entity_id));
   assert.equal(ids.size, entities.length);
   assert.equal(new Set(members.map((item) => item.wolfari_key)).size, members.length);
   for (const item of members) assert.ok(ids.has(item.entity_id) && item.reason && item.evidence, item.wolfari_key);
   const decided = [...roles, ...reviewed].map((item) => item.wolfari_key);
   assert.equal(new Set(decided).size, decided.length);
-  for (const item of [...members, ...pairs, ...roles, ...reviewed]) assert.match(item.decided_by, /^(model-review|person):\d{4}-\d{2}-\d{2}$/);
+  for (const item of [...members, ...pairs, ...roles, ...reviewed, ...coordinates]) assert.match(item.decided_by, /^(model-review|person):\d{4}-\d{2}-\d{2}$/);
+});
+
+test('a corrected location travels with the decision and needs a kept record', () => {
+  const a = row('Đồi Tức Dụp');
+  const role = { wolfari_key: a.key, catalogue_name: a.name_vi, explore_status: 'ELIGIBLE', role: 'DESTINATION', reason: 'known_destination', note: 'n', decided_by: BY };
+  const fix = { wolfari_key: a.key, catalogue_name: a.name_vi, latitude: '10.37561', longitude: '104.95670', province_code: '91', address: 'An Giang', source: 's', decided_by: BY };
+  const files = (roles, coordinates) => ({ ...empty, roles, coordinates });
+  const release = buildRelease([a], files([role], [fix]));
+  assert.deepEqual(movedPlaces(release), [{ wolfari_key: a.key, latitude: 10.37561, longitude: 104.9567, province_code: '91', address: 'An Giang' }]);
+  assert.deepEqual(release.curation[0].evidence.location.replaces, { latitude: a.latitude, longitude: a.longitude });
+  assert.notEqual(contentHash(release), contentHash(buildRelease([a], files([role], []))), 'a new location is a new release');
+  assert.throws(() => buildRelease([a], files([], [fix])), /roles.csv/);
+  assert.throws(() => buildRelease([a], files([{ ...role, explore_status: 'EXCLUDED' }], [fix])), /roles.csv/);
+  assert.throws(() => buildRelease([a], files([role], [{ ...fix, latitude: '' }])), /tọa độ/);
+  assert.throws(() => buildRelease([a], files([role], [fix, fix])), /hai lần/);
 });
