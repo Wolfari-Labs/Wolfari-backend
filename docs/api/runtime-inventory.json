@@ -34,6 +34,26 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/users/{id}/impact",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/trips",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/trips/{id}",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/trips/{id}/support-view",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/audit-logs",
       "document": "admin.openapi.json"
     },
@@ -1024,7 +1044,7 @@
     }
   ],
   "sources": {
-    "admin-proxy.ts": "c8aad2a8174d8a53c1f2561a470d1a7c573821d4a51a4c8a618041099151eebc",
+    "admin-proxy.ts": "60ed778b36d07a0ff3adf4d71ccce6e355ddd686e201103524adc66b279b22fc",
     "bank-directory-http.ts": "434cdaa8647b4cdc8eec07926bbd4d7d189a9b8931f8c9653df2dd9a57e1b75e",
     "bank-webhook-http.ts": "c18c1d9534454c9a63b28e98a8d57050ed36a101cf9eb858c0899d0ab5968b14",
     "closure-http.ts": "560a81a422774d1f4289653093e2bb4b0a2fc73dffa22ff37fa566de2fa1406c",

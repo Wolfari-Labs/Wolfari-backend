@@ -4,6 +4,23 @@ export { CorrelationMiddleware, currentCorrelationId, normalizeCorrelationId } f
 export { validateAppEnvironment } from './environment';
 export { InfrastructureModule, type AppName } from './infrastructure.module';
 export { StructuredLogger } from './structured-logger';
+export {
+  ADMIN_SUPPORT_VIEWED,
+  AdminError,
+  AdminErrors,
+  AdminOperator,
+  adminData,
+  adminFields,
+  adminGuard,
+  adminId,
+  adminInstant,
+  adminOperator,
+  adminPage,
+  adminPageOf,
+  adminReason,
+  foldedPattern,
+  foldedSql,
+} from './admin-internal';
 export { isCalendarDate } from './calendar-date';
 export {
   signPlaceSelection,

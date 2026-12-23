@@ -1,6 +1,6 @@
-# Web quản trị: đợt 1
+# Web quản trị
 
-Phạm vi: tổng quan, tài khoản và nhật ký thao tác tài khoản (một phần FR-AD01). Chuyến đi, tác vụ nền, thử lại và cấu hình dịch vụ chưa có. Hợp đồng REST: [admin.openapi.json](../api/admin.openapi.json).
+Phạm vi: tổng quan, tài khoản, chuyến đi (chỉ đọc) và nhật ký quản trị (một phần FR-AD01). Tác vụ nền, thử lại và cấu hình dịch vụ chưa có. Hợp đồng REST: [admin.openapi.json](../api/admin.openapi.json).
 
 ## Quyền
 
@@ -20,9 +20,18 @@ Tài khoản được cấp quyền phải `ACTIVE` và đã xác minh email. L�
 - Khóa thu hồi mọi phiên trong cùng transaction. Mở khóa không khôi phục phiên cũ.
 - Không thao tác được trên tài khoản Admin, kể cả chính mình (`details.reason=TARGET_IS_ADMIN`).
 - `expected_version` và `reason` là bắt buộc. Không ghi được nhật ký thì thay đổi bị hoàn tác.
-- Khóa không đổi vai trò trưởng nhóm hoặc người giữ quỹ. Giao diện nhắc điều này bằng lời; số chuyến và quỹ bị ảnh hưởng cần API của Trip và Finance ở đợt sau.
+- Khóa không đổi vai trò trưởng nhóm hoặc người giữ quỹ. `GET /admin/users/{id}/impact` cho biết số chuyến đang mở họ làm trưởng nhóm và số quỹ chưa đóng họ giữ. Service không trả lời thì giá trị là `null`, không phải 0.
 - **Chưa phát `AccountStatusChanged`.** Queue `wolfari.automation.v1` khi chạy chỉ bind `AccountEmailRequested`, nên sự kiện này sẽ không có nơi nhận và nằm `FAILED` trong outbox. Automation vẫn hỏi Identity trước khi gửi thông báo, nên tài khoản bị khóa không nhận thông báo.
+
+## Chuyến đi và xem hỗ trợ
+
+- Gateway gọi HTTP nội bộ `/internal/admin/*` của Trip và Finance bằng `GATEWAY_TRIP_SECRET` và `GATEWAY_FINANCE_SECRET`. Mã Admin (`x-admin-user-id`) lấy từ phiên Identity vừa xác nhận cho chính request đó. Hai service này không tự hỏi lại Identity.
+- Danh sách và chi tiết chỉ có metadata, kể cả tên chuyến. Không có nội dung kế hoạch hoặc số tiền.
+- `POST /admin/trips/{id}/support-view` trả đúng một phạm vi `PLAN` hoặc `FINANCE` và cần lý do. Dòng nhật ký `ADMIN_SUPPORT_VIEWED` commit cùng lượt đọc; không ghi được thì không trả dữ liệu.
+- Số tài khoản chỉ còn 4 ký tự cuối. Mô tả, ghi chú, tên chủ tài khoản, hóa đơn và payload của nhà cung cấp không được trả.
+- Nhật ký nằm ở `trip_audit_logs` và `finance_audit_logs`, xem riêng bằng `?service=`. Lịch sử quỹ của thành viên chỉ đọc danh sách action cố định nên không hiện các lượt xem này.
+- Tên người dùng do Gateway lấy từ Identity. Identity không trả lời thì tên là `null`.
 
 ## Kiểm thử
 
-`apps/api-gateway/src/admin-proxy.test.ts` kiểm tra lớp Gateway. `scripts/admin-identity-integration.mjs` chạy trong `corepack pnpm identity:test` với PostgreSQL thật.
+`apps/api-gateway/src/admin-proxy.test.ts` kiểm tra lớp Gateway. `scripts/admin-identity-integration.mjs` chạy trong `corepack pnpm identity:test` với PostgreSQL thật. `scripts/admin-trips-integration.mjs` chạy ở cuối `corepack pnpm finance:test`.

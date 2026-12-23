@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Wolfari Admin API",
-    "version": "1.0.0",
-    "description": "Operator console, phase 1 (FR-AD01): accounts, overview and account audit log. Every route needs a live session whose system_role is ADMIN in the Identity database. All routes answer 404 unless the Gateway runs with GATEWAY_ADMIN_ENABLED=true. There is no route that grants the ADMIN role."
+    "version": "1.1.0",
+    "description": "Operator console (FR-AD01): overview, accounts, read-only trips and the admin audit logs. Every route needs a live session whose system_role is ADMIN in the Identity database. All routes answer 404 unless the Gateway runs with GATEWAY_ADMIN_ENABLED=true. There is no route that grants the ADMIN role."
   },
   "servers": [
     {
@@ -488,10 +488,334 @@
         }
       }
     },
+    "/admin/users/{id}/impact": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "How many open trips and funds depend on this account.",
+        "operationId": "getAdminUserImpact",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AccountImpact"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/trips": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "List and search trips, newest first. Metadata only.",
+        "operationId": "listAdminTrips",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["items", "next_cursor"],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminTrip"
+                          }
+                        },
+                        "next_cursor": {
+                          "type": ["string", "null"]
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Part of the name, or the whole trip id."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["ACTIVE", "ARCHIVED", "DELETED"]
+            }
+          },
+          {
+            "name": "member_user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Trips this user is in now."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          }
+        ]
+      }
+    },
+    "/admin/trips/{id}": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "Trip metadata, without plan content or amounts.",
+        "operationId": "getAdminTrip",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminTripDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/admin/trips/{id}/support-view": {
+      "post": {
+        "tags": ["Admin"],
+        "summary": "API153 - Read one scope of a trip for a support case. Each answer leaves one audit row; without the row there is no answer. POST keeps the reason out of URLs and logs.",
+        "operationId": "openTripSupportView",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/PlanSupportView"
+                        },
+                        {
+                          "$ref": "#/components/schemas/FinanceSupportView"
+                        }
+                      ]
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["scope", "reason"],
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "enum": ["PLAN", "FINANCE"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500,
+                    "description": "Why. Stored in the audit log; do not put secrets here."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/audit-logs": {
       "get": {
         "tags": ["Admin"],
-        "summary": "Account administration log kept by Identity, newest first.",
+        "summary": "Admin actions, newest first. One service at a time: each keeps its own log.",
         "operationId": "listAdminAuditLogs",
         "security": [
           {
@@ -550,6 +874,16 @@
         },
         "parameters": [
           {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["identity", "trip", "finance"],
+              "default": "identity"
+            }
+          },
+          {
             "name": "action",
             "in": "query",
             "required": false,
@@ -562,7 +896,8 @@
                 "ADMIN_GRANTED",
                 "ADMIN_REVOKED"
               ]
-            }
+            },
+            "description": "Only with service=identity."
           },
           {
             "name": "actor_user_id",
@@ -580,7 +915,8 @@
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "A user id (identity) or trip id (trip, finance)."
           },
           {
             "name": "from",
@@ -796,7 +1132,8 @@
               "USER_UNLOCKED",
               "USER_SESSIONS_REVOKED",
               "ADMIN_GRANTED",
-              "ADMIN_REVOKED"
+              "ADMIN_REVOKED",
+              "ADMIN_SUPPORT_VIEWED"
             ]
           },
           "target": {
@@ -849,7 +1186,7 @@
       "Overview": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["users", "services"],
+        "required": ["users", "trips", "services"],
         "properties": {
           "users": {
             "type": "object",
@@ -909,6 +1246,482 @@
                 "description": "unknown: the Gateway has no address for this service, so it was not checked."
               }
             }
+          },
+          "trips": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["active", "archived", "new_last_7_days"],
+            "properties": {
+              "active": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "archived": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "new_last_7_days": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "description": "Null: Trip did not answer."
+          }
+        }
+      },
+      "AdminTrip": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "start_at",
+          "end_at",
+          "timezone",
+          "status",
+          "owner_user_id",
+          "owner_name",
+          "member_count",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "start_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ACTIVE", "ARCHIVED", "DELETED"]
+          },
+          "owner_user_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "owner_name": {
+            "type": ["string", "null"],
+            "description": "Null when Identity did not answer."
+          },
+          "member_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminTripDetail": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "start_at",
+          "end_at",
+          "timezone",
+          "status",
+          "owner_user_id",
+          "owner_name",
+          "member_count",
+          "created_at",
+          "plan_edit_policy",
+          "plan_version",
+          "closing",
+          "activity_count",
+          "pending_invitations",
+          "updated_at",
+          "archived_at",
+          "deleted_at",
+          "operation",
+          "fund_status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "start_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ACTIVE", "ARCHIVED", "DELETED"]
+          },
+          "owner_user_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "owner_name": {
+            "type": ["string", "null"],
+            "description": "Null when Identity did not answer."
+          },
+          "member_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "plan_edit_policy": {
+            "type": "string",
+            "enum": ["OWNER_ONLY", "SELECTED_MEMBERS", "ALL_MEMBERS"]
+          },
+          "plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "closing": {
+            "type": "boolean"
+          },
+          "activity_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pending_invitations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archived_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "deleted_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "operation": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["type", "state", "started_at"],
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string",
+                "enum": ["PROCESSING", "PENDING_RECOVERY", "NEEDS_REVIEW"]
+              },
+              "started_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "description": "The unfinished operation that holds this trip, if any."
+          },
+          "fund_status": {
+            "type": "string",
+            "enum": ["NONE", "OPEN", "CLOSING", "CLOSED", "UNAVAILABLE"],
+            "description": "UNAVAILABLE: Finance did not answer."
+          }
+        }
+      },
+      "AccountImpact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["owned_trips", "held_funds"],
+        "properties": {
+          "owned_trips": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Open trips this user owns. Null: Trip did not answer."
+          },
+          "held_funds": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Funds not closed that this user holds. Null: Finance did not answer."
+          }
+        }
+      },
+      "PlanSupportView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scope", "members", "activities", "truncated"],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "const": "PLAN"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["user_id", "name", "role", "joined_at"],
+              "properties": {
+                "user_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": ["string", "null"]
+                },
+                "role": {
+                  "type": "string",
+                  "enum": ["OWNER", "MEMBER"]
+                },
+                "joined_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "activities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "title",
+                "status",
+                "starts_at",
+                "ends_at",
+                "scheduled_date",
+                "location_name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["TODO", "COMPLETED"]
+                },
+                "starts_at": {
+                  "type": ["string", "null"],
+                  "format": "date-time"
+                },
+                "ends_at": {
+                  "type": ["string", "null"],
+                  "format": "date-time"
+                },
+                "scheduled_date": {
+                  "type": ["string", "null"],
+                  "format": "date"
+                },
+                "location_name": {
+                  "type": ["string", "null"]
+                }
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than 200 members or activities."
+          }
+        }
+      },
+      "FinanceSupportView": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["scope", "fund", "destinations", "contributions", "transactions", "truncated"],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "const": "FINANCE"
+          },
+          "fund": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "holder_user_id",
+              "holder_name",
+              "budget_amount",
+              "current_balance",
+              "created_at",
+              "closed_at"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["OPEN", "CLOSING", "CLOSED"]
+              },
+              "holder_user_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "holder_name": {
+                "type": ["string", "null"]
+              },
+              "budget_amount": {
+                "type": ["string", "null"],
+                "pattern": "^-?\\d+$",
+                "description": "VND as a decimal string."
+              },
+              "current_balance": {
+                "type": "string",
+                "pattern": "^-?\\d+$",
+                "description": "VND as a decimal string."
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "closed_at": {
+                "type": ["string", "null"],
+                "format": "date-time"
+              }
+            }
+          },
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "destination_type",
+                "bank_code",
+                "account_masked",
+                "is_default",
+                "active",
+                "confirmed"
+              ],
+              "properties": {
+                "destination_type": {
+                  "type": "string",
+                  "enum": ["VIETQR", "MOMO_SANDBOX"]
+                },
+                "bank_code": {
+                  "type": ["string", "null"]
+                },
+                "account_masked": {
+                  "type": ["string", "null"],
+                  "description": "Last four characters only."
+                },
+                "is_default": {
+                  "type": "boolean"
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "confirmed": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "contributions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status", "count", "amount"],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "PENDING",
+                    "TRANSFER_REPORTED",
+                    "CONFIRMED",
+                    "WAIVED",
+                    "CANCELLED",
+                    "REVERSED"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$",
+                  "description": "VND as a decimal string."
+                }
+              }
+            }
+          },
+          "transactions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "direction",
+                "transaction_type",
+                "amount",
+                "balance_after",
+                "actor_user_id",
+                "actor_name",
+                "created_at"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": ["IN", "OUT"]
+                },
+                "transaction_type": {
+                  "type": "string",
+                  "enum": ["CONTRIBUTION", "EXPENSE", "REFUND", "REVERSAL"]
+                },
+                "amount": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$",
+                  "description": "VND as a decimal string."
+                },
+                "balance_after": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$",
+                  "description": "VND as a decimal string."
+                },
+                "actor_user_id": {
+                  "type": ["string", "null"],
+                  "format": "uuid"
+                },
+                "actor_name": {
+                  "type": ["string", "null"]
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than the latest 50 transactions."
           }
         }
       }

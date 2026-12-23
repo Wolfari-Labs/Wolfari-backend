@@ -86,6 +86,10 @@ const endpoints: Array<[string, string]> = [
   ['POST', `admin/users/${target}/unlock`],
   ['POST', `admin/users/${target}/revoke-sessions`],
   ['GET', 'admin/audit-logs'],
+  ['GET', `admin/users/${target}/impact`],
+  ['GET', 'admin/trips'],
+  ['GET', `admin/trips/${target}`],
+  ['POST', `admin/trips/${target}/support-view`],
 ];
 const body = JSON.stringify({ reason: 'Báo cáo lừa đảo', expected_version: 1 });
 
@@ -166,6 +170,39 @@ describe('AdminProxy', () => {
         },
       },
     });
+  });
+
+  it('sends each service its own secret and the confirmed operator, never the caller’s claim', async () => {
+    vi.stubEnv('TRIP_HTTP_URL', process.env.IDENTITY_HTTP_URL!);
+    vi.stubEnv('GATEWAY_TRIP_SECRET', 't'.repeat(64));
+    const { call } = await gateway();
+    const reason = 'Người dùng nhờ kiểm tra';
+    const response = await call('POST', `admin/trips/${target}/support-view`, 'admin', {
+      body: JSON.stringify({ scope: 'PLAN', reason }),
+      headers: { 'x-admin-user-id': 'forged' },
+    });
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      url: `/internal/admin/trips/${target}/support-view`,
+      body: JSON.stringify({ reason }),
+      headers: { 'x-service-secret': 't'.repeat(64), 'x-admin-user-id': 'someone' },
+    });
+    expect(calls[0]!.headers.authorization).toBeUndefined();
+    const wrong = { body: JSON.stringify({ scope: 'ALL', reason }) };
+    expect((await call('POST', `admin/trips/${target}/support-view`, 'admin', wrong)).status).toBe(
+      400,
+    );
+    expect((await call('GET', 'admin/audit-logs?service=travel', 'admin')).status).toBe(400);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reports what it could not read as null, and 503 when the main service is missing', async () => {
+    const { call } = await gateway();
+    const impact = await call('GET', `admin/users/${target}/impact`, 'admin');
+    expect((await impact.json()).data).toEqual({ owned_trips: null, held_funds: null });
+    expect((await (await call('GET', 'admin/overview', 'admin')).json()).data.trips).toBeNull();
+    expect((await call('GET', 'admin/trips', 'admin')).status).toBe(503);
   });
 
   it('is absent unless switched on, and limits writes per client', async () => {

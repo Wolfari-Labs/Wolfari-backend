@@ -263,6 +263,18 @@ export class AdminService {
     return this.user(id);
   }
 
+  /** Display names by id; an unknown id is simply absent. */
+  async names(raw: string | undefined): Promise<Record<string, string>> {
+    const ids = raw?.split(',') ?? [];
+    if (!ids.length || ids.length > 300 || !ids.every((id) => uuid.test(id)))
+      return fail('VALIDATION_FAILED', 400);
+    const { rows } = await this.db.query<{ id: string; full_name: string }>(
+      'SELECT id,full_name FROM users WHERE id=ANY($1::uuid[])',
+      [ids],
+    );
+    return Object.fromEntries(rows.map((row) => [row.id, row.full_name]));
+  }
+
   async audit(input: {
     action?: string;
     actor_user_id?: string;

@@ -52,6 +52,16 @@ export class AdminController {
     return data(await this.admin.users(filters(query, ['q', 'status', 'limit', 'cursor'])));
   }
 
+  /** For the Gateway, which puts names next to the ids that Trip and Finance return. */
+  @Get('names')
+  async names(
+    @Headers('authorization') authorization: string | undefined,
+    @Query() query: unknown,
+  ) {
+    await this.operator(authorization);
+    return data(await this.admin.names(filters(query, ['ids']).ids));
+  }
+
   @Get('users/:id')
   async user(@Headers('authorization') authorization: string | undefined, @Param('id') id: string) {
     await this.operator(authorization);
