@@ -2,7 +2,7 @@
 import { resolve } from 'node:path';
 import { strictCompositeGate } from './composite-gate.mjs';
 import { readEnv, root } from '../config.mjs';
-import { connectDatabase } from '../migrations.mjs';
+import { connectDatabase, migrationFiles } from '../migrations.mjs';
 
 export const DEFAULT_ENV = resolve(root, 'apps/travel-intelligence-service/.env');
 
@@ -132,4 +132,13 @@ export async function exportGolden(client, ref) {
   );
   if (!rows.length) throw new Error(`Snapshot ${snapshot.version} không có điểm golden.`);
   return { snapshot, rows };
+}
+
+export async function requireTravelBaseline(client) {
+  const [baseline] = await migrationFiles('travel');
+  const { rowCount } = await client.query(
+    "SELECT 1 FROM schema_migrations WHERE version=$1 AND sha256=$2 AND checksum_source='executed'",
+    [baseline.version, baseline.sha256],
+  );
+  if (!rowCount) throw new Error('TRAVEL_BASELINE_REQUIRED');
 }

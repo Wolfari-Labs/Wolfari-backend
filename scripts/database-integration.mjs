@@ -10,7 +10,14 @@ import { root, services, apps, appEnvironment, databaseUrl } from './config.mjs'
 import { compose } from './infrastructure.mjs';
 import { startTestService } from './test-container.mjs';
 import { createTestPortAllocator } from './test-ports.mjs';
-import { migrate, migrationFiles, connectDatabase, history, safeError } from './migrations.mjs';
+import {
+  doctor,
+  migrate,
+  migrationFiles,
+  connectDatabase,
+  history,
+  safeError,
+} from './migrations.mjs';
 import { checkFundRepository } from '../apps/finance-service/tests/database/fund-repository.integration.mjs';
 import { checkLedgerRepository } from '../apps/finance-service/tests/database/ledger-repository.integration.mjs';
 import { checkContributionRepository } from '../apps/finance-service/tests/database/contribution-repository.integration.mjs';
@@ -27,7 +34,6 @@ import {
 } from './provider-cache-integration.mjs';
 import { checkOvertureSnapshots } from './poi-overture-integration.mjs';
 import { checkPlaceSearch } from './poi-search-integration.mjs';
-import { checkMigrationCompatibility } from './migration-compat.integration.mjs';
 
 const require = createRequire(import.meta.url);
 const { DatabaseProvider, databaseConfig } = require('../packages/database/dist/index.js');
@@ -391,9 +397,6 @@ async function main() {
   assert(!bootstrapProbe.stdout.includes('should_not_run'));
   assert.match(bootstrapProbe.stderr, /division by zero/i);
   pass('psql bootstrap dừng ngay và trả mã lỗi khi SQL thất bại');
-  stage = 'legacy-migrations';
-  await checkMigrationCompatibility(env, project);
-  pass('legacy schema repair, dry run, replay, checksum drift, preflight and preserved rows');
   stage = 'migrations';
   const files = Object.fromEntries(
     await Promise.all(services.map(async (service) => [service, await migrationFiles(service)])),
@@ -403,86 +406,34 @@ async function main() {
     migrate('identity', databaseUrl(env, 'identity'), files.identity),
   ]);
   pass('hai runner đồng thời chỉ áp dụng V001 một lần');
-  await migrate('trip', databaseUrl(env, 'trip'), files.trip.slice(0, 1));
-  const fixtureTrip = '90000000-0000-4000-8000-000000000001';
-  const fixtureActor = '90000000-0000-4000-8000-000000000002';
-  await db('trip', async (client) => {
-    await client.query(
-      "INSERT INTO trips(id,name,start_at,end_at,timezone,created_by_user_id) VALUES($1,'Upgrade fixture',now(),now()+interval '1 day','Asia/Ho_Chi_Minh',$2)",
-      [fixtureTrip, fixtureActor],
-    );
-    await client.query(
-      "INSERT INTO invitations(trip_id,email,invited_by_user_id,token_hash,expires_at,invitation_type,status) VALUES($1,'upgrade@example.test',$2,'upgrade-accepted',now()+interval '1 day','EMAIL','ACCEPTED')",
-      [fixtureTrip, fixtureActor],
-    );
-  });
-  await assert.rejects(
-    migrate('trip', databaseUrl(env, 'trip'), files.trip),
-    (error) => error.message === 'INVITATION_ACCEPTANCE_BACKFILL_REQUIRED',
-  );
-  await db('trip', async (client) => {
-    assert.deepEqual(await history(client, files.trip), ['V001']);
-    await client.query("UPDATE invitations SET status='PENDING' WHERE trip_id=$1", [fixtureTrip]);
-    await client.query(
-      "INSERT INTO invitations(trip_id,email,invited_by_user_id,token_hash,expires_at,invitation_type) VALUES($1,' UPGRADE@EXAMPLE.TEST ',$2,'upgrade-duplicate',now()+interval '1 day','EMAIL')",
-      [fixtureTrip, fixtureActor],
-    );
-  });
-  await assert.rejects(
-    migrate('trip', databaseUrl(env, 'trip'), files.trip),
-    (error) => error.message === 'DUPLICATE_PENDING_INVITATIONS',
-  );
-  await db('trip', async (client) => {
-    await client.query("DELETE FROM invitations WHERE token_hash='upgrade-duplicate'");
-  });
-  await migrate('trip', databaseUrl(env, 'trip'), files.trip.slice(0, 2));
-  await db('trip', async (client) => {
-    await client.query(
-      "INSERT INTO activities(trip_id,title,activity_type,position,source,created_by_user_id) VALUES($1,'Legacy dayless','OTHER',0,'MANUAL',$2)",
-      [fixtureTrip, fixtureActor],
+  await db('identity', async (client) => {
+    const target = {
+      service: 'identity',
+      files: files.identity,
+      connectionString: databaseUrl(env, 'identity'),
+    };
+    const before = (await client.query('SELECT * FROM schema_migrations ORDER BY version')).rows;
+    assert.equal(before[0].sha256, files.identity[0].sha256);
+    assert.equal(before[0].checksum_source, 'executed');
+    await client.query("UPDATE schema_migrations SET sha256=repeat('0',64) WHERE version='V001'");
+    try {
+      await assert.rejects(doctor(target), /STORED_CHECKSUM_MISMATCH/);
+      await assert.rejects(
+        migrate('identity', target.connectionString, files.identity),
+        /STORED_CHECKSUM_MISMATCH/,
+      );
+    } finally {
+      await client.query("UPDATE schema_migrations SET sha256=$1 WHERE version='V001'", [
+        before[0].sha256,
+      ]);
+    }
+    await migrate('identity', target.connectionString, files.identity);
+    assert.deepEqual(
+      (await client.query('SELECT * FROM schema_migrations ORDER BY version')).rows,
+      before,
     );
   });
-  await migrate('trip', databaseUrl(env, 'trip'), files.trip);
-  await db('trip', async (client) => {
-    assert.equal(
-      (await client.query('SELECT scheduled_date FROM activities WHERE trip_id=$1', [fixtureTrip]))
-        .rows[0].scheduled_date,
-      null,
-    );
-    await client.query('DELETE FROM activities WHERE trip_id=$1', [fixtureTrip]);
-    assert.equal(
-      (await client.query("SELECT * FROM invitations WHERE token_hash='upgrade-accepted'")).rows[0]
-        .status,
-      'PENDING',
-    );
-    await client.query('DELETE FROM invitations WHERE trip_id=$1', [fixtureTrip]);
-    await client.query('DELETE FROM trips WHERE id=$1', [fixtureTrip]);
-  });
-  pass(
-    'V001 upgrade preserves data; ambiguous acceptance and duplicate pending fail without partial migration',
-  );
-  await migrate('automation', databaseUrl(env, 'automation'), files.automation.slice(0, 1));
-  await db('automation', async (client) => {
-    const group = (
-      await client.query(
-        `INSERT INTO price_query_groups(provider,transport_type,canonical_key,origin,destination,departure_date,passenger_count,currency,params) VALUES('MOCK_FLIGHT','FLIGHT','upgrade-fixture','DAD','SGN','2026-11-01',1,'VND','{}') RETURNING id`,
-      )
-    ).rows[0];
-    await client.query(
-      `INSERT INTO price_watches(query_group_id,user_id,trip_id,threshold_price,currency,expires_at,client_request_id,request_hash) VALUES($1,'90000000-0000-4000-8000-000000000011','90000000-0000-4000-8000-000000000012',1000000,'VND',now()+interval '1 day','90000000-0000-4000-8000-000000000013','fixture')`,
-      [group.id],
-    );
-  });
-  await assert.rejects(
-    migrate('automation', databaseUrl(env, 'automation'), files.automation),
-    (error) => error.message === 'PRICE_WATCH_MEMBERSHIP_BACKFILL_REQUIRED',
-  );
-  await db('automation', async (client) => {
-    assert.deepEqual(await history(client, files.automation), ['V001']);
-    await client.query('DELETE FROM price_watches');
-    await client.query('DELETE FROM price_query_groups');
-  });
-  pass('Automation V002 refuses to guess membership ownership for existing watches');
+  pass('Baseline receipts survive replay and reject a different V001');
   for (const service of services) {
     await migrate(service, databaseUrl(env, service), files[service]);
     await migrate(service, databaseUrl(env, service), files[service]);
@@ -780,22 +731,13 @@ async function main() {
   }
   for (const service of services) await expectMissing(service, files[service].at(-1).version);
   pass('Required latest version checked for all five services');
-  for (const service of ['trip', 'finance']) await expectMissing(service, 'V002');
-  pass('Trip and Finance require V002, not merely V001, for readiness');
-  await expectMissing('trip', 'V003');
-  pass('Trip day-only scheduling requires V003; legacy rows retain NULL dates');
-  await expectMissing('finance', 'V003');
   await db('finance', async (client) => {
     const { rows } = await client.query(
       "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='finance_audit_history_idx'",
     );
     assert.match(rows[0].indexdef, /fund_id, occurred_at DESC, id DESC/);
   });
-  pass('Finance requires V003 and has the audit history keyset index');
-  await expectMissing('automation', 'V005');
-  pass('Automation requires V005 for readiness');
-  await expectMissing('automation', 'V006');
-  pass('Automation requires V006 for readiness');
+  pass('Finance has the audit history keyset index');
   await db('automation', async (client) => {
     const indexes = await client.query(
       "SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname='ix_inbox_events_finance_terminal'",

@@ -8,6 +8,22 @@
 
 Stack dùng cho chấm điểm, demo và kiểm thử thủ công. Đây không phải cấu hình production. Triển khai thử trên máy chủ vẫn theo [deployment/README.md](../../deployment/README.md).
 
+## Chạy cùng Web-new và Web-admin
+
+Đặt ba repo `Wolfari-backend`, `Wolfari-web-new` và `web-admin` trong cùng thư mục. Chạy `corepack pnpm install --frozen-lockfile` rồi `corepack pnpm build` trong từng repo web. Dừng Vite nếu đang dùng cổng 5173 hoặc 5174. Từ thư mục Backend, chạy các lệnh sau.
+
+```sh
+node scripts/stack.mjs full
+node scripts/stack.mjs check
+```
+
+- Mở [Web-new](http://127.0.0.1:5173) bằng `127.0.0.1` và [Web-admin](http://localhost:5174) bằng `localhost`. Hai hostname tách cookie dù chạy trên cùng máy.
+- Caddy chỉ đọc hai thư mục `dist`. Sau khi đổi giao diện, build lại web tương ứng. Các yêu cầu API đi qua Gateway thật. Web-new chặn đường dẫn quản trị. Web-admin chỉ chuyển tiếp đăng nhập, phiên, hồ sơ và API quản trị.
+- Đăng ký trên Web-new, xác minh qua [Mailpit](http://127.0.0.1:38025), rồi cấp quyền bằng [CLI quản trị](admin-console.md). Bản cài mới không có tài khoản mặc định.
+- Nếu có graph MLD tại `.local/osrm/vietnam-latest.osrm.partition`, lệnh `full` bật OSRM ô tô trên cổng 5001. Dừng OSRM độc lập trước khi chạy. Khi thiếu graph, các chức năng không cần chỉ đường vẫn chạy.
+- `node scripts/stack.mjs up` chỉ khởi động backend và có thể gỡ các container bổ sung. Dùng `full` khi cần cả hai web. Khi các image backend đã được build từ đúng mã nguồn, `node scripts/stack.mjs full --no-build` khởi động lại bằng image có sẵn. Lệnh `down` giữ các volume.
+- [Baseline PostgreSQL](../database/README.md) dành cho DB trống. Lịch sử cũ hoặc checksum khác sẽ làm job migration dừng.
+
 ## Yêu cầu
 
 - Docker Desktop hoặc Docker Engine có Compose v2.

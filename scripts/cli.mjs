@@ -10,14 +10,7 @@ import {
   configureLocalFlightPriceWatch,
 } from './config.mjs';
 import { compose, infrastructureCheck } from './infrastructure.mjs';
-import {
-  connectDatabase,
-  databaseTargets,
-  doctor,
-  migrateAll,
-  repair,
-  safeError,
-} from './migrations.mjs';
+import { connectDatabase, databaseTargets, doctor, migrateAll, safeError } from './migrations.mjs';
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
@@ -83,24 +76,16 @@ async function main() {
       );
     return;
   }
-  if (!['db:status', 'db:migrate', 'db:inspect', 'db:doctor', 'db:repair'].includes(command))
+  if (!['db:status', 'db:migrate', 'db:inspect', 'db:doctor'].includes(command))
     throw new Error('Lệnh không hợp lệ.');
   let selected = services;
-  let apply = false;
   let json = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--service' && selected === services && services.includes(args[i + 1]))
       selected = [args[++i]];
-    else if (args[i] === '--apply' && command === 'db:repair' && !apply) apply = true;
-    else if (args[i] === '--json' && ['db:repair', 'db:doctor'].includes(command) && !json)
-      json = true;
+    else if (args[i] === '--json' && command === 'db:doctor' && !json) json = true;
     else throw new Error('INVALID_DATABASE_ARGUMENTS');
   }
-  if (
-    command === 'db:repair' &&
-    (selected.length !== 1 || !['trip', 'automation'].includes(selected[0]))
-  )
-    throw new Error('REPAIR_REQUIRES_TRIP_OR_AUTOMATION');
   const targets = await databaseTargets(
     selected,
     async (service) =>
@@ -130,37 +115,21 @@ async function main() {
       continue;
     }
     try {
-      const report = command === 'db:repair' ? await repair(target, apply) : await doctor(target);
-      if (report.legacy === 'AUTOMATION_V007' && report.applied.length === 7)
-        report.warning = 'V008_INVALIDATES_OLD_DEVICE_TOKENS';
+      const report = await doctor(target);
       reports.push(report);
-      if (
-        command !== 'db:repair' &&
-        (report.legacy || (command === 'db:doctor' && report.pending.length))
-      )
-        process.exitCode = 1;
+      if (command === 'db:doctor' && report.pending.length) process.exitCode = 1;
     } catch (e) {
       reports.push({ service, status: 'ERROR', error: safeError(e) });
       process.exitCode = 1;
     }
   }
-  if (json) console.log(JSON.stringify({ command, apply, reports }));
+  if (json) console.log(JSON.stringify({ command, reports }));
   else
     for (const r of reports) {
       console.log(
         r.service,
         r.status,
-        r.error ??
-          'applied=[' +
-            r.applied.join(', ') +
-            '] pending=[' +
-            r.pending.join(', ') +
-            '] baseline=' +
-            r.baseline,
-        r.legacy ?? '',
-        r.repaired ? 'repaired=' + r.repaired : '',
-        r.warning ?? '',
-        command === 'db:repair' && !apply ? 'DRY_RUN' : '',
+        r.error ?? 'applied=[' + r.applied.join(', ') + '] pending=[' + r.pending.join(', ') + ']',
       );
     }
 }

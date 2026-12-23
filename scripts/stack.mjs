@@ -2,13 +2,14 @@
 // Needs only Node 24 and Docker on the host: this file imports Node built-ins and config.mjs.
 //
 //   node scripts/stack.mjs init      generate .local/stack (secrets once, kept on rerun)
+//   node scripts/stack.mjs full    backend, two sibling web builds, local OSRM when available
 //   node scripts/stack.mjs up        init, build images, start everything and wait until healthy
 //   node scripts/stack.mjs check     gateway readiness and container status
 //   node scripts/stack.mjs down      stop containers; volumes (data) are kept
 //   node scripts/stack.mjs compose … any other `docker compose` command for this stack
 // STACK_POSTGRES_PORT=35432 also publishes PostgreSQL for a database client (off by default).
 import { spawn } from 'node:child_process';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { apps, appNames, initEnvironment, readEnv, root, services } from './config.mjs';
@@ -18,6 +19,8 @@ export const project = 'wolfari-stack';
 export const composeFile = resolve(root, 'compose.stack.yml');
 /** Publishes PostgreSQL on the host; added only when STACK_POSTGRES_PORT is set. */
 export const postgresPortFile = resolve(root, 'compose.stack.postgres-port.yml');
+export const webComposeFile = resolve(root, 'compose.stack.web.yml');
+export const osrmComposeFile = resolve(root, 'compose.stack.osrm.yml');
 export const defaultWebOrigin = 'http://127.0.0.1:5173';
 
 /** Same feature flags as the demo profile, so Saga recovery, outbox and notices are all on. */
@@ -179,6 +182,8 @@ export const composeArgs = (args, env = process.env) => [
   '-f',
   composeFile,
   ...(env.STACK_POSTGRES_PORT ? ['-f', postgresPortFile] : []),
+  ...(env.STACK_WEB_APPS === '1' ? ['-f', webComposeFile] : []),
+  ...(env.STACK_OSRM === '1' ? ['-f', osrmComposeFile] : []),
   ...args,
 ];
 // --remove-orphans drops containers the compose file no longer defines, such as the `net`
@@ -213,15 +218,41 @@ async function init() {
 async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'init' && !args.length) return init();
-  if (command === 'up' && !args.length) {
+  const reuseImages = command === 'full' && args.length === 1 && args[0] === '--no-build';
+  if (command === 'full' && (!args.length || reuseImages)) {
+    // The frontends have independent lockfiles. Serve only their real API builds.
+    for (const dir of ['Wolfari-web-new', 'web-admin']) {
+      const path = resolve(root, '..', dir, 'dist', 'index.html');
+      await access(path).catch(() => {
+        throw new Error('Run corepack pnpm build in ' + dir + ' first.');
+      });
+    }
+    if (webOriginFrom(process.env.STACK_WEB_ORIGIN) !== defaultWebOrigin)
+      throw new Error('Full local stack requires STACK_WEB_ORIGIN=' + defaultWebOrigin);
+    process.env.STACK_WEB_APPS = '1';
+    const graph = resolve(root, '.local/osrm/vietnam-latest.osrm.partition');
+    if (
+      await access(graph).then(
+        () => true,
+        () => false,
+      )
+    )
+      process.env.STACK_OSRM = '1';
+  }
+  if (['up', 'full'].includes(command) && (!args.length || reuseImages)) {
     await init();
-    await run('docker', composeArgs(upArgs));
+    const options = reuseImages
+      ? upArgs.map((arg) => (arg === '--build' ? '--no-build' : arg))
+      : upArgs;
+    await run('docker', composeArgs(options));
     return checkStack();
   }
   if (command === 'check' && !args.length) return checkStack();
   if (command === 'down' && !args.length) return run('docker', composeArgs(downArgs));
   if (command === 'compose' && args.length) return run('docker', composeArgs(args));
-  throw new Error('Usage: node scripts/stack.mjs init|up|check|down|compose <args>');
+  throw new Error(
+    'Usage: node scripts/stack.mjs init|up|full [--no-build]|check|down|compose <args>',
+  );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)

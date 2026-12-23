@@ -33,7 +33,7 @@ async function docker(args) {
 }
 
 test(
-  'V011 additive Dresscode migration and database guards on isolated PostgreSQL',
+  'Baseline additive Dresscode migration and database guards on isolated PostgreSQL',
   { timeout: 120_000 },
   async (t) => {
     const name = `wolfari-dresscode-v11-test-${randomUUID().slice(0, 8)}`;
@@ -86,17 +86,8 @@ test(
       client = new pg.Client({ connectionString });
       client.on('error', () => {});
       await client.connect();
-      const allFiles = await migrationFiles('trip');
-      const files = allFiles.slice(0, allFiles.findIndex((file) => file.version === 'V017') + 1);
-      assert.equal(files.at(-1).version, 'V017');
-      const v11Index = files.findIndex((file) => file.version === 'V011');
-      assert.ok(v11Index > 0);
-      await migrate('trip', connectionString, files.slice(0, v11Index));
-      const legacyFkCount = (
-        await client.query(
-          `SELECT count(*)::int n FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace`,
-        )
-      ).rows[0].n;
+      const files = await migrationFiles('trip');
+      await migrate('trip', connectionString, files);
 
       async function workspace() {
         const tripId = randomUUID(),
@@ -161,130 +152,10 @@ test(
           [poll.id, work.tripId, proposed.id, selected.attribute, memberId, selected.id],
         );
 
-      const legacy = await workspace();
-      const oldProposal = (
-        await client.query(
-          `INSERT INTO dresscode_proposals(trip_id,scope_type,scope_key,title,created_by)
-       VALUES($1,'TRIP','TRIP','Old poll',$2) RETURNING id`,
-          [legacy.tripId, legacy.ownerId],
-        )
-      ).rows[0].id;
       const legacyColors = [
         { name_vi: 'Tím', hex: '#8844AA' },
         { name_vi: 'Trắng', hex: '#FFFFFF' },
       ];
-      const oldOption = (
-        await client.query(
-          `INSERT INTO dresscode_options(proposal_id,label,colors,position)
-       VALUES($1,'Legacy palette',$2::jsonb,0) RETURNING id`,
-          [oldProposal, JSON.stringify(legacyColors)],
-        )
-      ).rows[0].id;
-      const oldPoll = (
-        await client.query(
-          `INSERT INTO dresscode_polls(trip_id,proposal_id,closes_at,opened_by)
-       VALUES($1,$2,clock_timestamp()+interval '1 day',$3) RETURNING id`,
-          [legacy.tripId, oldProposal, legacy.ownerId],
-        )
-      ).rows[0].id;
-      await client.query(`UPDATE dresscode_proposals SET status='VOTING' WHERE id=$1`, [
-        oldProposal,
-      ]);
-      await client.query(
-        `INSERT INTO dresscode_poll_electorate(poll_id,trip_id,member_id) VALUES($1,$2,$3)`,
-        [oldPoll, legacy.tripId, legacy.memberId],
-      );
-      await client.query(
-        `INSERT INTO dresscode_votes(poll_id,proposal_id,member_id,option_id) VALUES($1,$2,$3,$4)`,
-        [oldPoll, oldProposal, legacy.memberId, oldOption],
-      );
-
-      const official = await workspace();
-      const officialProposal = (
-        await client.query(
-          `INSERT INTO dresscode_proposals(trip_id,scope_type,scope_key,title,created_by)
-       VALUES($1,'TRIP','TRIP','Existing official',$2) RETURNING id`,
-          [official.tripId, official.ownerId],
-        )
-      ).rows[0].id;
-      const officialOption = (
-        await client.query(
-          `INSERT INTO dresscode_options(proposal_id,label,colors,position)
-       VALUES($1,'Preserved multicolor',$2::jsonb,0) RETURNING id`,
-          [officialProposal, JSON.stringify(legacyColors)],
-        )
-      ).rows[0].id;
-      await client.query(
-        `INSERT INTO dresscode_decisions(trip_id,proposal_id,option_id,scope_key,scope_version,decided_by)
-       VALUES($1,$2,$3,'TRIP',1,$4)`,
-        [official.tripId, officialProposal, officialOption, official.ownerId],
-      );
-      await client.query(`UPDATE dresscode_proposals SET status='CONFIRMED' WHERE id=$1`, [
-        officialProposal,
-      ]);
-
-      await t.test(
-        'upgrade cancels only unconfirmed legacy polls and preserves votes, palettes and active decisions',
-        async () => {
-          await migrate('trip', connectionString, files);
-          await migrate('trip', connectionString, files);
-          assert.equal(
-            (await client.query('SELECT status FROM dresscode_polls WHERE id=$1', [oldPoll]))
-              .rows[0].status,
-            'CANCELLED',
-          );
-          assert.equal(
-            (
-              await client.query('SELECT status FROM dresscode_proposals WHERE id=$1', [
-                oldProposal,
-              ])
-            ).rows[0].status,
-            'CANCELLED',
-          );
-          assert.equal(
-            (
-              await client.query('SELECT count(*)::int n FROM dresscode_votes WHERE poll_id=$1', [
-                oldPoll,
-              ])
-            ).rows[0].n,
-            1,
-          );
-          assert.deepEqual(
-            (await client.query('SELECT colors FROM dresscode_options WHERE id=$1', [oldOption]))
-              .rows[0].colors,
-            legacyColors,
-          );
-          assert.equal(
-            (
-              await client.query(`SELECT active FROM dresscode_decisions WHERE proposal_id=$1`, [
-                officialProposal,
-              ])
-            ).rows[0].active,
-            true,
-          );
-          assert.equal(
-            (
-              await client.query(`SELECT status FROM dresscode_proposals WHERE id=$1`, [
-                officialProposal,
-              ])
-            ).rows[0].status,
-            'CONFIRMED',
-          );
-          assert.equal(
-            (
-              await client.query(
-                `SELECT count(*)::int n FROM dresscode_audit WHERE action='LEGACY_POLL_CANCELLED'`,
-              )
-            ).rows[0].n,
-            1,
-          );
-          assert.equal(
-            (await client.query(`SELECT count(*)::int n FROM dresscode_v11_proposals`)).rows[0].n,
-            0,
-          );
-        },
-      );
-
       await t.test(
         'typed rules reject multiple colors, malformed garments, duplicate pending scopes and wrong-trip media',
         async () => {
@@ -380,7 +251,7 @@ test(
       );
 
       await t.test(
-        'first vote on COLOR locks every question and stays locked after the voter leaves',
+        'a vote locks existing choices after departure while new choices can be appended',
         async () => {
           const work = await workspace(),
             proposed = await proposal(work),
@@ -403,7 +274,7 @@ test(
             ])
           ).rows[0].first_vote_at;
           assert.ok(first);
-          await rejectConstraint(option(work, proposed, poll, 'GARMENT', 1, alternateGarment));
+          const appended = await option(work, proposed, poll, 'GARMENT', 1, alternateGarment);
           await rejectConstraint(
             client.query(`UPDATE dresscode_v11_options SET label='Typo correction' WHERE id=$1`, [
               g0.id,
@@ -434,7 +305,9 @@ test(
           await client.query(`UPDATE trip_members SET left_at=clock_timestamp() WHERE id=$1`, [
             contributor,
           ]);
-          await rejectConstraint(option(work, proposed, poll, 'GARMENT', 1, alternateGarment));
+          await rejectConstraint(
+            client.query('DELETE FROM dresscode_v11_options WHERE id=$1', [appended.id]),
+          );
           await rejectConstraint(option(work, proposed, null, 'GARMENT', 1, { mode: 'FREE' }));
           await vote(work, proposed, poll, c0);
           await rejectConstraint(
@@ -670,7 +543,7 @@ test(
           assert.equal(
             (await client.query(`SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'`))
               .rows[0].n,
-            37,
+            38,
           );
           assert.equal(
             (
@@ -678,7 +551,7 @@ test(
                 `SELECT count(*)::int n FROM pg_constraint WHERE contype='f' AND connamespace='public'::regnamespace`,
               )
             ).rows[0].n,
-            legacyFkCount + 11,
+            55,
           );
           // This schema belongs only to the generated test container. No ambient database URL is read.
           await client.query(
@@ -693,7 +566,7 @@ test(
           assert.equal(
             (await client.query(`SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'`))
               .rows[0].n,
-            37,
+            38,
           );
         },
       );

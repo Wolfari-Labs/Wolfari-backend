@@ -1644,10 +1644,12 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "oneOf": [
+                { "type": "string", "format": "uuid" },
+                { "type": "string", "pattern": "^[A-Z_]{1,50}$" }
+              ]
             },
-            "description": "A user id (identity) or trip id (trip, finance)."
+            "description": "A user UUID (identity), trip UUID (trip or finance), or provider key such as OPEN_METEO (travel or automation)."
           },
           {
             "name": "from",

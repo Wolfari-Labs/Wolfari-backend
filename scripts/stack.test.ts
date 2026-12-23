@@ -8,6 +8,8 @@ import { appOverrides as demoOverrides } from './demo-config.mjs';
 import {
   composeArgs,
   composeFile,
+  webComposeFile,
+  osrmComposeFile,
   containerEnv,
   downArgs,
   initStack,
@@ -228,6 +230,30 @@ describe('stack app configuration', () => {
     } finally {
       await rm(target, { recursive: true, force: true });
     }
+  });
+});
+
+describe('local web and routing overlays', () => {
+  it('keeps both overlays opt-in and separate from the PostgreSQL port', () => {
+    const args = composeArgs(['ps'], { STACK_WEB_APPS: '1', STACK_OSRM: '1' });
+    expect(args.slice(-5)).toEqual(['-f', webComposeFile, '-f', osrmComposeFile, 'ps']);
+    expect(args).not.toContain(postgresPortFile);
+    expect(composeArgs(['ps'], {})).not.toContain(webComposeFile);
+    expect(composeArgs(['ps'], {})).not.toContain(osrmComposeFile);
+  });
+  it('serves both browser builds read-only on loopback and scopes admin access', async () => {
+    const web = await readText(webComposeFile);
+    expect(web).toContain('ADMIN_WEB_ORIGIN: http://localhost:5174');
+    expect(web).toContain('GATEWAY_ADMIN_ENABLED: "true"');
+    expect(web).toContain('../web-admin/dist:/srv/admin:ro');
+    expect(web).toContain('../Wolfari-web-new/dist:/srv/web:ro');
+    for (const port of [5173, 5174]) expect(web).toContain('127.0.0.1:' + port + ':' + port);
+    const osrm = await readText(osrmComposeFile);
+    expect(osrm).toContain('OSRM_URL: http://osrm:5000');
+    expect(osrm).toContain('./.local/osrm:/data:ro');
+    const caddy = await readText(resolve(root, 'infrastructure/stack/Caddyfile'));
+    expect(caddy).toMatch(/:5173 \{[\s\S]*handle \/api\/v1\/admin\/\* \{\s*respond 404/);
+    expect(caddy).toMatch(/:5174 \{[\s\S]*@console path [^\n]*\/api\/v1\/admin\/\*/);
   });
 });
 

@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import { root, readEnv } from '../config.mjs';
 import { connectDatabase, safeError } from '../migrations.mjs';
+import { requireTravelBaseline } from './poi-db.mjs';
 import { parseCsv } from './csv.mjs';
 import { DANANG_BBOX, applyOverride, parseOverrides } from './overrides.mjs';
 
@@ -198,11 +199,7 @@ async function main() {
     throw new Error(`Thiếu cấu hình DATABASE_URL trong ${envPath}; chạy pnpm env:init.`);
   const client = await connectDatabase('travel', env.DATABASE_URL);
   try {
-    const migrated = await client.query("SELECT 1 FROM schema_migrations WHERE version='V003'");
-    if (!migrated.rowCount)
-      throw new Error(
-        'Cần cấu hình travel_db V003: chạy `corepack pnpm db:migrate --service travel`.',
-      );
+    await requireTravelBaseline(client);
     const { base, withSeconds } = snapshotVersion();
     const taken = await client.query('SELECT 1 FROM poi_snapshots WHERE version=$1', [base]);
     const version = taken.rowCount ? withSeconds : base;

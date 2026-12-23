@@ -21,19 +21,9 @@ class WindowTest(unittest.TestCase):
                        for path in root.glob('apps/*/migrations/V[0-9]*.sql'))
         def fingerprint(items):
             return window.hashlib.sha256(json.dumps(items, separators=(',', ':')).encode()).hexdigest()
-        # Merged, but no production release may carry them until their own window is reviewed.
-        unreleased = ['Wolfari-backend/apps/automation-service/migrations/V012.sql',
-                      'Wolfari-backend/apps/finance-service/migrations/V010.sql',
-                      'Wolfari-backend/apps/travel-intelligence-service/migrations/V011.sql',
-                      'Wolfari-backend/apps/travel-intelligence-service/migrations/V012.sql',
-                      'Wolfari-backend/apps/travel-intelligence-service/migrations/V013.sql',
-                      'Wolfari-backend/apps/trip-workspace-service/migrations/V027.sql']
-        self.assertEqual([row[0] for row in files if row[0] in unreleased], unreleased)
-        reviewed = [row for row in files if row[0] not in unreleased]
-        added = 'Wolfari-backend/apps/trip-workspace-service/migrations/V026.sql'
-        old = [row for row in reviewed if row[0] != added]
-        self.assertEqual(fingerprint(old), window.V025)
-        self.assertEqual(fingerprint(reviewed), window.V026)
+        # This fresh-install baseline has no approved in-place production upgrade.
+        self.assertEqual(sum(name.endswith('/V001.sql') for name, _ in files), 5)
+        self.assertNotIn(fingerprint(files), [window.V025, window.V026])
         active = dict(schema=window.V025, digest=window.V025_RELEASE)
         self.assertEqual(window.migration_plan(active, window.V026), 'TRIP_V026')
         self.assertIsNone(window.migration_plan(active, window.V025))

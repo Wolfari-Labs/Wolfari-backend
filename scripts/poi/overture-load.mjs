@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { root } from '../config.mjs';
 import { safeError } from '../migrations.mjs';
-import { DEFAULT_ENV, connectTravel, findSnapshot, travelUrl } from './poi-db.mjs';
+import { DEFAULT_ENV, connectTravel, findSnapshot, requireTravelBaseline, travelUrl } from './poi-db.mjs';
 
 const parseCli = () => parseArgs({
   options: {
@@ -76,8 +76,7 @@ async function main() {
     // Modest per-session memory: the dev machine has little free RAM.
     await client.query("SET work_mem = '16MB'");
     await client.query("SET maintenance_work_mem = '128MB'");
-    const v005 = await client.query("SELECT 1 FROM schema_migrations WHERE version = 'V005'");
-    if (!v005.rowCount) throw new Error('Cần cấu hình travel_db V005: chạy migrate travel trước.');
+    await requireTravelBaseline(client);
     const golden = await findSnapshot(client, args['golden-snapshot']);
     if (golden.status !== 'complete') throw new Error(`Snapshot golden ${golden.version} chưa hoàn tất.`);
 

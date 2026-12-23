@@ -15,13 +15,20 @@ import { currentCorrelationId } from '@wolfari/common';
 import { Pool, PoolClient, PoolConfig, QueryResultRow } from 'pg';
 
 export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | 'automation';
-// Only the migration job performs full checks. Readiness stays a single version query.
+// Reject historical databases even when they also have a row named V001.
+export const baselineChecksums = {
+  automation: '39785e1dbca6ca2c4b6d4d214533efee024e2aa1b45c9ce0c2a1e6cc56eff768',
+  finance: '76bab159426046447b7e2a011e419ce7d57608cb47ce0e9facb2d0b631ec3781',
+  identity: 'b277d41b0a0555c0b4980f179b08e47ce041a2726a18765a799aa222fbf993c3',
+  travel: 'cc0fbbe582b82504c29f9fdb22e08dfa009f2fe7fd6758a0d6802cdc646db594',
+  trip: '58c1d9c5f83350816e03ad7d362774ccb77410549f64b90bcd17ecf8c596f082',
+} as const satisfies Record<DatabaseServiceName, string>;
 export const requiredMigrationCounts = {
-  identity: 3,
-  trip: 27,
-  travel: 13,
-  finance: 10,
-  automation: 12,
+  identity: 1,
+  trip: 1,
+  travel: 1,
+  finance: 1,
+  automation: 1,
 } as const satisfies Record<DatabaseServiceName, number>;
 const DATABASE_OPTIONS = Symbol('DATABASE_OPTIONS');
 const DATABASE_NAME = Symbol('DATABASE_NAME');
@@ -151,8 +158,10 @@ export class DatabaseProvider implements OnApplicationShutdown {
           (_, index) => 'V' + String(index + 1).padStart(3, '0'),
         );
         const migrations = await client.query(
-          'SELECT version FROM public.schema_migrations WHERE version=ANY($1::text[])',
-          [required],
+          `SELECT version FROM public.schema_migrations
+           WHERE version=ANY($1::text[]) AND checksum_source='executed'
+             AND (version <> 'V001' OR sha256=$2)`,
+          [required, baselineChecksums[this.name]],
         );
         checks.migrations = migrations.rowCount === required.length ? 'up' : 'missing';
       }

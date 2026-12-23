@@ -16,7 +16,7 @@ import {
 } from './config.mjs';
 // @ts-expect-error CLI is native ESM JavaScript.
 import { migrationFiles } from './migrations.mjs';
-import { requiredMigrationCounts } from '../packages/database/src/index';
+import { baselineChecksums, requiredMigrationCounts } from '../packages/database/src/index';
 
 describe('development configuration', () => {
   it('enables live flight tracking on a fresh checkout using only the saved Automation key', async () => {
@@ -344,37 +344,15 @@ describe('development configuration', () => {
       );
     }
   });
-  it('preserves published DSS migrations and appends Dresscode in V009', async () => {
-    const published = [
-      [
-        'apps/travel-intelligence-service/migrations/V007.sql',
-        '9439a846a433ce2dca083991fd5f7a36c0a61d6441d16cf2746f028cb3afa708',
-      ],
-      [
-        'apps/travel-intelligence-service/migrations/V008.sql',
-        'b9c7ccdb08cd2e5fe0d451117c4ce0bb503ff5b87183de3d8fbe88ee9e609161',
-      ],
-      [
-        'apps/trip-workspace-service/migrations/V008.sql',
-        '78e8b61b44f4388a62eeaf5244e013527729e9dc76531a5525b31b79e7b753c9',
-      ],
-    ] as const;
-    for (const [path, checksum] of published) {
-      const bytes = await readFile(resolve(root, path));
-      expect(createHash('sha256').update(bytes).digest('hex')).toBe(checksum);
+  it('ties app readiness to each exact baseline and its stored receipt', async () => {
+    for (const [service, checksum] of Object.entries(baselineChecksums)) {
+      const [baseline] = await migrationFiles(service);
+      expect(createHash('sha256').update(baseline.sql).digest('hex')).toBe(checksum);
+      expect(baseline.sql).toContain(
+        "INSERT INTO public.schema_migrations(version) VALUES ('V001')",
+      );
+      expect(baseline.sql).toContain("current_setting('wolfari.migration_sha256'");
     }
-    const travel = await readFile(
-      resolve(root, 'apps/travel-intelligence-service/migrations/V009.sql'),
-      'utf8',
-    );
-    const trip = await readFile(
-      resolve(root, 'apps/trip-workspace-service/migrations/V009.sql'),
-      'utf8',
-    );
-    expect(travel).toContain('CREATE TABLE dresscode_colors');
-    expect(trip).toContain('CREATE TABLE dresscode_proposals');
-    for (const sql of [travel, trip])
-      expect(sql).toMatch(/INSERT INTO schema_migrations\(version\) VALUES\s*\('V009'\)/);
   });
   it('refuses modified SQL before connecting to PostgreSQL', async () => {
     const base = await mkdtemp(resolve(tmpdir(), 'wolfari-checksum-test-'));
@@ -400,7 +378,7 @@ describe('development configuration', () => {
       await mkdir(resolve(base, 'docs/database'), { recursive: true });
       await mkdir(resolve(base, 'apps/trip-workspace-service/migrations'), { recursive: true });
       const baseline = await readFile(resolve(root, 'docs/database/SHA256SUMS.txt'), 'utf8');
-      const forward = await readFile(resolve(root, 'docs/database/SHA256SUMS.forward.txt'), 'utf8');
+      const forward = '0'.repeat(64) + '  apps/trip-workspace-service/migrations/V002.sql\n';
       await writeFile(resolve(base, 'docs/database/SHA256SUMS.txt'), baseline);
       await writeFile(resolve(base, 'docs/database/SHA256SUMS.forward.txt'), forward + forward);
       await expect(migrationFiles('trip', base)).rejects.toThrow('DUPLICATE_MANIFEST_PATH');

@@ -28,14 +28,17 @@ const snapshot = (selectionMode = 'ALL', activityIds = []) => ({
 const rejected = (promise) => assert.rejects(promise, (error) => error.code === '23514');
 
 test(
-  'V013 replacement scope and attribute guards on isolated PostgreSQL',
+  'Baseline replacement scope and attribute guards on isolated PostgreSQL',
   { timeout: 120_000 },
   async (t) => {
     await withIsolatedTripDatabase(async ({ client, files }) => {
       const expected = files.map((file) => file.version);
-      assert.ok(expected.includes('V020'));
+      assert.ok(expected.includes('V001'));
       const applied = await client.query('SELECT version FROM schema_migrations ORDER BY version');
-      assert.deepEqual(applied.rows.map((row) => row.version), expected);
+      assert.deepEqual(
+        applied.rows.map((row) => row.version),
+        expected,
+      );
 
       async function transaction(work) {
         await client.query('BEGIN');

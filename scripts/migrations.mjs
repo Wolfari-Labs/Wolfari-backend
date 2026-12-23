@@ -2,7 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
-import { legacyShape, receiptAt, repairLegacy } from './migration-shapes.mjs';
+import { verifyShape } from './migration-shapes.mjs';
 import { root, appNames } from './config.mjs';
 
 export async function migrationFiles(service, base = root) {
@@ -143,35 +143,20 @@ function digest(file) {
 
 async function inspect(client, service, files) {
   const applied = await history(client, files);
-  const legacy = await legacyShape(client, service, applied.length);
-  let baseline = applied.length;
-  if (applied.length >= receiptAt[service]) {
+  if (applied.length) {
+    await verifyShape(client, service);
     const { rows } = await client.query(
       'SELECT version,sha256,checksum_source FROM public.schema_migrations ORDER BY version',
     );
     if (rows.length !== applied.length) throw new Error('MIGRATION_HISTORY_CHANGED');
-    baseline = 0;
     for (const [i, row] of rows.entries()) {
       if (!files[i] || files[i].version !== row.version || row.sha256 !== digest(files[i]))
         throw new Error('STORED_CHECKSUM_MISMATCH');
-      if (row.checksum_source === 'baseline' && i + 1 < receiptAt[service] && baseline === i)
-        baseline++;
-      else if (row.checksum_source !== 'executed') throw new Error('INVALID_CHECKSUM_SOURCE');
+      if (row.checksum_source !== 'executed') throw new Error('INVALID_CHECKSUM_SOURCE');
     }
   }
   const pending = files.slice(applied.length).map((f) => f.version);
-  return {
-    service,
-    applied,
-    pending,
-    baseline,
-    legacy,
-    status: legacy ? 'KNOWN_LEGACY' : pending.length ? 'PENDING' : 'OK',
-  };
-}
-
-function requireCurrentShape(report) {
-  if (report.legacy) throw new Error('REPAIR_REQUIRED_' + report.legacy);
+  return { service, applied, pending, status: pending.length ? 'PENDING' : 'OK' };
 }
 
 export async function doctor({ service, connectionString, files }) {
@@ -186,50 +171,17 @@ export async function doctor({ service, connectionString, files }) {
   }
 }
 
-export async function repair({ service, connectionString, files }, apply = false) {
-  if (!['trip', 'automation'].includes(service))
-    throw new Error('REPAIR_REQUIRES_TRIP_OR_AUTOMATION');
-  if (!apply) return doctor({ service, connectionString, files });
-  return withLock(service, connectionString, 30000, async (client) => {
-    await client.query("BEGIN; SET LOCAL search_path=public; SET LOCAL lock_timeout='5s'");
-    const before = await inspect(client, service, files);
-    if (before.legacy) {
-      await repairLegacy(client, before.legacy, before.applied.length);
-      const after = await inspect(client, service, files);
-      requireCurrentShape(after);
-      await client.query('COMMIT');
-      return { ...after, repaired: before.legacy };
-    }
-    await client.query('COMMIT');
-    return before;
-  });
-}
-
 export async function migrate(service, connectionString, files, lockMs = 30000) {
   return withLock(service, connectionString, lockMs, async (client) => {
     const before = await inspect(client, service, files);
-    requireCurrentShape(before);
-    const receipts = {};
     for (const [i, file] of files.entries()) {
-      const sha256 = digest(file);
-      if (i + 1 === receiptAt[service] && i >= before.applied.length) {
-        await client.query("SELECT set_config('wolfari.migration_receipts',$1,false)", [
-          JSON.stringify(receipts),
-        ]);
-      }
-      if (i < before.applied.length) {
-        receipts[file.version] = { sha256, source: 'baseline' };
-        continue;
-      }
-      if (i + 1 >= receiptAt[service])
-        await client.query("SELECT set_config('wolfari.migration_sha256',$1,false)", [sha256]);
+      if (i < before.applied.length) continue;
+      await client.query("SELECT set_config('wolfari.migration_sha256',$1,false)", [digest(file)]);
       await client.query(file.sql);
-      receipts[file.version] = { sha256, source: 'executed' };
       const updated = await history(client, files);
       if (updated.length !== i + 1) throw new Error('MIGRATION_NOT_RECORDED');
     }
     const after = await inspect(client, service, files);
-    requireCurrentShape(after);
     return after.applied;
   });
 }
@@ -246,8 +198,7 @@ export async function databaseTargets(services, urlFor) {
 
 // Check all requested services first. Each owner then rechecks inside its own advisory lock.
 export async function migrateAll(targets) {
-  const reports = await Promise.all(targets.map(doctor));
-  for (const report of reports) requireCurrentShape(report);
+  await Promise.all(targets.map(doctor));
   for (const { service, connectionString, files } of targets) {
     const applied = await migrate(service, connectionString, files);
     console.log(service + ': ' + applied.join(', '));
@@ -257,8 +208,7 @@ export async function migrateAll(targets) {
 export function safeError(error) {
   // Never print driver messages, SQL, URLs or CLI stderr containing credentials.
   const message = String(error.message ?? '');
-  if (/^[A-Z_]+$/.test(message) || /^REPAIR_REQUIRED_(TRIP_V004|AUTOMATION_V007)$/.test(message))
-    return message;
+  if (/^[A-Z_]+$/.test(message)) return message;
   if (message.startsWith('CHECKSUM_MISMATCH:')) return message;
   if (
     /^(Thiếu cấu hình|Cần cấu hình|Cổng không hợp lệ|Role |Cấu hình |Dùng --service|Lệnh |Manifest |Migration phải|Khởi động bằng)/.test(
