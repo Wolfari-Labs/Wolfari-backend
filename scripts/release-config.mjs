@@ -128,6 +128,11 @@ const forwardValidators = {
   ],
   web: [
     [
+      'src/features/auth/google-oauth.ts',
+      'ceae830af6d8b85f5d7be507aa296cd77c40f9dc',
+      '26510c5799bd74f4c74cd04cb7926742697702f9',
+    ],
+    [
       'src/lib/config.ts',
       'aa5e91636dbb4316decc8d462a9762f7831a5cd7',
       'd4141710d331ab5cb8b6d30888a16c333d77c36b',

@@ -352,10 +352,12 @@ for (const stage of ['verify', 'journal', 'open', 'enable'])
 test('59 to 65 configuration review rejects other releases, host drift and extra files', () => {
   const host = { migration: 'FORWARD_65', config: { unknown: 0, deprecated: 0 } };
   const old = new Map([
+    ['src/features/auth/google-oauth.ts', 'ceae830af6d8b85f5d7be507aa296cd77c40f9dc'],
     ['src/lib/config.ts', 'aa5e91636dbb4316decc8d462a9762f7831a5cd7'],
     ['vite.config.ts', '75bd8f975f5f97f63af68f0b00f2a939f4427847'],
   ]);
   const current = new Map([
+    ['src/features/auth/google-oauth.ts', '26510c5799bd74f4c74cd04cb7926742697702f9'],
     ['src/lib/config.ts', 'd4141710d331ab5cb8b6d30888a16c333d77c36b'],
     ['vite.config.ts', 'ef51abed2df4d11bb7fc15417908ac207702eb6b'],
   ]);
@@ -365,6 +367,10 @@ test('59 to 65 configuration review rejects other releases, host drift and extra
   assert.equal(matches({ ...host, migration: null }), false);
   assert.equal(matches({ ...host, config: { unknown: 1, deprecated: 0 } }), false);
   assert.equal(matches(host, [...current.keys(), 'unexpected']), false);
+  assert.equal(matches(host, ['src/lib/config.ts', 'vite.config.ts']), false);
+  current.set('src/features/auth/google-oauth.ts', '0'.repeat(40));
+  assert.equal(matches(host), false);
+  current.set('src/features/auth/google-oauth.ts', '26510c5799bd74f4c74cd04cb7926742697702f9');
   current.set('vite.config.ts', '0'.repeat(40));
   assert.equal(matches(host), false);
 });
