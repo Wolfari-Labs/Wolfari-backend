@@ -1,3 +1,4 @@
+import { runAdminOperationTests } from './admin-operations-integration.mjs';
 import { runAdminTripTests } from './admin-trips-integration.mjs';
 import { runMobileCompletion } from './mobile-completion-integration.mjs';
 import { runDresscodeWorkflowScenarios } from './dresscode-workflow-integration.mjs';
@@ -845,13 +846,16 @@ async function main() {
         const origin = `http://127.0.0.1:${ports.gateway}`;
         return { id: user.id, name, headers: { ...bearer(user), origin } };
       };
-      await runAdminTripTests({
+      const admin = {
         request,
         query,
         admin: await signedIn('Admin Operator', 'ADMIN'),
         member: await signedIn('Admin Case Member'),
         pass,
-      });
+      };
+      const { trip } = await runAdminTripTests(admin);
+      const automation = children.some((child) => child.appName === 'automation-service');
+      await runAdminOperationTests({ ...admin, trip, automation });
     }
     for (const child of children)
       for (const value of [

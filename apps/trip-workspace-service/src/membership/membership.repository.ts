@@ -40,7 +40,12 @@ export class MembershipRepository {
       await client.query<LifecycleRow>('SELECT * FROM trip_operations WHERE operation_id=$1', [id])
     ).rows[0];
   }
-  async retryNeedsReview(operationId: string, execute: boolean): Promise<LifecycleRow> {
+  /** `record` runs in the same transaction, so a retry without its log entry cannot happen. */
+  async retryNeedsReview(
+    operationId: string,
+    execute: boolean,
+    record?: (client: QueryClient, tripId: string) => Promise<unknown>,
+  ): Promise<LifecycleRow> {
     const id = uuid(operationId);
     return this.db.withTransaction(async (client) => {
       await lockOperation(client, id);
@@ -49,6 +54,7 @@ export class MembershipRepository {
       if (!execute) return row;
       await this.lockTrip(client, row.trip_id);
       if (row.state !== 'NEEDS_REVIEW') return fail('STATE_CONFLICT', 409);
+      await record?.(client, row.trip_id);
       return (
         await client.query<LifecycleRow>(
           "UPDATE trip_operations SET state='PENDING_RECOVERY',retry_count=0,next_retry_at=clock_timestamp(),updated_at=clock_timestamp() WHERE operation_id=$1 RETURNING *",

@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { currentCorrelationId } from '@wolfari/common';
+import {
+  ADMIN_EVENT_REPLAYED,
+  AdminError,
+  AdminOutbox,
+  currentCorrelationId,
+} from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import type { PoolClient } from 'pg';
 import { IdentityError } from './identity-error';
@@ -9,12 +14,19 @@ const fail = (code: string, status: number, details?: Record<string, unknown>): 
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const STATUSES = ['ACTIVE', 'LOCKED', 'DELETION_PENDING', 'ANONYMIZED'];
+/** The shared outbox helper speaks AdminError; this service's error filter does not. */
+const asIdentityError = (error: unknown): never => {
+  if (error instanceof AdminError)
+    return fail(error.code, error.status, error.details ?? undefined);
+  throw error;
+};
 export const ADMIN_ACTIONS = [
   'USER_LOCKED',
   'USER_UNLOCKED',
   'USER_SESSIONS_REVOKED',
   'ADMIN_GRANTED',
   'ADMIN_REVOKED',
+  ADMIN_EVENT_REPLAYED,
 ] as const;
 export type AdminAction = (typeof ADMIN_ACTIONS)[number];
 
@@ -107,6 +119,7 @@ interface AuditRow {
   target_type: string;
   target_id: string;
   target_name: string | null;
+  detail: string | null;
   actor_user_id: string | null;
   actor_name: string | null;
   system_actor: string | null;
@@ -123,13 +136,14 @@ export async function writeAdminAudit(
     systemActor?: string;
     action: AdminAction;
     targetId: string;
+    targetType?: 'USER' | 'EVENT';
     reason: string;
     metadata: Record<string, unknown>;
   },
 ) {
   await client.query(
     `INSERT INTO admin_audit_logs(actor_user_id,system_actor,action,target_type,target_id,reason,correlation_id,metadata)
-     VALUES($1,$2,$3,'USER',$4,$5,$6,$7)`,
+     VALUES($1,$2,$3,$8,$4,$5,$6,$7)`,
     [
       entry.actorUserId,
       entry.systemActor ?? null,
@@ -138,6 +152,7 @@ export async function writeAdminAudit(
       entry.reason,
       currentCorrelationId() ?? null,
       JSON.stringify(entry.metadata),
+      entry.targetType ?? 'USER',
     ],
   );
 }
@@ -148,7 +163,33 @@ export async function writeAdminAudit(
  */
 @Injectable()
 export class AdminService {
-  constructor(private readonly db: DatabaseProvider) {}
+  private readonly outbox: AdminOutbox;
+  constructor(private readonly db: DatabaseProvider) {
+    this.outbox = new AdminOutbox(db);
+  }
+
+  async queue() {
+    return { events: await this.outbox.queue() };
+  }
+
+  events(input: { status?: string; limit?: string; cursor?: string }) {
+    return this.outbox.list(input).catch(asIdentityError);
+  }
+
+  replay(actorId: string, id: string, reason: unknown) {
+    return this.outbox
+      .replay(id, reason, (client, event, text) =>
+        writeAdminAudit(client as Pick<PoolClient, 'query'>, {
+          actorUserId: actorId,
+          action: ADMIN_EVENT_REPLAYED,
+          targetType: 'EVENT',
+          targetId: event.event_id,
+          reason: text,
+          metadata: { name: event.event_type },
+        }),
+      )
+      .catch(asIdentityError);
+  }
 
   async overview() {
     const { rows } = await this.db.query<Record<string, number>>(
@@ -294,7 +335,7 @@ export class AdminService {
     )
       return fail('VALIDATION_FAILED', 400);
     const { rows } = await this.db.query<AuditRow>(
-      `SELECT a.id,a.action,a.target_type,a.target_id,t.full_name AS target_name,a.actor_user_id,
+      `SELECT a.id,a.action,a.target_type,a.target_id,t.full_name AS target_name,a.metadata->>'name' AS detail,a.actor_user_id,
         u.full_name AS actor_name,a.system_actor,a.reason,a.correlation_id,a.occurred_at,
         (a.occurred_at AT TIME ZONE 'UTC')::text AS cursor_at
        FROM admin_audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id
@@ -321,6 +362,7 @@ export class AdminService {
       items: shown.map((row) => ({
         id: row.id,
         action: row.action,
+        detail: row.detail,
         target: { type: row.target_type, id: row.target_id, name: row.target_name },
         actor: row.actor_user_id
           ? { type: 'USER', id: row.actor_user_id, name: row.actor_name }

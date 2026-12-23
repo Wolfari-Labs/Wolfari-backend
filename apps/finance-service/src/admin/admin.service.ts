@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
+  ADMIN_EVENT_REPLAYED,
   ADMIN_SUPPORT_VIEWED,
   AdminError,
+  AdminOutbox,
   adminId,
   adminInstant,
   adminPage,
@@ -19,7 +21,38 @@ const masked = (value: string | null) => (value ? `••••${value.slice(-4)
 /** Read-only view of funds for operators. Money is a decimal string, as in the public API. */
 @Injectable()
 export class FinanceAdminService {
-  constructor(private readonly db: DatabaseProvider) {}
+  private readonly outbox: AdminOutbox;
+  constructor(private readonly db: DatabaseProvider) {
+    this.outbox = new AdminOutbox(db);
+  }
+
+  async queue() {
+    return { events: await this.outbox.queue() };
+  }
+
+  events(input: { status?: string; limit?: string; cursor?: string }) {
+    return this.outbox.list(input);
+  }
+
+  replay(actor: string, id: string, reason: unknown) {
+    return this.outbox.replay(id, reason, async (client, event, text) => {
+      const { rows } = await client.query(
+        `INSERT INTO finance_audit_logs(fund_id,actor_user_id,action,entity_type,entity_id,reason,correlation_id,details)
+         SELECT id,$2,$3,'EVENT',$4,$5,$6,$7 FROM funds WHERE trip_id=$1 RETURNING id`,
+        [
+          event.trip_id,
+          actor,
+          ADMIN_EVENT_REPLAYED,
+          event.event_id,
+          text,
+          currentCorrelationId() ?? randomUUID(),
+          JSON.stringify({ name: event.event_type }),
+        ],
+      );
+      // Without a fund there is nowhere to log it, so it is not replayed.
+      if (rows.length !== 1) throw new AdminError('STATE_CONFLICT', 409);
+    });
+  }
 
   /** Funds that would be left with a locked holder. */
   async heldFunds(rawUserId: string) {
@@ -134,16 +167,18 @@ export class FinanceAdminService {
     const { rows } = await this.db.query<{
       id: string;
       trip_id: string;
+      action: string;
+      detail: string | null;
       actor_user_id: string;
       reason: string;
       correlation_id: string;
       occurred_at: Date;
       cursor_at: string;
     }>(
-      `SELECT a.id,f.trip_id,a.actor_user_id,a.reason,a.correlation_id,a.occurred_at,
+      `SELECT a.id,f.trip_id,a.action,a.details->>'name' AS detail,a.actor_user_id,a.reason,a.correlation_id,a.occurred_at,
         (a.occurred_at AT TIME ZONE 'UTC')::text AS cursor_at
        FROM finance_audit_logs a JOIN funds f ON f.id=a.fund_id
-       WHERE a.action='${ADMIN_SUPPORT_VIEWED}' AND ($1::uuid IS NULL OR a.actor_user_id=$1)
+       WHERE a.action IN ('${ADMIN_SUPPORT_VIEWED}','${ADMIN_EVENT_REPLAYED}') AND ($1::uuid IS NULL OR a.actor_user_id=$1)
          AND ($2::uuid IS NULL OR f.trip_id=$2)
          AND ($3::timestamptz IS NULL OR a.occurred_at>=$3) AND ($4::timestamptz IS NULL OR a.occurred_at<$4)
          AND ($5::text IS NULL OR (a.occurred_at,a.id)<(($5::timestamp AT TIME ZONE 'UTC'),$6::uuid))
@@ -160,7 +195,8 @@ export class FinanceAdminService {
     );
     return adminPageOf(rows, page.limit, (row) => ({
       id: row.id,
-      action: ADMIN_SUPPORT_VIEWED,
+      action: row.action,
+      detail: row.detail,
       // Finance does not keep trip names.
       target: { type: 'TRIP', id: row.trip_id, name: null },
       actor: { type: 'USER', id: row.actor_user_id, name: null },

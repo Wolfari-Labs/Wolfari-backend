@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Wolfari Admin API",
-    "version": "1.1.0",
-    "description": "Operator console (FR-AD01): overview, accounts, read-only trips and the admin audit logs. Every route needs a live session whose system_role is ADMIN in the Identity database. All routes answer 404 unless the Gateway runs with GATEWAY_ADMIN_ENABLED=true. There is no route that grants the ADMIN role."
+    "version": "1.2.0",
+    "description": "Operator console (FR-AD01): overview, accounts, read-only trips, health, failed work and the admin audit logs. Every route needs a live session whose system_role is ADMIN in the Identity database. All routes answer 404 unless the Gateway runs with GATEWAY_ADMIN_ENABLED=true. There is no route that grants the ADMIN role."
   },
   "servers": [
     {
@@ -812,6 +812,554 @@
         }
       }
     },
+    "/admin/health": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "What runs, what waits and what failed. Each part answers for itself.",
+        "operationId": "getAdminHealth",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminHealth"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": []
+      }
+    },
+    "/admin/events": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "Events a service could not publish yet, newest first. No payloads.",
+        "operationId": "listAdminEvents",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["items", "next_cursor"],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminEvent"
+                          }
+                        },
+                        "next_cursor": {
+                          "type": ["string", "null"]
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["identity", "trip", "finance"],
+              "default": "identity"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["FAILED", "PENDING"],
+              "default": "FAILED"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          }
+        ]
+      }
+    },
+    "/admin/events/{id}/replay": {
+      "post": {
+        "tags": ["Admin"],
+        "summary": "API160 - Queue a failed event again under the same event id.",
+        "operationId": "replayAdminEvent",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["event_id", "status"],
+                      "properties": {
+                        "event_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "PENDING"
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["service", "reason"],
+                "properties": {
+                  "service": {
+                    "type": "string",
+                    "enum": ["identity", "trip", "finance"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500,
+                    "description": "Why. Stored in the audit log; do not put secrets here."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/operations": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "API158 - Trip operations that did not finish, newest first.",
+        "operationId": "listAdminOperations",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["items", "next_cursor"],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminOperation"
+                          }
+                        },
+                        "next_cursor": {
+                          "type": ["string", "null"]
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["NEEDS_REVIEW", "PENDING_RECOVERY"],
+              "default": "NEEDS_REVIEW"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          }
+        ]
+      }
+    },
+    "/admin/operations/{id}/retry": {
+      "post": {
+        "tags": ["Admin"],
+        "summary": "API159 - Let the recovery worker run an operation again under the same id.",
+        "operationId": "retryAdminOperation",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["operation_id", "state"],
+                      "properties": {
+                        "operation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "state": {
+                          "type": "string",
+                          "const": "PENDING_RECOVERY"
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["reason"],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500,
+                    "description": "Why. Stored in the audit log; do not put secrets here."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/jobs": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "Emails, pushes, reminders and price checks that are not done. Read only.",
+        "operationId": "listAdminJobs",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["items", "next_cursor"],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminJob"
+                          }
+                        },
+                        "next_cursor": {
+                          "type": ["string", "null"]
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["EMAIL", "PUSH", "REMINDER", "PRICE"]
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["FAILED", "RETRYING", "WAITING"],
+              "default": "FAILED"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          }
+        ]
+      }
+    },
     "/admin/audit-logs": {
       "get": {
         "tags": ["Admin"],
@@ -894,7 +1442,8 @@
                 "USER_UNLOCKED",
                 "USER_SESSIONS_REVOKED",
                 "ADMIN_GRANTED",
-                "ADMIN_REVOKED"
+                "ADMIN_REVOKED",
+                "ADMIN_EVENT_REPLAYED"
               ]
             },
             "description": "Only with service=identity."
@@ -1119,7 +1668,16 @@
       "AuditEntry": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "action", "target", "actor", "reason", "correlation_id", "occurred_at"],
+        "required": [
+          "id",
+          "action",
+          "target",
+          "actor",
+          "reason",
+          "correlation_id",
+          "occurred_at",
+          "detail"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -1133,7 +1691,9 @@
               "USER_SESSIONS_REVOKED",
               "ADMIN_GRANTED",
               "ADMIN_REVOKED",
-              "ADMIN_SUPPORT_VIEWED"
+              "ADMIN_SUPPORT_VIEWED",
+              "ADMIN_EVENT_REPLAYED",
+              "ADMIN_OPERATION_RETRIED"
             ]
           },
           "target": {
@@ -1180,6 +1740,10 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "detail": {
+            "type": ["string", "null"],
+            "description": "The event or operation type, when the action was about one."
           }
         }
       },
@@ -1722,6 +2286,282 @@
           "truncated": {
             "type": "boolean",
             "description": "More than the latest 50 transactions."
+          }
+        }
+      },
+      "EventQueue": {
+        "type": ["object", "null"],
+        "additionalProperties": false,
+        "required": ["pending", "failed", "oldest_pending_at"],
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "oldest_pending_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        },
+        "description": "Null: the service did not answer."
+      },
+      "JobCounts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["waiting", "retrying", "failed"],
+        "properties": {
+          "waiting": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "retrying": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "AdminHealth": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["checked_at", "services", "events", "operations", "jobs"],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "services": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["identity", "trip", "travel", "finance", "automation"],
+            "properties": {
+              "identity": {
+                "type": "string",
+                "enum": ["up", "down", "unknown"],
+                "description": "unknown: the Gateway has no address for this service, so it was not checked."
+              },
+              "trip": {
+                "type": "string",
+                "enum": ["up", "down", "unknown"],
+                "description": "unknown: the Gateway has no address for this service, so it was not checked."
+              },
+              "travel": {
+                "type": "string",
+                "enum": ["up", "down", "unknown"],
+                "description": "unknown: the Gateway has no address for this service, so it was not checked."
+              },
+              "finance": {
+                "type": "string",
+                "enum": ["up", "down", "unknown"],
+                "description": "unknown: the Gateway has no address for this service, so it was not checked."
+              },
+              "automation": {
+                "type": "string",
+                "enum": ["up", "down", "unknown"],
+                "description": "unknown: the Gateway has no address for this service, so it was not checked."
+              }
+            }
+          },
+          "events": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["identity", "trip", "finance"],
+            "properties": {
+              "identity": {
+                "$ref": "#/components/schemas/EventQueue"
+              },
+              "trip": {
+                "$ref": "#/components/schemas/EventQueue"
+              },
+              "finance": {
+                "$ref": "#/components/schemas/EventQueue"
+              }
+            }
+          },
+          "operations": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["needs_review", "recovering"],
+            "properties": {
+              "needs_review": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "recovering": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "description": "Null: Trip did not answer."
+          },
+          "jobs": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["EMAIL", "PUSH", "REMINDER", "PRICE"],
+            "properties": {
+              "EMAIL": {
+                "$ref": "#/components/schemas/JobCounts"
+              },
+              "PUSH": {
+                "$ref": "#/components/schemas/JobCounts"
+              },
+              "REMINDER": {
+                "$ref": "#/components/schemas/JobCounts"
+              },
+              "PRICE": {
+                "$ref": "#/components/schemas/JobCounts"
+              }
+            },
+            "description": "Null: Automation did not answer."
+          }
+        }
+      },
+      "AdminEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "event_id",
+          "event_type",
+          "trip_id",
+          "status",
+          "attempt_count",
+          "error",
+          "created_at",
+          "next_attempt_at"
+        ],
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "trip_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["FAILED", "PENDING"]
+          },
+          "attempt_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": ["string", "null"],
+            "description": "Error code. OTHER: the stored text is not a code and is not shown."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "next_attempt_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminOperation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operation_id",
+          "type",
+          "state",
+          "trip_id",
+          "trip_name",
+          "actor_user_id",
+          "actor_name",
+          "retry_count",
+          "started_at",
+          "updated_at",
+          "next_retry_at"
+        ],
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["NEEDS_REVIEW", "PENDING_RECOVERY"]
+          },
+          "trip_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trip_name": {
+            "type": ["string", "null"]
+          },
+          "actor_user_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "actor_name": {
+            "type": ["string", "null"]
+          },
+          "retry_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "next_retry_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminJob": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "state", "attempt_count", "error", "created_at", "due_at"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["EMAIL", "PUSH", "REMINDER", "PRICE"]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["FAILED", "RETRYING", "WAITING"]
+          },
+          "attempt_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "error": {
+            "type": ["string", "null"],
+            "description": "Error code. OTHER: the stored text is not a code and is not shown."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "due_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
           }
         }
       }

@@ -12,10 +12,12 @@ import { fail, json, requestBody, RequestError, type SessionValidator } from './
 const PREFIX = '/api/v1/admin';
 const id = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const routes: Array<[string, RegExp]> = [
-  ['GET', /^\/api\/v1\/admin\/(overview|users|trips|audit-logs)$/],
+  ['GET', /^\/api\/v1\/admin\/(overview|users|trips|audit-logs|health|events|operations|jobs)$/],
   ['GET', new RegExp(`^/api/v1/admin/(users|trips)/${id}$`, 'i')],
   ['GET', new RegExp(`^/api/v1/admin/users/${id}/impact$`, 'i')],
   ['POST', new RegExp(`^/api/v1/admin/trips/${id}/support-view$`, 'i')],
+  ['POST', new RegExp(`^/api/v1/admin/events/${id}/replay$`, 'i')],
+  ['POST', new RegExp(`^/api/v1/admin/operations/${id}/retry$`, 'i')],
   ['POST', new RegExp(`^/api/v1/admin/users/${id}/(lock|unlock|revoke-sessions)$`, 'i')],
 ];
 const services = {
@@ -27,7 +29,10 @@ const services = {
 } as const;
 
 type Request = IncomingMessage & { originalUrl?: string };
-type Service = 'identity' | 'trip' | 'finance';
+type Service = 'identity' | 'trip' | 'finance' | 'automation';
+/** The services that publish events and keep their own admin log. */
+const isLogged = (value: unknown): value is Service =>
+  value === 'identity' || value === 'trip' || value === 'finance';
 type Data = Record<string, unknown>;
 interface Answer {
   status: number;
@@ -69,8 +74,15 @@ export class AdminProxy {
       secret: process.env.GATEWAY_FINANCE_SECRET ?? '',
       path: '/internal/admin',
     },
+    automation: {
+      url: process.env.AUTOMATION_HTTP_URL ?? '',
+      secret: process.env.GATEWAY_AUTOMATION_SECRET ?? '',
+      path: '/internal/admin',
+    },
   };
   private readonly origin = process.env.WEB_ORIGIN ?? '';
+  /** Above 1 only in local tests: production configuration must be 1, IdentityProxy validates it. */
+  private readonly multiplier = Number(process.env.GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER || 1);
 
   constructor(private readonly validateSession: SessionValidator) {
     if (!['true', 'false', '', undefined].includes(process.env.GATEWAY_ADMIN_ENABLED))
@@ -109,7 +121,7 @@ export class AdminProxy {
     if (
       !this.limiter.check(
         `${ip}:${method === 'GET' ? 'read' : 'write'}`,
-        method === 'GET' ? 240 : 30,
+        (method === 'GET' ? 240 : 30) * this.multiplier,
         60_000,
       )
     )
@@ -191,14 +203,14 @@ export class AdminProxy {
         } as Answer['body'],
       };
     }
-    if (path === '/audit-logs') {
+    if (path === '/health') return this.health(operator);
+    if (path === '/audit-logs' || path === '/events') {
       const query = new URLSearchParams(search);
       const services = query.getAll('service');
       query.delete('service');
       const service = services[0] ?? 'identity';
-      if (services.length > 1 || !['identity', 'trip', 'finance'].includes(service))
-        return this.invalid(operator);
-      const answer = await call(service as Service, path + (query.size ? `?${query}` : ''));
+      if (services.length > 1 || !isLogged(service)) return this.invalid(operator);
+      const answer = await call(service, path + (query.size ? `?${query}` : ''));
       return service === 'identity' ? answer : this.withNames(answer, operator);
     }
     if (path.endsWith('/support-view')) {
@@ -214,6 +226,14 @@ export class AdminProxy {
       if (answer.status === 200) answer.body.data = { scope, ...answer.body.data };
       return this.withNames(answer, operator);
     }
+    if (path.endsWith('/replay')) {
+      const { service, ...rest } = body ?? {};
+      if (!isLogged(service)) return this.invalid(operator);
+      return this.call(service, method, path, rest, operator);
+    }
+    if (path === '/jobs') return call('automation', path + search);
+    if (path === '/operations') return this.withNames(await call('trip', path + search), operator);
+    if (path.startsWith('/operations/')) return call('trip');
     if (path === '/trips') return this.withNames(await call('trip', path + search), operator);
     if (path.startsWith('/trips/')) {
       const [trip, fund] = await Promise.all([
@@ -228,6 +248,36 @@ export class AdminProxy {
       return this.withNames(trip, operator);
     }
     return call('identity', path + search);
+  }
+
+  /** Each part answers for itself: null is "could not be read", never "nothing waiting". */
+  private async health(operator: Operator): Promise<Answer> {
+    const queue = (service: Service) =>
+      this.optional(this.call(service, 'GET', '/queue', undefined, operator));
+    const [states, identity, trip, finance, jobs] = await Promise.all([
+      this.serviceStates(),
+      queue('identity'),
+      queue('trip'),
+      queue('finance'),
+      queue('automation'),
+    ]);
+    return {
+      status: 200,
+      body: {
+        data: {
+          checked_at: new Date().toISOString(),
+          services: states,
+          events: {
+            identity: identity?.events ?? null,
+            trip: trip?.events ?? null,
+            finance: finance?.events ?? null,
+          },
+          operations: trip?.operations ?? null,
+          jobs,
+        },
+        meta: { correlation_id: operator.correlationId },
+      } as Answer['body'],
+    };
   }
 
   private async call(

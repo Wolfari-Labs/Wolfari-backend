@@ -2,7 +2,7 @@ import { Injectable, Logger, type OnModuleInit, type OnApplicationShutdown } fro
 import { CommonV1, TripV1 } from '@wolfari/contracts/grpc';
 import { MembershipRepository } from '../membership/membership.repository';
 import { states, retryDelays } from '../membership/membership.domain';
-import { fail, lockOperation, uuid } from '../trip-common';
+import { fail, lockOperation, uuid, type QueryClient } from '../trip-common';
 import type { DatabaseProvider } from '@wolfari/database';
 import { protobufTimestamp } from '../grpc-common';
 import { LifecycleFinanceClient } from './lifecycle-finance.client';
@@ -360,8 +360,15 @@ export class FinanceOperationService implements OnModuleInit, OnApplicationShutd
     }, 1000);
     this.timer.unref();
   }
-  /** Operator CLI only. Scheduling a retry never releases a guard or changes a receipt. */
-  async retryNeedsReview(operationId: string, execute: boolean) {
+  /**
+   * Operators only. Scheduling a retry never releases a guard or changes a receipt.
+   * `record` runs in the same transaction, so a retry without its log entry cannot happen.
+   */
+  async retryNeedsReview(
+    operationId: string,
+    execute: boolean,
+    record?: (client: QueryClient, tripId: string) => Promise<unknown>,
+  ) {
     const id = uuid(operationId);
     return this.repo.db.withTransaction(async (client) => {
       await lockOperation(client, id);
@@ -370,6 +377,7 @@ export class FinanceOperationService implements OnModuleInit, OnApplicationShutd
       if (!execute) return fundOperationView(row);
       if (row.state !== 'NEEDS_REVIEW') return fail('STATE_CONFLICT', 409);
       await this.repo.lockTrip(client, row.trip_id);
+      await record?.(client, row.trip_id);
       return fundOperationView(
         (
           await client.query<FundOperationRow>(

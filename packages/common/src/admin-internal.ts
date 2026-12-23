@@ -25,8 +25,10 @@ const invalid = (): never => {
   throw new AdminError('VALIDATION_FAILED', 400);
 };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-/** The only action these services record for the console. */
+/** The actions these services record for the console. */
 export const ADMIN_SUPPORT_VIEWED = 'ADMIN_SUPPORT_VIEWED';
+export const ADMIN_EVENT_REPLAYED = 'ADMIN_EVENT_REPLAYED';
+export const ADMIN_OPERATION_RETRIED = 'ADMIN_OPERATION_RETRIED';
 
 /**
  * Only the Gateway holds the secret, and it sends the operator id after Identity confirmed the

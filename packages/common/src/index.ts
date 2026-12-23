@@ -5,6 +5,8 @@ export { validateAppEnvironment } from './environment';
 export { InfrastructureModule, type AppName } from './infrastructure.module';
 export { StructuredLogger } from './structured-logger';
 export {
+  ADMIN_EVENT_REPLAYED,
+  ADMIN_OPERATION_RETRIED,
   ADMIN_SUPPORT_VIEWED,
   AdminError,
   AdminErrors,
@@ -21,6 +23,7 @@ export {
   foldedPattern,
   foldedSql,
 } from './admin-internal';
+export { adminErrorCode, AdminOutbox, type AdminEvent } from './admin-outbox';
 export { isCalendarDate } from './calendar-date';
 export {
   signPlaceSelection,
@@ -44,7 +47,12 @@ export {
   type PoiActivityType,
   type PlaceSearchCategory,
 } from './poi-taxonomy';
-export { VN_PROVINCES, isVnProvinceCode, vnProvinceName, type VnProvinceCode } from './vn-provinces';
+export {
+  VN_PROVINCES,
+  isVnProvinceCode,
+  vnProvinceName,
+  type VnProvinceCode,
+} from './vn-provinces';
 export {
   PRODUCTION_PROFILE,
   TRIAL_PROFILE,

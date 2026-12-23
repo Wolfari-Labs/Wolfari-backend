@@ -103,6 +103,32 @@ export class AdminController {
     return data(await this.admin.revokeSessions(actor, id, strict(input, ['reason'])));
   }
 
+  @Get('queue')
+  async queue(@Headers('authorization') authorization: string | undefined) {
+    await this.operator(authorization);
+    return data(await this.admin.queue());
+  }
+
+  @Get('events')
+  async events(
+    @Headers('authorization') authorization: string | undefined,
+    @Query() query: unknown,
+  ) {
+    await this.operator(authorization);
+    return data(await this.admin.events(filters(query, ['status', 'limit', 'cursor'])));
+  }
+
+  @Post('events/:id/replay')
+  @HttpCode(200)
+  async replay(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('id') id: string,
+    @Body() input: unknown,
+  ) {
+    const actor = await this.operator(authorization);
+    return data(await this.admin.replay(actor, id, strict(input, ['reason']).reason));
+  }
+
   @Get('audit-logs')
   async audit(
     @Headers('authorization') authorization: string | undefined,

@@ -1,6 +1,6 @@
 # Web quản trị
 
-Phạm vi: tổng quan, tài khoản, chuyến đi (chỉ đọc) và nhật ký quản trị (một phần FR-AD01). Tác vụ nền, thử lại và cấu hình dịch vụ chưa có. Hợp đồng REST: [admin.openapi.json](../api/admin.openapi.json).
+Phạm vi: tổng quan, tài khoản, chuyến đi (chỉ đọc), vận hành và nhật ký quản trị (một phần FR-AD01). Cấu hình dịch vụ chưa có. Hợp đồng REST: [admin.openapi.json](../api/admin.openapi.json).
 
 ## Quyền
 
@@ -32,6 +32,15 @@ Tài khoản được cấp quyền phải `ACTIVE` và đã xác minh email. L�
 - Nhật ký nằm ở `trip_audit_logs` và `finance_audit_logs`, xem riêng bằng `?service=`. Lịch sử quỹ của thành viên chỉ đọc danh sách action cố định nên không hiện các lượt xem này.
 - Tên người dùng do Gateway lấy từ Identity. Identity không trả lời thì tên là `null`.
 
+## Vận hành
+
+- `GET /admin/health` gom trạng thái 5 service, sự kiện chưa gửi, thao tác dở dang và tác vụ nền. Phần nào không đọc được thì là `null`.
+- **Phát lại sự kiện** chỉ nhận sự kiện `FAILED` và giữ nguyên `event_id`, nên nơi nhận đã xử lý rồi sẽ bỏ qua. Lần phát lại thứ hai nhận 409.
+- **Thử lại thao tác** dùng `retryNeedsReview` sẵn có của Trip, giữ nguyên `operation_id`. Chỉ nhận thao tác `NEEDS_REVIEW` về thành viên hoặc quỹ.
+- Cả hai cần lý do. Nhật ký (`ADMIN_EVENT_REPLAYED`, `ADMIN_OPERATION_RETRIED`) commit cùng thay đổi; không ghi được thì không thực hiện. Sự kiện Finance của chuyến chưa có quỹ không phát lại được vì không có chỗ ghi nhật ký.
+- Payload, người nhận và lỗi dạng văn bản không rời service; lỗi không phải mã hiện là `OTHER`.
+- Tác vụ của Automation chỉ xem, vì service này chưa có bảng nhật ký. Hàng đợi DLQ của RabbitMQ chưa có trong trang, xem bằng RabbitMQ Management.
+
 ## Kiểm thử
 
-`apps/api-gateway/src/admin-proxy.test.ts` kiểm tra lớp Gateway. `scripts/admin-identity-integration.mjs` chạy trong `corepack pnpm identity:test` với PostgreSQL thật. `scripts/admin-trips-integration.mjs` chạy ở cuối `corepack pnpm finance:test`.
+`apps/api-gateway/src/admin-proxy.test.ts` kiểm tra lớp Gateway. `scripts/admin-identity-integration.mjs` chạy trong `corepack pnpm identity:test` với PostgreSQL thật. `scripts/admin-trips-integration.mjs` và `scripts/admin-operations-integration.mjs` chạy ở cuối `corepack pnpm finance:test`.

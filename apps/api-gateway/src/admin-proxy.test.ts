@@ -90,6 +90,12 @@ const endpoints: Array<[string, string]> = [
   ['GET', 'admin/trips'],
   ['GET', `admin/trips/${target}`],
   ['POST', `admin/trips/${target}/support-view`],
+  ['GET', 'admin/health'],
+  ['GET', 'admin/events'],
+  ['GET', 'admin/operations'],
+  ['GET', 'admin/jobs'],
+  ['POST', `admin/events/${target}/replay`],
+  ['POST', `admin/operations/${target}/retry`],
 ];
 const body = JSON.stringify({ reason: 'Báo cáo lừa đảo', expected_version: 1 });
 
@@ -204,6 +210,26 @@ describe('AdminProxy', () => {
     const overview = await call('GET', 'admin/overview', 'admin');
     expect(await overview.json()).toMatchObject({ data: { trips: null } });
     expect((await call('GET', 'admin/trips', 'admin')).status).toBe(503);
+  });
+
+  it('replays only at a named service, and health marks unread parts as null', async () => {
+    const { call } = await gateway();
+    const replay = (service?: string) =>
+      call('POST', `admin/events/${target}/replay`, 'admin', {
+        body: JSON.stringify({ service, reason: 'Đã sửa nguyên nhân' }),
+      });
+    for (const service of [undefined, 'travel', 'automation', '__proto__'])
+      expect((await replay(service)).status).toBe(400);
+    expect(calls).toHaveLength(0);
+    expect((await replay('identity')).status).toBe(200);
+    expect(calls[0]).toMatchObject({
+      url: `/internal/identity/admin/events/${target}/replay`,
+      body: JSON.stringify({ reason: 'Đã sửa nguyên nhân' }),
+    });
+    const health = await call('GET', 'admin/health', 'admin');
+    expect(await health.json()).toMatchObject({
+      data: { events: { trip: null, finance: null }, operations: null, jobs: null },
+    });
   });
 
   it('is absent unless switched on, and limits writes per client', async () => {
