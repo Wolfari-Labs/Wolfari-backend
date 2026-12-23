@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { FinanceClient } from './finance-client';
+import { availableActions, nonNegativeMoney } from './finance-view-http';
 import { projectOperation } from './membership-proxy';
 import {
   authenticate,
@@ -86,6 +87,7 @@ function validateWrite(body: Record<string, unknown>, create: boolean) {
     'receipt_object_key',
     'paid_at',
     'payment_method',
+    'advanced_by_user_id',
   ];
   onlyKeys(body, [...fields, 'expected_version', 'expected_finance_version']);
   if (create || Object.hasOwn(body, 'title')) stringValue(body.title, 200);
@@ -93,6 +95,9 @@ function validateWrite(body: Record<string, unknown>, create: boolean) {
   for (const [key, max] of optionalFields)
     if (Object.hasOwn(body, key)) stringValue(body[key], max, true);
   if (Object.hasOwn(body, 'paid_at')) instant(body.paid_at, true);
+  const advancedBy = body.advanced_by_user_id;
+  if (advancedBy != null && (typeof advancedBy !== 'string' || !uuid.test(advancedBy)))
+    throw new RequestError('Invalid advancing member');
   if (!create && !fields.some((key) => Object.hasOwn(body, key)))
     throw new RequestError('Empty expense patch');
   version(body.expected_finance_version);
@@ -154,6 +159,16 @@ export function projectExpense(value: unknown) {
     updated_at: timestampToIso(row.updated_at),
     version: requiredInteger(row.version),
     finance_version: requiredInteger(row.finance_version),
+    ...(row.advanced_by_user_id === undefined
+      ? {}
+      : { advanced_by_user_id: identifier(row.advanced_by_user_id) }),
+    ...(row.available_balance_after === undefined
+      ? {}
+      : {
+          available_balance_after: nonNegativeMoney(row.available_balance_after),
+          shortfall_amount: nonNegativeMoney(row.shortfall_amount),
+        }),
+    ...availableActions(row.available_actions),
   };
 }
 
@@ -252,6 +267,7 @@ export async function handleExpense(
         'receipt_object_key',
         'paid_at',
         'payment_method',
+        'advanced_by_user_id',
       ])
         if (Object.hasOwn(body, key))
           payload[key] = body[key] === null ? { clear: true } : { value: body[key] };

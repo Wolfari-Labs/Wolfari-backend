@@ -20,13 +20,13 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { readEnv, root } from '../../config.mjs';
 import { safeError } from '../../migrations.mjs';
-import { parseCsv } from '../csv.mjs';
+import { imageInfo, manualOverrides } from './commons.mjs';
 import { DEFAULT_ENV, connectTravel, travelUrl } from '../poi-db.mjs';
 import { COMMONS_API, USER_AGENT, createHttp, mediawiki, wikipediaApi } from './http.mjs';
-import { photosToStore, replacedKeys, writeBatch } from './batch.mjs';
+import { mergeManifest, photosToStore, replacedKeys, writeBatch } from './batch.mjs';
 import {
   attributionLine, cellCircle, cellsFor, distanceMeters, geoSearchPoints, groupCategories, linkEntities, matchRadius,
-  normalizeAuthor, normalizeLicense, plainText, scoreCandidate, selectPhotos, splitCell, HERO_THRESHOLD, GALLERY_THRESHOLD,
+  normalizeAuthor, normalizeLicense, scoreCandidate, selectPhotos, splitCell, HERO_THRESHOLD, GALLERY_THRESHOLD,
 } from './lib.mjs';
 
 const { values: args, positionals } = parseArgs({
@@ -260,20 +260,11 @@ async function harvest() {
   }
   const titles = [...new Set([...candidates.values()].flat().map((c) => c.title))];
   console.log(`Ứng viên: ${[...candidates.values()].flat().length} (${titles.length} tệp khác nhau) · geosearch ${geo.length} tệp`);
-  const infos = await imageInfo(titles);
+  const infos = await imageInfo(http, titles);
   console.log(`Metadata: ${Object.keys(infos).length} tệp`);
   await save('links.json', links.map((l) => ({ key: l.poi.key, kind: l.poi.kind, qid: l.qid, score: l.score, method: l.method, commons_category: l.item?.commons_category, wiki_vi: l.item?.wiki_vi, wiki_en: l.item?.wiki_en })));
   await save('candidates.json', Object.fromEntries(candidates));
   await save('infos.json', infos);
-}
-async function manualOverrides() {
-  try {
-    const { records } = parseCsv(await readFile(resolve(root, 'data/poi/image_overrides.csv'), 'utf8'));
-    return records.filter((r) => r.key && r.commons_file);
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  }
 }
 async function geosearchFiles(pois) {
   const found = new Map();
@@ -296,39 +287,6 @@ async function geosearchFiles(pois) {
   }
   return [...found.values()];
 }
-async function imageInfo(titles) {
-  const infos = {};
-  for (let i = 0; i < titles.length; i += 50) {
-    const pages = await mediawiki(http, COMMONS_API, {
-      action: 'query', titles: titles.slice(i, i + 50).join('|'), redirects: '1',
-      prop: 'imageinfo|categories', cllimit: 'max',
-      iiprop: 'url|size|mime|sha1|extmetadata', iiurlwidth: '1280',
-      iiextmetadatafilter: 'License|LicenseShortName|LicenseUrl|Artist|Credit|ImageDescription|AttributionRequired|UsageTerms|ObjectName',
-    }, { max: 20 });
-    const aliases = new Map();
-    for (const body of pages) {
-      for (const n of [...(body.query?.normalized ?? []), ...(body.query?.redirects ?? [])]) aliases.set(n.from, n.to);
-      for (const page of body.query?.pages ?? []) {
-        const entry = (infos[page.title] ??= { title: page.title, categories: [] });
-        entry.categories.push(...(page.categories ?? []).map((c) => c.title.replace(/^Category:/, '')));
-        const ii = page.imageinfo?.[0];
-        if (!ii) continue;
-        const meta = Object.fromEntries(Object.entries(ii.extmetadata ?? {}).map(([k, v]) => [k, v?.value]));
-        Object.assign(entry, {
-          width: ii.width, height: ii.height, mime: ii.mime, sha1: ii.sha1,
-          url: ii.url, thumburl: ii.thumburl, thumbwidth: ii.thumbwidth, thumbheight: ii.thumbheight,
-          page: ii.descriptionurl, meta,
-          author: normalizeAuthor(meta.Artist) ?? normalizeAuthor(meta.Credit),
-          description: plainText(meta.ImageDescription).slice(0, 500),
-        });
-      }
-    }
-    for (const [from, to] of aliases) if (infos[to] && !infos[from]) infos[from] = infos[to];
-    if (i % 500 === 450) console.log(`  metadata ${i + 50}/${titles.length}`);
-  }
-  return infos;
-}
-
 // ---------------------------------------------------------------- select
 async function select() {
   const pois = await load('pois.json');
@@ -367,12 +325,25 @@ function pick(c) {
 // ---------------------------------------------------------------- load
 async function store() {
   const selection = await load('selection.json');
-  const links = await load('links.json');
+  let links = await load('links.json');
   // Runs pulled before run.json existed (img-pilot-dn1) load without it.
-  const run = await load('run.json').catch(() => ({}));
+  const run = await load('run.json').catch((err) => {
+    if (err.code === 'ENOENT' && !batch.startsWith('dss6-')) return {};
+    throw err;
+  });
   const target = args.into ?? batch;
   const heroOnly = args['hero-only'];
   const env = await readEnv(resolve(args.env));
+  const scoped = run.pipeline === 'dss6-local-v1';
+  if (scoped) {
+    const { assertDevelopment } = await import('./local-scope.mjs');
+    const { linksForPhotos, reviewedBatch } = await import('./local-batch.mjs');
+    assertDevelopment(env);
+    const { fingerprint } = await reviewedBatch(work);
+    if (!heroOnly || args.activate || target !== batch + '-' + fingerprint.slice(0, 10))
+      throw new Error('Use dss6.mjs stage to write an inactive local batch.');
+    links = linksForPhotos(selection, links);
+  }
   const [host, port] = (env.MINIO_ENDPOINT ?? '').split(':');
   if (!host || !port || !env.MINIO_ACCESS_KEY || !env.MINIO_SECRET_KEY)
     throw new Error(`Thiếu MINIO_ENDPOINT/MINIO_ACCESS_KEY/MINIO_SECRET_KEY trong ${args.env}; chạy pnpm env:init.`);
@@ -393,17 +364,34 @@ async function store() {
         // Downloaded thumbnails are kept in the batch dir: a re-run never fetches them again.
         const cacheFile = resolve(work, 'files', createHash('sha1').update(photo.title).digest('hex') + '.bin');
         let source = await readFile(cacheFile).catch(() => null);
+        if (!source && photo.sha256) throw new Error('Thiếu bản tải đã kiểm tra.');
         if (!source) {
           source = await http.bytes(photo.thumburl);
           await mkdir(resolve(work, 'files'), { recursive: true });
           await writeFile(cacheFile, source);
         }
         const sha256 = createHash('sha256').update(source).digest('hex');
+        if (photo.sha256 && photo.sha256 !== sha256) throw new Error('Nội dung đã thay đổi sau kiểm tra.');
         const prefix = `poi/${sha256}`;
         let size;
         for (const width of WIDTHS) {
           const out = await sharp(source, { limitInputPixels: 60_000_000 }).rotate().resize({ width, withoutEnlargement: true }).webp({ quality: 80 }).toBuffer({ resolveWithObject: true });
-          await minio.putObject(BUCKET, `${prefix}/${width}.webp`, out.data, out.data.length, { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' });
+          const objectKey = `${prefix}/${width}.webp`;
+          if (scoped) {
+            // An active batch may already serve this content-addressed object.
+            const stream = await minio.getObject(BUCKET, objectKey).catch((error) => {
+              if (error.code !== 'NoSuchKey' && error.code !== 'NotFound') throw error;
+              return null;
+            });
+            if (stream) {
+              const chunks = [];
+              for await (const part of stream) chunks.push(part);
+              if (!Buffer.concat(chunks).equals(out.data)) throw Error('Stored WebP differs from inspected photo');
+              if (width === 1280) size = out.info;
+              continue;
+            }
+          }
+          await minio.putObject(BUCKET, objectKey, out.data, out.data.length, { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=31536000, immutable' });
           if (width === 1280) size = out.info;
         }
         file = { sha256, prefix, width: size.width, height: size.height, bytes: size.size };
@@ -419,31 +407,38 @@ async function store() {
       role, rank, source: photo.source, source_url: photo.page, original_url: photo.thumburl,
       storage_key: file.prefix, width: file.width, height: file.height, bytes: file.bytes, mime: 'image/webp', sha256: file.sha256,
       license_code: photo.license.code, license_url: photo.license_url ?? null, author: photo.author ?? null,
-      attribution: attributionLine(photo.author, photo.license), match_method: photo.evidence,
+      attribution: attributionLine(photo.author, photo.license, photo.providerName), match_method: photo.evidence,
       match_score: photo.match, quality_score: photo.quality, final_score: photo.final,
     });
     if (i % 20 === 19) console.log(`  ảnh ${i + 1}/${photos.length}`);
   }
   const base = {
     created_by: 'scripts/poi/images/run.mjs', user_agent: USER_AGENT, thresholds: { hero: HERO_THRESHOLD, gallery: GALLERY_THRESHOLD },
-    sources: ['manual', 'wikidata', 'wikipedia', 'commons_category', 'commons_geo', 'osm_tag'],
+    sources: ['manual', 'wikidata', 'wikipedia', 'commons_category', 'commons_geo', 'osm_tag', ...new Set(rows.filter((r) => ['pexels', 'flickr', 'panoramax'].includes(r.source)).map((r) => r.source))],
   };
   const counts = { pois: selection.length, heroes: rows.filter((r) => r.role === 'hero').length, gallery: rows.filter((r) => r.role === 'gallery').length };
   const entityRows = links.flatMap((l) => [
-    { scheme: 'wikidata', value: l.qid },
+    ...(l.qid ? [{ scheme: 'wikidata', value: l.qid }] : []),
     ...(l.commons_category ? [{ scheme: 'commons_category', value: l.commons_category }] : []),
     ...(l.wiki_vi ? [{ scheme: 'wikipedia_vi', value: l.wiki_vi }] : []),
     ...(l.wiki_en ? [{ scheme: 'wikipedia_en', value: l.wiki_en }] : []),
   ].map((e) => ({ ...e, gers_id: l.kind === 'overture' ? l.key : null, golden_key: l.kind === 'golden' ? l.key : null, method: l.method, score: Math.round(l.score * 1000) / 1000 })));
   const keys = replacedKeys(selection, failedHeroes);
+  if (scoped && failedHeroes.size)
+    throw new Error('Chưa lưu đủ ảnh đã duyệt. Giữ nguyên DB và chạy lại sau khi kiểm tra MinIO.');
   // --into: this run is one entry of the batch manifest; its POIs' rows are replaced, others kept.
   const runEntry = { run: batch, ...run, hero_only: heroOnly, ...counts, kept_on_error: failedHeroes.size, loaded_at: new Date().toISOString() };
-  const client = await connectTravel(await travelUrl(args.env), { statementTimeout: '5min' });
+  const client = await connectTravel(env.DATABASE_URL, { statementTimeout: '5min' });
   let result;
   try {
+    if (scoped) {
+      const { snapshot } = await import('./local-scope.mjs');
+      if ((await snapshot(client)).id !== run.snapshot_id) throw new Error('Active snapshot changed');
+    }
     result = await writeBatch(client, {
-      batch: target, mode: args.into ? 'merge' : args.replace ? 'replace' : 'create', rows, links: entityRows, keys,
-      manifest: args.into ? { ...base, run: runEntry } : { ...base, ...counts, hero_only: heroOnly, ...run },
+      batch: target, mode: scoped ? 'create' : args.into ? 'merge' : args.replace ? 'replace' : 'create', rows, links: entityRows, keys,
+      manifest: scoped ? mergeManifest(null, { ...base, run: runEntry }, { ...counts, files: stored.size }, target)
+        : args.into ? { ...base, run: runEntry } : { ...base, ...counts, hero_only: heroOnly, ...run },
       activate: args.activate,
     });
   } finally {

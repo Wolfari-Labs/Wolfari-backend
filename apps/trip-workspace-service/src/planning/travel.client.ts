@@ -17,6 +17,14 @@ const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)[
   'wolfari.travel.v1.TravelService'
 ] as ServiceDefinition;
 
+/** The profiles Travel can route; each needs its own OSRM server. */
+export const TRANSFER_MODES = Object.freeze({
+  DRIVING: TravelV1.RouteMode.ROUTE_MODE_DRIVING,
+  WALKING: TravelV1.RouteMode.ROUTE_MODE_WALKING,
+  CYCLING: TravelV1.RouteMode.ROUTE_MODE_CYCLING,
+});
+export type TransferMode = keyof typeof TRANSFER_MODES;
+
 /**
  * Trip → Travel for FR-DS01. Optional: without TRAVEL_GRPC_TARGET and TRIP_TRAVEL_SECRET the
  * rest of Trip runs and a recommendation request answers SERVICE_UNAVAILABLE.
@@ -42,6 +50,7 @@ export class TravelClient implements OnApplicationShutdown {
     correlation: string,
     parentDeadline: number,
     signal: AbortSignal,
+    mode: TransferMode,
   ): Promise<TravelV1.TransferDuration[]> {
     const client = this.client;
     // Keep enough of the incoming budget to return the local warnings on a slow route.
@@ -61,12 +70,14 @@ export class TravelClient implements OnApplicationShutdown {
         method.path,
         method.requestSerialize,
         method.responseDeserialize,
-        { legs },
+        { legs, mode: TRANSFER_MODES[mode] },
         metadata,
         { deadline },
         (error, response) => {
           signal.removeEventListener('abort', cancel);
           if (error) return reject(error);
+          // A Travel version without modes answers every request with the car profile.
+          if (mode !== 'DRIVING' && response?.mode !== TRANSFER_MODES[mode]) return resolve([]);
           resolve(response?.durations ?? []);
         },
       );

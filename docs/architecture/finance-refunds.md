@@ -40,6 +40,8 @@ Yêu cầu hoàn tác lưu lý do chuẩn hóa. API119 phải gửi đúng lý d
 
 Response trả ID, thành viên nhận, amount chuỗi int64, status, lý do tạo, các mốc báo trả/xác nhận/chưa nhận/yêu cầu và đồng ý hoàn tác, `version` và `finance_version`. Trả thêm `reversal_reason` để đọc đúng lý do yêu cầu đảo sau reload/đổi thiết bị, metadata verifier, `confirmed_by_user_id`, `confirmation_mode` và `independent_verification`. `requested_by_user_id` và lý do hủy vẫn không có trong public projection. Việc đọc lý do không bỏ kiểm consent/version; API đảo tiếp tục yêu cầu đúng lý do đã lưu.
 
+Response còn trả `payer_user_id`, `next_confirmer_user_id`, `next_confirmation_mode`, `verifier_required` và `available_actions`. Các giá trị này gọi cùng hàm quy tắc với lệnh ghi (`domain/refund-management.ts`), nên giao diện không cần tự suy ra ai được xác nhận.
+
 API không chuyển tiền, không gọi ngân hàng/MoMo, không đối soát tự động và không chứng minh Holder đã thực sự thanh toán. Việc đóng quỹ phải chờ mọi Refund hết `PENDING`/`HOLDER_REPORTED`; chỉ báo đã trả chưa đủ điều kiện đóng.
 
 - Contract HTTP: [finance-refunds.openapi.json](../api/finance-refunds.openapi.json)

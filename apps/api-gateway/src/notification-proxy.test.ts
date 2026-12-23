@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   deviceInput,
   deviceProjection,
+  markAllInput,
   notificationProjection,
   notificationRoute,
   preferenceInput,
@@ -12,7 +13,7 @@ import { RequestError } from './trip-http';
 const id = '11111111-1111-4111-8111-111111111111';
 
 describe('notification HTTP boundary', () => {
-  it('maps only API126 through API131 routes', () => {
+  it('maps only the documented notification routes', () => {
     expect(notificationRoute('GET', '/api/v1/me/notification-preferences')).toEqual({
       kind: 'get-preferences',
     });
@@ -33,6 +34,10 @@ describe('notification HTTP boundary', () => {
       kind: 'mark-read',
       id,
     });
+    expect(notificationRoute('POST', '/api/v1/me/notifications/read-all')).toEqual({
+      kind: 'mark-all-read',
+    });
+    expect(notificationRoute('GET', '/api/v1/me/notifications/read-all')).toBeNull();
     expect(notificationRoute('GET', '/api/v1/me/reminders')).toBeNull();
   });
 
@@ -126,6 +131,25 @@ describe('notification HTTP boundary', () => {
       status: 'AVAILABLE',
       created_at: '2026-10-22T00:00:00.000Z',
       read_at: null,
+      target: null,
     });
+    expect(
+      notificationProjection({
+        id,
+        type: 'TRIP_INVITATION',
+        title: 'Lời mời chuyến đi',
+        body: 'Mở để xem và trả lời.',
+        status: 2,
+        created_at: { seconds: '1792627200', nanos: 0 },
+        target: { screen: 'MY_INVITATIONS', internal: 'x' },
+      }).target,
+    ).toEqual({ screen: 'MY_INVITATIONS', trip_id: null, resource_type: null, resource_id: null });
+  });
+
+  it('takes an optional marker for mark-all and nothing else', () => {
+    expect(markAllInput({})).toEqual({});
+    expect(markAllInput({ up_to_notification_id: id })).toEqual({ up_to_notification_id: id });
+    for (const body of [{ up_to_notification_id: null }, { up_to: '2026-12-22T00:00:00Z' }])
+      expect(() => markAllInput(body)).toThrowError(RequestError);
   });
 });

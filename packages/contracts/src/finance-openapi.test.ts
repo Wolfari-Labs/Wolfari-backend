@@ -68,7 +68,7 @@ describe('Finance API078â€“084 OpenAPI', () => {
     };
     walk(spec);
     expect(spec.openapi).toBe('3.0.3');
-    expect(Object.keys(spec.paths)).toHaveLength(11);
+    expect(Object.keys(spec.paths)).toHaveLength(12);
     for (const path of Object.values(spec.paths) as {
       get?: {
         parameters: { name: string }[];

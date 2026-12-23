@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { CommonV1, type FinanceV1, type TripV1 } from '@wolfari/contracts/grpc';
 import { TripAccessClient } from '@wolfari/contracts/trip-client';
 import { FundRepository } from '../repositories/fund.repository';
+import { ViewerStateRepository, type Viewer } from '../repositories/viewer-state.repository';
 import { PaymentDestinationQueryRepository } from '../repositories/payment-destination-query.repository';
 import { destinationResponse, fundResponse } from '../projections/fund-response';
 import { FinanceReadError, readUuid } from '../finance.errors';
@@ -50,9 +51,21 @@ export class FundQueryService {
     private readonly destinations: Pick<PaymentDestinationQueryRepository, 'listByFund'>,
     @Inject(FinanceTripAccess) private readonly trip: Pick<FinanceTripAccess, 'getAccessContext'>,
     @Inject(LedgerRepository) private readonly ledger: Pick<LedgerRepository, 'listByFundId'>,
+    @Inject(ViewerStateRepository) private readonly states: Pick<ViewerStateRepository, 'fund'>,
   ) {}
 
   private async access(
+    tripId: string,
+    actor: string,
+    correlation: string,
+    deadline: number,
+    upload = false,
+    instruction = false,
+  ) {
+    return (await this.context(tripId, actor, correlation, deadline, upload, instruction)).role;
+  }
+
+  private async context(
     tripId: string,
     actor: string,
     correlation: string,
@@ -115,7 +128,18 @@ export class FundQueryService {
       if (response.finance_closure_locked)
         throw new FinanceReadError('STATE_CONFLICT', 'CLOSURE_PENDING');
     }
-    return membership.role;
+    const owner = response.owner_user_id,
+      active = response.active_user_ids;
+    const viewer: Viewer = {
+      actorUserId: actor,
+      isOwner: membership.role === CommonV1.MembershipRole.MEMBERSHIP_ROLE_OWNER,
+      tripArchived: ctx.trip_state === CommonV1.TripState.TRIP_STATE_ARCHIVED,
+      closureLocked: response.finance_closure_locked === true,
+      ...(owner && active?.includes(owner) && active.includes(actor)
+        ? { roster: { ownerUserId: owner, activeMemberUserIds: new Set(active) } }
+        : {}),
+    };
+    return { role: membership.role, viewer };
   }
 
   async listFundTransactions(
@@ -153,6 +177,26 @@ export class FundQueryService {
     return { fund: fundResponse(fund) };
   }
 
+  /** Public GetFund: the summary plus this viewer's own totals, role and next setup step. */
+  async getFundView(
+    input: { trip_id?: unknown; actor_user_id?: unknown },
+    correlation: string,
+    deadline: number,
+  ): Promise<FinanceV1.GetFundResponse> {
+    const trip = readUuid(input.trip_id),
+      actor = readUuid(input.actor_user_id);
+    const { viewer } = await this.context(trip, actor, correlation, deadline);
+    const fund = await this.funds.findSummaryByTripId(trip);
+    if (!fund) throw new FinanceReadError('RESOURCE_NOT_FOUND');
+    return { fund: await this.states.fund(fundResponse(fund), viewer) };
+  }
+
+  async authorizeFundViewer(fundId: string, actor: string, correlation: string, deadline: number) {
+    const fund = await this.funds.findScopeById(readUuid(fundId));
+    if (!fund) throw new FinanceReadError('RESOURCE_NOT_FOUND');
+    return (await this.context(fund.tripId, readUuid(actor), correlation, deadline)).viewer;
+  }
+
   /** Outgoing checkout belongs to the current Holder of an open, active Trip fund. */
   async authorizeQrSandbox(tripId: string, actor: string, correlation: string, deadline: number) {
     const trip = readUuid(tripId),
@@ -171,7 +215,12 @@ export class FundQueryService {
   }
 
   /** Active member of an ACTIVE (not archived) Trip; role checks stay with the caller. */
-  async authorizeActiveFundWrite(fundId: string, actor: string, correlation: string, deadline: number) {
+  async authorizeActiveFundWrite(
+    fundId: string,
+    actor: string,
+    correlation: string,
+    deadline: number,
+  ) {
     const fund = await this.funds.findScopeById(readUuid(fundId));
     if (!fund) throw new FinanceReadError('RESOURCE_NOT_FOUND');
     return this.access(fund.tripId, readUuid(actor), correlation, deadline, true);

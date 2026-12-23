@@ -222,7 +222,7 @@ describe('v13 recommendation integration', () => {
   });
 
   it.each(['DAY', 'SESSION', 'TRIP'] as const)(
-    'does not silently omit an occurrence with missing location context from %s',
+    'keeps usable suggestions for %s and names the one occurrence without a place type',
     (scope) => {
       const result = recommendOutfits(
         [
@@ -232,8 +232,15 @@ describe('v13 recommendation integration', () => {
         scope,
         OPTIONS,
       );
-      expect(items(result)).toEqual([]);
-      expect(result.reason).toBe('NEED_CONTEXT');
+      expect(result.reason).toBe('READY');
+      expect(items(result).length).toBeGreaterThan(0);
+      for (const item of items(result)) {
+        expect(item.coverage).toBeCloseTo(600 / 601);
+        expect(item.matched_activity_ids).toEqual(['known']);
+        // Unknown is not the same as unsuitable.
+        expect(item.not_recommended_activity_ids).toEqual([]);
+        expect(item.missing_context_activity_ids).toEqual(['missing']);
+      }
       expect(result.missing_context).toContainEqual({
         activity_id: 'missing',
         fields: ['place_type_tags'],
@@ -252,6 +259,55 @@ describe('v13 recommendation integration', () => {
       activity_id: 'undated',
       fields: ['plan_date'],
     });
+  });
+
+  it('keeps suggestions when one of several occurrences has no day', () => {
+    const dated = ['a', 'b', 'c'].map((id) => activity({ id }));
+    const result = recommendOutfits(
+      [...dated, activity({ id: 'undated', plan_date: null })],
+      'TRIP',
+      OPTIONS,
+    );
+    expect(result.reason).toBe('READY');
+    expect(result.missing_context).toEqual([{ activity_id: 'undated', fields: ['plan_date'] }]);
+    for (const item of items(result)) {
+      expect(item.coverage).toBe(0.75);
+      expect(item.score).toBeGreaterThan(0);
+      expect(item.missing_context_activity_ids).toEqual(['undated']);
+    }
+  });
+
+  it.each([
+    ['DAY', 0.6, 3, 2],
+    ['TRIP', 0.7, 7, 3],
+  ] as const)(
+    'counts incomplete occurrences against the unchanged %s threshold of %d',
+    (scope, coverage, known, missing) => {
+      const visits = [
+        ...Array.from({ length: known }, (_, i) => activity({ id: 'known-' + i })),
+        ...Array.from({ length: missing }, (_, i) =>
+          activity({ id: 'missing-' + i, metadata: null }),
+        ),
+      ];
+      expect(items(recommendOutfits(visits, scope, OPTIONS))[0]?.coverage).toBeCloseTo(coverage);
+      const below = recommendOutfits(visits.slice(1), scope, OPTIONS);
+      expect(items(below)).toEqual([]);
+      expect(below.reason).toBe('NEED_CONTEXT');
+      expect(below.missing_context).toHaveLength(missing);
+    },
+  );
+
+  it('still rejects a trip when a whole day has only incomplete occurrences', () => {
+    const result = recommendOutfits(
+      [
+        ...['a', 'b', 'c'].map((id) => activity({ id })),
+        activity({ id: 'missing', plan_date: '2026-12-11', metadata: null }),
+      ],
+      'TRIP',
+      OPTIONS,
+    );
+    expect(items(result)).toEqual([]);
+    expect(result.reason).toBe('NEED_CONTEXT');
   });
 
   it('uses fresh forecasts only for the same scheduled date', () => {

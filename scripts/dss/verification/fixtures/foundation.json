@@ -95,7 +95,7 @@
       }
     ]
   },
-  "duration_policy_v1": {
+  "duration_policy_v2": {
     "museum": 90,
     "historic": 60,
     "gallery": 45,
@@ -120,15 +120,15 @@
     "bar_nightlife": 90,
     "entertainment": 90,
     "sports_recreation": 60,
-    "wellness": 60
+    "wellness": 60,
+    "nature_area": 90,
+    "cave": 90,
+    "waterfall": 60,
+    "trailhead": 120,
+    "campground": 120,
+    "performance_venue": 90
   },
   "no_automatic_duration": [
-    "nature_area",
-    "cave",
-    "waterfall",
-    "campground",
-    "trailhead",
-    "performance_venue",
     "transport_hub",
     "accommodation",
     "traveler_service",

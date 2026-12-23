@@ -373,7 +373,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "WEATHER_UNAVAILABLE, or DAY_LOCATION_UNKNOWN when a day in the forecast range has no known place and therefore no weather-based item."
           },
           "sources": {
             "type": "array",
@@ -401,6 +402,10 @@
           },
           "reason": {
             "type": "string"
+          },
+          "condition": {
+            "type": "string",
+            "description": "Present when the item is only needed under this condition, for example swimwear for a beach visit that does not mention swimming. Clients should not preselect such an item."
           },
           "date": {
             "type": "string",

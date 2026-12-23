@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { FinanceClient } from './finance-client';
+import { availableActions } from './finance-view-http';
 import { projectOperation } from './membership-proxy';
 import {
   authenticate,
@@ -68,6 +69,7 @@ const reason = (value: unknown) => {
 const nullableTimestamp = (value: unknown) =>
   value === undefined || value === null ? null : timestampToIso(value);
 const nullableIdentifier = (value: unknown) => (value == null ? null : identifier(value));
+const confirmationModes = ['RECIPIENT', 'OWNER', 'ASSIGNED_MEMBER', 'SELF_UNVERIFIED'];
 export function projectRefund(value: unknown) {
   const row = responseRecord(value);
   if (
@@ -88,12 +90,7 @@ export function projectRefund(value: unknown) {
   }
   if (row.independent_verification != null && typeof row.independent_verification !== 'boolean')
     throw new Error('Invalid refund verification');
-  if (
-    row.confirmation_mode != null &&
-    !['RECIPIENT', 'OWNER', 'ASSIGNED_MEMBER', 'SELF_UNVERIFIED'].includes(
-      String(row.confirmation_mode),
-    )
-  )
+  if (row.confirmation_mode != null && !confirmationModes.includes(String(row.confirmation_mode)))
     throw new Error('Invalid refund confirmation mode');
   if (
     (row.confirmation_mode == null) !== (row.independent_verification == null) ||
@@ -103,6 +100,11 @@ export function projectRefund(value: unknown) {
         row.independent_verification !== (row.confirmation_mode !== 'SELF_UNVERIFIED')))
   )
     throw new Error('Inconsistent refund verification');
+  if (
+    row.next_confirmation_mode != null &&
+    !confirmationModes.includes(String(row.next_confirmation_mode))
+  )
+    throw new Error('Invalid next refund confirmation');
   return {
     id: identifier(row.id),
     fund_id: identifier(row.fund_id),
@@ -126,6 +128,15 @@ export function projectRefund(value: unknown) {
     updated_at: timestampToIso(row.updated_at),
     version: requiredInteger(row.version),
     finance_version: requiredInteger(row.finance_version),
+    ...(row.available_actions == null
+      ? {}
+      : {
+          payer_user_id: nullableIdentifier(row.payer_user_id),
+          next_confirmer_user_id: nullableIdentifier(row.next_confirmer_user_id),
+          next_confirmation_mode: row.next_confirmation_mode ?? null,
+          verifier_required: row.verifier_required === true,
+          ...availableActions(row.available_actions),
+        }),
   };
 }
 function validateAction(body: Record<string, unknown>, withReason: boolean) {

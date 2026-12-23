@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TripV1 } from '@wolfari/contracts/grpc';
 import type { DailyWeather } from '../weather.service';
-import { itemKey, recommend, RULE_VERSION, tripDates } from './rules';
+import { activityKind, itemKey, recommend, RULE_VERSION, tripDates } from './rules';
 
 const ts = (iso: string) => ({ seconds: String(Date.parse(iso) / 1000), nanos: 0 });
 const day = (date: string, w: Partial<DailyWeather> = {}): [string, DailyWeather] => [
@@ -172,6 +172,94 @@ describe('FR-DS03 rules', () => {
         (x) => x.packing_item?.name,
       ),
     ).toEqual(['Ô', 'Áo mưa']);
+  });
+  describe('activity intent and place type', () => {
+    const at = (type: string, category?: string, title = 'Ăn tối') =>
+      recommend({
+        plan: plan({
+          activities: [
+            {
+              ...activity('x', type, title, '2026-10-13T18:00:00+07:00'),
+              selected_location_id: 'l',
+            },
+          ],
+          selected_locations: [{ id: 'l', name: 'Mỹ Khê', ...(category ? { category } : {}) }],
+        }),
+        weather,
+        type: 'PACKING',
+      }).proposals.filter((p) => p.packing_item?.name === 'Đồ bơi');
+
+    it('asks for swimwear when the group swims, whatever the label or place', () => {
+      for (const type of ['SWIMMING', 'swim', ' Beach_Swimming ', 'WATER_SPORTS']) {
+        const [item] = at(type);
+        expect(item).toMatchObject({
+          rule_ids: ['PK-SWIM'],
+          reasons: ['Có hoạt động bơi: Ăn tối'],
+        });
+        expect(item).not.toHaveProperty('condition');
+      }
+    });
+    it('never requires swimwear for dinner by the sea', () => {
+      for (const type of ['FOOD', 'MEAL', 'WALKING', 'PHOTO'])
+        expect(at(type, 'beach')).toEqual([]);
+      expect(at('OTHER', 'beach')).toEqual([
+        expect.objectContaining({
+          condition: 'Nhóm định xuống nước',
+          rule_ids: ['PK-SWIM-MAYBE'],
+          reasons: ['Chỉ cần nếu nhóm xuống nước: Ăn tối (bãi biển), lịch chưa ghi có bơi'],
+        }),
+      ]);
+    });
+    it('changes with the intent when a beach walk becomes a swim', () => {
+      expect(at('WALKING', 'beach', 'Dạo biển')).toEqual([]);
+      expect(at('SWIMMING', 'beach', 'Tắm biển')).toHaveLength(1);
+    });
+    it('does not guess from an unknown label, place or a title', () => {
+      expect(activityKind('KARAOKE')).toBeNull();
+      expect(at('KARAOKE', 'beach')).toEqual([]);
+      expect(at('OTHER', 'not-a-category')).toEqual([]);
+      expect(at('OTHER', undefined, 'Tắm biển Mỹ Khê')).toEqual([]);
+    });
+    it('lets a definite need replace a possible one', () => {
+      const located = (id: string, type: string) => ({
+        ...activity(id, type, id, '2026-10-13T08:00:00+07:00'),
+        selected_location_id: 'l',
+      });
+      const { proposals } = recommend({
+        plan: plan({
+          activities: [located('ghe-bien', 'OTHER'), located('boi', 'SWIMMING')],
+          selected_locations: [{ id: 'l', name: 'Mỹ Khê', category: 'beach' }],
+        }),
+        weather: new Map(),
+        type: 'PACKING',
+      });
+      expect(proposals).toHaveLength(1);
+      expect(proposals[0]).toMatchObject({ rule_ids: ['PK-SWIM'] });
+      expect(proposals[0]).not.toHaveProperty('condition');
+    });
+    it('offers walking shoes conditionally when only the places suggest walking', () => {
+      const day = (types: string[]) =>
+        recommend({
+          plan: plan({
+            activities: types.map((type, i) => ({
+              ...activity(String(i), type, 'Điểm ' + i, `2026-10-13T0${8 + i}:00:00+07:00`),
+              selected_location_id: 'l',
+            })),
+            selected_locations: [{ id: 'l', name: 'Phố cổ', category: 'old_quarter' }],
+          }),
+          weather: new Map(),
+          type: 'PACKING',
+        }).proposals;
+      expect(day(['OTHER', 'OTHER'])).toEqual([
+        expect.objectContaining({
+          condition: 'Nhóm đi bộ nhiều tại các điểm này',
+          rule_ids: ['PK-WALK-MAYBE'],
+        }),
+      ]);
+      expect(day(['WALKING', 'VISIT'])[0]).not.toHaveProperty('condition');
+      expect(day(['OTHER'])).toEqual([]);
+      expect(day(['FOOD', 'FOOD'])).toEqual([]);
+    });
   });
   it('normalizes Vietnamese names', () => expect(itemKey('  Áo  MƯA ')).toBe('ao mua'));
 });

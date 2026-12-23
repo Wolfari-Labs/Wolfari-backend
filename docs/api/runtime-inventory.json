@@ -3,6 +3,101 @@
   "scope": "Reviewed OpenAPI inventory and Gateway routing-source fingerprints; executable Plan/Fund coverage in demo1-openapi.test.ts. Not proof that all target SRS APIs exist.",
   "operations": [
     {
+      "method": "GET",
+      "path": "/api/v1/admin/overview",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/users",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/users/{id}",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{id}/lock",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{id}/unlock",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/{id}/revoke-sessions",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/users/{id}/impact",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/trips",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/trips/{id}",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/trips/{id}/support-view",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/health",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/events",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/events/{id}/replay",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/operations",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/operations/{id}/retry",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/providers",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/configs/{id}/{id}",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit-logs",
+      "document": "admin.openapi.json"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/trips/{id}/dresscode/clothing-notices/preview",
       "document": "dresscode.openapi.json"
@@ -210,6 +305,11 @@
     {
       "method": "POST",
       "path": "/api/v1/contributions/{id}/cancel",
+      "document": "finance-contributions.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/contributions/{id}/reissue",
       "document": "finance-contributions.openapi.json"
     },
     {
@@ -573,6 +673,11 @@
       "document": "identity.openapi.yaml"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/me/password",
+      "document": "identity.openapi.yaml"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/me/sessions",
       "document": "identity.openapi.yaml"
@@ -658,6 +763,11 @@
       "document": "notification.openapi.yaml"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/me/notifications/read-all",
+      "document": "notification.openapi.yaml"
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/me/notifications/{id}/read",
       "document": "notification.openapi.yaml"
@@ -668,8 +778,18 @@
       "document": "places.openapi.json"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/places/{id}",
+      "document": "places.openapi.json"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/trips/{id}/packing-items",
+      "document": "plan-items.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips/{id}/packing-items/batch",
       "document": "plan-items.openapi.json"
     },
     {
@@ -904,6 +1024,26 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/me/trip-stats",
+      "document": "trip-core.openapi.yaml"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/recap",
+      "document": "trip-core.openapi.yaml"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/destination-draft",
+      "document": "trip-core.openapi.yaml"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/trips/{id}/destination-draft",
+      "document": "trip-core.openapi.yaml"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/trips/{id}/plan-policy",
       "document": "trip-core.openapi.yaml"
     },
@@ -986,43 +1126,55 @@
       "method": "GET",
       "path": "/api/v1/operations/{id}",
       "document": "trip-member-lifecycle.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/leave/preview",
+      "document": "trip-member-lifecycle.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/members/{id}/removal-preview",
+      "document": "trip-member-lifecycle.openapi.json"
     }
   ],
   "sources": {
+    "admin-proxy.ts": "0451083e931c325c96d352b149058091237ed9f070a4f722b1b641357d1b9a42",
     "bank-directory-http.ts": "434cdaa8647b4cdc8eec07926bbd4d7d189a9b8931f8c9653df2dd9a57e1b75e",
     "bank-webhook-http.ts": "c18c1d9534454c9a63b28e98a8d57050ed36a101cf9eb858c0899d0ab5968b14",
-    "closure-http.ts": "560a81a422774d1f4289653093e2bb4b0a2fc73dffa22ff37fa566de2fa1406c",
-    "contribution-management-http.ts": "6173449cc59358a7a8d40c7e226facd45b2ea2e632cf1503751ed0eaa296a400",
-    "contribution-request-http.ts": "7c789e2101b6f82c50f4f11e1cffb1e353d69b94c3645f9747d51b818761b5c5",
+    "closure-http.ts": "6a2ad47bb7cf4c148a488e0329a368727ae6963a2bfb0337a4e6c931a4f236f2",
+    "contribution-management-http.ts": "583f7a9c616f294ed7b92fa75b6981aa8794f4d81bfce0514c730e5e8f86cbe0",
+    "contribution-request-http.ts": "f8c12a5bb40dbfa0a453f47513ef8903baf50b507558395fb6334e6d802295d5",
     "dress-code-image-http.ts": "8924efa64d894d1b5c8c67910bf830297374e65acea6cf26bb2bda41f2b53024",
     "dresscode-proxy.ts": "d761051c4b9e1e2054dd37d4a5122be3c0a1af2a72cc7dd77098f67af0ec7793",
-    "expense-http.ts": "d85759333839eb195b70960ed8b5d63c56ea5e73c671819e6c89aa312cafdda0",
+    "expense-http.ts": "869718fd136d79fab6cdb75e1359ff5e155b3319bca4c5b39a67534d63fc991a",
     "finance-history-http.ts": "0a293735654fcfc3e386137310d7f74af54abc6a197836c12c9d20b8996692a2",
-    "finance-proxy.ts": "51207bc829c30f0aa54a3cd46529f951c3949eb39130f1b785ad7a407b7156ab",
+    "finance-proxy.ts": "7b76ec1ad453fa1e00c513a31fbeb97af364d1aaa4fcbd1a305818192105ae62",
     "finance-receipt-http.ts": "5b2eb52dc9fc3cc3e5863ac901b1c23c51be0c6a0f2940283c66ac69aa4fc461",
+    "finance-view-http.ts": "fb297506b8eaa19cfa40c2ebf60621277d2fa465aa52a70ca19106dc60d73e24",
     "financial-note-http.ts": "6e6bf2861cdecae8241d98a16b44d3e06300bf0fa57dd1857b8aabff6f2d2a9e",
     "handover-http.ts": "00431d6965eaba03ce5ec16468219005b5ce91da7faf937eb2f70be9076707c9",
-    "identity-proxy.ts": "20565e811648af8df9bfa2e35eab5a41f3667251ec0f0b7c423b2b85e2139a7b",
-    "invitation-proxy.ts": "c4145f305ad8f699682713dad8b45fdd0ab4541aa47c5b6ff662163f066020ea",
-    "membership-proxy.ts": "ef39f02e0c1fbba01554ef389f8b94052cbeda6fc0e884a0584d348230ed147b",
-    "notification-proxy.ts": "21d4e19860be9f57b4733553ccd1e0ffd7c7148c221692e31d482898d0b08c9f",
+    "identity-proxy.ts": "67998bb264cb681e63c3d76df3d37c663917ff34ac3b22ff610d6bb92350f938",
+    "invitation-proxy.ts": "6980f2fe9773636e273ad1eb8e3057dfe2d3da37a1ee89a9aff9085cb58ed6e0",
+    "membership-proxy.ts": "a90be33028fd9ecf165c96b09bf7651910a6d24dca2674d0691de2d536ddfaf1",
+    "notification-proxy.ts": "13689ffa1d3d730b2bd047c6c786040747794c579d605617dfbabb55d8be8aef",
     "payment-http.ts": "587526c8ce7871d10f368ba00ba46fae2d93783a8007ad9c782e5dda27856ba6",
     "payment-instruction-http.ts": "36967543d80a976ccf537b1e70088247622c36dc8a234a3af0a269e501ca9542",
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
-    "places-proxy.ts": "3ef66713b0a68f59fa3965c978d7be284810b0b3e4645d6f9612da7f7261ecd6",
-    "plan-items-proxy.ts": "c309cfc34df817c050f992f7447dec007c372260eaf75ee3e47cdcb0d4405e70",
-    "plan-proxy.ts": "8f1632138c1c2697611fecd30a63fd1683e4c256b8fe65566298b17e6dc7d983",
+    "places-proxy.ts": "2dd62ea67e0f48a9ada6845882b8951259e223381e6ffd123d7b786dee702f34",
+    "plan-items-proxy.ts": "f82717b665f43eb49ee69b776dd8a274a5945a9f61135d28958ed22b625c9814",
+    "plan-proxy.ts": "ddb410e9dcc785fc7748604970eeb27221e81f4b6319c6dc2c404e6cc766ae0b",
     "poi-image-http.ts": "a59a28fb096b78a53526d75f0be280bc1a0cd3437733d7a3f0f52f8c076ddb39",
-    "price-watch-proxy.ts": "49b0b1ba49c2b15f1bb0fd6629818c912eba72c17cf3a7ba58a40933dc94a371",
+    "price-watch-proxy.ts": "adea80ca24b22b9d8f1a7d2e45351dce1917f8dd61f4874e001c8c53b248ff69",
     "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",
     "readiness.controller.ts": "3e8d5e202780aa70edf95bc204bdba1f006bf9cf2ec73bbb9397d398efa35f4f",
     "recommendation-proxy.ts": "e52dfbb67e36f82a9a0f971d80c975e9a89ec42660325f0c8fb6036bbfae9162",
-    "refund-http.ts": "788baa9e7010cb02faa10ed4cc698591054469ec1751a43453f0be4d5c42680d",
-    "travel-places-proxy.ts": "34f3134e6a4eab247b560daf3533049cbdc622e9a3ac7757abcd2026a2327576",
+    "refund-http.ts": "05b8f8a5e01b84a2653413cc99cec11248993b58838e4bee7f8cde7b54ba6d44",
+    "travel-places-proxy.ts": "f5b296c394b2d67aebd03ecb4e6f3cf323e4fe5079d21d3c254ab25039707678",
     "travel-proxy.ts": "9b24206f42fdaeea29641927cedb3aa4721e5cca28612cb7b4a43b5ab94c61a4",
     "trip-cover-http.ts": "abfb427c83eb760a7e8a91a5e84b503755fe9b7d8febd300358d71ea22238d96",
-    "trip-http.ts": "a6174d11c86f0afaaa9051688db8af9a6988a32adf0901da55680818780cc2c4",
-    "trip-proxy.ts": "86533cf5d3a90b126fd2d4f705db960be1eea2c270339a197f297947928ca56b",
-    "trip-tools-proxy.ts": "9b676e3bb56baec0cb5012d36418c141f7f9c4d16ac1431b5ec0b1116f59d1b5"
+    "trip-http.ts": "e158b6aabb0338fee52499fc3d68d6e2c994ac91c92b9072056230f2f45a5a8e",
+    "trip-proxy.ts": "589498deba08a52a9498a4250e6d57bf2feaf1295ffca30cf126a9330b037a05",
+    "trip-tools-proxy.ts": "ed5afb2d62ac44d3c717a2a181118d61d730772110ea59c040ea7309ccaa2496"
   }
 }

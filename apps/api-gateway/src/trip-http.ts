@@ -155,6 +155,19 @@ export function domainFailure(
       // Machine-readable reason; each HTTP response decides whether to expose it.
       if (typeof details.reason === 'string' && /^[A-Z][A-Z0-9_]{2,63}$/.test(details.reason))
         revisions.reason = details.reason;
+      if (details.reason === 'PACKING_ITEM_INVALID') {
+        // Zero-based, so it cannot join the revisions above that start at 1.
+        if (Number.isSafeInteger(details.item_index) && Number(details.item_index) >= 0)
+          revisions.item_index = Number(details.item_index);
+        if (typeof details.field === 'string' && /^[a-z_]{2,40}$/.test(details.field))
+          revisions.field = details.field;
+      }
+      if (
+        details.reason === 'ALREADY_MEMBER' &&
+        typeof details.trip_id === 'string' &&
+        uuid.test(details.trip_id)
+      )
+        revisions.trip_id = details.trip_id;
       if (details.reason === 'DRESSCODE_SCOPE_OCCUPIED') {
         if (
           typeof details.scope_key === 'string' &&
@@ -196,6 +209,8 @@ export function grpcFailure(
     return fail(response, 503, 'PAYMENT_PROVIDER_NOT_CONFIGURED', { retryable: false });
   if (domain?.code === 'VALIDATION_FAILED') {
     const reason = domain.details?.reason;
+    if (reason === 'PACKING_ITEM_INVALID')
+      return fail(response, 400, 'VALIDATION_FAILED', { details: domain.details });
     const exposeReason =
       reason === 'CONTRIBUTION_DUE_AT_PAST' ||
       validationContext === 'dss' ||

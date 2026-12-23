@@ -1,4 +1,7 @@
+import { DURATION_POLICY_VERSION, estimateDuration } from './duration-estimate';
 export * from './facts';
+export * from './duration-estimate';
+export * from './hours-estimate';
 export * from './engine-types';
 export * from './opening-hours';
 export * from './request';
@@ -42,39 +45,14 @@ export const DSS_POLICY = Object.freeze({
   perHostConcurrency: 1,
   perHostIntervalMs: 1000,
 });
-const estimates: Readonly<Record<string, number>> = Object.freeze({
-  museum: 90,
-  historic: 60,
-  gallery: 45,
-  temple: 45,
-  viewpoint: 30,
-  bridge: 20,
-  market: 60,
-  restaurant: 60,
-  cafe: 45,
-  shopping: 60,
-  park: 60,
-  beach: 90,
-  old_quarter: 90,
-  craft_village: 90,
-  zoo: 120,
-  theme_park: 180,
-  water_park: 180,
-  playground: 45,
-  walking_street: 60,
-  food_street: 60,
-  attraction: 60,
-  bar_nightlife: 90,
-  entertainment: 90,
-  sports_recreation: 60,
-  wellness: 60,
-});
 export interface DurationInput {
   interval?: { startMs: number; endMs: number; movable: boolean };
   overrideMinutes?: number | null;
   savedMinutes?: number | null;
   poiMinutes?: number | null;
   taxonomy: string;
+  /** Refines the estimate in categories that mix very different places. */
+  name?: string | null;
 }
 export function duration(input: DurationInput) {
   const { interval, overrideMinutes } = input;
@@ -99,11 +77,12 @@ export function duration(input: DurationInput) {
   ] as const) {
     if (minutes != null && usableMinutes(minutes)) return { minutes, origin };
   }
-  if (Object.hasOwn(estimates, input.taxonomy))
+  const estimate = estimateDuration(input.taxonomy, input.name);
+  if (estimate !== null)
     return {
-      minutes: estimates[input.taxonomy]!,
+      minutes: estimate,
       origin: 'POLICY_ESTIMATE',
-      policy: 'dss-duration-v1',
+      policy: DURATION_POLICY_VERSION,
     } as const;
   return { minutes: null, origin: 'NEEDS_DURATION' } as const;
 }

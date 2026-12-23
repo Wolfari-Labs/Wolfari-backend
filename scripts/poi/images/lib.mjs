@@ -139,10 +139,23 @@ export function typeCompatible(category, p31) {
  */
 export function linkEntities(pois, items, { osmWikidata = new Map() } = {}) {
   const proposals = [];
+  // Test latitude before computing distances and name trigrams. This keeps large regional
+  // pulls inexpensive without changing the candidate set (one degree exceeds 110 km).
+  const byLat = items.filter((i) => Number.isFinite(i.latitude)).sort((a, b) => a.latitude - b.latitude);
+  const byId = new Map(items.map((i) => [i.qid, i]));
+  function startAt(latitude) {
+    let lo = 0, hi = byLat.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (byLat[mid].latitude < latitude) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
   for (const poi of pois) {
     const tagged = osmWikidata.get(poi.key);
     if (tagged) {
-      const item = items.find((i) => i.qid === tagged);
+      const item = byId.get(tagged);
       const d = item ? distanceMeters(poi.latitude, poi.longitude, item.latitude, item.longitude) : 0;
       if (!item || d <= 5000) {
         proposals.push({ poi, qid: tagged, item, score: 1, method: 'osm_tag' });
@@ -152,12 +165,17 @@ export function linkEntities(pois, items, { osmWikidata = new Map() } = {}) {
     const radius = matchRadius(poi.category);
     const far = exactNameRadius(poi.category);
     const scored = [];
-    for (const item of items) {
+    const limit = poi.coord_pileup ? 50_000 : far;
+    const delta = limit / 110_000;
+    for (let i = startAt(poi.latitude - delta); i < byLat.length; i++) {
+      const item = byLat[i];
+      if (item.latitude > poi.latitude + delta) break;
       const d = distanceMeters(poi.latitude, poi.longitude, item.latitude, item.longitude);
+      if (!Number.isFinite(d) || d > limit) continue;
       const labels = [item.label_vi, item.label_en, ...(item.aliases ?? [])];
       const name = nameScore(poi, labels);
       if (poi.coord_pileup) {
-        if (name === 1 && d <= 50_000) scored.push({ item, score: 0.9, method: 'exact_name' });
+        if (name === 1 && sameName(poi, labels) && typeCompatible(poi.category, item.p31)) scored.push({ item, score: 0.9, method: 'exact_name' });
         continue;
       }
       if (d > far || name < 0.6 || !typeCompatible(poi.category, item.p31)) continue;
@@ -353,6 +371,9 @@ export function scoreCandidate(poi, info, evidence, { link } = {}) {
     case 'manual': match = 1; source = 'manual'; break;
     case 'p18': match = 0.95 * linkScore; source = 'wikidata'; break;
     case 'lead': match = 0.9 * linkScore; source = 'wikipedia'; break;
+    case 'article': match = named ? 0.85 * linkScore : 0; source = 'wikipedia'; break;
+    case 'regional_category': match = named ? 0.83 : 0; source = 'commons_category'; break;
+    case 'regional_file': match = named ? 0.77 : 0; source = 'commons_category'; break;
     case 'osm_file': match = 0.95; source = 'osm_tag'; break;
     case 'category': match = Math.min(1, 0.75 * linkScore + (named ? 0.15 : 0)); source = 'commons_category'; break;
     case 'geo': {
@@ -372,7 +393,7 @@ export function scoreCandidate(poi, info, evidence, { link } = {}) {
     source, named,
     match: round(match), quality: round(quality), semantic: round(semantic), final: round(final),
     // A photo matched by distance alone never becomes the hero (strategy §5 P3).
-    heroEligible: evidence.kind !== 'geo' || named,
+    heroEligible: !['geo','article','regional_category','regional_file'].includes(evidence.kind) || named,
     galleryEligible: evidence.kind !== 'geo' || named || (evidence.distance <= 30 && isTourism(poi.category)),
   };
 }

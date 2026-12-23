@@ -6054,6 +6054,15 @@
             },
             "uniqueItems": true
           },
+          "missing_context_activity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "description": "Occurrences in scope that could not be assessed because their date or place type is missing. They count as uncovered in coverage and are neither matched nor unsuitable; see missing_context for the fields."
+          },
           "warnings": {
             "type": "array",
             "items": {
@@ -6160,6 +6169,7 @@
           },
           "missing_context": {
             "type": "array",
+            "description": "Occurrences lacking the listed fields. May be non-empty together with READY: one incomplete occurrence no longer removes suggestions that still meet the coverage thresholds.",
             "maxItems": 200,
             "items": {
               "type": "object",

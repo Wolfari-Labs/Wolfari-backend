@@ -2,7 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { createHash, randomUUID } from 'node:crypto';
 import { assertNoHandover } from './handover-guards';
-import { blocksClosureWrite, closureBlockers, closureCounts } from './closure-readiness';
+import {
+  blocksClosureWrite,
+  closureBlockerItems,
+  closureBlockers,
+  closureCounts,
+  type ClosureItemContext,
+} from './closure-readiness';
 import type { FinanceV1 } from '@wolfari/contracts/grpc';
 import type { FundSetupContext } from '../domain/fund-setup';
 import {
@@ -207,16 +213,35 @@ export class ClosureRepository {
   }
 
   /** Read-only checklist for API133 (closure readiness); same counts the writers enforce. */
-  async readiness(fundId: string): Promise<FinanceV1.GetClosureReadinessResponse> {
+  async readiness(
+    fundId: string,
+    roster?: ClosureItemContext['roster'],
+  ): Promise<FinanceV1.GetClosureReadinessResponse> {
     const fund = (
-      await this.db.query<{ current_balance: string; status: string }>(
-        'SELECT current_balance::text,status FROM funds WHERE id=$1',
+      await this.db.query<{
+        current_balance: string;
+        status: string;
+        holder_user_id: string;
+        finance_version: number;
+      }>(
+        'SELECT current_balance::text,status,holder_user_id,finance_version FROM funds WHERE id=$1',
         [fundId],
       )
     ).rows[0];
     if (!fund) throw new FinanceReadError('RESOURCE_NOT_FOUND');
     const counts = await closureCounts(this.db, fundId);
-    const blockers = closureBlockers(fund.current_balance, counts);
+    const context: ClosureItemContext = {
+      holderUserId: fund.holder_user_id,
+      currentBalance: fund.current_balance,
+      fundStatus: fund.status,
+      financeVersion: fund.finance_version,
+      roster,
+    };
+    const blockers: FinanceV1.ClosureBlocker[] = [];
+    for (const { kind, count } of closureBlockers(fund.current_balance, counts)) {
+      const items = await closureBlockerItems(this.db, fundId, kind, context);
+      blockers.push({ kind, count, items, has_more_items: count > items.length });
+    }
     return {
       ready: fund.status === 'OPEN' && blockers.length === 0,
       fund_status: fund.status,

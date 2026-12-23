@@ -32,6 +32,8 @@ export interface Hours {
   kind: 'ACCESS' | 'SHOW' | 'SERVICE' | 'LAST_ADMISSION';
   timezone: string;
   parser_version: string | null;
+  /** Low-confidence hours: preferred when a visit is placed, never a reason to reject it. */
+  estimated?: boolean;
   windows: readonly { weekday: number; start_minute: number; end_minute: number }[];
   exceptions: readonly {
     date: string;

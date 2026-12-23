@@ -13,10 +13,13 @@ import { ReceiptRepository } from './receipts/receipt.repository';
 import { ReceiptStorage } from './receipts/receipt-storage';
 import { PaymentInstructionRepository } from './repositories/payment-instruction.repository';
 import { ContributionReversalService } from './application/contribution-reversal.service';
+import { FinanceAdminController } from './admin/admin.controller';
+import { FinanceAdminService } from './admin/admin.service';
 import { Module } from '@nestjs/common';
 import { InfrastructureModule } from '@wolfari/common';
 import { DatabaseModule } from '@wolfari/database';
 import { FundRepository } from './repositories/fund.repository';
+import { ViewerStateRepository } from './repositories/viewer-state.repository';
 import { LedgerRepository } from './repositories/ledger.repository';
 import { PaymentDestinationQueryRepository } from './repositories/payment-destination-query.repository';
 import { FinanceTripAccess, FundQueryService } from './application/fund-query.service';
@@ -53,8 +56,9 @@ import { BankTransferService } from './application/bank-transfer.service';
 
 @Module({
   imports: [InfrastructureModule.forApp('finance-service'), DatabaseModule.forService('finance')],
-  controllers: [FinanceGrpcController, FinanceDependenciesController],
+  controllers: [FinanceGrpcController, FinanceDependenciesController, FinanceAdminController],
   providers: [
+    FinanceAdminService,
     HandoverRepository,
     HandoverService,
     BankTransferRepository,
@@ -74,6 +78,7 @@ import { BankTransferService } from './application/bank-transfer.service';
     ReceiptRepository,
     ReceiptStorage,
     FundRepository,
+    ViewerStateRepository,
     LedgerRepository,
     PaymentDestinationQueryRepository,
     FinanceTripAccess,

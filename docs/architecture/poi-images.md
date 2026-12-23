@@ -2,6 +2,60 @@
 
 Chiến lược gốc: bản "Chiến lược bổ sung ảnh cho dataset POI Wolfari (toàn quốc)" ngày 21/11/2026. Tài liệu này ghi phần **đã triển khai** (pha 0 pilot + pha 1 nền tảng), các quyết định đã chọn, chỗ khác với chiến lược và việc còn lại.
 
+## Chạy local cho sáu vùng DSS
+
+Đợt mở rộng dùng `scripts/poi/images/dss6.mjs` và dùng lại bộ ghi WebP, MinIO và PostgreSQL của `run.mjs`. Đầu vào cố định là nhóm `tourism` của snapshot `golden-overture-vn-2026-10-21.0-20261218`, gồm 26.092 mã tại 01, 22, 31, 46, 48 và 79. Cần Node.js 24, bản build common, Travel, Gateway và cấu hình development trỏ đến 127.0.0.1, PostgreSQL cổng 5432, MinIO cổng 9000. CLI này không nhận môi trường tùy ý.
+
+```powershell
+$env:POI_IMAGES_USER_AGENT = 'WolfariPoiImagesBot/2.0 (https://github.com/Wolfari-Labs/Wolfari-backend)'
+$batch = 'dss6-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+node scripts/poi/images/dss6.mjs all --batch $batch --geo-date 20261201 --alternatives 2 --all-geo
+```
+
+Lệnh chạy một lần, dừng ở batch chưa bật. Có thể chạy riêng từng bước `prepare`, `sources`, `discover`, `select`, `review`, `stage`. Dùng GeoData Commons có ngày và checksum, Wikidata, bài Wikipedia vi/en, danh mục, thẻ OSM có sẵn và ảnh chọn tay. `--all-geo` mở rộng quét đến cả ô thưa và kiểm thêm mô tả của tối đa 20 trang gần mỗi ghim. Một ảnh đại diện cho mỗi mã, so tối đa 1–3 phương án đạt điều kiện. Không gán chỉ vì gần tọa độ. Đọc báo cáo lỗi và danh mục lấy mẫu ở `discover-progress.json`, `rank-progress.json` cùng thư mục nguồn.
+
+Mở `.local/poi/images/<batch>/review.html` cùng thư mục `preview/`. Xem `audit.json`, `coverage.json`, `missing.json`. Lệnh `exclude --batch <batch> --file <json>` nhận danh sách loại từ trang duyệt. Chạy lại `select`, `review` và `stage` sau khi thay đổi. Tùy chọn `--reuse <batch-cũ>` của `prepare` hoặc `all` chỉ lấy lại quyết định cục bộ khi cùng snapshot và hash đầu vào. Dữ liệu chụp, ảnh và quyết định theo đợt ở ngoài Git.
+
+Sau khi duyệt, dùng `activate`, `verify` và `smoke`, mỗi lệnh kèm `--batch <batch>` qua CLI này. `smoke` cần các cổng trống 23300, 23303, 23323 và tự đóng dịch vụ kiểm thử. `rollback` quay về batch ảnh trước đó. Nếu không có batch hoạt động, kiểm 404 bằng `smoke-inactive`. Các mục pilot phía dưới ghi lại hành vi và kết quả của CLI theo tỉnh.
+
+## Bổ sung ảnh vào các mã còn trống
+
+Mỗi lượt bổ sung dùng một thư mục mới của Backend trong `.local/poi/images/`. Đọc `review.html` và `search.html` ở thư mục lượt đã duyệt. Trang tìm kiếm phân trang, lọc theo tỉnh và tên, chỉ mở Google Search hoặc Google Images khi bấm. Tên tiếng Anh lấy từ catalogue khi có. Tên nội bộ có dấu hiệu chứa số liên hệ, thiếu đặc trưng địa điểm hoặc chứa ký tự bất thường bị ẩn khỏi liên kết. Bộ lọc dựa vào quy tắc nên vẫn phải xem câu truy vấn trước khi bấm. Không gửi mã nội bộ, tọa độ, tệp danh mục hay thông tin đăng nhập. Xác minh lại địa chỉ và tên cơ sở trên trang gốc. Không lấy thumbnail Google làm tệp nguồn.
+
+### Tìm ứng viên và giữ bộ ảnh trước
+
+`hunt` đọc tệp tiêu đề Commons dạng TSV namespace 6 hoặc bản nén gzip từ [Wikimedia Dumps](https://dumps.wikimedia.org/commonswiki/). Dùng tệp đã kiểm tra kích thước và checksum theo ngày. Lệnh tìm cụm từ trọn vẹn từ tên và bí danh cùng dấu hiệu địa bàn trong tiêu đề, loại ảnh đã dùng và quyết định từ chối. Kết quả `title-leads.json` có trạng thái `UNREVIEWED`, tối đa 12 gợi ý mỗi mã. Đây là hàng chờ. So tên, tọa độ, địa chỉ, thời điểm, cảnh quan và tệp gốc trước khi lập danh sách có bằng chứng. Chạy `hunt` trên batch đã có `selection.json`.
+
+```powershell
+$cli = 'scripts/poi/images/dss6.mjs'
+$old = 'dss6-20261222'
+$b = 'dss6-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+$work = ".local/poi/images/$b"
+$env:POI_IMAGES_USER_AGENT = 'WolfariPoiImagesBot/2.0 (https://github.com/Wolfari-Labs/Wolfari-backend)'
+node $cli hunt --batch $old --file './commonswiki-all-titles.gz'
+node $cli prepare --batch $b --reuse $old
+node $cli extend --batch $b --reuse $old --file "$work/commons-reviewed.json"
+node $cli review --batch $b
+```
+
+`commons-reviewed.json` là mảng gồm `key`, `province_code` dạng chuỗi hai ký tự, `evidence` ghi lý do xác định POI và `titles` là mảng tên đầy đủ `File:…` xếp theo ưu tiên. Không đưa mã đã có ảnh vào tệp này. Lệnh `extend` kiểm tra cùng snapshot và hash danh mục, giữ mã và ảnh cũ, lấy metadata, kiểm giấy phép và giải mã ảnh mới. Xem lại ảnh được chọn. Nếu cần, chạy `exclude` rồi lặp lại `extend` với cùng batch cha và danh sách tích lũy. Hoàn tất phần Commons trước khi nhập ảnh ngoài. Lệnh `select` thông thường không giữ batch cha.
+
+### Nhập JPEG đã kiểm tra tại máy
+
+`import` không tải URL. Chuẩn bị mảng JSON UTF-8, mỗi phần tử có `key`, `province_code`, `provider`, `title`, `page`, `url`, `author`, `license_code`, `license_url`, `license_evidence`, `width`, `height`, `sha256`, `evidence`, `reviewed: true`, `local_file` và `evidence_file`. Hai tệp cuối nằm dưới thư mục chứa danh sách. Tệp nguồn tối đa 20 MiB và 60 MP. Ghi kích thước sau khi đọc hướng ảnh. Chỉ nhập sau khi kiểm tra đúng đối tượng và khả năng sử dụng. Bằng chứng local hỗ trợ đối soát, không tự xác thực quyền sở hữu.
+
+- `flickr` dùng phản hồi Flickr oEmbed gốc của chính trang ảnh, đối chiếu URL JPEG, tác giả, tiêu đề, kích thước và giấy phép CC0, CC BY hoặc CC BY-SA được hỗ trợ. Riêng bản tải Flickr có thể rộng từ 1.023 px và cao từ 640 px khi đạt kiểm tra ảnh và duyệt mắt. Không phóng ảnh để đủ 1.280 px.
+- `panoramax` dùng STAC item của máy chủ OSM Pháp, URL HD, tên producer và CC BY-SA 4.0. Vị trí camera đơn lẻ không xác nhận đối tượng.
+- `pexels` dùng URL ảnh cụ thể và đường dẫn tải của nhà cung cấp. Lưu biên bản xem trang gồm `checked_at` theo ISO, `author`, `title`, `page`, `url`, `sha256` và `license_url`. Ghi nhãn `Pexels` và [giấy phép Pexels](https://www.pexels.com/license/) riêng. Trước khi xuất bản phải rà lại phạm vi sử dụng theo nguồn.
+
+```powershell
+node $cli import --batch $b --file "$work/curated.json"
+node $cli review --batch $b
+node $cli stage --batch $b
+```
+
+Bỏ qua bước nhập nếu không có ảnh ngoài. Kiểm tra từng mã thoát, dừng khi lỗi. Mở lại trang duyệt, xem `audit.json` trước khi stage. Lệnh nhập từ chối POI đã có ảnh, sai vùng, tệp bị loại, ảnh trùng hoặc gần giống. Nếu cần sửa danh sách sau import, tạo lượt mới từ cha với các quyết định loại, sau đó nhập lại danh sách đã sửa. Khi stage, nội dung WebP có sẵn phải trùng từng byte. Bộ ảnh đã bật vẫn phục vụ trong lúc kiểm tra. Dùng `activate`, `verify`, `smoke` và `rollback` theo hướng dẫn local bên trên.
+
 ## 1. Đã triển khai
 
 | Thành phần | Vị trí | Ghi chú |

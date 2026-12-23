@@ -53,6 +53,7 @@ function setup(
     role?: 'OWNER' | 'MEMBER';
     member?: string;
     config?: Record<string, string>;
+    enabled?: boolean;
   } = {},
 ) {
   const access = {
@@ -63,6 +64,7 @@ function setup(
     }),
   };
   const repository = {
+    checksEnabled: vi.fn().mockResolvedValue(options.enabled ?? true),
     find: vi.fn().mockResolvedValue(watch()),
     create: vi.fn(),
     list: vi.fn(),
@@ -167,8 +169,8 @@ describe('PriceWatchService source selection', () => {
 });
 
 describe('PriceWatchService capabilities', () => {
-  it('describes the configured real source and whether a watch can be created now', () => {
-    const live = setup({
+  it('describes the configured real source and whether a watch can be created now', async () => {
+    const live = await setup({
       config: {
         PRICE_WATCH_PROVIDER: 'SEARCHAPI_GOOGLE_FLIGHTS',
         SEARCHAPI_API_KEY: 'test-key',
@@ -185,19 +187,23 @@ describe('PriceWatchService capabilities', () => {
       max_infants: 0,
       max_passengers: 1,
       currencies: ['VND'],
+      airports: expect.arrayContaining([
+        expect.objectContaining({ code: 'SGN', timezone: 'Asia/Ho_Chi_Minh' }),
+      ]),
     });
-    const stopped = setup({
+    expect(new Set(live.airports?.map((airport) => airport.code)).size).toBe(22);
+    const stopped = await setup({
       config: { PRICE_WATCH_PROVIDER: 'SEARCHAPI_GOOGLE_FLIGHTS', SEARCHAPI_API_KEY: 'test-key' },
     }).service.capabilities({ actor_user_id: userId });
     expect(stopped).toMatchObject({ provider: 'SEARCHAPI_GOOGLE_FLIGHTS', available: false });
-    const production = setup({ config: { NODE_ENV: 'production' } }).service.capabilities({
+    const production = await setup({ config: { NODE_ENV: 'production' } }).service.capabilities({
       actor_user_id: userId,
     });
     expect(production).toMatchObject({ provider: 'TRAVELPAYOUTS_CACHE', available: false });
   });
 
-  it('offers every combination only for the development mock', () => {
-    const mock = setup({ config: { NODE_ENV: 'development' } }).service.capabilities({
+  it('offers every combination only for the development mock', async () => {
+    const mock = await setup({ config: { NODE_ENV: 'development' } }).service.capabilities({
       actor_user_id: userId,
     });
     expect(mock).toMatchObject({
@@ -207,15 +213,15 @@ describe('PriceWatchService capabilities', () => {
       cabin_classes: ['ECONOMY', 'PREMIUM_ECONOMY', 'BUSINESS', 'FIRST'],
       max_passengers: 9,
     });
-    expect(() =>
+    await expect(
       setup().service.capabilities({ actor_user_id: 'not-a-uuid' }),
-    ).toThrowError('VALIDATION_FAILED');
+    ).rejects.toThrowError('VALIDATION_FAILED');
   });
 });
 
 describe('PriceWatchService authorization', () => {
   it('allows current members to read archived Trip watches', async () => {
-    const { service, repository } = setup({ state: 'ARCHIVED' });
+    const { service, repository } = await setup({ state: 'ARCHIVED' });
     repository.list.mockResolvedValue([watch()]);
     await expect(
       service.list({ actor_user_id: userId, trip_id: tripId, limit: 20 }, 'c'),
@@ -226,7 +232,7 @@ describe('PriceWatchService authorization', () => {
   });
 
   it('blocks writes after a Trip is archived', async () => {
-    const { service, repository } = setup({ state: 'ARCHIVED' });
+    const { service, repository } = await setup({ state: 'ARCHIVED' });
     await expect(
       service.changeStatus(
         'PAUSE',
@@ -242,7 +248,7 @@ describe('PriceWatchService authorization', () => {
   });
 
   it('does not transfer creator control to a rejoined membership', async () => {
-    const { service } = setup({ member: '77777777-7777-4777-8777-777777777777' });
+    const { service } = await setup({ member: '77777777-7777-4777-8777-777777777777' });
     await expect(
       service.changeStatus(
         'PAUSE',
@@ -258,7 +264,7 @@ describe('PriceWatchService authorization', () => {
 
   it('lets the current owner stop another member watch but not pause it', async () => {
     const ownerId = '88888888-8888-4888-8888-888888888888';
-    const { service } = setup({ role: 'OWNER', member: ownerId });
+    const { service } = await setup({ role: 'OWNER', member: ownerId });
     await expect(
       service.changeStatus(
         'STOP',
@@ -318,7 +324,10 @@ describe('PriceWatchService provider selection', () => {
     const access = {
       get: vi.fn().mockResolvedValue({ membershipId, role: 'MEMBER', state: 'ACTIVE' }),
     };
-    const repository = { create: vi.fn(async (input: unknown) => input) };
+    const repository = {
+      checksEnabled: async () => true,
+      create: vi.fn(async (input: unknown) => input),
+    };
     const service = new PriceWatchService(
       {
         get: (key: string) =>
@@ -381,6 +390,13 @@ describe('PriceWatchService provider selection', () => {
     await expect(run()).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
       details: { reason: 'PRICE_PROVIDER_NOT_CONFIGURED' },
+    });
+  });
+
+  it('is unavailable, and refuses new watches, while an operator has switched checks off', async () => {
+    const { service } = setup({ config: { NODE_ENV: 'development' }, enabled: false });
+    expect(await service.capabilities({ actor_user_id: userId })).toMatchObject({
+      available: false,
     });
   });
 });

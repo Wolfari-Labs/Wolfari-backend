@@ -58,11 +58,12 @@ export const isRefundWrite = (input: FundWrite): input is FundWrite & RefundWrit
     'REVERSE_REFUND',
   ].includes(input.scope);
 
-const columns = `id,fund_id,member_user_id,amount::text,status,reason,requested_by_user_id,
+export const refundColumns = `id,fund_id,member_user_id,amount::text,status,reason,requested_by_user_id,
 holder_reported_at,confirmed_by_user_id,confirmed_at,cancelled_at,created_at,updated_at,version,
 nonreceipt_confirmed_at,reversal_consented_at,reversal_requested_at,reversal_reason,cancelled_reason,
 verifier_user_id,verifier_assigned_by_user_id,verifier_holder_user_id,verifier_assigned_at,
 confirmation_mode,independent_verification,holder_reported_by_user_id`;
+const columns = refundColumns;
 const listColumns = `r.id,r.fund_id,r.member_user_id,r.amount::text,r.status,r.reason,r.requested_by_user_id,
 r.holder_reported_at,r.confirmed_by_user_id,r.confirmed_at,r.cancelled_at,r.created_at,r.updated_at,r.version,
 r.nonreceipt_confirmed_at,r.reversal_consented_at,r.reversal_requested_at,r.reversal_reason,r.cancelled_reason,
@@ -70,7 +71,7 @@ r.verifier_user_id,r.verifier_assigned_by_user_id,r.verifier_holder_user_id,r.ve
 r.confirmation_mode,r.independent_verification,r.holder_reported_by_user_id`;
 type Client = Pick<DatabaseProvider, 'query'>;
 
-function state(row: RefundRow): RefundState {
+export function refundState(row: RefundRow): RefundState {
   return {
     memberUserId: row.member_user_id,
     status: row.status as RefundState['status'],
@@ -88,6 +89,7 @@ function state(row: RefundRow): RefundState {
     holderReportedByUserId: row.holder_reported_by_user_id ?? null,
   };
 }
+const state = refundState;
 async function lockedRefunds(client: Client, fundId: string) {
   return (
     await client.query<{ id: string; amount: string; status: RefundForBalance['status'] }>(

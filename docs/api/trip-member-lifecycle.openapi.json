@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Wolfari Membership Lifecycle",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Membership list and asynchronous leave/remove. Demo enables lifecycle with real Finance obligations. Display names are best-effort Identity enrichment; never use them for authorization. Legacy fixture suites remain distinct from real Finance integration."
   },
   "security": [
@@ -566,6 +566,217 @@
           }
         }
       }
+    },
+    "/api/v1/trips/{trip_id}/leave/preview": {
+      "get": {
+        "operationId": "previewLeaveTrip",
+        "summary": "What leaving would do",
+        "description": "The caller previews their own departure. 503 when Finance cannot answer; never an empty preview.",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current state; nothing is reserved or written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DeparturePreview"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/trips/{trip_id}/members/{member_id}/removal-preview": {
+      "get": {
+        "operationId": "previewRemoveMember",
+        "summary": "What removing a member would do",
+        "description": "Owner for any member; a member only for themselves.",
+        "parameters": [
+          {
+            "name": "trip_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current state; nothing is reserved or written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/DeparturePreview"
+                    },
+                    "meta": {
+                      "type": "object",
+                      "required": [
+                        "correlation_id"
+                      ],
+                      "properties": {
+                        "correlation_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Existing error envelope (no internal Trip/Finance payload)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -708,6 +919,114 @@
                 "format": "uuid"
               }
             }
+          }
+        }
+      },
+      "DeparturePreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "member_id",
+          "user_id",
+          "can_leave",
+          "blockers",
+          "waived_contributions",
+          "packing_items",
+          "membership_revision"
+        ],
+        "properties": {
+          "member_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "can_leave": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "count"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "OWNER_MUST_TRANSFER",
+                    "ALREADY_LEFT",
+                    "TRIP_ARCHIVED",
+                    "CLOSURE_PENDING",
+                    "OPERATION_IN_PROGRESS",
+                    "FEATURE_DISABLED",
+                    "TRIP_REVIEW_REQUIRED",
+                    "FUND_HOLDER",
+                    "HOLDER_HANDOVER_OPEN",
+                    "TRANSFER_REPORTED",
+                    "PAYMENTS_OPEN",
+                    "REFUNDS_OPEN",
+                    "FINANCE_REVIEW_REQUIRED"
+                  ]
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "waived_contributions": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": false,
+            "required": [
+              "count",
+              "amount"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "amount": {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "maxLength": 19
+              }
+            },
+            "description": "Unpaid contributions that leaving waives. Null = Finance was not asked because another blocker already decides, not \"none\"."
+          },
+          "packing_items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "count",
+              "titles"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "titles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Assigned items, finished or not, that return to the shared list as TODO; at most 20 titles."
+          },
+          "membership_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Send as expected_membership_revision when leaving or removing."
           }
         }
       }

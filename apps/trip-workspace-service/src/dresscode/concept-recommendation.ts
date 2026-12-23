@@ -65,6 +65,8 @@ export type ConceptSuggestion = ConceptCatalogItem & {
   coverage: number | null;
   matched_activity_ids: string[];
   not_recommended_activity_ids: string[];
+  /** Not judged: a date or place type is missing. Still counted against coverage. */
+  missing_context_activity_ids?: string[];
   reason: string;
   review_required: boolean;
   provisional: boolean;

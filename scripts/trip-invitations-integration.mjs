@@ -70,6 +70,15 @@ export async function runInvitationTests(ctx) {
   };
   const use = (action, user, value, key = randomUUID()) =>
     write(`/api/v1/invitations/${action}`, user, { token: value }, key);
+  /** T4: the public answer for a closed invitation. */
+  const closed = async (attempt, reason) => {
+    const result = await attempt;
+    assert.equal(result.status, 409, JSON.stringify(result.body));
+    assert.equal(result.body.error.details?.reason, reason);
+    // Nothing about the Trip leaks to someone who is not in it.
+    const trip_id = reason === 'ALREADY_MEMBER' ? { trip_id: trip.id } : {};
+    assert.deepEqual(result.body.error.details, { reason, ...trip_id });
+  };
   const inviteRow = async (id) =>
     (await query('trip', 'SELECT * FROM invitations WHERE id=$1', [id]))[0];
   // account() must verify before login. Use the existing session to test both email states.
@@ -176,7 +185,9 @@ export async function runInvitationTests(ctx) {
     'trip_end_at',
     'trip_name',
     'trip_start_at',
+    'trip_timezone',
   ]);
+  assert.equal(preview.body.data.trip_timezone, trip.timezone);
   assert.equal(preview.body.data.invitation_type, 'LINK');
   assert.equal(Date.parse(preview.body.data.trip_start_at), Date.parse(trip.start_at));
   assert.equal(created.body.data.invitation.max_uses, 1);
@@ -217,7 +228,10 @@ export async function runInvitationTests(ctx) {
     1,
   );
   assert.deepEqual((await use('accept', recipient, link)).body.data, races[0].body.data);
-  assert.equal((await use('accept', outsider, link)).status, 404);
+  // The link secret is known to the outsider, so "used up" is an honest answer.
+  await closed(use('accept', outsider, link), 'INVITATION_USED_UP');
+  await closed(use('preview', outsider, link), 'INVITATION_USED_UP');
+  await closed(use('preview', recipient, link), 'ALREADY_MEMBER');
   assert.equal(
     (await write(path, recipient, { invitation_type: 'LINK', expected_membership_revision: 2 }))
       .status,
@@ -253,6 +267,7 @@ export async function runInvitationTests(ctx) {
     [member.id],
   );
   assert.equal((await use('accept', recipient, link, acceptKey)).status, 404);
+  await closed(use('accept', recipient, link), 'NEW_INVITATION_REQUIRED');
   assert.equal((await request(planPath, 'GET', undefined, bearer(recipient))).status, 404);
   const rejoin = await create();
   assert.equal(rejoin.status, 201);
@@ -276,7 +291,13 @@ export async function runInvitationTests(ctx) {
 
   const pending = await create();
   const pendingToken = token(pending);
-  assert.equal((await use('accept', recipient, pendingToken)).status, 409);
+  await closed(use('accept', recipient, pendingToken), 'ALREADY_MEMBER');
+  const ownPreview = await use('preview', recipient, pendingToken);
+  assert.deepEqual(
+    [ownPreview.body.data.already_member, ownPreview.body.data.trip_id],
+    [true, trip.id],
+  );
+  assert.equal((await use('preview', outsider, pendingToken)).body.data.trip_id, undefined);
   assert.equal((await inviteRow(pending.body.data.invitation.id)).status, 'PENDING');
   await query('trip', 'UPDATE trips SET closure_lock_id=$2 WHERE id=$1', [trip.id, randomUUID()]);
   assert.equal((await use('accept', outsider, pendingToken)).status, 409);
@@ -328,7 +349,7 @@ export async function runInvitationTests(ctx) {
   assert.equal(declined.status, 200);
   assert.equal(declined.body.data.status, 'DECLINED');
   assert.equal((await use('decline', outsider, pendingToken, declinedKey)).status, 200);
-  assert.equal((await use('accept', outsider, pendingToken)).status, 409);
+  await closed(use('accept', outsider, pendingToken), 'INVITATION_DECLINED');
   const expiring = await create();
   const expiryToken = token(expiring);
   await query(
@@ -336,7 +357,7 @@ export async function runInvitationTests(ctx) {
     "UPDATE invitations SET created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' WHERE id=$1",
     [expiring.body.data.invitation.id],
   );
-  assert.equal((await use('preview', outsider, expiryToken)).status, 409);
+  await closed(use('preview', outsider, expiryToken), 'INVITATION_EXPIRED');
   assert.equal((await inviteRow(expiring.body.data.invitation.id)).status, 'EXPIRED');
   assert.equal(
     (
@@ -394,7 +415,8 @@ export async function runInvitationTests(ctx) {
     3,
   );
   assert.deepEqual((await byCode('accept', guests[0])).body.data, admitted[0]);
-  assert.equal((await byCode('accept', guests[3])).status, 409);
+  await closed(byCode('accept', guests[3]), 'INVITATION_USED_UP');
+  await closed(byCode('preview', guests[0]), 'ALREADY_MEMBER');
   const listed = await request(path, 'GET', undefined, bearer(owner));
   assert.deepEqual(
     (({ max_uses, use_count, status }) => ({ max_uses, use_count, status }))(
@@ -441,11 +463,23 @@ export async function runInvitationTests(ctx) {
       invitation_type: 'EMAIL',
     },
   );
+  assert.equal(pendingList.body.data.items[0].trip_timezone, trip.timezone);
   assert.equal((await request('/api/v1/me/invitations?x=1', 'GET', undefined, bearer(invitee))).status, 400);
   const byId = (action, user, body) => write(`/api/v1/invitations/${action}`, user, body);
   const pendingId = addressed.body.data.invitation.id;
   assert.equal((await byId('accept', outsider, { invitation_id: pendingId })).status, 404);
   assert.equal((await byId('preview', invitee, { invitation_id: groupId })).status, 404);
+  // Unknown code, someone else's EMAIL invitation and a LINK addressed by ID look the same.
+  const errors = [];
+  for (const [user, body] of [
+    [guests[3], { code: '00000000' }],
+    [outsider, { invitation_id: randomUUID() }],
+    [outsider, { invitation_id: pendingId }],
+    [invitee, { invitation_id: groupId }],
+  ])
+    errors.push((await byId('preview', user, body)).body.error);
+  for (const error of errors) assert.deepEqual(error, errors[0]);
+  assert.equal(errors[0].code, 'RESOURCE_NOT_FOUND');
   assert.equal(
     (await byId('accept', invitee, { invitation_id: pendingId, code: groupCode })).status,
     400,
@@ -632,6 +666,21 @@ export async function runInvitationTests(ctx) {
     use('accept', outsider, revokedToken),
   ]);
   assert.equal(revokeRaces.filter((result) => result.status === 200).length, 1);
+  const withdrawn = await create();
+  const withdrawnToken = token(withdrawn);
+  assert.equal(
+    (
+      await write(`${path}/${withdrawn.body.data.invitation.id}/revoke`, owner, {
+        expected_version: 1,
+      })
+    ).status,
+    200,
+  );
+  await closed(use('preview', guests[3], withdrawnToken), 'INVITATION_REVOKED');
+  // Closed answers spend the same guessing budget: 2 above, 8 more, then the code route is shut.
+  for (let attempt = 0; attempt < 8; attempt++)
+    await closed(byCode('preview', guests[3]), 'INVITATION_USED_UP');
+  assert.equal((await byCode('preview', guests[3])).status, 429);
   const page = await request(`${path}?limit=2`, 'GET', undefined, bearer(owner));
   assert.equal(page.status, 200);
   assert.equal(page.body.data.items.length, 2);

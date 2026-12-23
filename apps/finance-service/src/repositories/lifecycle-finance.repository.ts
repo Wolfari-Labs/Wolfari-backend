@@ -27,7 +27,7 @@ type FundRow = {
   status: string;
   finance_version: number;
 };
-type ContributionRow = { id: string; status: string; version: number };
+type ContributionRow = { id: string; status: string; version: number; amount: string };
 type AttemptRow = {
   id: string;
   contribution_id: string;
@@ -143,6 +143,159 @@ export class LifecycleFinanceRepository {
       )
     ).rows[0]!;
   }
+  /** Everything that decides a leave/remove, read once for the command and for its preview. */
+  private async facts(client: Client, fund: FundRow, targetUserId: string, write: boolean) {
+    const lock = write ? 'FOR UPDATE' : '';
+    const handovers = await client.query(
+      `SELECT id FROM fund_holder_handovers WHERE fund_id=$1
+       AND status IN ('NOMINATED','ACCEPTED')
+       AND (old_holder_user_id=$2 OR new_holder_user_id=$2)`,
+      [fund.id, targetUserId],
+    );
+    const closures = await client.query<{ id: string }>(
+      `SELECT id FROM finance_closures
+       WHERE fund_id=$1 AND status='PENDING_CONFIRMATIONS' ORDER BY id ${lock}`,
+      [fund.id],
+    );
+    const contributions = (
+      await client.query<ContributionRow>(
+        `SELECT id,status,version,amount::text FROM contributions
+         WHERE fund_id=$1 AND member_user_id=$2 ORDER BY id ${lock}`,
+        [fund.id, targetUserId],
+      )
+    ).rows;
+    const contributionIds = contributions.map((row) => row.id);
+    const attempts = (
+      await client.query<AttemptRow>(
+        `SELECT id,contribution_id,status,needs_reconciliation FROM payment_attempts
+         WHERE contribution_id=ANY($1::uuid[]) ORDER BY id ${lock}`,
+        [contributionIds],
+      )
+    ).rows;
+    const attemptIds = attempts.map((row) => row.id);
+    const webhooks = (
+      await client.query<WebhookRow>(
+        `SELECT payment_attempt_id,processing_status FROM payment_webhook_receipts
+         WHERE payment_attempt_id=ANY($1::uuid[]) ORDER BY id ${lock}`,
+        [attemptIds],
+      )
+    ).rows;
+    const originalLedgers = (
+      await client.query<ContributionLedgerRow>(
+        `SELECT id,contribution_id FROM fund_transactions
+           WHERE fund_id=$1 AND contribution_id=ANY($2::uuid[])
+             AND transaction_type='CONTRIBUTION'`,
+        [fund.id, contributionIds],
+      )
+    ).rows;
+    const ledgerContributionIds = new Set(originalLedgers.map((row) => row.contribution_id));
+    const reversedLedgerIds = new Set(
+      (
+        await client.query<{ reversal_of_id: string }>(
+          `SELECT reversal_of_id FROM fund_transactions
+           WHERE fund_id=$1 AND reversal_of_id=ANY($2::uuid[])
+             AND transaction_type='REVERSAL'`,
+          [fund.id, originalLedgers.map((row) => row.id)],
+        )
+      ).rows.map((row) => row.reversal_of_id),
+    );
+    const refunds = (
+      await client.query<RefundRow>(
+        `SELECT status,reversal_requested_at FROM fund_refunds
+         WHERE fund_id=$1 AND member_user_id=$2 ORDER BY id ${lock}`,
+        [fund.id, targetUserId],
+      )
+    ).rows;
+    const contributionById = new Map(contributions.map((row) => [row.id, row]));
+    const openPayments = attempts.filter((attempt) => {
+      const contribution = contributionById.get(attempt.contribution_id)!;
+      return (
+        attempt.needs_reconciliation ||
+        ['CREATED', 'PENDING'].includes(attempt.status) ||
+        (attempt.status === 'SUCCEEDED' &&
+          (!['CONFIRMED', 'REVERSED'].includes(contribution.status) ||
+            !ledgerContributionIds.has(contribution.id)))
+      );
+    });
+    const openWebhooks = webhooks.filter((row) =>
+      ['RECEIVED', 'NEEDS_REVIEW'].includes(row.processing_status),
+    );
+    const reported = contributions.filter((row) => row.status === 'TRANSFER_REPORTED');
+    const openRefunds = refunds.filter(
+      (row) =>
+        ['PENDING', 'HOLDER_REPORTED'].includes(row.status) ||
+        (row.status === 'CONFIRMED' && row.reversal_requested_at !== null),
+    );
+    const hasInconsistentLedger = contributions.some((row) => {
+      const original = originalLedgers.find((ledger) => ledger.contribution_id === row.id);
+      const hasReversal = Boolean(original && reversedLedgerIds.has(original.id));
+      if (row.status === 'CONFIRMED') return !original || hasReversal;
+      if (row.status === 'REVERSED') return !original || !hasReversal;
+      return Boolean(original);
+    });
+    const plan = planMembershipLifecycle({
+      fundStatus: fund.status,
+      targetIsHolder: fund.holder_user_id === targetUserId,
+      closurePending: Boolean(closures.rowCount),
+      handoverPending: handovers.rows.length > 0,
+      hasTransferReported: reported.length > 0,
+      hasBlockingPayment: openPayments.length + openWebhooks.length > 0,
+      hasBlockingRefund: openRefunds.length > 0,
+      hasInconsistentLedger,
+      financeVersion: fund.finance_version,
+      pendingContributionVersions: contributions
+        .filter((row) => row.status === 'PENDING')
+        .map((row) => row.version),
+    });
+    return {
+      contributions,
+      plan,
+      counts: {
+        TRANSFER_REPORTED: reported.length,
+        PAYMENTS_OPEN: Math.max(openPayments.length, openWebhooks.length),
+        REFUNDS_OPEN: openRefunds.length,
+      },
+    };
+  }
+  /** What execute() would do now. No lock, no receipt: the command decides again when it runs. */
+  async preview(
+    request: FinanceV1.PreviewMemberLifecycleRequest,
+  ): Promise<FinanceV1.PreviewMemberLifecycleResponse> {
+    const tripId = readUuid(request.trip_id),
+      userId = readUuid(request.user_id);
+    return this.db.withTransaction(async (client) => {
+      // One snapshot: a confirmation between two statements must not look like a broken ledger.
+      await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const fund = (
+        await client.query<FundRow>(
+          'SELECT id,holder_user_id,status,finance_version FROM funds WHERE trip_id=$1',
+          [tripId],
+        )
+      ).rows[0];
+      if (!fund)
+        return {
+          blocked: false,
+          blockers: [],
+          waived_contribution_count: 0,
+          waived_contribution_amount: '0',
+        };
+      const { contributions, plan, counts } = await this.facts(client, fund, userId, false);
+      // Listed even while blocked: it is what leaving will waive once the blockers are cleared.
+      const pending =
+        fund.status === 'OPEN' ? contributions.filter((row) => row.status === 'PENDING') : [];
+      return {
+        blocked: plan.blocked,
+        blockers: plan.blockers.map((kind) => ({
+          kind,
+          count: (counts as Partial<Record<string, number>>)[kind] ?? 1,
+        })),
+        waived_contribution_count: pending.length,
+        waived_contribution_amount: pending
+          .reduce((sum, row) => sum + BigInt(row.amount), 0n)
+          .toString(),
+      };
+    });
+  }
   async execute(
     request: FinanceV1.ExecuteTripOperationRequest,
     correlation: string,
@@ -163,104 +316,7 @@ export class LifecycleFinanceRepository {
       ).rows[0];
       let blocked = false;
       if (fund) {
-        const handovers = await client.query(
-          `SELECT id FROM fund_holder_handovers WHERE fund_id=$1
-           AND status IN ('NOMINATED','ACCEPTED')
-           AND (old_holder_user_id=$2 OR new_holder_user_id=$2)`,
-          [fund.id, input.targetUserId],
-        );
-        const closures = await client.query<{ id: string }>(
-          `SELECT id FROM finance_closures
-           WHERE fund_id=$1 AND status='PENDING_CONFIRMATIONS' ORDER BY id FOR UPDATE`,
-          [fund.id],
-        );
-        const contributions = (
-          await client.query<ContributionRow>(
-            `SELECT id,status,version FROM contributions
-             WHERE fund_id=$1 AND member_user_id=$2 ORDER BY id FOR UPDATE`,
-            [fund.id, input.targetUserId],
-          )
-        ).rows;
-        const contributionIds = contributions.map((row) => row.id);
-        const attempts = (
-          await client.query<AttemptRow>(
-            `SELECT id,contribution_id,status,needs_reconciliation FROM payment_attempts
-             WHERE contribution_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
-            [contributionIds],
-          )
-        ).rows;
-        const attemptIds = attempts.map((row) => row.id);
-        const webhooks = (
-          await client.query<WebhookRow>(
-            `SELECT payment_attempt_id,processing_status FROM payment_webhook_receipts
-             WHERE payment_attempt_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
-            [attemptIds],
-          )
-        ).rows;
-        const originalLedgers = (
-          await client.query<ContributionLedgerRow>(
-            `SELECT id,contribution_id FROM fund_transactions
-               WHERE fund_id=$1 AND contribution_id=ANY($2::uuid[])
-                 AND transaction_type='CONTRIBUTION'`,
-            [fund.id, contributionIds],
-          )
-        ).rows;
-        const ledgerContributionIds = new Set(originalLedgers.map((row) => row.contribution_id));
-        const reversedLedgerIds = new Set(
-          (
-            await client.query<{ reversal_of_id: string }>(
-              `SELECT reversal_of_id FROM fund_transactions
-               WHERE fund_id=$1 AND reversal_of_id=ANY($2::uuid[])
-                 AND transaction_type='REVERSAL'`,
-              [fund.id, originalLedgers.map((row) => row.id)],
-            )
-          ).rows.map((row) => row.reversal_of_id),
-        );
-        const refunds = (
-          await client.query<RefundRow>(
-            `SELECT status,reversal_requested_at FROM fund_refunds
-             WHERE fund_id=$1 AND member_user_id=$2 ORDER BY id FOR UPDATE`,
-            [fund.id, input.targetUserId],
-          )
-        ).rows;
-        const contributionById = new Map(contributions.map((row) => [row.id, row]));
-        const hasBlockingPayment =
-          attempts.some((attempt) => {
-            const contribution = contributionById.get(attempt.contribution_id)!;
-            return (
-              attempt.needs_reconciliation ||
-              ['CREATED', 'PENDING'].includes(attempt.status) ||
-              (attempt.status === 'SUCCEEDED' &&
-                (!['CONFIRMED', 'REVERSED'].includes(contribution.status) ||
-                  !ledgerContributionIds.has(contribution.id)))
-            );
-          }) ||
-          webhooks.some((row) => ['RECEIVED', 'NEEDS_REVIEW'].includes(row.processing_status));
-        const hasInconsistentLedger = contributions.some((row) => {
-          const original = originalLedgers.find((ledger) => ledger.contribution_id === row.id);
-          const hasReversal = Boolean(original && reversedLedgerIds.has(original.id));
-          if (row.status === 'CONFIRMED') return !original || hasReversal;
-          if (row.status === 'REVERSED') return !original || !hasReversal;
-          return Boolean(original);
-        });
-        const plan = planMembershipLifecycle({
-          fundStatus: fund.status,
-          targetIsHolder: fund.holder_user_id === input.targetUserId,
-          closurePending: Boolean(closures.rowCount),
-          handoverPending: handovers.rows.length > 0,
-          hasTransferReported: contributions.some((row) => row.status === 'TRANSFER_REPORTED'),
-          hasBlockingPayment,
-          hasBlockingRefund: refunds.some(
-            (row) =>
-              ['PENDING', 'HOLDER_REPORTED'].includes(row.status) ||
-              (row.status === 'CONFIRMED' && row.reversal_requested_at !== null),
-          ),
-          hasInconsistentLedger,
-          financeVersion: fund.finance_version,
-          pendingContributionVersions: contributions
-            .filter((row) => row.status === 'PENDING')
-            .map((row) => row.version),
-        });
+        const { contributions, plan } = await this.facts(client, fund, input.targetUserId, true);
         blocked = plan.blocked;
         if (plan.waivePending) {
           const pending = contributions.filter((row) => row.status === 'PENDING');

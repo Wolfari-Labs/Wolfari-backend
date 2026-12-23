@@ -4,7 +4,12 @@ import {
   findVietQrBank,
   VietQrPayloadError,
 } from '@wolfari/common';
-import { FinanceReadError, UUID } from '../finance.errors';
+import {
+  FinanceReadError,
+  fundNotOpenReason,
+  UUID,
+  type FinanceConflictReason,
+} from '../finance.errors';
 import { renderQrSvg } from './qr-svg';
 
 export interface PaymentInstructionRow {
@@ -25,8 +30,8 @@ export interface PaymentInstructionRow {
 const unavailable = (): never => {
   throw new FinanceReadError('SERVICE_UNAVAILABLE');
 };
-const conflict = (): never => {
-  throw new FinanceReadError('STATE_CONFLICT');
+const conflict = (reason: FinanceConflictReason): never => {
+  throw new FinanceReadError('STATE_CONFLICT', reason);
 };
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return unavailable();
@@ -42,19 +47,12 @@ export const INSTRUCTION_WARNING =
   'Quét mã bằng ứng dụng ngân hàng và giữ nguyên số tiền, nội dung chuyển khoản. ' +
   'Wolfari không tự thấy tiền về: sau khi chuyển, bấm Báo đã chuyển để người giữ quỹ đối chiếu và xác nhận.';
 
-/**
- * An instruction is a point-in-time read, never proof of a transfer. The QR is a standard NAPAS
- * VietQR account-transfer code built locally from the destination snapshot of this contribution;
- * no provider is contacted and nothing about the member or the Holder leaves the platform.
- */
-export function paymentInstruction(row: PaymentInstructionRow) {
-  if (
-    row.status !== 'PENDING' ||
-    row.fund_status !== 'OPEN' ||
-    row.request_status !== 'OPEN' ||
-    row.blocked_payment
-  )
-    return conflict();
+/** Every rule of an instruction except rendering, so lists can state validity without private data. */
+function resolveInstruction(row: PaymentInstructionRow) {
+  if (row.fund_status !== 'OPEN') return conflict(fundNotOpenReason(row.fund_status));
+  if (row.request_status !== 'OPEN') return conflict('REQUEST_NOT_OPEN');
+  if (row.status !== 'PENDING') return conflict('CONTRIBUTION_NOT_PENDING');
+  if (row.blocked_payment) return conflict('PAYMENT_IN_PROGRESS');
   const snapshot = record(row.destination_snapshot);
   if (
     snapshot.schema_version !== 1 ||
@@ -67,8 +65,8 @@ export function paymentInstruction(row: PaymentInstructionRow) {
     !Number.isFinite(Date.parse(text(snapshot.confirmed_by_holder_at)))
   )
     return unavailable();
-  if (snapshot.holder_user_id !== row.holder_user_id) return conflict();
-  if (snapshot.destination_type === 'MOMO_SANDBOX') return conflict();
+  if (snapshot.holder_user_id !== row.holder_user_id) return conflict('DESTINATION_HOLDER_CHANGED');
+  if (snapshot.destination_type === 'MOMO_SANDBOX') return conflict('DESTINATION_UNSUPPORTED');
   if (snapshot.destination_type !== 'VIETQR' || row.currency !== 'VND' || !UUID.test(row.id))
     return unavailable();
   if (!/^[1-9]\d{0,18}$/.test(row.amount) || BigInt(row.amount) > 9223372036854775807n)
@@ -79,7 +77,8 @@ export function paymentInstruction(row: PaymentInstructionRow) {
   const name = text(recipient.account_name);
   // Destinations written before directory validation may carry unknown codes: fail closed.
   const bank = findVietQrBank(bankCode);
-  if (!bank || !bank.transfer_supported || [...name].length > 150) return conflict();
+  if (!bank || !bank.transfer_supported || [...name].length > 150)
+    return conflict('DESTINATION_UNSUPPORTED');
   const reference = contributionTransferReference(row.id);
   let payload: string;
   try {
@@ -91,9 +90,32 @@ export function paymentInstruction(row: PaymentInstructionRow) {
     });
   } catch (error) {
     // Account or amount outside what NAPAS encodes: the member needs a corrected destination.
-    if (error instanceof VietQrPayloadError) return conflict();
+    if (error instanceof VietQrPayloadError) return conflict('DESTINATION_UNSUPPORTED');
     throw error;
   }
+  return { bank, account, name, reference, payload };
+}
+
+/** Undefined when the instruction can be paid now. A corrupt snapshot is unsupported, never valid. */
+export function instructionProblem(row: PaymentInstructionRow): FinanceConflictReason | undefined {
+  try {
+    resolveInstruction(row);
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof FinanceReadError)) throw error;
+    return error.code === 'STATE_CONFLICT'
+      ? (error.reason as FinanceConflictReason)
+      : 'DESTINATION_UNSUPPORTED';
+  }
+}
+
+/**
+ * An instruction is a point-in-time read, never proof of a transfer. The QR is a standard NAPAS
+ * VietQR account-transfer code built locally from the destination snapshot of this contribution;
+ * no provider is contacted and nothing about the member or the Holder leaves the platform.
+ */
+export function paymentInstruction(row: PaymentInstructionRow) {
+  const { bank, account, name, reference, payload } = resolveInstruction(row);
   return {
     contribution_id: row.id,
     amount: row.amount,

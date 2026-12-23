@@ -31,7 +31,7 @@ describe('shared Plan collection OpenAPI', () => {
         expect(planItemRoute(method.toUpperCase(), path.replace(/\{[^}]+\}/g, id))).not.toBeNull();
         count++;
       }
-    expect(count).toBe(8);
+    expect(count).toBe(9);
     for (const name of Object.keys(spec.components.schemas))
       ajv.compile({ $ref: '#/components/schemas/' + name, components: spec.components });
   });
@@ -63,6 +63,26 @@ describe('shared Plan collection OpenAPI', () => {
         }),
       ),
     ).toBe(true);
+    const packing = projectPackingItem({
+      id,
+      trip_id: id,
+      name: 'Water',
+      quantity: '1.25',
+      source: 1,
+      status: 1,
+      plan_version: 2,
+      can_change_completion: false,
+    });
+    expect(validate('PackingItem', packing)).toBe(true);
+    expect(validate('UpdatedPackingItem', { ...packing, reopened: true })).toBe(true);
+    expect(validate('UpdatedPackingItem', packing)).toBe(false);
+    const version = { trip_id: id, plan_version: 2, export_revision: 3 };
+    expect(validate('PackingBatch', { ...version, items: [packing] })).toBe(true);
+    const batch = (items: unknown) =>
+      validate('CreatePackingBatch', { expected_plan_version: 2, items });
+    expect(batch([{ name: 'Water', due_at: null }])).toBe(true);
+    for (const bad of [[], [{ quantity: '1' }], Array.from({ length: 51 }, () => ({ name: 'x' }))])
+      expect(batch(bad)).toBe(false);
     expect(
       validate('CreatePacking', {
         name: 'Water',

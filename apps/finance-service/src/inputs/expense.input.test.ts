@@ -124,6 +124,20 @@ describe('expense input', () => {
     );
   });
 
+  it('keeps the advancing member out of commands that do not send it, so old hashes still match', () => {
+    const create = { title: 'Taxi', amount: '1000', expected_finance_version: 1 };
+    expect(parseCreateExpense(create)).not.toHaveProperty('advancedByUserId');
+    expect(parseCreateExpense({ ...create, advanced_by_user_id: fund }).advancedByUserId).toBe(
+      fund,
+    );
+    invalid(() => parseCreateExpense({ ...create, advanced_by_user_id: 'someone' }));
+    const update = { expected_version: 1, expected_finance_version: 1 };
+    expect(parseUpdateExpense({ ...update, title: 'Bus' })).not.toHaveProperty('advancedByUserId');
+    expect(
+      parseUpdateExpense({ ...update, advanced_by_user_id: null }).advancedByUserId,
+    ).toBeNull();
+  });
+
   it('binds an opaque cursor to Fund and status while retaining microseconds', () => {
     const cursor = expenseCursor(
       { fundId: fund, status: 'DRAFT' },

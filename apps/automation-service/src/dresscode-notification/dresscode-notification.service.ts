@@ -3,19 +3,19 @@ import { DresscodeNotificationClient } from './dresscode-notification.client';
 import { DresscodeNotificationRepository } from './dresscode-notification.repository';
 import { recipientUuid, type DresscodeNotificationEvent } from './dresscode-notification.event';
 
-export interface DresscodeNotice {
-  source_id: string;
-  type: string;
-  title: string;
-  body: string;
-  recipient_ids: string[];
-}
-const TYPES = new Set([
+const TYPES = [
   'DRESSCODE_CONFIRMED',
   'DRESSCODE_POLL_OPENED',
   'DRESSCODE_CANCELLED',
   'DRESSCODE_CONTEXT_CHANGED',
-]);
+] as const;
+export interface DresscodeNotice {
+  source_id: string;
+  type: (typeof TYPES)[number];
+  title: string;
+  body: string;
+  recipient_ids: string[];
+}
 const unavailable = (): never => {
   throw new Error('DRESSCODE_NOTIFICATION_CONTEXT_UNAVAILABLE');
 };
@@ -41,7 +41,7 @@ export function noticeContext(
     const row = raw as DresscodeNotice | null;
     if (
       !row ||
-      !TYPES.has(row.type) ||
+      !TYPES.includes(row.type) ||
       typeof row.title !== 'string' ||
       !row.title ||
       row.title.length > 255 ||

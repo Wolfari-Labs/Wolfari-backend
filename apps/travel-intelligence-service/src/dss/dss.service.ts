@@ -5,15 +5,18 @@ import { DatabaseProvider } from '@wolfari/database';
 import {
   DSS_POLICY,
   DSS_ROUTE_POLICY,
+  HOURS_ESTIMATE_VERSION,
+  estimateHours,
   validationLegs,
   type DecisionEvidence,
   type EngineDay,
   type EngineLeg,
+  type PlanningFacts,
   type RouteOrderRequest,
   type TravelMode,
 } from '@wolfari/dss-core';
 import { DSS_BOUNDARY_V1, loadConfiguredDssBoundary } from '../dss-catalog-boundary';
-import { pinDssCatalog } from '../dss-catalog';
+import { hasUsableHours, pinDssCatalog } from '../dss-catalog';
 import { createDssRouteAdapter } from '../dss-route-config';
 import type { Cell, TableEvidence } from '../dss-route';
 import { aggregate, dayGroup, totalCounts } from './proposal';
@@ -59,6 +62,29 @@ function leg(cell: Cell, evidence: TableEvidence[]): EngineLeg {
     ...(e ? { evidenceId: e.key, stale: e.stale, isMock: e.isMock } : {}),
   };
 }
+/** Places without recorded hours get typical ones for their name and category. */
+function withEstimatedHours(facts: PlanningFacts, name: string, taxonomy: string): PlanningFacts {
+  if (hasUsableHours(facts)) return facts;
+  const value = estimateHours(name, taxonomy);
+  if (!value) return facts;
+  return {
+    ...facts,
+    hours: {
+      value,
+      origin: 'PROVIDER',
+      status: 'SOURCE_SUPPORTED',
+      stale: null,
+      evidence: {
+        source: 'wolfari-estimate',
+        record_id: taxonomy || 'name',
+        revision: HOURS_ESTIMATE_VERSION,
+        license: null,
+        attribution: null,
+        fetched_at: null,
+      },
+    },
+  };
+}
 @Injectable()
 export class DssService implements OnApplicationShutdown {
   private readonly pool = new SearchPool();
@@ -85,10 +111,12 @@ export class DssService implements OnApplicationShutdown {
     const source = new Map(snapshot.selected_locations.map((s) => [s.id, s]));
     for (const row of rows) {
       const saved = source.get(row.occurrenceId)!;
+      const taxonomy = row.taxonomy ?? saved.taxonomy ?? saved.category ?? '';
       byId.set(row.occurrenceId, {
-        facts: row.facts,
+        facts: withEstimatedHours(row.facts, saved.name, taxonomy),
         region: row.resolvedRegion?.code ?? null,
-        taxonomy: row.taxonomy ?? saved.taxonomy ?? saved.category ?? '',
+        taxonomy,
+        name: saved.name,
       });
     }
     return { byId, catalog: pinned.snapshotId ?? 'SAVED_SNAPSHOT' };

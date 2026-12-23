@@ -45,6 +45,8 @@ test('check LF-normalized OpenAPI hashes, source paths and removed modules', () 
     sha256: createHash('sha256').update('a\nb').digest('hex'),
   };
   compareSources(specs, { trip: entry });
+  // The console's contract belongs to web-admin, so the user web never lists it.
+  compareSources([...specs, { file: 'admin.openapi.json', text: '{}' }], { trip: entry });
   assert.throws(() => compareSources([], {}));
   assert.throws(() => compareSources(specs, { trip: entry, removed: {} }));
   assert.throws(() => compareSources(specs, { trip: { ...entry, source: 'other' } }));

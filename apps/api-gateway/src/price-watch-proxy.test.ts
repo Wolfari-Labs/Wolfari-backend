@@ -108,6 +108,14 @@ describe('price watch HTTP boundary', () => {
     });
   });
 
+  it('passes the client timezone through and rejects a non-string one', () => {
+    const patch = { expected_version: 2, departure_timezone: 'Asia/Ho_Chi_Minh' };
+    expect(priceWatchWrite(patch, true)).toEqual(patch);
+    expect(() => priceWatchWrite({ ...patch, departure_timezone: 7 }, true)).toThrowError(
+      RequestError,
+    );
+  });
+
   it('rejects unknown fields and empty patches', () => {
     expect(() => priceWatchWrite({ expected_version: 1, secret: 'x' }, true)).toThrowError(
       RequestError,
@@ -143,7 +151,17 @@ describe('price watch capabilities route', () => {
       max_infants: 0,
       max_passengers: 1,
       currencies: ['VND'],
+      airports: [],
     });
+    const airport = {
+      code: 'VCS',
+      name: 'Côn Đảo',
+      city: 'Côn Đảo',
+      timezone: 'Asia/Ho_Chi_Minh',
+    };
+    expect(projectCapabilities({ provider: 'MOCK_FLIGHT', airports: [airport] }).airports).toEqual([
+      { ...airport, aliases: [] },
+    ]);
     expect(projectCapabilities({ provider: 'MOCK_FLIGHT' }).available).toBe(false);
     expect(() => projectCapabilities({ provider: 'X', journey_types: ['MULTI_CITY'] })).toThrow();
     expect(() => projectCapabilities({ provider: 'X', cabin_classes: 'ECONOMY' })).toThrow();

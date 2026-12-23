@@ -10,7 +10,8 @@ export type ContributionManagementScope =
   | 'UPDATE_CONTRIBUTION_REQUEST'
   | 'UPDATE_CONTRIBUTION_AMOUNT'
   | 'WAIVE_CONTRIBUTION'
-  | 'CANCEL_CONTRIBUTION';
+  | 'CANCEL_CONTRIBUTION'
+  | 'REISSUE_CONTRIBUTION';
 export type ContributionManagementCommand = {
   expectedVersion: number;
   expectedFinanceVersion: number;

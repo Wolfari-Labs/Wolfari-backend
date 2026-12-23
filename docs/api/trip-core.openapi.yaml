@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Wolfari Trip Core API
-  version: 1.1.0
+  version: 1.2.0
   description: >-
     Gateway REST contract for creating a Trip with its Owner, listing and reading Trips by
     active membership, updating Trip metadata, and managing Plan edit policy with optimistic
@@ -52,7 +52,12 @@ components:
           description: True only for the active Owner while the Trip is not archived.
         can_invite:
           type: boolean
-          description: True for the Owner and for members allowed to edit the plan (plan_edit_policy).
+          description: True only for the active Owner while the Trip is not archived.
+        can_edit_plan:
+          type: boolean
+          description: >-
+            True for the Owner and for members allowed by plan_edit_policy while the Trip is not
+            archived. Independent of can_invite.
     Trip:
       type: object
       additionalProperties: false
@@ -101,6 +106,82 @@ components:
         cover_image_available:
           type: boolean
           description: True when GET /trips/{trip_id}/cover returns an image.
+    DestinationDraft:
+      type: object
+      additionalProperties: false
+      required: [names, version, updated_at]
+      properties:
+        names: { $ref: '#/components/schemas/DestinationNames' }
+        version:
+          type: integer
+          minimum: 0
+          description: 0 until the caller saves for the first time.
+        updated_at: { type: [string, 'null'], format: date-time }
+    DestinationNames:
+      type: array
+      maxItems: 20
+      items: { type: string, minLength: 1, maxLength: 200 }
+    Recap:
+      type: object
+      additionalProperties: false
+      description: >-
+        Only what the group recorded. confirmed is null when there is nothing to measure and 0 when
+        something was planned but nobody confirmed it.
+      required: [trip_id, phase, activities, places, packing, members]
+      properties:
+        trip_id: { type: string, format: uuid }
+        phase:
+          type: string
+          enum: [NOT_STARTED, IN_PROGRESS, ENDED]
+          description: A Trip archived before it started stays NOT_STARTED.
+        activities: { $ref: '#/components/schemas/PlannedConfirmed' }
+        packing: { $ref: '#/components/schemas/PlannedConfirmed' }
+        places:
+          type: object
+          additionalProperties: false
+          required: [planned, confirmed, without_activity]
+          properties:
+            planned: { type: integer, minimum: 0 }
+            confirmed:
+              type: [integer, 'null']
+              minimum: 0
+              description: Places with at least one completed activity; null when no place has an activity.
+            without_activity:
+              type: integer
+              minimum: 0
+              description: Places nobody can confirm because no activity uses them.
+        members:
+          type: object
+          additionalProperties: false
+          required: [current, left, total]
+          properties:
+            current: { type: integer, minimum: 0 }
+            left: { type: integer, minimum: 0 }
+            total: { type: integer, minimum: 0 }
+    PlannedConfirmed:
+      type: object
+      additionalProperties: false
+      required: [planned, confirmed]
+      properties:
+        planned: { type: integer, minimum: 0 }
+        confirmed: { type: [integer, 'null'], minimum: 0 }
+    TripStats:
+      type: object
+      additionalProperties: false
+      description: Every Trip the caller is an active member of, archived ones included.
+      required: [total, upcoming, ongoing, completed, archived, days_travelled]
+      properties:
+        total: { type: integer, minimum: 0 }
+        upcoming: { type: integer, minimum: 0 }
+        ongoing: { type: integer, minimum: 0 }
+        completed: { type: integer, minimum: 0 }
+        archived: { type: integer, minimum: 0 }
+        days_travelled:
+          type: integer
+          minimum: 0
+          description: >-
+            Calendar days in each Trip's own time zone, up to today. Days after a Trip was archived
+            do not count.
     TripResponse:
       type: object
       additionalProperties: false
@@ -190,6 +271,10 @@ components:
                     plan_version: { type: integer, minimum: 1, maximum: 2147483647 }
                     membership_revision: { type: integer, minimum: 1, maximum: 2147483647 }
                     export_revision: { type: integer, minimum: 1, maximum: 2147483647 }
+                    current_version:
+                      type: integer
+                      minimum: 1
+                      description: Stored destination draft version.
                     reason:
                       type: string
                       description: STATE_CONFLICT sub-reason, e.g. TRIP_RANGE_CONFLICT.
@@ -269,6 +354,11 @@ paths:
                   type: string
                   pattern: '^[1-9][0-9]{0,11}$'
                   description: Optional expected budget in whole VND.
+                pending_destinations:
+                  allOf: [{ $ref: '#/components/schemas/DestinationNames' }]
+                  description: >-
+                    Places named but not located yet. Stored with the Trip as the creator's private
+                    destination draft; they are not Plan locations.
       responses:
         '201':
           description: Trip committed together with its Owner membership and receipt.
@@ -379,6 +469,110 @@ paths:
         '200':
           description: Updated or idempotently replayed Trip projection.
           content: { application/json: { schema: { $ref: '#/components/schemas/TripResponse' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /me/trip-stats:
+    get:
+      tags: [Trips]
+      operationId: getTripStats
+      summary: Totals over all of the caller's Trips, not one page of the list.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: Totals computed by the server.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/TripStats' }
+                  meta: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /trips/{trip_id}/recap:
+    parameters:
+      - name: trip_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Trips]
+      operationId: getTripRecap
+      summary: Planned against confirmed, for active members.
+      description: Spending is not included; read it from the Finance endpoints.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: Recap from recorded data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/Recap' }
+                  meta: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /trips/{trip_id}/destination-draft:
+    parameters:
+      - name: trip_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Trips]
+      operationId: getDestinationDraft
+      summary: The caller's own list of places still to be located.
+      description: Nobody else, not even the Owner, can read it. It is not part of the Plan.
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: The draft; empty at version 0 when never saved.
+          content:
+            application/json:
+              schema: &draftResponse
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: '#/components/schemas/DestinationDraft' }
+                  meta: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    put:
+      tags: [Trips]
+      operationId: saveDestinationDraft
+      summary: Replace the caller's draft.
+      description: >-
+        Requires plan editing, except to clear the list. Sending the stored list again succeeds
+        whatever the version, so a retry is safe without an Idempotency-Key. A stale
+        expected_version returns VERSION_CONFLICT with details.current_version.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [names, expected_version]
+              properties:
+                names: { $ref: '#/components/schemas/DestinationNames' }
+                expected_version: { type: integer, minimum: 0, maximum: 2147483647 }
+      responses:
+        '200':
+          description: The stored draft.
+          content: { application/json: { schema: *draftResponse } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

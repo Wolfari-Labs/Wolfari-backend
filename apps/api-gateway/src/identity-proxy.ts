@@ -19,7 +19,7 @@ const allowed: Array<[string, RegExp]> = [
   ['GET', /^\/api\/v1\/auth\/local\/(verify|reset)$/],
   ['GET', /^\/api\/v1\/me(?:\/sessions|\/avatar)?$/],
   ['PATCH', /^\/api\/v1\/me$/],
-  ['POST', /^\/api\/v1\/me\/(password-change|avatar|oauth\/google)$/],
+  ['POST', /^\/api\/v1\/me\/(password|password-change|avatar|oauth\/google)$/],
   ['DELETE', /^\/api\/v1\/me\/sessions\/[0-9a-f-]{36}$/i],
 ];
 
@@ -48,7 +48,7 @@ function error(response: ServerResponse, status: number, code: string) {
   );
 }
 
-class Limit {
+export class Limit {
   private readonly entries = new Map<string, { count: number; until: number }>();
   private nextSweep = 0;
   check(key: string, count: number, windowMs: number): boolean {
@@ -77,6 +77,8 @@ export class IdentityProxy {
   private readonly secret: string;
   private readonly csrfKey: string;
   private readonly origin: string;
+  /** The user web and the operator console sign in on their own sites, with their own cookies. */
+  private readonly origins: string[];
   private readonly limitMultiplier: number;
 
   constructor() {
@@ -84,6 +86,7 @@ export class IdentityProxy {
     this.secret = process.env.GATEWAY_IDENTITY_SECRET ?? '';
     this.csrfKey = process.env.GATEWAY_CSRF_KEY ?? '';
     this.origin = process.env.WEB_ORIGIN ?? '';
+    this.origins = [this.origin, process.env.ADMIN_WEB_ORIGIN].filter(Boolean) as string[];
     const multiplier = process.env.GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER ?? '1';
     if (
       !/^(?:[1-9]|1[0-9]|20)$/.test(multiplier) ||
@@ -176,7 +179,7 @@ export class IdentityProxy {
       method !== 'GET' &&
       clientType === 'web' &&
       request.headers.origin &&
-      request.headers.origin !== this.origin
+      !this.origins.includes(request.headers.origin)
     )
       return error(response, 403, 'PERMISSION_DENIED');
     if (
@@ -186,7 +189,7 @@ export class IdentityProxy {
       ['/api/v1/auth/refresh', '/api/v1/auth/logout'].includes(path)
     ) {
       if (
-        request.headers.origin !== this.origin ||
+        !this.origins.includes(request.headers.origin ?? '') ||
         typeof request.headers['x-csrf-token'] !== 'string' ||
         !this.csrfValid(refresh, request.headers['x-csrf-token'])
       )
@@ -206,7 +209,7 @@ export class IdentityProxy {
             path.includes('email-verifications') ||
             path.includes('register')
           ? [5, 3600_000]
-          : path === '/api/v1/auth/reauthenticate'
+          : path === '/api/v1/auth/reauthenticate' || path === '/api/v1/me/password'
             ? [5, 900_000]
             : path === '/api/v1/me/oauth/google'
               ? [10, 900_000]

@@ -18,10 +18,10 @@ export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | '
 // Only the migration job performs full checks. Readiness stays a single version query.
 export const requiredMigrationCounts = {
   identity: 3,
-  trip: 26,
-  travel: 10,
-  finance: 9,
-  automation: 11,
+  trip: 27,
+  travel: 13,
+  finance: 10,
+  automation: 12,
 } as const satisfies Record<DatabaseServiceName, number>;
 const DATABASE_OPTIONS = Symbol('DATABASE_OPTIONS');
 const DATABASE_NAME = Symbol('DATABASE_NAME');
@@ -194,6 +194,12 @@ class ReadinessController {
     if (result.status !== 'ok') throw new ServiceUnavailableException(result);
     return result;
   }
+}
+
+/** One-connection access for server-side commands that run outside a Nest application. */
+export function openDatabase(values: Record<string, unknown>, service: DatabaseServiceName) {
+  const options = { ...databaseConfig(values, service), max: 1 };
+  return new DatabaseProvider(new Pool(options), options, service);
 }
 
 @Module({})

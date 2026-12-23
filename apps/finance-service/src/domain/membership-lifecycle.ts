@@ -13,8 +13,17 @@ export type MembershipLifecycleFacts = Readonly<{
   pendingContributionVersions: readonly number[];
 }>;
 
+export type MembershipLifecycleBlocker =
+  | 'FUND_HOLDER'
+  | 'CLOSURE_PENDING'
+  | 'HOLDER_HANDOVER_OPEN'
+  | 'TRANSFER_REPORTED'
+  | 'PAYMENTS_OPEN'
+  | 'REFUNDS_OPEN'
+  | 'FINANCE_REVIEW_REQUIRED';
 export type MembershipLifecyclePlan = Readonly<{
   blocked: boolean;
+  blockers: readonly MembershipLifecycleBlocker[];
   waivePending: boolean;
   financeVersion: number;
 }>;
@@ -32,22 +41,29 @@ export function planMembershipLifecycle(facts: MembershipLifecycleFacts): Member
     facts.pendingContributionVersions.every(
       (version) => Number.isInteger(version) && version > 0 && version < int32Max,
     );
-  const blocked =
-    !knownFundStatus ||
-    facts.fundStatus === 'CLOSING' ||
-    facts.closurePending ||
-    Boolean(facts.handoverPending) ||
-    (facts.targetIsHolder && facts.fundStatus !== 'CLOSED') ||
-    facts.hasTransferReported ||
-    facts.hasBlockingPayment ||
-    facts.hasBlockingRefund ||
-    facts.hasInconsistentLedger ||
-    (facts.fundStatus === 'CLOSED' && hasPending) ||
-    (hasPending && !canAdvanceVersions);
+  const rules: [MembershipLifecycleBlocker, boolean][] = [
+    ['FUND_HOLDER', facts.targetIsHolder && facts.fundStatus !== 'CLOSED'],
+    ['CLOSURE_PENDING', facts.fundStatus === 'CLOSING' || facts.closurePending],
+    ['HOLDER_HANDOVER_OPEN', Boolean(facts.handoverPending)],
+    ['TRANSFER_REPORTED', facts.hasTransferReported],
+    ['PAYMENTS_OPEN', facts.hasBlockingPayment],
+    ['REFUNDS_OPEN', facts.hasBlockingRefund],
+    // Stored data the member cannot fix: someone has to look at the Fund first.
+    [
+      'FINANCE_REVIEW_REQUIRED',
+      !knownFundStatus ||
+        facts.hasInconsistentLedger ||
+        (facts.fundStatus === 'CLOSED' && hasPending) ||
+        (hasPending && !canAdvanceVersions),
+    ],
+  ];
+  const blockers = rules.filter(([, applies]) => applies).map(([kind]) => kind);
+  const blocked = blockers.length > 0;
 
   const waivePending = !blocked && facts.fundStatus === 'OPEN' && hasPending;
   return {
     blocked,
+    blockers,
     waivePending,
     financeVersion: facts.financeVersion + Number(waivePending),
   };

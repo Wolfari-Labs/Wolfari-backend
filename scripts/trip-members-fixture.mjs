@@ -99,6 +99,13 @@ export async function startLifecycleFinanceFixture({ port, secret, query, transa
       }
       return found ? { receipt: found.receipt } : { not_found: {} };
     }),
+    PreviewMemberLifecycle: wrap(async (request) => {
+      const mode = modes.get(request.trip_id);
+      if (mode === 'unavailable') throw new Error();
+      return mode === 'reject'
+        ? { blocked: true, blockers: [{ kind: 'TRANSFER_REPORTED', count: 1 }] }
+        : { waived_contribution_count: 1, waived_contribution_amount: '300000' };
+    }),
     CancelOperationIfNotCommitted: wrap(async (request) => {
       calls.push({ method: 'cancel', request });
       return { receipt: await receipt(request, true) };

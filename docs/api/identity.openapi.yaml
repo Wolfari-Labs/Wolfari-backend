@@ -5,7 +5,7 @@ info:
   description: >-
     Gateway REST contract for email and Google authentication, account linking, profile,
     sessions and private avatar. Identity owns the data. Email change, deletion,
-    unlinking and admin account controls remain outside this implementation.
+    unlinking remain outside this implementation. Admin controls are in admin.openapi.json.
 servers:
   - url: http://127.0.0.1:3000/api/v1
     description: Local only; production requires HTTPS and Secure cookies.
@@ -63,6 +63,9 @@ components:
         google_linked:
           type: boolean
           description: Whether this account has a Google login. No provider identifier or token is exposed.
+        has_password:
+          type: boolean
+          description: Whether this account can sign in with a password. false means use POST /me/password, not /me/password-change.
         version: { type: integer, minimum: 1 }
     Error:
       type: object
@@ -80,7 +83,7 @@ components:
                 reason:
                   {
                     type: string,
-                    description: GOOGLE_LINK_REQUIRED when Google email belongs to an existing unlinked account.,
+                    description: 'GOOGLE_LINK_REQUIRED, PASSWORD_NOT_SET or PASSWORD_ALREADY_SET; see each operation.',
                   }
             retryable: { type: boolean }
         meta:
@@ -615,7 +618,39 @@ paths:
                 new_password: { type: string, minLength: 8, maxLength: 128, writeOnly: true }
       responses:
         '200': { description: AcceptedMessage; all prior sessions revoked }
+        '401':
+          description: AUTHENTICATION_FAILED. details.reason PASSWORD_NOT_SET means this account has no password yet.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  /me/password:
+    post:
+      tags: [Profile]
+      operationId: setFirstPassword
+      summary: Create the first password of an account that has none.
+      description: >-
+        Needs a proof from POST /auth/reauthenticate (Google) in the same session. It never replaces
+        an existing password. Limited to 5 requests per 15 minutes per IP. A user who cannot
+        reauthenticate with Google can use the emailed password reset instead.
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reauthentication_token, new_password]
+              properties:
+                reauthentication_token: { type: string, writeOnly: true }
+                new_password: { type: string, minLength: 8, maxLength: 128, writeOnly: true }
+      responses:
+        '200':
+          { description: 'AcceptedMessage; every session is revoked, this one included. Sign in again.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: STATE_CONFLICT with details.reason PASSWORD_ALREADY_SET
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /me/sessions:
     get:
       tags: [Sessions]

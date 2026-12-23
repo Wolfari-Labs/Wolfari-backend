@@ -242,6 +242,8 @@ export class PaymentRepository {
     const snapshot = payloadRecord(value);
     const recipient = payloadRecord(snapshot.recipient);
     const filled = (key: string) => typeof recipient[key] === 'string' && Boolean(recipient[key]);
+    if (typeof snapshot.holder_user_id === 'string' && snapshot.holder_user_id !== holder)
+      throw new FinanceReadError('STATE_CONFLICT', 'DESTINATION_HOLDER_CHANGED');
     if (
       snapshot.schema_version !== 1 ||
       snapshot.fund_id !== fund ||
@@ -279,7 +281,12 @@ export class PaymentRepository {
     contributionId: string,
     actor: string,
     active: ReadonlySet<string>,
-    row: { member_user_id: string; fund_status: string; request_status: string; contribution_status: string },
+    row: {
+      member_user_id: string;
+      fund_status: string;
+      request_status: string;
+      contribution_status: string;
+    },
   ) {
     if (
       actor !== row.member_user_id ||

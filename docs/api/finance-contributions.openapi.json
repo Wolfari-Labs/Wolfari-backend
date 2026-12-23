@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Wolfari Finance Contributions",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "description": "Implemented API078-084 and API087-089 for shared group activity funds. Manual confirmation records the full issued amount after the current Holder checks their bank externally. No automatic bank verification, provider callback, partial payment, reversal or refund writer. Local service-secret transport rejects production mode. API086 provides Self-only TEST VietQR QuickLink instructions from the issued destination snapshot. The external image request discloses recipient/amount/reference to Casso; no automatic payment verification."
   },
   "security": [
@@ -1167,6 +1167,151 @@
         }
       }
     },
+    "/api/v1/contributions/{id}/reissue": {
+      "post": {
+        "operationId": "reissueContribution",
+        "summary": "Reissue an unpaid contribution to the current Holder",
+        "description": "For a PENDING contribution whose recipient is no longer valid, typically after a Holder handover. In one transaction the old contribution becomes CANCELLED with the reason and a new PENDING one is created in the same request with the same member and amount, a snapshot of the current default destination and a new transfer reference. The old snapshot is never changed. Active Owner only; OPEN Fund and request; active member; no live, succeeded or unreconciled payment attempt; the Fund needs an active default destination confirmed by the current Holder. Error reasons: DEFAULT_DESTINATION_NOT_READY, INSTRUCTION_STILL_VALID, PAYMENT_IN_PROGRESS, REQUEST_NOT_OPEN, CONTRIBUTION_NOT_PENDING. No balance or ledger mutation. Returns the new contribution; replay with the same key returns the same one. For 202, poll GET /api/v1/operations/{operation_id} then retry the original method/body/key.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContributionReasonInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new contribution, with replaces_contribution_id set to the requested one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Contribution"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Operation is still being finalized or recovered.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Operation"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: invalid body/query/cursor or duplicate/unknown parameter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED: missing or invalid session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "PERMISSION_DENIED: active viewer is not Owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: Fund/Trip absent, deleted or actor has no current membership.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "VERSION_CONFLICT, STATE_CONFLICT or IDEMPOTENCY_CONFLICT; refresh or use the correct original request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: dependency, SQL, transport size/deadline or malformed downstream response. No empty success is fabricated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/contributions/{id}/reverse": {
       "post": {
         "operationId": "reverseContribution",
@@ -1991,6 +2136,55 @@
             "type": "string",
             "pattern": "^[0-9A-Z]{25}$",
             "description": "Nội dung chuyển khoản VietQR của khoản góp (giống `reference` của API086), để Holder đối chiếu sao kê ngân hàng. Cố định theo ID; Gateway luôn trả."
+          },
+          "recipient_holder_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Who receives the money according to the immutable snapshot, never today's Holder. No account details."
+          },
+          "instruction_valid": {
+            "type": "boolean",
+            "description": "Whether payment instructions can be issued for this contribution now."
+          },
+          "instruction_invalid_reason": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why not, e.g. DESTINATION_HOLDER_CHANGED, DESTINATION_UNSUPPORTED, PAYMENT_IN_PROGRESS, REQUEST_NOT_OPEN, CONTRIBUTION_NOT_PENDING. The same value is `error.details.reason` of API086."
+          },
+          "previous_holder_confirmation_required": {
+            "type": "boolean",
+            "description": "True when confirm-received needs `previous_holder_transfer_confirmed=true`: the money went to a former Holder. The current Holder must have verified it; clients must ask, never send it silently."
+          },
+          "replaces_contribution_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The cancelled contribution this one was reissued from."
+          },
+          "replaced_by_contribution_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "The contribution issued instead of this cancelled one."
+          },
+          "available_actions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "REPORT_TRANSFER",
+                "CONFIRM_RECEIVED",
+                "REJECT_TRANSFER",
+                "REVERSE",
+                "UPDATE_AMOUNT",
+                "WAIVE",
+                "CANCEL",
+                "REISSUE"
+              ]
+            },
+            "description": "What the current viewer may do now, computed from the same rules as the write commands. Absent = not evaluated; empty = nothing allowed."
           }
         }
       },

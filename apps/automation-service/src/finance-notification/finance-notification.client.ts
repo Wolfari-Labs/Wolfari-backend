@@ -40,8 +40,10 @@ export class FinanceNotificationClient implements OnApplicationShutdown {
       identitySecret.length < 32
     )
       throw new Error('Finance notification RPC configuration invalid');
-    if ((config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) === 'production' &&
-        config.get<string>('WOLFARI_DEPLOYMENT_PROFILE') !== PRODUCTION_PROFILE)
+    if (
+      (config.get<string>('NODE_ENV') ?? process.env.NODE_ENV) === 'production' &&
+      config.get<string>('WOLFARI_DEPLOYMENT_PROFILE') !== PRODUCTION_PROFILE
+    )
       throw new Error('Finance notification transport requires TLS in production');
     this.finance = new Client(finance, credentials.createInsecure(), GRPC_CLIENT_OPTIONS);
     this.identity = new IdentityClient(identity, 'Automation', identitySecret);
@@ -75,7 +77,9 @@ export class FinanceNotificationClient implements OnApplicationShutdown {
                     source_type:
                       event.contributionStatus === 'CONFIRMED'
                         ? 'CONTRIBUTION_CONFIRMED'
-                        : 'CONTRIBUTION_REVIEW',
+                        : event.replacesContributionId
+                          ? 'CONTRIBUTION_REISSUED'
+                          : 'CONTRIBUTION_REVIEW',
                     source_id: event.contributionId,
                   }
                 : { source_type: 'CONTRIBUTION_REQUEST', source_id: event.requestId }),

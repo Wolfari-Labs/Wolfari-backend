@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { baseSequence, evaluate, prepareDay } from './evaluate-day';
+import { solveRouteDay } from './solve-day';
 import type { EngineDay, EngineVisit, Field, Hours } from './index';
 const start = Date.parse('2026-12-07T00:00:00Z');
 const end = start + 3600000;
@@ -92,4 +93,53 @@ it('keeps nested immutable conflicts visible across unknown route and untimed co
     reason: 'FIXED_INTERVAL_CONFLICT',
     indices: [0, 2],
   });
+});
+
+const minute = 60000;
+const guess = (start_minute: number, end_minute: number, weekday = 1): Field<Hours> => ({
+  ...access,
+  stale: null,
+  value: {
+    ...access.value!,
+    estimated: true,
+    windows: [{ weekday, start_minute, end_minute }],
+  },
+});
+const stop = (id: string, hours: Field<Hours>): EngineVisit => ({
+  ...visit,
+  identity: { activity_id: id },
+  hours,
+});
+const free: EngineDay['matrix'] = [[{ durationMs: 0 }]];
+it('orders visits by estimated hours and waits for them to begin', () => {
+  // Listed late-opening first; both fit when the early one goes first.
+  const visits = [stop('late', guess(35, 60)), stop('early', guess(0, 25))];
+  const { result } = solveRouteDay({ ...day, visits, matrix: free });
+  expect(result.ordered_occurrence_ids).toEqual(['early', 'late']);
+  expect(result.outcomes.map((o) => 'timing' in o && o.timing!.starts_at)).toEqual([
+    new Date(start + 35 * minute).toISOString(),
+    new Date(start).toISOString(),
+  ]);
+  const reasons = result.unchecked_constraints.map((n) => n.reason);
+  expect(reasons).toContain('OPENING_HOURS_UNVERIFIED');
+  expect(reasons).not.toContain('OUTSIDE_ESTIMATED_HOURS');
+});
+it('never drops or rejects a visit because of estimated hours', () => {
+  for (const hours of [guess(0, 60, 2), guess(50, 60), guess(0, 10)]) {
+    const { result } = solveRouteDay({ ...day, visits: [stop('A', hours)], matrix: free });
+    expect(result.counts).toMatchObject({ scheduled_conditional: 1, unplaced: 0 });
+    expect(result.proposal_assessment.feasibility).toBe('INDETERMINATE');
+    expect(result.unchecked_constraints.map((n) => n.reason)).toContain('OUTSIDE_ESTIMATED_HOURS');
+  }
+  // Waiting for the first visit would leave no time for the second one, so nobody waits.
+  const visits = [stop('A', guess(35, 60)), stop('B', guess(35, 60))];
+  const { result } = solveRouteDay({ ...day, visits, matrix: free });
+  expect(result.counts).toMatchObject({ scheduled_conditional: 2, unplaced: 0 });
+});
+it('flags a fixed appointment outside estimated hours without calling it infeasible', () => {
+  const fixed = { ...stop('A', guess(0, 10)), requested: false, interval: { startMs: start, endMs: end } };
+  const input = prepareDay({ ...day, visits: [fixed] });
+  const e = evaluate(input, baseSequence(input));
+  expect(e.verdict).toBe('UNKNOWN');
+  expect(e.unknown.map((n) => n.reason)).toContain('OUTSIDE_ESTIMATED_HOURS');
 });

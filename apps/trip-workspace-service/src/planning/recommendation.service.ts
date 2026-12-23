@@ -41,6 +41,8 @@ export type StoredItem = {
   reasons: string[];
   rule_ids: string[];
   warnings: string[];
+  /** Set when the item is only needed under this condition; absent for an ordinary suggestion. */
+  condition?: string;
 };
 export type StoredSource = {
   provider: string;
@@ -86,6 +88,7 @@ export function storedItems(
   return (proposal ?? []).slice(0, MAX_ITEMS).flatMap((p): StoredItem[] => {
     const id = text(p.id, 64);
     if (!id) return [];
+    const condition = text(p.condition, 200);
     const base = {
       id,
       reasons: (p.reason ?? '')
@@ -95,6 +98,7 @@ export function storedItems(
         .slice(0, 4),
       rule_ids: (p.rule_ids ?? []).filter((r) => /^[A-Z]{2}-[A-Z0-9-]{1,30}$/.test(r)).slice(0, 8),
       warnings: (p.warnings ?? []).filter((w) => /^[A-Z_]{3,40}$/.test(w)).slice(0, 4),
+      ...(condition ? { condition } : {}),
     };
     if (p.packing_item) {
       const name = text(p.packing_item.name, 200);
@@ -244,6 +248,7 @@ export class RecommendationService {
         planning_facts_json: JSON.stringify(l.planning_facts),
         id: l.id,
         name: l.name,
+        category: l.category ?? undefined,
         coordinates:
           l.latitude === null || l.longitude === null
             ? undefined

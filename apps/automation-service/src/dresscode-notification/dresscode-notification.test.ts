@@ -135,7 +135,7 @@ describe('dresscode notification validation', () => {
     expect(noticeContext(ctx(), event)).toEqual([notice]);
     expect(() => noticeContext({ ...ctx(), trip_id: randomUUID() }, event)).toThrow();
     expect(() => noticeContext(ctx([{ ...notice, recipient_ids: [user, user] }]), event)).toThrow();
-    expect(() => noticeContext(ctx([{ ...notice, type: 'ARBITRARY' }]), event)).toThrow();
+    expect(() => noticeContext(ctx([{ ...notice, type: 'ARBITRARY' as never }]), event)).toThrow();
   });
 });
 

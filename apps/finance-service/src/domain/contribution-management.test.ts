@@ -18,6 +18,7 @@ const state: ManagementState = {
   memberActive: true,
   blockedPayment: false,
   allPending: true,
+  destinationReady: true,
 };
 const versions = { expected_version: 2, expected_finance_version: 5 };
 describe('Contribution management policy and inputs', () => {
@@ -42,7 +43,7 @@ describe('Contribution management policy and inputs', () => {
     (amount) =>
       expect(() => parse('UPDATE_CONTRIBUTION_AMOUNT', { ...versions, amount })).toThrow(),
   );
-  it.each(['WAIVE_CONTRIBUTION', 'CANCEL_CONTRIBUTION'] as const)(
+  it.each(['WAIVE_CONTRIBUTION', 'CANCEL_CONTRIBUTION', 'REISSUE_CONTRIBUTION'] as const)(
     'requires a nonblank reason for %s',
     (scope) => {
       for (const reason of [undefined, null, '', '  ', 'a\0b', 12])
@@ -67,6 +68,7 @@ describe('Contribution management policy and inputs', () => {
     ['UPDATE_CONTRIBUTION_AMOUNT', { amount: '400000' }],
     ['WAIVE_CONTRIBUTION', { reason: 'Group paid' }],
     ['CANCEL_CONTRIBUTION', { reason: 'Wrong allocation' }],
+    ['REISSUE_CONTRIBUTION', { reason: 'Holder changed' }],
   ];
   it.each(commands)('checks authority, lifecycle and versions for %s', (scope, fields) => {
     const body = parse(scope, { ...versions, ...fields });
@@ -122,6 +124,26 @@ describe('Contribution management policy and inputs', () => {
           ...patch,
         }),
       ).toThrow();
+  });
+  it('reissues only when the current Holder has confirmed a default destination', () => {
+    const body = parse('REISSUE_CONTRIBUTION', { ...versions, reason: 'Holder changed' });
+    const reason = (patch: Partial<ManagementState>) => {
+      try {
+        planContributionManagement('REISSUE_CONTRIBUTION', body, { ...state, ...patch });
+      } catch (error) {
+        return (error as { reason?: string }).reason;
+      }
+    };
+    expect(reason({ destinationReady: false })).toBe('DEFAULT_DESTINATION_NOT_READY');
+    expect(reason({ instructionCurrent: true })).toBe('INSTRUCTION_STILL_VALID');
+    expect(reason({ blockedPayment: true })).toBe('PAYMENT_IN_PROGRESS');
+    expect(reason({ memberActive: false })).toBe('MEMBER_NOT_ACTIVE');
+    expect(
+      planContributionManagement('CANCEL_CONTRIBUTION', body, {
+        ...state,
+        destinationReady: false,
+      }).changed,
+    ).toBe(true);
   });
   it('no-op still checks versions but can replay at maximum without overflow', () => {
     const max = { ...state, version: 2147483647, financeVersion: 2147483647 };

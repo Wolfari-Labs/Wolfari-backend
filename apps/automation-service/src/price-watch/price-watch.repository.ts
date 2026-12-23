@@ -1,6 +1,8 @@
 import { withPriceWatchTransaction } from './price-watch-transaction';
 import { Injectable } from '@nestjs/common';
+import { providerSetting } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
+import { FLIGHT_PRICE_RULE } from './price-watch-settings';
 import type { PoolClient, QueryResultRow } from 'pg';
 import type { NormalizedPriceQuery, NormalizedWatchWrite, WatchStatus } from './price-watch.domain';
 import { priceWatchFail } from './price-watch.errors';
@@ -222,6 +224,10 @@ async function assertActiveCapacity(client: PoolClient, tripId: string, membersh
 @Injectable()
 export class PriceWatchRepository {
   constructor(private readonly database: DatabaseProvider) {}
+
+  async checksEnabled() {
+    return (await providerSetting(this.database, FLIGHT_PRICE_RULE)).enabled;
+  }
 
   async create(input: {
     userId: string;

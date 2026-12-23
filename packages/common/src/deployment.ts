@@ -219,7 +219,10 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
     ) {
       if (value.length < 32 || /change-me|replace-me/i.test(value)) invalid(key);
     }
-    if (['WEB_ORIGIN', 'IDENTITY_LINK_BASE_URL', 'TRIP_INVITATION_LINK_BASE_URL'].includes(key)) {
+    if (
+      ['WEB_ORIGIN', 'IDENTITY_LINK_BASE_URL', 'TRIP_INVITATION_LINK_BASE_URL'].includes(key) ||
+      (key === 'ADMIN_WEB_ORIGIN' && value)
+    ) {
       let url: URL;
       try {
         url = new URL(value);
@@ -236,7 +239,8 @@ export function validateDeploymentEnvironment(values: Values, app: AppName): voi
         url.pathname !== '/' ||
         url.search ||
         url.hash ||
-        url.origin !== value
+        url.origin !== value ||
+        (key === 'ADMIN_WEB_ORIGIN' && value === values.WEB_ORIGIN)
       )
         invalid(key);
     }

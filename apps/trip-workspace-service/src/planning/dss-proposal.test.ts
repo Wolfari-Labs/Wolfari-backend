@@ -125,6 +125,19 @@ describe('Trip typed decision verification', () => {
     expect(projectGroups(s, d.apply_groups).order).toEqual([id]);
     expect(s.activities[0].starts_at).toBeNull();
   });
+  it.each([
+    ['dss-duration-v1', true],
+    ['dss-duration-v2', true],
+    ['dss-duration-v9', false],
+    [null, false],
+  ])('checks the duration policy version %s', (version, accepted) => {
+    const changed = structuredClone(decision);
+    for (const plan of changed.day_results)
+      for (const o of plan.outcomes) if (o.timing) o.timing.duration_policy_version = version;
+    const run = () => validateDecision(changed, scope, s);
+    if (accepted) expect(run).not.toThrow();
+    else expect(run).toThrow('SERVICE_UNAVAILABLE');
+  });
   it('requires each scheduled visit to fit a single requested window, including simulated times', () => {
     const withWindows = (...windows: [string, string][]): RouteOrderRequest => ({
       ...scope,

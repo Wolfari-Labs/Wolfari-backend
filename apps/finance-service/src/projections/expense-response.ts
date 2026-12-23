@@ -14,6 +14,7 @@ export type ExpenseRow = {
   paid_at: Date | string | null;
   payment_method: string | null;
   paid_by_user_id: string | null;
+  advanced_by_user_id?: string | null;
   confirmed_at: Date | string | null;
   confirmed_by_user_id: string | null;
   rejected_reason: string | null;
@@ -42,6 +43,7 @@ export function expenseResponse(row: ExpenseRow, financeVersion: number): Financ
     paid_at: row.paid_at === null ? undefined : timestamp(row.paid_at),
     payment_method: row.payment_method ?? undefined,
     paid_by_user_id: row.paid_by_user_id ?? undefined,
+    advanced_by_user_id: row.advanced_by_user_id ?? undefined,
     confirmed_at: row.confirmed_at === null ? undefined : timestamp(row.confirmed_at),
     confirmed_by_user_id: row.confirmed_by_user_id ?? undefined,
     rejected_reason: row.rejected_reason ?? undefined,

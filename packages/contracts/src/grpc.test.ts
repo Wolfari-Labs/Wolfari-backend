@@ -56,6 +56,8 @@ describe('gRPC contracts', () => {
     expect(transfer.responseDeserialize(transfer.responseSerialize(durations))).toMatchObject(
       durations,
     );
+    const walking = { ...request, mode: 2 };
+    expect(transfer.requestDeserialize(transfer.requestSerialize(walking))).toMatchObject(walking);
   });
   it('limits notification eligibility to minimal ID/boolean responses and preserves explicit false', () => {
     const identity = methods(PROTO_PATHS.identity, GRPC_PACKAGES.identity, 'IdentityService');
@@ -226,7 +228,7 @@ describe('gRPC contracts', () => {
     });
   });
 
-  it('loads exactly the 164 RPCs declared by the catalog', () => {
+  it('loads exactly the 174 RPCs declared by the catalog', () => {
     const loaded = [
       [
         GRPC_PACKAGES.identity,
@@ -265,7 +267,7 @@ describe('gRPC contracts', () => {
       (entry) => `${entry.package}.${entry.service}/${entry.method}`,
     ).sort();
     expect(loadedMethods).toEqual(catalogMethods);
-    expect(RPC_CATALOG).toHaveLength(164);
+    expect(RPC_CATALOG).toHaveLength(174);
     expect(RPC_CATALOG.find((entry) => entry.method === 'GetPlanConflicts')).toMatchObject({
       callers: ['ApiGateway'],
       deadline_ms: 2000,

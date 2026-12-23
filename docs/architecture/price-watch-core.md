@@ -22,6 +22,8 @@ Truy vấn được chuẩn hóa thành JSON có thứ tự cố định và SHA
 
 Provider H1 chỉ cho `MOCK_FLIGHT`; route dùng mã IATA ba chữ cái, origin khác destination. ONE_WAY không có ngày về; ROUND_TRIP bắt buộc ngày về không trước ngày đi. Adults 1–9, tổng hành khách tối đa 9 và infants không vượt adults. Currency chỉ VND, threshold là bigint dương, departure instant phải ở tương lai.
 
+Ngày của `departure_at` tại sân bay đi phải trùng `departure_date`. Múi giờ lấy từ bảng `airports.ts` (22 sân bay dân dụng Việt Nam, mã IATA đối chiếu ngày 2026-12-22 với [danh sách sân bay Việt Nam](https://en.wikipedia.org/wiki/List_of_airports_in_Vietnam)), sau đó mới đến `departure_timezone` do client gửi. Client không gửi múi giờ vẫn được chấp nhận theo ngày UTC như trước. Sân bay không có trong bảng và không có múi giờ thì chấp nhận mọi ngày có thể xảy ra trên Trái Đất. Múi giờ không nằm trong canonical key hay request hash, nên watch và observation cũ không đổi. Bảng sân bay được trả trong `GET /price-watch-capabilities`.
+
 Update, pause, resume và stop bắt buộc `expected_version`. Nếu version khác, API trả `VERSION_CONFLICT` kèm `current_version`. PATCH không làm thay đổi dữ liệu giữ nguyên version. Đổi threshold bật lại `alert_armed`, đồng thời giữ `last_alert_price` và `last_alert_at`. STOPPED và EXPIRED là terminal; resume chỉ từ PAUSED và trước departure.
 
 ## Đọc trang và riêng tư

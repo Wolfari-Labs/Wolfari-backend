@@ -4,7 +4,36 @@ export { CorrelationMiddleware, currentCorrelationId, normalizeCorrelationId } f
 export { validateAppEnvironment } from './environment';
 export { InfrastructureModule, type AppName } from './infrastructure.module';
 export { StructuredLogger } from './structured-logger';
+export {
+  ADMIN_EVENT_REPLAYED,
+  ADMIN_OPERATION_RETRIED,
+  ADMIN_SUPPORT_VIEWED,
+  AdminError,
+  AdminErrors,
+  AdminOperator,
+  adminData,
+  adminFields,
+  adminGuard,
+  adminId,
+  adminInstant,
+  adminOperator,
+  adminPage,
+  adminPageOf,
+  adminReason,
+  foldedPattern,
+  foldedSql,
+} from './admin-internal';
+export { AdminProviders, providerSetting, type ProviderRule } from './admin-providers';
+export { adminErrorCode, AdminOutbox, type AdminEvent } from './admin-outbox';
 export { isCalendarDate } from './calendar-date';
+export {
+  dayAnchors,
+  savedPlaceCategory,
+  straightLineKm,
+  type AnchorActivity,
+  type AnchorLocation,
+  type DayAnchor,
+} from './day-anchors';
 export {
   signPlaceSelection,
   readPlaceSelection,
@@ -18,6 +47,8 @@ export {
   POI_CATEGORIES,
   POI_ACTIVITY_TYPES,
   POI_SEARCH_CATEGORIES,
+  POI_TYPE_WORDS,
+  POI_LANDMARK_CATEGORIES,
   PLACE_SEARCH_CATEGORIES,
   DEFAULT_PLACE_SEARCH_CATEGORIES,
   isPoiCategory,
@@ -27,7 +58,13 @@ export {
   type PoiActivityType,
   type PlaceSearchCategory,
 } from './poi-taxonomy';
-export { VN_PROVINCES, isVnProvinceCode, vnProvinceName, type VnProvinceCode } from './vn-provinces';
+export {
+  VN_PROVINCES,
+  VN_PROVINCE_ALIASES,
+  isVnProvinceCode,
+  vnProvinceName,
+  type VnProvinceCode,
+} from './vn-provinces';
 export {
   PRODUCTION_PROFILE,
   TRIAL_PROFILE,

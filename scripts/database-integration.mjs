@@ -26,6 +26,7 @@ import {
   checkCachedPriceAlerts,
 } from './provider-cache-integration.mjs';
 import { checkOvertureSnapshots } from './poi-overture-integration.mjs';
+import { checkPlaceSearch } from './poi-search-integration.mjs';
 import { checkMigrationCompatibility } from './migration-compat.integration.mjs';
 
 const require = createRequire(import.meta.url);
@@ -488,7 +489,7 @@ async function main() {
   }
   pass('cài mới và chạy lại cả 5 migration');
   stage = 'schema-and-constraints';
-  const counts = [8, 37, 21, 20, 16];
+  const counts = [8, 38, 27, 20, 18];
   let fks = 0;
   for (const [index, service] of services.entries())
     await db(service, async (client) => {
@@ -507,8 +508,8 @@ async function main() {
         files[service].map((file) => file.version),
       );
     });
-  assert.equal(fks, 101);
-  pass('97 bảng mô hình + 5 lịch sử, 101 FK');
+  assert.equal(fks, 108);
+  pass('106 bảng mô hình + 5 lịch sử, 108 FK');
   await db('finance', async (client) => {
     await client.query(
       await readFile(
@@ -554,6 +555,15 @@ async function main() {
     );
   });
   pass('Finance V008 accepts payOS LIVE payment attempts beside MoMo Sandbox');
+  await db('finance', async (client) => {
+    await client.query(
+      await readFile(
+        resolve(root, 'apps/finance-service/tests/database/V010_constraints.sql'),
+        'utf8',
+      ),
+    );
+  });
+  pass('Finance V010 keeps one live contribution per member and links a reissue to its original');
   await db('trip', async (client) => {
     await client.query(
       await readFile(
@@ -602,6 +612,9 @@ async function main() {
   pass(
     'provider adapters: real cache DB TTL/stale + cached VND stale suppression, fresh alert and observation dedup (HTTP mock only)',
   );
+  stage = 'poi-search';
+  await db('travel', checkPlaceSearch);
+  pass('Tìm địa điểm: tên, địa giới, lớp tuyển chọn, điểm đã lưu, trang tiếp và làm mới lựa chọn');
   stage = 'poi-overture-snapshots';
   await db('travel', (client) => checkOvertureSnapshots(client, databaseUrl(env, 'travel')));
   pass(

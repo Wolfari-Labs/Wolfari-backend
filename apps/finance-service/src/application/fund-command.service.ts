@@ -55,6 +55,7 @@ type CommandResponse = FinanceV1.HolderHandoverCommandResponse &
   FinanceV1.ConfirmPaymentDestinationResponse &
   FinanceV1.CreateContributionRequestResponse &
   FinanceV1.UpdateContributionAmountResponse &
+  FinanceV1.ReissueContributionResponse &
   FinanceV1.ReverseContributionResponse &
   FinanceV1.CreateExpenseResponse &
   FinanceV1.UpdateExpenseResponse &
@@ -566,9 +567,12 @@ export class FundCommandService {
         return { contribution_request: row };
       }
       const row = saved.response.contribution;
+      // A reissue answers with the new contribution; the requested one is the row it replaces.
+      const answered =
+        input.scope === 'REISSUE_CONTRIBUTION' ? row?.replaces_contribution_id : row?.id;
       if (
         !row ||
-        row.id !== input.contributionId ||
+        answered !== input.contributionId ||
         row.request_id !== input.requestId ||
         row.fund_id !== input.fundId ||
         !row.finance_version

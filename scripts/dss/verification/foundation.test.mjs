@@ -129,12 +129,12 @@ test('unknown directed leg, touching boundary, true zero, split opening, overnig
   day.by_occurrence[0].windows = [['2026-12-04T23:00:00+07:00', '2026-12-05T11:00:00+07:00']];
   assert.deepEqual(checkCompleteWitness(day, day.witness), []);
 });
-test('all v1 duration estimates, exclusions, interval precedence and subminute precision', () => {
-  for (const [taxonomy, minutes] of Object.entries(input.duration_policy_v1))
+test('all v2 duration estimates, exclusions, interval precedence and subminute precision', () => {
+  for (const [taxonomy, minutes] of Object.entries(input.duration_policy_v2))
     assert.deepEqual(core.duration({ taxonomy }), {
       minutes,
       origin: 'POLICY_ESTIMATE',
-      policy: 'dss-duration-v1',
+      policy: 'dss-duration-v2',
     });
   for (const taxonomy of [...input.no_automatic_duration, 'constructor', 'future_taxonomy'])
     assert.deepEqual(core.duration({ taxonomy }), { minutes: null, origin: 'NEEDS_DURATION' });

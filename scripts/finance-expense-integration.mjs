@@ -708,4 +708,109 @@ export async function runExpenseDraftTests(h, helpers) {
   pass(
     'Expense API102-104 enforces Holder settlement, reservation, replay, linked reversal and concurrent balance safety',
   );
+  await runExpenseFundingTests(h, helpers, mutate);
+}
+
+/** Q6: Hà advanced money for the group. The Fund says who is owed and whether it can pay. */
+async function runExpenseFundingTests(h, { newTrip, write, enableBody }, mutate) {
+  const { query, request, bearer, pass } = h;
+  const { owner, holder, member, outsider } = h.actors;
+  const tripId = await newTrip();
+  await query(
+    'trip',
+    "INSERT INTO trip_members(trip_id,user_id,role,joined_at) VALUES($1,$2,'MEMBER',now())",
+    [tripId, member.id],
+  );
+  const enabled = await write(`/api/v1/trips/${tripId}/fund`, enableBody());
+  assert.equal(enabled.status, 201);
+  const fundId = enabled.body.data.id,
+    collection = `/api/v1/funds/${fundId}/expenses`;
+  const requestId = randomUUID(),
+    contributionId = randomUUID();
+  await query(
+    'finance',
+    `INSERT INTO contribution_requests(id,fund_id,title,status,created_by_user_id)
+     VALUES($1,$2,'Funding fixture','CLOSED',$3)`,
+    [requestId, fundId, owner.id],
+  );
+  await query(
+    'finance',
+    `INSERT INTO contributions(id,request_id,fund_id,member_user_id,amount,status,destination_snapshot,destination_version,confirmed_by_user_id,confirmed_at)
+     VALUES($1,$2,$3,$4,2200000,'CONFIRMED','{}',1,$5,now())`,
+    [contributionId, requestId, fundId, member.id, holder.id],
+  );
+  await query(
+    'finance',
+    `INSERT INTO fund_transactions(fund_id,sequence,direction,transaction_type,amount,balance_after,contribution_id,actor_user_id,business_key)
+     VALUES($1,1,'IN','CONTRIBUTION',2200000,2200000,$2,$3,$4)`,
+    [fundId, contributionId, holder.id, `fixture:${contributionId}`],
+  );
+  let financeVersion = (
+    await query(
+      'finance',
+      'UPDATE funds SET current_balance=2200000,finance_version=finance_version+1 WHERE id=$1 RETURNING finance_version',
+      [fundId],
+    )
+  )[0].finance_version;
+  const body = { title: 'Khách sạn', amount: '3600000', advanced_by_user_id: member.id };
+  const create = (fields, user = member) =>
+    mutate(collection, 'POST', { ...fields, expected_finance_version: financeVersion }, user);
+  const stranger = await create({ ...body, advanced_by_user_id: outsider.id });
+  assert([400, 409].includes(stranger.status), JSON.stringify(stranger.body));
+  const created = await create(body);
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  let row = created.body.data;
+  financeVersion = row.finance_version;
+  assert.equal(row.advanced_by_user_id, member.id);
+  assert.equal(row.paid_by_user_id ?? null, null);
+  const act = async (name, user, extra = {}, method = 'POST') => {
+    const result = await mutate(
+      `/api/v1/expenses/${row.id}${name}`,
+      method,
+      { expected_version: row.version, expected_finance_version: financeVersion, ...extra },
+      user,
+    );
+    if (result.status === 200) {
+      row = result.body.data;
+      financeVersion = row.finance_version;
+    }
+    return result;
+  };
+  assert.equal((await act('', member, { advanced_by_user_id: null }, 'PATCH')).status, 200);
+  assert.equal(row.advanced_by_user_id ?? null, null);
+  assert.equal((await act('', member, { advanced_by_user_id: member.id }, 'PATCH')).status, 200);
+  assert.equal((await act('/submit', member)).status, 200);
+  const seen = async (user) => {
+    const list = await request(collection, 'GET', undefined, bearer(user));
+    assert.equal(list.status, 200);
+    return list.body.data.items.find((item) => item.id === row.id);
+  };
+  const byHolder = await seen(holder);
+  assert.equal(byHolder.available_balance_after, '0');
+  assert.equal(byHolder.shortfall_amount, '1400000');
+  assert(byHolder.available_actions.includes('REJECT'));
+  assert.equal(byHolder.available_actions.includes('CONFIRM'), false);
+  const paid = { paid_at: '2026-10-22T14:15:30+07:00', payment_method: 'BANK_TRANSFER' };
+  const refused = await act('/confirm', holder, paid);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error.details?.reason, 'INSUFFICIENT_AVAILABLE_BALANCE');
+  assert.equal((await act('/withdraw', member)).status, 200);
+  assert.equal((await act('', member, { amount: '1200000' }, 'PATCH')).status, 200);
+  assert.equal((await act('/submit', member)).status, 200);
+  const funded = await seen(holder);
+  assert.equal(funded.available_balance_after, '1000000');
+  assert.equal(funded.shortfall_amount, '0');
+  assert(funded.available_actions.includes('CONFIRM'));
+  assert.equal((await act('/confirm', holder, paid)).status, 200);
+  assert.equal(row.advanced_by_user_id, member.id);
+  assert.equal(row.paid_by_user_id, holder.id);
+  assert.deepEqual(
+    await query(
+      'finance',
+      "SELECT amount::text,balance_after::text FROM fund_transactions WHERE fund_id=$1 AND transaction_type='EXPENSE'",
+      [fundId],
+    ),
+    [{ amount: '1200000', balance_after: '1000000' }],
+  );
+  pass('Expense names who advanced it, states the shortfall before approval and books one OUT');
 }

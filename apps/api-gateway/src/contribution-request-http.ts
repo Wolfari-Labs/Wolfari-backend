@@ -1,4 +1,5 @@
 import { contributionTransferReference } from '@wolfari/common';
+import { availableActions, optionalCode, optionalId } from './finance-view-http';
 import {
   onlyKeys,
   RequestError,
@@ -99,8 +100,23 @@ export function projectContribution(value: unknown) {
     waived_reason: nullableString(row.waived_reason),
     cancelled_reason: nullableString(row.cancelled_reason),
     rejected_reason: nullableString(row.rejected_reason),
-    ...(row.latest_payment_attempt_id ? { latest_payment_attempt_id: identifier(row.latest_payment_attempt_id) } : {}),
-    ...(['VIETQR', 'MOMO_SANDBOX'].includes(String(row.destination_type)) ? { destination_type: String(row.destination_type) } : {}),
+    ...(row.latest_payment_attempt_id
+      ? { latest_payment_attempt_id: identifier(row.latest_payment_attempt_id) }
+      : {}),
+    ...(['VIETQR', 'MOMO_SANDBOX'].includes(String(row.destination_type))
+      ? { destination_type: String(row.destination_type) }
+      : {}),
+    ...(typeof row.instruction_valid === 'boolean'
+      ? {
+          recipient_holder_user_id: optionalId(row.recipient_holder_user_id),
+          instruction_valid: row.instruction_valid,
+          instruction_invalid_reason: optionalCode(row.instruction_invalid_reason),
+          previous_holder_confirmation_required: row.previous_holder_confirmation_required === true,
+          replaces_contribution_id: optionalId(row.replaces_contribution_id),
+          replaced_by_contribution_id: optionalId(row.replaced_by_contribution_id),
+        }
+      : {}),
+    ...availableActions(row.available_actions),
   };
 }
 export function projectContributionRequest(value: unknown, created = true) {
@@ -132,9 +148,11 @@ export function projectContributionRequest(value: unknown, created = true) {
   if (!Array.isArray(raw) || (!legacy && created && !raw.length))
     throw new Error('Invalid allocations');
   const contributions = raw.map(projectContribution);
+  // A cancelled contribution may have been issued again to the same member in the same request.
+  const counted = contributions.filter((c) => created || c.status !== 'CANCELLED');
   if (
     new Set(contributions.map((c) => c.id)).size !== contributions.length ||
-    new Set(contributions.map((c) => c.member_user_id)).size !== contributions.length ||
+    new Set(counted.map((c) => c.member_user_id)).size !== counted.length ||
     contributions.some(
       (c) =>
         c.fund_id !== row.fund_id ||

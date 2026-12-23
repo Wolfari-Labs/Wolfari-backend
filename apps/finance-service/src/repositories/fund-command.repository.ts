@@ -34,6 +34,7 @@ import {
 } from '../finance.errors';
 import { destinationResponse, fundResponse } from '../projections/fund-response';
 import { FundRepository } from './fund.repository';
+import { ViewerStateRepository, type Viewer } from './viewer-state.repository';
 import type { DestinationListRow } from './payment-destination-query.repository';
 import { ContributionCommandRepository } from './contribution-command.repository';
 import {
@@ -83,13 +84,13 @@ import {
 } from './refund.repository';
 import { ClosureRepository, isClosureWrite, type ClosureWriteCommand } from './closure.repository';
 import { ClosureRuleError } from '../domain/closure-management';
-import {
-  isPaymentWrite,
-  PaymentRepository,
-  type PaymentWriteCommand,
-} from './payment.repository';
+import { isPaymentWrite, PaymentRepository, type PaymentWriteCommand } from './payment.repository';
 import { PaymentRuleError } from '../domain/payment-management';
-import { HandoverRepository, isHandoverWrite, type HandoverWriteCommand } from './handover.repository';
+import {
+  HandoverRepository,
+  isHandoverWrite,
+  type HandoverWriteCommand,
+} from './handover.repository';
 import { handoverScopes } from '../domain/handover-management';
 
 export type FundWrite = {
@@ -192,6 +193,7 @@ export const fundCommandScope = (value: string) =>
     'UPDATE_CONTRIBUTION_AMOUNT',
     'WAIVE_CONTRIBUTION',
     'CANCEL_CONTRIBUTION',
+    'REISSUE_CONTRIBUTION',
     'CREATE_CONTRIBUTION_REQUEST',
     'ENABLE_FUND',
     'CONFIRM_PAYMENT_DESTINATION',
@@ -486,7 +488,12 @@ export class FundCommandRepository {
             correlation,
           );
         } else if (isHandoverWrite(input)) {
-          response = await new HandoverRepository(client).execute(client,input,authority,correlation);
+          response = await new HandoverRepository(client).execute(
+            client,
+            input,
+            authority,
+            correlation,
+          );
         } else if (isRefundWrite(input)) {
           response = await new RefundRepository(client).execute(
             client,
@@ -598,6 +605,13 @@ export class FundCommandRepository {
             destination: destinationResponse(dest, true),
           };
         }
+        response = await this.withViewerState(client, response, {
+          actorUserId: input.actor,
+          isOwner: authority.ownerUserId === input.actor,
+          tripArchived: authority.tripArchived,
+          closureLocked: Boolean(authority.closureLockId),
+          roster: authority,
+        });
         await client.query('RELEASE SAVEPOINT fund_mutation');
         return this.save(client, input, 'COMMITTED', response);
       } catch (error) {
@@ -612,6 +626,41 @@ export class FundCommandRepository {
         });
       }
     });
+  }
+  /** Stored with the receipt, so a replay answers exactly what the first call answered. */
+  private async withViewerState(
+    client: Client,
+    response: StoredResult,
+    viewer: Viewer,
+  ): Promise<StoredResult> {
+    const states = new ViewerStateRepository(client);
+    const { fund, contribution, contributionRequest, expense, refund } = response;
+    return {
+      ...response,
+      ...(fund ? { fund: await states.fund(fund, viewer) } : {}),
+      ...(contribution
+        ? {
+            contribution: (
+              await states.contributions(contribution.fund_id!, [contribution], viewer)
+            )[0],
+          }
+        : {}),
+      ...(contributionRequest
+        ? {
+            contributionRequest: (
+              await states.contributionRequests(
+                contributionRequest.fund_id!,
+                [contributionRequest],
+                viewer,
+              )
+            )[0],
+          }
+        : {}),
+      ...(expense
+        ? { expense: (await states.expenses(expense.fund_id!, [expense], viewer))[0] }
+        : {}),
+      ...(refund ? { refund: (await states.refunds(refund.fund_id!, [refund], viewer))[0] } : {}),
+    };
   }
   private async configure(
     client: Client,

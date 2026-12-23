@@ -95,6 +95,30 @@ export async function runFinanceLifecycleTests(h, helpers) {
       waiver.fundId,
     ])
   )[0];
+  const preview = async ({ tripId, membershipId }, user = member) => {
+    const result = await request(
+      user === member
+        ? `/api/v1/trips/${tripId}/leave/preview`
+        : `/api/v1/trips/${tripId}/members/${membershipId}/removal-preview`,
+      'GET',
+      undefined,
+      bearer(user),
+    );
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    return result.body.data;
+  };
+  for (const user of [member, owner]) {
+    const seen = await preview(waiver, user);
+    assert.equal(seen.can_leave, true);
+    assert.deepEqual(seen.waived_contributions, { count: 2, amount: '200000' });
+  }
+  const reported = await setup();
+  await contribution(reported.fundId, 'TRANSFER_REPORTED');
+  const blockedPreview = await preview(reported);
+  assert.equal(blockedPreview.can_leave, false);
+  assert(blockedPreview.blockers.some((b) => b.kind === 'TRANSFER_REPORTED' && b.count === 1));
+  assert.equal((await lifecycle(reported)).status, 409);
+  pass('Departure preview agrees with what leaving then does');
   assert.equal((await lifecycle(waiver)).status, 200);
   const waived = await query(
     'finance',

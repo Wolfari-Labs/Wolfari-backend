@@ -8,6 +8,8 @@ export interface Availability {
   periods: readonly Period[] | null;
   /** Entry is allowed inside these intervals. They do not constrain departure. */
   admissionPeriods?: readonly TimeRange[];
+  /** Estimated opening intervals, used as a preference only. */
+  preferredPeriods?: readonly TimeRange[];
   reasons: readonly string[];
 }
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -111,6 +113,12 @@ export function accessPeriods(visit: EngineVisit, bounds: readonly TimeRange[]):
   try {
     const periods = periodsFor(field.value, bounds);
     if (!periods) return unknown;
+    if (field.value.estimated)
+      return {
+        periods: null,
+        reasons: unknown.reasons,
+        ...(field.value.kind === 'ACCESS' ? { preferredPeriods: periods } : {}),
+      };
     const reasons: string[] = [];
     if (field.stale) reasons.push('STALE_OPENING_HOURS');
     if (field.stale === null || field.origin === 'LEGACY_UNVERIFIED')

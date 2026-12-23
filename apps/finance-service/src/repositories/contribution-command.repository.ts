@@ -5,6 +5,7 @@ import type { FundWrite, StoredResult } from './fund-command.repository';
 import type { FundSetupContext } from '../domain/fund-setup';
 import { FinanceReadError } from '../finance.errors';
 import { prepareContributionRequest } from '../application/prepare-contribution-request';
+import { destinationSnapshot } from '../domain/destination-holder';
 import { PaymentDestinationRepository } from './payment-destination.repository';
 import {
   contributionRequestResponse,
@@ -62,23 +63,7 @@ export class ContributionCommandRepository {
     const publicContributions: FinanceV1.ContributionView[] = [];
     for (const item of prepared.contributions) {
       const dest = item.destination;
-      const snapshot = {
-        schema_version: 1,
-        destination_id: dest.id,
-        fund_id: input.fundId,
-        destination_version: dest.version,
-        destination_type: dest.destinationType,
-        holder_user_id: fund.holder_user_id,
-        confirmed_by_holder_at: dest.confirmedByHolderAt!.toISOString(),
-        recipient:
-          dest.destinationType === 'VIETQR'
-            ? {
-                bank_code: dest.bankCode,
-                account_number: dest.accountNumber,
-                account_name: dest.accountName,
-              }
-            : { momo_phone: dest.momoPhone },
-      };
+      const snapshot = destinationSnapshot(input.fundId, fund.holder_user_id, dest);
       const id = randomUUID();
       await client.query(
         `INSERT INTO contributions(id,request_id,fund_id,member_user_id,amount,destination_snapshot,destination_version,self_contribution)

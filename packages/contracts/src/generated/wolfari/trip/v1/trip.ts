@@ -127,8 +127,15 @@ export interface StringPatch {
 
 export interface TripPermissions {
   can_read?: boolean | undefined;
-  can_update?: boolean | undefined;
-  can_invite?: boolean | undefined;
+  can_update?:
+    | boolean
+    | undefined;
+  /** Owner only. */
+  can_invite?:
+    | boolean
+    | undefined;
+  /** Owner, or a member allowed by plan_edit_policy. */
+  can_edit_plan?: boolean | undefined;
 }
 
 /** Public application projection. Internal receipt and audit data are excluded. */
@@ -164,7 +171,11 @@ export interface CreateTripRequest {
   end_at?: Timestamp | undefined;
   timezone?: string | undefined;
   description?: string | undefined;
-  budget_amount?: string | undefined;
+  budget_amount?:
+    | string
+    | undefined;
+  /** Named but not yet located places; stored as the Owner's destination draft with the Trip. */
+  pending_destinations?: string[] | undefined;
 }
 
 export interface CreateTripResponse {
@@ -228,7 +239,12 @@ export interface GetAccessContextResponse {
     | AccessContext
     | undefined;
   /** Read-time observation only; not a write guard. Missing means unknown. */
-  finance_closure_locked?: boolean | undefined;
+  finance_closure_locked?:
+    | boolean
+    | undefined;
+  /** Finance caller only: current Owner and members, so reads evaluate the same rules as writes. */
+  owner_user_id?: string | undefined;
+  active_user_ids?: string[] | undefined;
 }
 
 export interface PlanPolicySettings {
@@ -337,6 +353,35 @@ export interface RemoveMemberRequest {
 
 export interface RemoveMemberResponse {
   operation?: Operation | undefined;
+}
+
+export interface PreviewMemberDepartureRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  member_id?: string | undefined;
+}
+
+export interface DepartureBlocker {
+  kind?: string | undefined;
+  count?: number | undefined;
+}
+
+export interface PreviewMemberDepartureResponse {
+  member_id?: string | undefined;
+  user_id?: string | undefined;
+  can_leave?: boolean | undefined;
+  blockers?:
+    | DepartureBlocker[]
+    | undefined;
+  /** Absent when Finance was not asked (archived Trip, feature off, already left), never "none". */
+  waived_contribution_count?: number | undefined;
+  waived_contribution_amount?:
+    | string
+    | undefined;
+  /** Packing items that return to the group unassigned and unchecked. */
+  packing_item_count?: number | undefined;
+  packing_item_titles?: string[] | undefined;
+  membership_revision?: number | undefined;
 }
 
 export interface GetOperationResultResponse {
@@ -464,6 +509,12 @@ export interface PreviewInvitationResponse {
   invitation_type?: string | undefined;
   trip_start_at?: Timestamp | undefined;
   trip_end_at?: Timestamp | undefined;
+  trip_timezone?:
+    | string
+    | undefined;
+  /** Set only when the caller already is an active member of that Trip. */
+  already_member?: boolean | undefined;
+  trip_id?: string | undefined;
 }
 
 export interface ListMyInvitationsRequest {
@@ -520,6 +571,7 @@ export interface DeclineInvitationResponse {
   invitation_type?: string | undefined;
   trip_start_at?: Timestamp | undefined;
   trip_end_at?: Timestamp | undefined;
+  trip_timezone?: string | undefined;
 }
 
 export interface RevokeInvitationResponse {
@@ -591,7 +643,11 @@ export interface SelectedLocation {
   source?: EntitySource | undefined;
   opening_hours?: OpeningPeriod[] | undefined;
   fetched_at?: Timestamp | undefined;
-  planning_facts_json?: string | undefined;
+  planning_facts_json?:
+    | string
+    | undefined;
+  /** Wolfari POI taxonomy code of the saved place, when known. */
+  category?: string | undefined;
 }
 
 export interface DressCode {
@@ -685,7 +741,30 @@ export interface PlanLocation {
   fetched_at?: Timestamp | undefined;
   metadata_json?: string | undefined;
   plan_version?: number | undefined;
-  planning_facts_json?: string | undefined;
+  planning_facts_json?:
+    | string
+    | undefined;
+  /** Wolfari POI taxonomy code, absent when unknown. */
+  category?: string | undefined;
+}
+
+/** The place that stands for one trip day (weather, map centre). No source means unknown. */
+export interface PlanDayAnchor {
+  plan_date?:
+    | string
+    | undefined;
+  /** ACTIVITY, STAY or DESTINATION. */
+  source?: string | undefined;
+  selected_location_id?: string | undefined;
+  activity_id?:
+    | string
+    | undefined;
+  /** Last place of a day that ends in another area. */
+  arrival_location_id?:
+    | string
+    | undefined;
+  /** NO_ACTIVITY or LOCATION_MISSING. */
+  missing_reason?: string | undefined;
 }
 
 export interface PlanDressCode {
@@ -716,7 +795,11 @@ export interface PlanPackingItem {
   source?: EntitySource | undefined;
   completed_by_user_id?: string | undefined;
   completed_at?: Timestamp | undefined;
-  plan_version?: number | undefined;
+  plan_version?:
+    | number
+    | undefined;
+  /** The caller may mark and unmark this item; the completion command applies the same rule. */
+  can_change_completion?: boolean | undefined;
 }
 
 export interface Plan {
@@ -737,6 +820,7 @@ export interface Plan {
   /** Canonical, read-only per-activity color/garment projection from typed Dresscode. */
   effective_dresscode_json?: string | undefined;
   locations_reorder?: boolean | undefined;
+  day_anchors?: PlanDayAnchor[] | undefined;
 }
 
 export interface PlanVersion {
@@ -752,7 +836,11 @@ export interface GetPlanRequest {
 
 export interface GetPlanConflictsRequest {
   actor_user_id?: string | undefined;
-  trip_id?: string | undefined;
+  trip_id?:
+    | string
+    | undefined;
+  /** DRIVING (default), WALKING or CYCLING. */
+  travel_mode?: string | undefined;
 }
 
 export interface PlanConflict {
@@ -766,10 +854,36 @@ export interface PlanConflict {
   planned_seconds?: number | undefined;
 }
 
+export interface UncheckedTransfer {
+  from_activity_id?: string | undefined;
+  to_activity_id?: string | undefined;
+  plan_date?: string | undefined;
+  gap_seconds?:
+    | number
+    | undefined;
+  /** MISSING_LOCATION, MISSING_COORDINATES, ROUTE_UNAVAILABLE, LEG_LIMIT or LONG_GAP. */
+  reason?: string | undefined;
+}
+
+export interface TravelCoverage {
+  travel_mode?: string | undefined;
+  total_legs?: number | undefined;
+  checked_legs?: number | undefined;
+  unchecked_legs?:
+    | number
+    | undefined;
+  /** First 50 in timeline order. */
+  unchecked?: UncheckedTransfer[] | undefined;
+}
+
 export interface GetPlanConflictsResponse {
-  plan_version?: number | undefined;
+  plan_version?:
+    | number
+    | undefined;
+  /** True only when unchecked_legs is zero. */
   travel_checked?: boolean | undefined;
   items?: PlanConflict[] | undefined;
+  travel_coverage?: TravelCoverage | undefined;
 }
 
 export interface GetPlanResponse {
@@ -893,7 +1007,100 @@ export interface MutatePlanItemRequest {
 
 export interface MutatePlanItemResponse {
   version?: PlanVersion | undefined;
-  item_json?: string | undefined;
+  item_json?:
+    | string
+    | undefined;
+  /** Packing UPDATE only: a completed item went back to TODO because of this change. */
+  reopened?: boolean | undefined;
+}
+
+export interface CreatePackingItemsRequest {
+  operation_id?: string | undefined;
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  expected_plan_version?:
+    | number
+    | undefined;
+  /** JSON array of 1-50 packing items, same fields as MutatePlanItem CREATE. */
+  items_json?: string | undefined;
+}
+
+export interface CreatePackingItemsResponse {
+  version?:
+    | PlanVersion
+    | undefined;
+  /** Created items in request order. */
+  items_json?: string | undefined;
+}
+
+/** Private to the calling member; never part of the Plan or of its version. */
+export interface DestinationDraft {
+  names?:
+    | string[]
+    | undefined;
+  /** 0 when nothing was ever saved. */
+  version?: number | undefined;
+  updated_at?: Timestamp | undefined;
+}
+
+export interface GetDestinationDraftRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+}
+
+export interface GetDestinationDraftResponse {
+  draft?: DestinationDraft | undefined;
+}
+
+export interface SaveDestinationDraftRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  expected_version?:
+    | number
+    | undefined;
+  /** The full list; empty clears the draft. */
+  names?: string[] | undefined;
+}
+
+export interface SaveDestinationDraftResponse {
+  draft?: DestinationDraft | undefined;
+}
+
+export interface GetTripRecapRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+}
+
+/** Counts of what the group recorded. An absent field means no data, which is not zero. */
+export interface GetTripRecapResponse {
+  trip_id?:
+    | string
+    | undefined;
+  /** NOT_STARTED, IN_PROGRESS or ENDED. */
+  phase?: string | undefined;
+  activities_planned?: number | undefined;
+  activities_confirmed?: number | undefined;
+  places_planned?: number | undefined;
+  places_confirmed?: number | undefined;
+  places_without_activity?: number | undefined;
+  packing_planned?: number | undefined;
+  packing_confirmed?: number | undefined;
+  members_current?: number | undefined;
+  members_left?: number | undefined;
+}
+
+export interface GetTripStatsRequest {
+  actor_user_id?: string | undefined;
+}
+
+/** Every Trip the caller is an active member of, archived ones included. */
+export interface GetTripStatsResponse {
+  total?: number | undefined;
+  upcoming?: number | undefined;
+  ongoing?: number | undefined;
+  completed?: number | undefined;
+  archived?: number | undefined;
+  days_travelled?: number | undefined;
 }
 
 /** FR-DS01: Trip asks Travel for a proposal, keeps it 30 minutes, applies only chosen items. */
@@ -1137,6 +1344,13 @@ export interface TripServiceClient {
 
   removeMember(request: RemoveMemberRequest, metadata?: Metadata): Observable<RemoveMemberResponse>;
 
+  /** Read-only consequences of LeaveTrip (no member_id) or RemoveMember (member_id). */
+
+  previewMemberDeparture(
+    request: PreviewMemberDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<PreviewMemberDepartureResponse>;
+
   createInvitation(request: CreateInvitationRequest, metadata?: Metadata): Observable<CreateInvitationResponse>;
 
   listInvitations(request: ListInvitationsRequest, metadata?: Metadata): Observable<ListInvitationsResponse>;
@@ -1201,6 +1415,22 @@ export interface TripServiceClient {
   getPlanConflicts(request: GetPlanConflictsRequest, metadata?: Metadata): Observable<GetPlanConflictsResponse>;
 
   mutatePlanItem(request: MutatePlanItemRequest, metadata?: Metadata): Observable<MutatePlanItemResponse>;
+
+  createPackingItems(request: CreatePackingItemsRequest, metadata?: Metadata): Observable<CreatePackingItemsResponse>;
+
+  getDestinationDraft(
+    request: GetDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Observable<GetDestinationDraftResponse>;
+
+  saveDestinationDraft(
+    request: SaveDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Observable<SaveDestinationDraftResponse>;
+
+  getTripRecap(request: GetTripRecapRequest, metadata?: Metadata): Observable<GetTripRecapResponse>;
+
+  getTripStats(request: GetTripStatsRequest, metadata?: Metadata): Observable<GetTripStatsResponse>;
 
   previewRecommendation(
     request: PreviewRecommendationRequest,
@@ -1318,6 +1548,16 @@ export interface TripServiceController {
     request: RemoveMemberRequest,
     metadata?: Metadata,
   ): Promise<RemoveMemberResponse> | Observable<RemoveMemberResponse> | RemoveMemberResponse;
+
+  /** Read-only consequences of LeaveTrip (no member_id) or RemoveMember (member_id). */
+
+  previewMemberDeparture(
+    request: PreviewMemberDepartureRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<PreviewMemberDepartureResponse>
+    | Observable<PreviewMemberDepartureResponse>
+    | PreviewMemberDepartureResponse;
 
   createInvitation(
     request: CreateInvitationRequest,
@@ -1450,6 +1690,31 @@ export interface TripServiceController {
     metadata?: Metadata,
   ): Promise<MutatePlanItemResponse> | Observable<MutatePlanItemResponse> | MutatePlanItemResponse;
 
+  createPackingItems(
+    request: CreatePackingItemsRequest,
+    metadata?: Metadata,
+  ): Promise<CreatePackingItemsResponse> | Observable<CreatePackingItemsResponse> | CreatePackingItemsResponse;
+
+  getDestinationDraft(
+    request: GetDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Promise<GetDestinationDraftResponse> | Observable<GetDestinationDraftResponse> | GetDestinationDraftResponse;
+
+  saveDestinationDraft(
+    request: SaveDestinationDraftRequest,
+    metadata?: Metadata,
+  ): Promise<SaveDestinationDraftResponse> | Observable<SaveDestinationDraftResponse> | SaveDestinationDraftResponse;
+
+  getTripRecap(
+    request: GetTripRecapRequest,
+    metadata?: Metadata,
+  ): Promise<GetTripRecapResponse> | Observable<GetTripRecapResponse> | GetTripRecapResponse;
+
+  getTripStats(
+    request: GetTripStatsRequest,
+    metadata?: Metadata,
+  ): Promise<GetTripStatsResponse> | Observable<GetTripStatsResponse> | GetTripStatsResponse;
+
   previewRecommendation(
     request: PreviewRecommendationRequest,
     metadata?: Metadata,
@@ -1553,6 +1818,7 @@ export function TripServiceControllerMethods() {
       "listMembers",
       "leaveTrip",
       "removeMember",
+      "previewMemberDeparture",
       "createInvitation",
       "listInvitations",
       "previewInvitation",
@@ -1578,6 +1844,11 @@ export function TripServiceControllerMethods() {
       "getPlan",
       "getPlanConflicts",
       "mutatePlanItem",
+      "createPackingItems",
+      "getDestinationDraft",
+      "saveDestinationDraft",
+      "getTripRecap",
+      "getTripStats",
       "previewRecommendation",
       "applyRecommendation",
       "ignoreRecommendation",

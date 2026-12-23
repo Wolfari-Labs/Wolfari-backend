@@ -7,6 +7,7 @@ export type AutomationSourceType =
   | 'CONTRIBUTION_DUE'
   | 'CONTRIBUTION_REVIEW'
   | 'CONTRIBUTION_CONFIRMED'
+  | 'CONTRIBUTION_REISSUED'
   | 'HOLDER_HANDOVER'
   | 'CLOSURE';
 export interface AutomationCandidate {
@@ -79,6 +80,8 @@ const confirmedSql = `SELECT ${fundColumns},
   FROM funds f JOIN contributions c ON c.fund_id=f.id
   JOIN contribution_requests r ON r.id=c.request_id AND r.fund_id=f.id
   WHERE f.id=$1 AND c.id=$2`;
+/** The member who has to pay a contribution issued in place of a cancelled one. */
+const reissuedSql = `${contributionSql(false)} AND c.replaces_contribution_id IS NOT NULL`;
 const closureSql = `SELECT ${fundColumns},
   c.id AS source_id,c.status AS source_status,c.snapshot_finance_version AS source_version,
   NULL::text AS request_status,NULL::integer AS request_version,NULL::timestamptz AS due_at,
@@ -103,6 +106,7 @@ const queries: Record<AutomationSourceType, string> = {
   CONTRIBUTION_DUE: contributionSql(false),
   CONTRIBUTION_REVIEW: contributionSql(true),
   CONTRIBUTION_CONFIRMED: confirmedSql,
+  CONTRIBUTION_REISSUED: reissuedSql,
   HOLDER_HANDOVER: handoverSql,
   CLOSURE: closureSql,
 };

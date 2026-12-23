@@ -49,6 +49,16 @@ export function projectCapabilities(value: RpcMessage) {
     max_infants: count(value.max_infants),
     max_passengers: count(value.max_passengers),
     currencies: strings(value.currencies, ['VND']),
+    airports: list(value.airports).map((raw) => {
+      const item = responseRecord(raw);
+      return {
+        code: requiredString(item.code),
+        name: requiredString(item.name),
+        city: requiredString(item.city),
+        aliases: list(item.aliases).map(requiredString),
+        timezone: requiredString(item.timezone),
+      };
+    }),
   };
 }
 
@@ -119,6 +129,7 @@ export function priceWatchWrite(body: RpcMessage, patch: boolean): RpcMessage {
     'currency',
     'threshold_price',
     'departure_at',
+    'departure_timezone',
   ]);
   const result: RpcMessage = {};
   for (const key of ['provider', 'origin', 'destination', 'departure_date', 'currency'] as const) {
@@ -134,6 +145,11 @@ export function priceWatchWrite(body: RpcMessage, patch: boolean): RpcMessage {
     result.threshold_price = amount(body.threshold_price);
   if (!patch || Object.hasOwn(body, 'departure_at'))
     result.departure_at = parseTimestamp(body.departure_at);
+  if (Object.hasOwn(body, 'departure_timezone')) {
+    if (typeof body.departure_timezone !== 'string')
+      throw new RequestError('Invalid departure_timezone');
+    result.departure_timezone = body.departure_timezone;
+  }
   for (const key of ['return_date', 'cabin_class'] as const) {
     if (!Object.hasOwn(body, key)) continue;
     if (body[key] === null) {
@@ -150,6 +166,12 @@ export function priceWatchWrite(body: RpcMessage, patch: boolean): RpcMessage {
   return result;
 }
 
+const QUERY_REASONS = [
+  'PROVIDER_QUERY_UNSUPPORTED',
+  'DEPARTURE_DATE_MISMATCH',
+  'DEPARTURE_TIMEZONE_INVALID',
+];
+
 /**
  * Price-source failures the client can act on (change the query, or stop retrying) keep their
  * machine-readable reason; every other Automation error goes through the shared mapping.
@@ -157,14 +179,16 @@ export function priceWatchWrite(body: RpcMessage, patch: boolean): RpcMessage {
 export function priceSourceFailure(cause: unknown): {
   statusCode: 400 | 503;
   code: 'VALIDATION_FAILED' | 'SERVICE_UNAVAILABLE';
-  reason: 'PROVIDER_QUERY_UNSUPPORTED' | 'PRICE_PROVIDER_NOT_CONFIGURED';
+  reason: string;
 } | null {
   const domain = domainFailure(cause);
+  const reason = domain?.details?.reason;
   if (
     domain?.code === 'VALIDATION_FAILED' &&
-    domain.details?.reason === 'PROVIDER_QUERY_UNSUPPORTED'
+    typeof reason === 'string' &&
+    QUERY_REASONS.includes(reason)
   )
-    return { statusCode: 400, code: 'VALIDATION_FAILED', reason: 'PROVIDER_QUERY_UNSUPPORTED' };
+    return { statusCode: 400, code: 'VALIDATION_FAILED', reason };
   if (
     domain?.code === 'SERVICE_UNAVAILABLE' &&
     domain.details?.reason === 'PRICE_PROVIDER_NOT_CONFIGURED'
@@ -212,6 +236,7 @@ function projectQuery(value: unknown) {
     cabin_class: optionalString(item.cabin_class),
     currency: requiredString(item.currency),
     departure_at: timestampToIso(item.departure_at),
+    departure_timezone: optionalString(item.departure_timezone),
   };
 }
 

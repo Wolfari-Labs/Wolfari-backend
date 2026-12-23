@@ -1,5 +1,17 @@
 # Protobuf và event contract Wolfari
 
+## Tổng sau đợt nâng cấp — 23/12/2026
+
+Catalog có **174 RPC**, REST inventory có 227 mục. Yêu cầu Trip V027, Travel V013, Finance V010, Automation V012. Payload `ContributionUpdated` có thêm `replaces_contribution_id` tùy chọn, chỉ có trên sự kiện phát hành khoản góp thay thế; consumer cũ bỏ qua được. Finance nhận thêm source type `CONTRIBUTION_REISSUED` và phải chạy bản mới trước Automation. Lý do xung đột mới: `INSTRUCTION_STILL_VALID`.
+
+## Tìm địa điểm — 23/12/2026
+
+`GetPlace` (ApiGateway→Travel) đưa catalog lên 165 RPC. `SearchPlaces` thêm `cursor`, `exclude_ids` và các trường `search_area`, `suggestions`, `next_cursor`, `curation_release` của `ProviderMetadata`; `Place` thêm `entity_id`, `merged_count`, `curation_role`. Tất cả là trường tùy chọn. Xem [tìm và duyệt địa điểm](poi-search.md).
+
+## Finance sau bàn giao — 23/12/2026
+
+Thêm `ReissueContribution`, `PreviewMemberLifecycle` (Trip→Finance) và `PreviewMemberDeparture`. `GetAccessContextResponse` có thêm `owner_user_id=3`, `active_user_ids=4`, chỉ gửi cho Finance. Mọi field mới là bổ sung; `available_actions` là message riêng để phân biệt “chưa đánh giá” với “không có thao tác”. Finance yêu cầu V010.
+
 ## Đồng bộ main — 16/11/2026
 
 Catalog hợp nhất có **130 RPC**: giữ Places/selected locations của trial và nhận Finance handover, bank transfers, Dress Code từ main `fdf83d6`. Generated TypeScript phải sinh lại bằng `contracts:generate`; không sửa tay để che drift.

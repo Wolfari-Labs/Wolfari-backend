@@ -56,6 +56,24 @@ const service = (cached?: Record<string, unknown>, config: Record<string, string
   };
 };
 
+describe('operator switch', () => {
+  it('asks no router while routes are off, and says so', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const db = {
+      query: async (sql: string) => ({
+        rows: sql.includes('provider_configs') ? [{ enabled: false, config: {} }] : [],
+      }),
+    };
+    const svc = new RouteService(
+      db as unknown as DatabaseProvider,
+      new ConfigService({ OSRM_URL: 'http://127.0.0.1:5001' }),
+    );
+    expect((await svc.route(request)).meta?.warnings).toEqual(['PROVIDER_DISABLED']);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('route input', () => {
   it.each([
     { coordinates: [hanMarket] },

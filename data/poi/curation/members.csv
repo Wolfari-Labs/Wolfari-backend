@@ -1,0 +1,723 @@
+entity_id,wolfari_key,catalogue_name,relation,reason,evidence,decided_by
+ho-hoan-kiem,ov-1631459f-b0de-437d-bae3-5fad8b5293f7,Hồ Hoàn Kiếm,SAME,Cùng một hồ dưới hai tên Hoàn Kiếm và Hồ Gươm; ảnh của các mã đều là mặt hồ; các ghim nằm quanh hồ,canonical; photos_viewed,model-review:2026-12-23
+ho-hoan-kiem,ov-88968d4b-e6da-40d4-8294-c2f1b4d38242,Bờ Hồ Hoàn Kiếm,SAME,Cùng một hồ dưới hai tên Hoàn Kiếm và Hồ Gươm; ảnh của các mã đều là mặt hồ; các ghim nằm quanh hồ,distance_m=150; photos_viewed,model-review:2026-12-23
+ho-hoan-kiem,ov-b9ff5178-9871-49ef-9900-1e76d1afac1c,Hoan Kiem Lake,SAME,Cùng một hồ dưới hai tên Hoàn Kiếm và Hồ Gươm; ảnh của các mã đều là mặt hồ; các ghim nằm quanh hồ,distance_m=159; photos_viewed,model-review:2026-12-23
+ho-hoan-kiem,ov-5b6a2886-d84f-477f-a072-c06a16e12958,Hoan Kiem Lake,SAME,Cùng một hồ dưới hai tên Hoàn Kiếm và Hồ Gươm; ảnh của các mã đều là mặt hồ; các ghim nằm quanh hồ,distance_m=304; photos_viewed,model-review:2026-12-23
+ho-hoan-kiem,ov-7ef5beeb-281c-40b3-91fb-d38581ee98a7,Hồ Gươm - Hà Nội,SAME,Cùng một hồ dưới hai tên Hoàn Kiếm và Hồ Gươm; ảnh của các mã đều là mặt hồ; các ghim nằm quanh hồ,distance_m=52; photos_viewed,model-review:2026-12-23
+ho-hoan-kiem,ov-f0e9e478-901c-4a76-a07b-747e10b8d3f3,Hồ Gươm,SAME,Cùng một hồ dưới hai tên Hoàn Kiếm và Hồ Gươm; ảnh của các mã đều là mặt hồ; các ghim nằm quanh hồ,distance_m=579; photos_viewed,model-review:2026-12-23
+ho-hoan-kiem,ov-0b10ea90-8b91-446c-85f7-3dcc78555fff,Ho Hoan Kiem,SAME,Cùng một hồ dưới hai tên Hoàn Kiếm và Hồ Gươm; ảnh của các mã đều là mặt hồ; các ghim nằm quanh hồ,distance_m=1674; photos_viewed,model-review:2026-12-23
+ho-hoan-kiem,ov-f927bd65-5fef-4276-b809-870a9f1c9baf,Turtle Tower,COMPONENT,Tháp Rùa nằm trên đảo giữa hồ,distance_m=435,model-review:2026-12-23
+ho-hoan-kiem,ov-f9be39b1-1968-4c77-8e5b-0557f570096e,Đài phun nước Hồ Hoàn Kiếm,COMPONENT,Đài phun nước trong hồ theo đúng tên,distance_m=38,model-review:2026-12-23
+den-ngoc-son,ov-1b1a704c-c7bd-4e21-a1a4-b3bf9c41ce54,Ngoc Son Temple,SAME,"Hai ghim cách 11 m, cùng nêu đền Ngọc Sơn trên hồ Hoàn Kiếm",canonical,model-review:2026-12-23
+den-ngoc-son,ov-bd0c2268-7803-4b13-9fd2-48e2d46ec3bd,Đền Ngọc Sơn và khu vực hồ Hoàn Kiếm,SAME,"Hai ghim cách 11 m, cùng nêu đền Ngọc Sơn trên hồ Hoàn Kiếm",distance_m=11; same_phone,model-review:2026-12-23
+cau-the-huc,ov-157f85e9-dace-4d50-95f0-fc18c40d5fa8,Cầu Thê Húc,SAME,Tên Việt và tên Anh của một cây cầu dẫn vào đền Ngọc Sơn,canonical,model-review:2026-12-23
+cau-the-huc,ov-94157fb9-0859-40b5-ab01-131031a210cb,The Huc Bridge,SAME,Tên Việt và tên Anh của một cây cầu dẫn vào đền Ngọc Sơn,distance_m=70,model-review:2026-12-23
+pho-di-bo-ho-guom,ov-69640382-e012-410d-9d00-9ffc56106b9f,Phố đi bộ Hồ Gươm,SAME,Hồ Hoàn Kiếm chỉ có một không gian đi bộ; ba tên cùng gọi không gian này,canonical,model-review:2026-12-23
+pho-di-bo-ho-guom,ov-ed7808ae-7d73-4ee1-9c05-e75283087d57,Phố Đi Bộ - Hồ Hoàn Kiếm Hà Nội,SAME,Hồ Hoàn Kiếm chỉ có một không gian đi bộ; ba tên cùng gọi không gian này,distance_m=699,model-review:2026-12-23
+pho-di-bo-ho-guom,ov-ffb557a5-15f1-4b3c-8813-2668f2efed6f,Phố đi bộ Hồ Gươm - Hà Nội,SAME,Hồ Hoàn Kiếm chỉ có một không gian đi bộ; ba tên cùng gọi không gian này,distance_m=649,model-review:2026-12-23
+ho-tay,ov-79a912ed-315d-4287-82b0-3181e09797cf,West Lake,SAME,Trùng Wikidata Q1187394 và cùng bài Wikipedia ở hai mã đầu; các ghim còn lại mang đúng tên hồ và ảnh là mặt Hồ Tây,canonical; photos_viewed,model-review:2026-12-23
+ho-tay,ov-60c00995-925b-43fc-9674-ba576d1a48e4,Hồ Tây,SAME,Trùng Wikidata Q1187394 và cùng bài Wikipedia ở hai mã đầu; các ghim còn lại mang đúng tên hồ và ảnh là mặt Hồ Tây,distance_m=253; wikidata=Q1187394; photos_viewed,model-review:2026-12-23
+ho-tay,ov-64015746-9995-4c9a-986e-4485b95960da,West Lake (Hanoi),SAME,Trùng Wikidata Q1187394 và cùng bài Wikipedia ở hai mã đầu; các ghim còn lại mang đúng tên hồ và ảnh là mặt Hồ Tây,distance_m=405; photos_viewed,model-review:2026-12-23
+ho-tay,ov-49a5fc3a-48b7-46cc-b94c-e6bb0b5eae85,Hồ Tây,SAME,Trùng Wikidata Q1187394 và cùng bài Wikipedia ở hai mã đầu; các ghim còn lại mang đúng tên hồ và ảnh là mặt Hồ Tây,distance_m=1723; photos_viewed,model-review:2026-12-23
+ho-tay,ov-2e1c946f-7408-4f24-9792-c25ea22bf4f4,Tay Ho Lake,SAME,Trùng Wikidata Q1187394 và cùng bài Wikipedia ở hai mã đầu; các ghim còn lại mang đúng tên hồ và ảnh là mặt Hồ Tây,distance_m=1751; photos_viewed,model-review:2026-12-23
+ho-tay,ov-c153474a-dec6-45a6-ab04-ec3dbc9e62f3,Hồ Tây Hà Nội,SAME,Trùng Wikidata Q1187394 và cùng bài Wikipedia ở hai mã đầu; các ghim còn lại mang đúng tên hồ và ảnh là mặt Hồ Tây,distance_m=937,model-review:2026-12-23
+bao-tang-my-thuat-viet-nam,ov-ff3fac60-8e8c-4eeb-b378-f911b5215007,Bảo tàng Mỹ thuật Việt Nam,SAME,"Trùng Wikidata Q3654706, cùng số 66 Nguyễn Thái Học",canonical,model-review:2026-12-23
+bao-tang-my-thuat-viet-nam,ov-e04cd5c6-9110-45e7-9e96-2e0f9fe01360,Vietnam National Fine Arts Museum,SAME,"Trùng Wikidata Q3654706, cùng số 66 Nguyễn Thái Học",distance_m=53; wikidata=Q3654706,model-review:2026-12-23
+cau-sai-gon,ov-3ef10c83-6f9a-4524-8838-665055141b03,Cầu Sài Gòn,SAME,"Trùng Wikidata Q2290616, hai ghim cách 26 m trên cầu",canonical,model-review:2026-12-23
+cau-sai-gon,ov-2dcc1ef7-483a-4be2-b2e3-a3a2183f4fa3,Saigon Bridge,SAME,"Trùng Wikidata Q2290616, hai ghim cách 26 m trên cầu",distance_m=26; wikidata=Q2290616,model-review:2026-12-23
+hoi-quan-tue-thanh,ov-79851f2c-002d-4e91-9c12-b6f7b7df0b31,Chùa Bà Thiên Hậu,SAME,Hai mã đầu trùng Wikidata Q1063916 và ảnh cùng một mặt tiền; mã Thien Hau Temple cùng số 710 Nguyễn Trãi,canonical; photos_viewed,model-review:2026-12-23
+hoi-quan-tue-thanh,ov-62676339-6808-4357-8cbf-84be9752a48b,Hoi Quan Tuệ Thành,SAME,Hai mã đầu trùng Wikidata Q1063916 và ảnh cùng một mặt tiền; mã Thien Hau Temple cùng số 710 Nguyễn Trãi,distance_m=122; wikidata=Q1063916; photos_viewed,model-review:2026-12-23
+hoi-quan-tue-thanh,ov-1ad12a05-f7cf-41ed-9341-565e45cea5cd,Thien Hau Temple,SAME,Hai mã đầu trùng Wikidata Q1063916 và ảnh cùng một mặt tiền; mã Thien Hau Temple cùng số 710 Nguyễn Trãi,distance_m=39; photos_viewed,model-review:2026-12-23
+cong-vien-gia-dinh,ov-f42527af-120d-4e7f-a553-fed547b5c0de,Gia Dinh Park,SAME,Trùng Wikidata Q10752047; công viên trải dọc Hoàng Minh Giám nên hai ghim cách 175 m,canonical; photos_viewed,model-review:2026-12-23
+cong-vien-gia-dinh,ov-8047902b-d4cd-4c78-8079-62d86ef1fc67,Công Viên Gia Định,SAME,Trùng Wikidata Q10752047; công viên trải dọc Hoàng Minh Giám nên hai ghim cách 175 m,distance_m=175; wikidata=Q10752047; photos_viewed,model-review:2026-12-23
+chua-thien-mu,ov-1e8a103c-d8a7-403a-8133-d5952fd83d5a,Chùa Thiên Mụ (Thien Mu Pagoda),SAME,"Năm ghim trong 150 m bên sông Hương; ảnh lần lượt là tháp Phước Duyên, cổng, chính điện và sân của cùng ngôi chùa",canonical; photos_viewed,model-review:2026-12-23
+chua-thien-mu,ov-bec0399f-0c6d-4d96-b080-afd2be0bb511,Chùa Thiên Mụ - TP Huế,SAME,"Năm ghim trong 150 m bên sông Hương; ảnh lần lượt là tháp Phước Duyên, cổng, chính điện và sân của cùng ngôi chùa",distance_m=57; photos_viewed,model-review:2026-12-23
+chua-thien-mu,ov-69a53088-d0a9-4a8e-91d0-453a309e2655,Chùa Thiên Mụ,SAME,"Năm ghim trong 150 m bên sông Hương; ảnh lần lượt là tháp Phước Duyên, cổng, chính điện và sân của cùng ngôi chùa",distance_m=93; photos_viewed,model-review:2026-12-23
+chua-thien-mu,ov-d0cb33d5-ce89-47ee-a95f-75b24b16cb51,Thien Mu Pagoda,SAME,"Năm ghim trong 150 m bên sông Hương; ảnh lần lượt là tháp Phước Duyên, cổng, chính điện và sân của cùng ngôi chùa",distance_m=94; photos_viewed,model-review:2026-12-23
+chua-thien-mu,ov-940f17ee-b2bf-4cf8-a31f-c5132c45a4cf,Chùa Thiên Mụ - Huế,SAME,"Năm ghim trong 150 m bên sông Hương; ảnh lần lượt là tháp Phước Duyên, cổng, chính điện và sân của cùng ngôi chùa",distance_m=141; same_website; photos_viewed,model-review:2026-12-23
+pho-co-hoi-an,dn-pho-co-hoi-an,Phố cổ Hội An,SAME,"Các mã đều gọi tên cả khu phố cổ, không phải cổng hay bãi xe; ghim nằm rải trong và sát vùng lõi, ảnh là phố và bờ sông Hoài. Dùng ghim của mã tuyển chọn tay, không lấy trung bình tọa độ",canonical; photos_viewed,model-review:2026-12-23
+pho-co-hoi-an,ov-c6c0af2c-f66d-4ded-b18c-80afea48c663,Phố Cổ Hội An,SAME,"Các mã đều gọi tên cả khu phố cổ, không phải cổng hay bãi xe; ghim nằm rải trong và sát vùng lõi, ảnh là phố và bờ sông Hoài. Dùng ghim của mã tuyển chọn tay, không lấy trung bình tọa độ",distance_m=426; same_name; photos_viewed,model-review:2026-12-23
+pho-co-hoi-an,ov-f03315c5-4f50-45c8-9591-f94ea29e73eb,"Phố Cổ Hội An, Đà Nẵng",SAME,"Các mã đều gọi tên cả khu phố cổ, không phải cổng hay bãi xe; ghim nằm rải trong và sát vùng lõi, ảnh là phố và bờ sông Hoài. Dùng ghim của mã tuyển chọn tay, không lấy trung bình tọa độ",distance_m=546; photos_viewed,model-review:2026-12-23
+pho-co-hoi-an,ov-9f4c30c3-438d-434e-854e-d28776c9174d,Phố Cổ Hội An,SAME,"Các mã đều gọi tên cả khu phố cổ, không phải cổng hay bãi xe; ghim nằm rải trong và sát vùng lõi, ảnh là phố và bờ sông Hoài. Dùng ghim của mã tuyển chọn tay, không lấy trung bình tọa độ",distance_m=838; same_name; photos_viewed,model-review:2026-12-23
+cho-noi-cai-rang,ov-76458cfd-0b20-4163-bfca-8c9806c5c499,Chợ nổi Cái Răng,SAME,"Các ghim nằm dọc đoạn sông họp chợ, ảnh đều là ghe hàng trên sông; không mã nào mang tên bến hay điểm đón nên không gắn ACCESS_POINT",canonical; photos_viewed,model-review:2026-12-23
+cho-noi-cai-rang,ov-e36f8031-588a-4079-805b-6e3efcd94271,Cai Rang Floating Market,SAME,"Các ghim nằm dọc đoạn sông họp chợ, ảnh đều là ghe hàng trên sông; không mã nào mang tên bến hay điểm đón nên không gắn ACCESS_POINT",distance_m=56; photos_viewed,model-review:2026-12-23
+cho-noi-cai-rang,ov-8aa59284-b3cc-4b3d-bd94-30eabb3240e3,Chợ nổi Cái Răng Cần Thơ,SAME,"Các ghim nằm dọc đoạn sông họp chợ, ảnh đều là ghe hàng trên sông; không mã nào mang tên bến hay điểm đón nên không gắn ACCESS_POINT",distance_m=209; photos_viewed,model-review:2026-12-23
+cho-noi-cai-rang,ov-a64e78e3-5202-440f-b294-9ba3887d7f69,Chợ nổi Cái Răng Cần Thơ,SAME,"Các ghim nằm dọc đoạn sông họp chợ, ảnh đều là ghe hàng trên sông; không mã nào mang tên bến hay điểm đón nên không gắn ACCESS_POINT",distance_m=1098; photos_viewed,model-review:2026-12-23
+ben-ham-tu-quy-nhon,ov-0795f23a-8ffb-467f-b391-d19824e39238,Bến Hàm Tử Quy Nhơn,SAME,"Trùng tên và phường, hai ghim cách 88 m trên cùng đoạn bến",canonical,model-review:2026-12-23
+ben-ham-tu-quy-nhon,ov-d5f73405-bf73-4266-a394-fb2ada72f742,Bến Hàm Tử Quy Nhơn,SAME,"Trùng tên và phường, hai ghim cách 88 m trên cùng đoạn bến",distance_m=88; same_name,model-review:2026-12-23
+cau-ngoi-thanh-toan,ov-34b4d7a8-1a64-4680-85aa-58b059720fa7,Cầu ngói Thanh Toàn,SAME,"Ảnh hai mã đều là cây cầu ngói, địa chỉ cùng khu chợ cầu ngói",canonical; photos_viewed,model-review:2026-12-23
+cau-ngoi-thanh-toan,ov-0edaf581-74ef-4d0c-89ab-5513d50a7b3c,Cầu Ngoi Thanh Toan Historical Site,SAME,"Ảnh hai mã đều là cây cầu ngói, địa chỉ cùng khu chợ cầu ngói",distance_m=64; photos_viewed,model-review:2026-12-23
+bao-tang-ho-chi-minh-ha-noi,ov-138e4348-106a-43c1-ab29-0ffc9f131322,Bảo tàng Hồ Chí Minh.vn,SAME,"Cùng website baotanghochiminh.vn, ảnh cùng một tòa nhà",canonical; photos_viewed,model-review:2026-12-23
+bao-tang-ho-chi-minh-ha-noi,ov-7bc05df2-ba7e-4e9c-b46c-a808b0ac230f,Bảo Tàng Hồ Chí Minh (Ho Chi Minh Museum),SAME,"Cùng website baotanghochiminh.vn, ảnh cùng một tòa nhà",distance_m=34; same_phone; same_website; photos_viewed,model-review:2026-12-23
+nha-tho-nui-nha-trang,ov-85bd6425-b93b-4328-b694-7378f96f5006,Nhà thờ đá Nha Trang,SAME,"Ảnh cùng một nhà thờ đá trên đồi, hai ghim cách 17 m; nhà thờ Đá và nhà thờ Núi là hai tên của nhà thờ này",canonical; photos_viewed,model-review:2026-12-23
+nha-tho-nui-nha-trang,ov-1f9af551-e29b-4597-9d25-55018e890cdc,Nhà Thờ Núi Nha Trang,SAME,"Ảnh cùng một nhà thờ đá trên đồi, hai ghim cách 17 m; nhà thờ Đá và nhà thờ Núi là hai tên của nhà thờ này",distance_m=17; photos_viewed,model-review:2026-12-23
+van-mieu-quoc-tu-giam,ov-2b16a853-d87c-4acf-8913-d818f1f2d35c,Văn Miếu Quốc Tử Giám,SAME,"Cùng một khu di tích; ảnh là cổng, đường trục và Khuê Văn Các",canonical; photos_viewed,model-review:2026-12-23
+van-mieu-quoc-tu-giam,ov-9bce8218-9821-41de-8bf8-f38052cc6406,Di tích Văn Miếu-Quốc Tử Giám,SAME,"Cùng một khu di tích; ảnh là cổng, đường trục và Khuê Văn Các",distance_m=127; photos_viewed,model-review:2026-12-23
+van-mieu-quoc-tu-giam,ov-7bcc72a9-c79f-4ac8-b15e-d7df426f6ee7,Văn miếu quốc tử giám,SAME,"Cùng một khu di tích; ảnh là cổng, đường trục và Khuê Văn Các",distance_m=370; same_name; photos_viewed,model-review:2026-12-23
+van-mieu-quoc-tu-giam,ov-97f938c8-8f77-4c31-92b5-18805381c188,Khue Van Cac,COMPONENT,Khuê Văn Các là công trình bên trong Văn Miếu,distance_m=120,model-review:2026-12-23
+khu-den-thap-my-son,dn-my-son,Khu đền tháp Mỹ Sơn,SAME,"Mọi mã đều gọi tên khu đền tháp Mỹ Sơn ở Duy Phú, ghim trong 800 m của cùng thung lũng",canonical,model-review:2026-12-23
+khu-den-thap-my-son,ov-38a22431-afdd-48b1-afc7-311b4c73edad,My Son Sanctuary - Thánh địa Mỹ Sơn,SAME,"Mọi mã đều gọi tên khu đền tháp Mỹ Sơn ở Duy Phú, ghim trong 800 m của cùng thung lũng",distance_m=533,model-review:2026-12-23
+khu-den-thap-my-son,ov-9c4072d9-6c8a-4d5f-9042-0de026565875,Thánh Địa Mỹ Sơn Thanh Dia My Son,SAME,"Mọi mã đều gọi tên khu đền tháp Mỹ Sơn ở Duy Phú, ghim trong 800 m của cùng thung lũng",distance_m=537,model-review:2026-12-23
+khu-den-thap-my-son,ov-4fab639b-f378-47e5-946b-1b763f43daee,Mỹ Sơn,SAME,"Mọi mã đều gọi tên khu đền tháp Mỹ Sơn ở Duy Phú, ghim trong 800 m của cùng thung lũng",distance_m=739,model-review:2026-12-23
+khu-den-thap-my-son,ov-659c1762-1d8f-49a0-8583-8504aa60c095,Site Archeologique de My Son,SAME,"Mọi mã đều gọi tên khu đền tháp Mỹ Sơn ở Duy Phú, ghim trong 800 m của cùng thung lũng",distance_m=113; same_website,model-review:2026-12-23
+khu-den-thap-my-son,ov-7d783a2f-01c4-478a-9894-6574343ef708,My Son Ancient Cham City,SAME,"Mọi mã đều gọi tên khu đền tháp Mỹ Sơn ở Duy Phú, ghim trong 800 m của cùng thung lũng",distance_m=88,model-review:2026-12-23
+khu-den-thap-my-son,ov-7dd5b534-d094-4014-8c37-76b1598b3320,Mỹ Sơn,SAME,"Mọi mã đều gọi tên khu đền tháp Mỹ Sơn ở Duy Phú, ghim trong 800 m của cùng thung lũng",distance_m=289,model-review:2026-12-23
+khu-den-thap-my-son,ov-d7ea1cde-c050-4a1d-80a9-faa11cad39a8,Thánh địa Mỹ Sơn,SAME,"Mọi mã đều gọi tên khu đền tháp Mỹ Sơn ở Duy Phú, ghim trong 800 m của cùng thung lũng",distance_m=213,model-review:2026-12-23
+chua-dau,ov-3a44a9a9-0b8e-42bc-b707-45d3391769fe,Chùa Dâu - Thuận Thành - Bắc Ninh,SAME,"Các ghim trong 100 m cùng tên, cùng xã Thanh Khương",canonical,model-review:2026-12-23
+chua-dau,ov-beb5daa0-bff9-47d4-82f9-56dc352a886f,Chùa Dâu - xã Thanh Khương - huyện Thuận Thành - Bắc Ninh,SAME,"Các ghim trong 100 m cùng tên, cùng xã Thanh Khương",distance_m=31,model-review:2026-12-23
+chua-dau,ov-497bfb55-3f25-4fc0-b316-070a68427c18,Chùa Dâu,SAME,"Các ghim trong 100 m cùng tên, cùng xã Thanh Khương",distance_m=83,model-review:2026-12-23
+chua-dau,ov-45f8bf1e-10f6-48e2-b193-5dd3852a449e,Di Tích Lịch Sử Văn Hóa Chùa Dâu,SAME,"Các ghim trong 100 m cùng tên, cùng xã Thanh Khương",distance_m=72,model-review:2026-12-23
+hung-to-mieu,ov-47c43984-1fc4-48d4-8739-1054902f3476,Hung To Mieu,SAME,"Ảnh cùng một ngôi miếu trong Hoàng thành, hai ghim cách 40 m",canonical; photos_viewed,model-review:2026-12-23
+hung-to-mieu,ov-c2de5458-a11c-417c-8611-34b78cc31070,Hưng Miếu Hung Mieu,SAME,"Ảnh cùng một ngôi miếu trong Hoàng thành, hai ghim cách 40 m",distance_m=40; photos_viewed,model-review:2026-12-23
+ben-nha-rong,ov-75ef6b8d-d96b-46bc-890d-07add134ff78,Ho Chi Minh Museum,SAME,"Cùng số 1 Nguyễn Tất Thành, ảnh cùng tòa nhà",canonical; photos_viewed,model-review:2026-12-23
+ben-nha-rong,ov-62a72f53-ccc5-4fc3-abfd-1bac403d250c,Dragon Wharf - Ho Chi Minh Museum,SAME,"Cùng số 1 Nguyễn Tất Thành, ảnh cùng tòa nhà",distance_m=44; photos_viewed,model-review:2026-12-23
+bai-sau-vung-tau,ov-7530d437-a8bf-4bf5-90b0-0714fe9f57ee,Bãi Biển Thuỳ Vân - Vũng Tàu,SAME,"Bãi Sau và bãi Thùy Vân là một bãi biển; ghim nằm dọc đường Thùy Vân, ảnh cùng bãi cát. Bãi dài nên các ghim cách nhau tới gần 1 km",canonical; photos_viewed,model-review:2026-12-23
+bai-sau-vung-tau,ov-ab54de4f-af5e-4035-a70d-f1c51938f8ea,"Bãi Biển Thuỳ Vân, Vũng Tàu",SAME,"Bãi Sau và bãi Thùy Vân là một bãi biển; ghim nằm dọc đường Thùy Vân, ảnh cùng bãi cát. Bãi dài nên các ghim cách nhau tới gần 1 km",distance_m=765; same_name; photos_viewed,model-review:2026-12-23
+bai-sau-vung-tau,ov-f1cfdf67-fdb9-4cdd-b09c-8e4b8e9df7ff,"Bãi Biển Thuỳ Vân, Vũng Tàu",SAME,"Bãi Sau và bãi Thùy Vân là một bãi biển; ghim nằm dọc đường Thùy Vân, ảnh cùng bãi cát. Bãi dài nên các ghim cách nhau tới gần 1 km",distance_m=860; same_name; photos_viewed,model-review:2026-12-23
+bai-sau-vung-tau,ov-ebeb682b-e923-461d-b281-0543af144f25,Bãi Biển Vũng Tàu,SAME,"Bãi Sau và bãi Thùy Vân là một bãi biển; ghim nằm dọc đường Thùy Vân, ảnh cùng bãi cát. Bãi dài nên các ghim cách nhau tới gần 1 km",distance_m=119; photos_viewed,model-review:2026-12-23
+bai-sau-vung-tau,ov-cceae394-0e2f-4c92-9375-eaf2e62f8892,Bãi Sau - Thành phố Biển Vũng Tàu,SAME,"Bãi Sau và bãi Thùy Vân là một bãi biển; ghim nằm dọc đường Thùy Vân, ảnh cùng bãi cát. Bãi dài nên các ghim cách nhau tới gần 1 km",distance_m=26,model-review:2026-12-23
+tuong-bac-ho-nguyen-hue,ov-b013e23c-b583-4e94-a5ae-1f55f984d71e,Statue of President Ho Chi Minh,SAME,Ảnh cùng một bức tượng trước trụ sở Ủy ban nhân dân Thành phố,canonical; photos_viewed,model-review:2026-12-23
+tuong-bac-ho-nguyen-hue,ov-7ca83cde-4012-4715-9fb7-74f10839b5ff,Ho Chi Minh Statue,SAME,Ảnh cùng một bức tượng trước trụ sở Ủy ban nhân dân Thành phố,distance_m=29; photos_viewed,model-review:2026-12-23
+landmark-81,ov-e88a54fb-a27d-4e43-8b7e-620164405ae5,Landmark 81 - Vinhomes Central Park,SAME,"Hai mã cùng nêu Landmark 81 ở Vinhomes Central Park, ghim cách 75 m",canonical; photos_viewed,model-review:2026-12-23
+landmark-81,ov-a22310d8-86c1-4050-9308-b7e0c2c93fea,Vinhome central park - Landmark 81,SAME,"Hai mã cùng nêu Landmark 81 ở Vinhomes Central Park, ghim cách 75 m",distance_m=75; photos_viewed,model-review:2026-12-23
+quan-the-di-tich-co-do-hue,ov-f8102683-c47c-4bac-8964-36ee41eef41e,Quần thể di tích Cố đô Huế,SAME,"Trùng tên, cách 71 m, ảnh đều trong Kinh thành",canonical; photos_viewed,model-review:2026-12-23
+quan-the-di-tich-co-do-hue,ov-ff37ced7-1e28-4f28-bdb5-de70ba6dfd0c,Quần thể di tích Cố đô Huế,SAME,"Trùng tên, cách 71 m, ảnh đều trong Kinh thành",distance_m=71; same_name; photos_viewed,model-review:2026-12-23
+giao-xu-phuong-nghia,ov-f25fc14c-4db2-4851-8e3e-a57dcbdfd630,Nhà Thờ Giáo Xứ Phương Nghĩa,SAME,"Cùng số 36 Lý Tự Trọng, Kon Tum",canonical,model-review:2026-12-23
+giao-xu-phuong-nghia,ov-43f13e50-b44b-4512-9693-29d7f7ceee54,Giáo Xứ Phương Nghĩa,SAME,"Cùng số 36 Lý Tự Trọng, Kon Tum",distance_m=87,model-review:2026-12-23
+chung-cu-tp-giao-luu,ov-68af75e8-3222-4149-bd73-8edd039cee12,Chung Cư TP Giao Lưu,SAME,"Trùng số nhà, website và điện thoại",canonical,model-review:2026-12-23
+chung-cu-tp-giao-luu,ov-39001f71-0316-4738-a695-dfe4240ee2fd,Chung Cư TP Giao Lưu,SAME,"Trùng số nhà, website và điện thoại",distance_m=49; same_phone; same_website; same_address; same_name,model-review:2026-12-23
+quan-am-tinh-vien-vung-tau,ov-7af3a0bd-eb7f-4f2f-a269-756d6d5c3395,Quan Âm Tịnh Viện,SAME,"Cùng tên có và không dấu, cùng đường Trần Phú; không mã nào nêu số nhà khác nhau",canonical,model-review:2026-12-23
+quan-am-tinh-vien-vung-tau,ov-6e1432ad-59ac-4e37-936c-2f90c648914d,Quan Am Tinh Vien,SAME,"Cùng tên có và không dấu, cùng đường Trần Phú; không mã nào nêu số nhà khác nhau",distance_m=114,model-review:2026-12-23
+den-tho-quang-trung-vinh,ov-a3b72bce-f5a9-4363-933a-f024250a9dee,Đền thờ hoàng đế Quang Trung,SAME,Cùng tên đảo trật tự từ; trên núi Dũng Quyết chỉ có một đền thờ Quang Trung,canonical,model-review:2026-12-23
+den-tho-quang-trung-vinh,ov-6612cfb4-d94d-423a-a08c-c074675ba99f,Đền thờ Quang Trung Hoàng Đế,SAME,Cùng tên đảo trật tự từ; trên núi Dũng Quyết chỉ có một đền thờ Quang Trung,distance_m=146,model-review:2026-12-23
+giao-xu-tan-quy-sa-dec,ov-e20db7ec-b8fa-4568-a413-99b91fea0b8a,Nhà thờ Giáo xứ Tân Qui,SAME,"Cùng tên (Quy/Qui), cùng đường Lê Lợi, cách 5 m",canonical,model-review:2026-12-23
+giao-xu-tan-quy-sa-dec,ov-01f7e4a4-76f7-4a94-9905-b61cc058efeb,Nhà Thờ Giáo Xứ Tân Quy,SAME,"Cùng tên (Quy/Qui), cùng đường Lê Lợi, cách 5 m",distance_m=5,model-review:2026-12-23
+chua-sung-quang,ov-92d1db4b-fb72-42ac-a914-fdb792b4af09,Chùa Sùng Quang,SAME,"Cùng tên, cùng đường Cổ Nhuế, cách 50 m",canonical,model-review:2026-12-23
+chua-sung-quang,ov-c61af1f1-9aa8-4165-a13e-589d32834834,Chùa Sùng Quang,SAME,"Cùng tên, cùng đường Cổ Nhuế, cách 50 m",distance_m=50; same_address; same_name,model-review:2026-12-23
+hoi-quan-xay-dung,ov-8a11fc30-af1e-4ad1-8feb-7bac45ac71ba,Hoi Quan Kien Truc & Xay Dung,SAME,Cùng số 10 Nhơn Hòa 2,canonical,model-review:2026-12-23
+hoi-quan-xay-dung,ov-fef0294a-a9c0-41d4-9048-f1144680e212,HỘI QuÁN XÂY DỰNg,SAME,Cùng số 10 Nhơn Hòa 2,distance_m=0,model-review:2026-12-23
+minh-linh-group,ov-3173236c-bb49-41c6-9853-2bd18ffd8ca5,Minh Linh Group,SAME,"Trùng địa chỉ, website và điện thoại",canonical,model-review:2026-12-23
+minh-linh-group,ov-ff63f39a-80fb-4ab6-9714-03ef41473c64,Minh Linh Group,SAME,"Trùng địa chỉ, website và điện thoại",distance_m=122; same_phone; same_website; same_address; same_name,model-review:2026-12-23
+chua-nhan-my,ov-5bf8956c-648c-408a-b209-3f4dc68eb4bb,Chua Nhan My,SAME,"Cùng tên có và không dấu, cùng xóm Nhân Mỹ, cách 72 m",canonical,model-review:2026-12-23
+chua-nhan-my,ov-10d2db3d-0311-4d20-91ed-8fb3c324e566,Chùa Nhân Mỹ,SAME,"Cùng tên có và không dấu, cùng xóm Nhân Mỹ, cách 72 m",distance_m=72,model-review:2026-12-23
+cong-vien-nguyen-thai-binh-long-an,ov-99f18134-5feb-4765-8712-ccd7879a6bb1,"Cong Vien Nguyen Thai Binh, Long An",SAME,Trùng tên và điện thoại,canonical,model-review:2026-12-23
+cong-vien-nguyen-thai-binh-long-an,ov-033448b6-b49e-40ad-b3e1-47d3da0d596b,"Cong Vien Nguyen Thai Binh, Long An",SAME,Trùng tên và điện thoại,distance_m=82; same_phone; same_name,model-review:2026-12-23
+chua-vien-giac-hue,ov-ccfc5928-55e0-4144-956d-6dd2ee955f85,Chùa Viên Giác - Lịch Đợi- Huế,SAME,Trùng nguyên văn tên gồm cả khu Lịch Đợi,canonical,model-review:2026-12-23
+chua-vien-giac-hue,ov-4b3b6f56-6f93-4c81-9f2f-8ff7d42dc698,Chùa Viên Giác - Lịch Đợi- Huế,SAME,Trùng nguyên văn tên gồm cả khu Lịch Đợi,distance_m=144; same_name,model-review:2026-12-23
+nha-tho-trung-cu,ov-163a8b92-f3ea-41b0-8388-b2165a0de02c,Nhà thờ Trung Cự,SAME,"Nhà thờ của một giáo họ Trung Cự, xã Thạch Kim",canonical,model-review:2026-12-23
+nha-tho-trung-cu,ov-f3cade33-b4f7-4417-944d-0fb387fdb57a,NhÀ ThỜ GiÁO HỌ Trung CỰ,SAME,"Nhà thờ của một giáo họ Trung Cự, xã Thạch Kim",distance_m=114,model-review:2026-12-23
+nha-tho-inhaxio-binh-tho,ov-39f232a0-a815-4fa5-b4d3-4386429651d8,Nhà thờ Inhaxio - Giáo xứ Bình Thọ,SAME,Trùng địa chỉ 356/20 Võ Văn Ngân và trang Facebook,canonical,model-review:2026-12-23
+nha-tho-inhaxio-binh-tho,ov-70a198a5-0e6f-40c9-8384-03475003bc29,Nhà thờ Inhaxio - Giáo xứ Bình Thọ,SAME,Trùng địa chỉ 356/20 Võ Văn Ngân và trang Facebook,distance_m=64; same_website; same_address; same_name,model-review:2026-12-23
+nha-van-hoa-lao-dong-dong-thap,ov-792c2fe5-29d1-4b94-94d6-a9baaaa5dcbb,Nhà Văn Hóa Lao Động Đồng Tháp,SAME,"Cùng tên cơ quan, cùng đường Ngô Thì Nhậm, Cao Lãnh",canonical,model-review:2026-12-23
+nha-van-hoa-lao-dong-dong-thap,ov-073ebe1d-0e3a-4aa3-9d3f-6bfa0c1ae0cd,Nhà Văn Hóa Lao Động Nha Van Hoa Lao Dong,SAME,"Cùng tên cơ quan, cùng đường Ngô Thì Nhậm, Cao Lãnh",distance_m=76,model-review:2026-12-23
+hoang-anh-gold-house,ov-adcbc64b-0ed2-480d-a05d-40472cfb4f7d,Hoàng Anh Gold House,SAME,"Cùng tên dự án, cùng đường Lê Văn Lương; không có tên tòa khác nhau",canonical,model-review:2026-12-23
+hoang-anh-gold-house,ov-ac8db3ac-cdbd-481b-b784-56e2fd06039d,Chung cư Hoàng Anh Gold House,SAME,"Cùng tên dự án, cùng đường Lê Văn Lương; không có tên tòa khác nhau",distance_m=81,model-review:2026-12-23
+cau-tran-hoang-na,ov-e9da0b2b-7ee2-4005-856f-67398f468653,Cầu Trần Hoàng Na,SAME,"Cùng tên cầu, cách 50 m",canonical,model-review:2026-12-23
+cau-tran-hoang-na,ov-57cebf89-066e-4627-b0d1-7474d97423fe,Cầu Trần Hoàng Na - Cần Thơ,SAME,"Cùng tên cầu, cách 50 m",distance_m=50,model-review:2026-12-23
+pho-di-bo-son-tay,ov-07adf466-ac00-4a17-be7f-13d3e9f978af,Phố đi bộ Thành cổ Sơn Tây,SAME,"Cùng tên phố đi bộ, cùng đường Phan Chu Trinh",canonical,model-review:2026-12-23
+pho-di-bo-son-tay,ov-c977faf0-e820-4a85-a5f0-6ddf9a540633,Phố Đi Bộ Sơn Tây.,SAME,"Cùng tên phố đi bộ, cùng đường Phan Chu Trinh",distance_m=24,model-review:2026-12-23
+thien-vien-truc-lam-da-lat,ov-29057b96-3a8f-453e-b06f-81ba055a0c0a,Thien Vien Truc Lam,SAME,"Các tên cùng gọi thiền viện Trúc Lâm bên hồ Tuyền Lâm, cách nhau dưới 35 m",canonical,model-review:2026-12-23
+thien-vien-truc-lam-da-lat,ov-204707ef-ed87-40ef-9b79-1414f96896a0,Truc Lam Temple,SAME,"Các tên cùng gọi thiền viện Trúc Lâm bên hồ Tuyền Lâm, cách nhau dưới 35 m",distance_m=31,model-review:2026-12-23
+thien-vien-truc-lam-da-lat,ov-c8512ac3-aaec-4595-bcbc-b77c11e15308,Trúc Lâm Thiền Viện (Lâm Đồng),SAME,"Các tên cùng gọi thiền viện Trúc Lâm bên hồ Tuyền Lâm, cách nhau dưới 35 m",distance_m=15,model-review:2026-12-23
+marina-plaza-long-xuyen,ov-4d5d3978-f475-44ee-b33b-70aa3ad9f76a,Marina Plaza Long Xuyên,SAME,"Cùng tên tòa nhà, cách 17 m",canonical,model-review:2026-12-23
+marina-plaza-long-xuyen,ov-d36b7785-944b-49bc-aa10-8697aafdb5e0,Chung Cư Marina Plaza Long Xuyên,SAME,"Cùng tên tòa nhà, cách 17 m",distance_m=17,model-review:2026-12-23
+chua-duc-hoa-ninh-hoa,ov-469629cd-94c9-42a9-b4bd-3644ca18165b,Chùa Đức Hòa,SAME,Cùng số 128 Trần Quý Cáp và điện thoại,canonical,model-review:2026-12-23
+chua-duc-hoa-ninh-hoa,ov-59244d5e-f7e2-4ea5-b730-08f2f55cb5a9,Chùa Đức Hòa,SAME,Cùng số 128 Trần Quý Cáp và điện thoại,distance_m=36; same_phone; same_address; same_name,model-review:2026-12-23
+diamond-crown-hai-phong,ov-2a845ba8-aee0-425d-9edc-dc722e93c782,Diamond Crown Hải Phòng,SAME,Cùng tên dự án tại Lê Hồng Phong; DojiLand là chủ đầu tư,canonical,model-review:2026-12-23
+diamond-crown-hai-phong,ov-e8ee4bc5-eb90-4430-bda2-9f83367372d5,DojiLand - Diamond Crown Hải Phòng,SAME,Cùng tên dự án tại Lê Hồng Phong; DojiLand là chủ đầu tư,distance_m=71,model-review:2026-12-23
+chua-keo-gia-lam,ov-46381a4a-3785-49f3-9ef4-37bbe0353485,CHÙA KEO,SAME,"Cùng tên, cùng xã Kim Sơn",canonical,model-review:2026-12-23
+chua-keo-gia-lam,ov-bdf91e26-dc66-4115-a6ac-fd1b254194f0,Chùa Keo temple,SAME,"Cùng tên, cùng xã Kim Sơn",distance_m=113,model-review:2026-12-23
+chua-hung-phuc-thanh-hoa,ov-c90068d1-ade8-43a7-9b12-59095f818445,Chùa Hưng Phúc - Tư Ba Cổ Tự - TP Thanh Hoá,SAME,"Cùng tên, cùng thành phố Thanh Hóa, cách 26 m",canonical,model-review:2026-12-23
+chua-hung-phuc-thanh-hoa,ov-54e616bf-2915-4086-b110-430fe819b442,chùa Hưng Phúc tp Thanh Hóa,SAME,"Cùng tên, cùng thành phố Thanh Hóa, cách 26 m",distance_m=26,model-review:2026-12-23
+bach-viet-areca-garden,ov-64f8fbdb-9774-4c6a-b076-ccfaafbcaec3,Bach Viet Areca Garden,SAME,"Cùng website dự án, cùng đường Lê Lợi",canonical,model-review:2026-12-23
+bach-viet-areca-garden,ov-dacdd5b4-c01a-40b7-8b8d-9ef6fa0d85ec,Chung cư Bách Việt Areca Garden,SAME,"Cùng website dự án, cùng đường Lê Lợi",distance_m=21; same_website,model-review:2026-12-23
+nha-tho-thang-thien-pleiku,ov-65468403-6e97-4bdc-ac45-92a99d73c85c,Nhà Thờ Thăng Thiên,SAME,"Cùng tên giáo xứ, cùng đường Quang Trung",canonical,model-review:2026-12-23
+nha-tho-thang-thien-pleiku,ov-daae17db-9f62-40ca-bb61-0cea75817a62,Nhà Thờ Giáo Xứ Thăng Thiên,SAME,"Cùng tên giáo xứ, cùng đường Quang Trung",distance_m=65,model-review:2026-12-23
+dac-san-vung-cao,ov-af9c2ac2-2196-4fd8-9682-b50cd0c709a4,Đặc Sản Vùng Cao,SAME,Trùng địa chỉ và điện thoại,canonical,model-review:2026-12-23
+dac-san-vung-cao,ov-bb7c9e8a-d7d2-49ce-8099-1c50d88461d5,Đặc Sản Vùng Cao,SAME,Trùng địa chỉ và điện thoại,distance_m=113; same_phone; same_address; same_name,model-review:2026-12-23
+truyen-hinh-k-thanh-hoa,ov-16e49a67-ad8c-4b12-b152-d4d1018fd03a,Truyền Hình K+ Thanh Hóa,SAME,"Trùng địa chỉ, website và điện thoại",canonical,model-review:2026-12-23
+truyen-hinh-k-thanh-hoa,ov-6d11c9bd-6850-4490-9b44-d356ffb45b67,Truyền Hình K+ Thanh Hóa,SAME,"Trùng địa chỉ, website và điện thoại",distance_m=38; same_phone; same_website; same_address; same_name,model-review:2026-12-23
+ho-tan-an,ov-2886ae7b-3fd4-49f9-a744-29288f173bb1,Hồ tân an Daklak,SAME,"Cùng tên hồ, cách 3 m",canonical,model-review:2026-12-23
+ho-tan-an,ov-dbf1b16c-5f58-46ff-94ca-e5ca78312a3c,Hồ Tân An,SAME,"Cùng tên hồ, cách 3 m",distance_m=3,model-review:2026-12-23
+hoi-thanh-an-dien,ov-5f48bcf5-247f-408d-8bea-add7bae500b5,Hội Thánh Ân Điển- Giáo Hội Tin Lành Toàn Diện,SAME,"Trùng địa chỉ, điện thoại và kênh YouTube",canonical,model-review:2026-12-23
+hoi-thanh-an-dien,ov-3e5a8455-47f7-4172-a79c-51c3ff386306,Hội thánh tin lành toàn diện-Ân Điển,SAME,"Trùng địa chỉ, điện thoại và kênh YouTube",distance_m=15; same_phone; same_website,model-review:2026-12-23
+ban-tho-cong-giao-thien-an,ov-6b11d917-3c25-4291-8426-330ad531e089,Bàn Thờ Công Giáo Thiên An,SAME,"Trùng điện thoại, cùng cửa hàng Thiên An",canonical,model-review:2026-12-23
+ban-tho-cong-giao-thien-an,ov-4fa17fbf-31e7-45c6-85d2-e8520867b6b5,Ảnh Tượng Công Giáo Thiên An,SAME,"Trùng điện thoại, cùng cửa hàng Thiên An",distance_m=9; same_phone,model-review:2026-12-23
+quan-am-linh-ung-tu,ov-208d59d5-7b0c-48a6-836e-777e2361c191,Quán Âm Linh Ứng Tự,SAME,"Cùng tên, cùng đường Quán Trữ, trùng ghim",canonical,model-review:2026-12-23
+quan-am-linh-ung-tu,ov-d70added-30af-443c-91c3-7e58f9b0aa93,Chùa quan âm linh ứng,SAME,"Cùng tên, cùng đường Quán Trữ, trùng ghim",distance_m=0,model-review:2026-12-23
+quan-thanh-de-quan-long-xuyen,ov-cfadd3ad-2b0b-4012-b77a-81014f3aabeb,Chùa Quan Thánh Đế Quân,SAME,Trùng tên và điện thoại,canonical,model-review:2026-12-23
+quan-thanh-de-quan-long-xuyen,ov-544746d9-9991-4771-8d30-fd997d9c9ac5,Quan Thánh Đế Quân Quan Thanh De Quan,SAME,Trùng tên và điện thoại,distance_m=40; same_phone,model-review:2026-12-23
+happy-farm-sapa,ov-f5e18345-1211-47e6-95c7-394a17244d5f,Happy Farm Sapa,SAME,"Trùng ghim, địa chỉ và liên kết bản đồ",canonical,model-review:2026-12-23
+happy-farm-sapa,ov-60407750-6d9d-4937-a560-c691303d1489,Happy Farmstay Sapa,SAME,"Trùng ghim, địa chỉ và liên kết bản đồ",distance_m=0; same_website; same_address,model-review:2026-12-23
+manh-quyen,ov-d5510e6f-41f1-4ab5-aa47-947373eba2dd,Cty TNHH DV TM Manh Quyên,SAME,Trùng nguyên văn tên và địa chỉ,canonical,model-review:2026-12-23
+manh-quyen,ov-6e4e9fd2-257d-478f-8fa6-afd025a00545,Cty TNHH DV TM Manh Quyên,SAME,Trùng nguyên văn tên và địa chỉ,distance_m=36; same_address; same_name,model-review:2026-12-23
+bao-tang-dien-bien-phu,ov-cee29c1e-77a1-4e49-9838-ed5f9907b2bb,Dien Bien Phu Victory Museum,SAME,"Điện Biên Phủ có một bảo tàng chiến thắng; hai tên tiếng Anh, cùng tổng đài, cách 84 m",canonical,model-review:2026-12-23
+bao-tang-dien-bien-phu,ov-53ee56fe-2286-47b3-a731-d9b5d42fef41,Dien Bien Phu War Museum,SAME,"Điện Biên Phủ có một bảo tàng chiến thắng; hai tên tiếng Anh, cùng tổng đài, cách 84 m",distance_m=84,model-review:2026-12-23
+bien-my-khe-quang-ngai,ov-49e2b84c-6983-4982-bde8-1fd83f686c09,"Bien My khe, Quang ngai",SAME,"Cùng tên bãi, cùng tỉnh, cách 97 m",canonical,model-review:2026-12-23
+bien-my-khe-quang-ngai,ov-308b28a9-468c-4f1a-b39a-eab1a6a44304,"Mỹ Khê, Quảng Ngãi",SAME,"Cùng tên bãi, cùng tỉnh, cách 97 m",distance_m=97,model-review:2026-12-23
+ho-dao-quan-long,ov-a3f406fa-9c01-443f-a5f6-52801453456e,HỌ ĐẠO QuẢN Long,SAME,"Cùng trang Facebook, số 72–74 liền nhau của một nhà thờ",canonical,model-review:2026-12-23
+ho-dao-quan-long,ov-41ffcbb9-f956-4e40-9071-5f6ac11b8a5c,Nhà Thờ Họ Đạo Quản Long,SAME,"Cùng trang Facebook, số 72–74 liền nhau của một nhà thờ",distance_m=27; same_website,model-review:2026-12-23
+quan-am-co-tu-ca-mau,ov-adfcf7c1-dabd-45e5-871f-f8e19de24b54,Chùa Sắc Tứ Quan Âm Cổ Tự,SAME,"Cùng tên riêng, cách 38 m; chùa nằm giữa hai đường nên địa chỉ ghi khác",canonical,model-review:2026-12-23
+quan-am-co-tu-ca-mau,ov-5f14d7db-7177-4d5f-bce9-9aceb63792dc,Quan Âm Cổ Tự Quan Am Co Tu,SAME,"Cùng tên riêng, cách 38 m; chùa nằm giữa hai đường nên địa chỉ ghi khác",distance_m=38,model-review:2026-12-23
+san-khieu-vu-nguyen-phuc,ov-471ee40a-d4ac-4790-b21f-9f1ca93c437b,Sàn Khiêu Vũ Nguyễn Phúc,SAME,Trùng địa chỉ và điện thoại,canonical,model-review:2026-12-23
+san-khieu-vu-nguyen-phuc,ov-f9efe102-0f10-4a75-9dcf-df2109c1a066,Sàn Khiêu Vũ Nguyễn Phúc,SAME,Trùng địa chỉ và điện thoại,distance_m=33; same_phone; same_address; same_name,model-review:2026-12-23
+chua-hung-long-tu,ov-fce362c1-8ef6-4bcb-af3f-34e5e6a4f73e,Chùa Hưng Long Tự,SAME,"Trùng tên và huyện, cách 36 m",canonical,model-review:2026-12-23
+chua-hung-long-tu,ov-98562f4f-0b43-4c46-9bbe-f84141b31af4,Chùa Hưng Long Tự,SAME,"Trùng tên và huyện, cách 36 m",distance_m=36; same_name,model-review:2026-12-23
+den-ong-hoang-bay,ov-9056e135-395a-4646-a5ae-b911453d06a8,Đền Ông Hoàng Bẩy - Bảo Hà Lào Cai,SAME,"Đền Bảo Hà thờ Ông Hoàng Bảy; các tên cùng ở xã Bảo Hà, huyện Bảo Yên",canonical,model-review:2026-12-23
+den-ong-hoang-bay,ov-ebb2cba9-9d93-4211-a634-79f9dd757356,Đền Bảo Hà Lào Cai,SAME,"Đền Bảo Hà thờ Ông Hoàng Bảy; các tên cùng ở xã Bảo Hà, huyện Bảo Yên",distance_m=49,model-review:2026-12-23
+den-ong-hoang-bay,ov-4303c5cd-405c-459d-b701-28c2ba32552a,Đền Quan Hoàng Bẩy,SAME,"Đền Bảo Hà thờ Ông Hoàng Bảy; các tên cùng ở xã Bảo Hà, huyện Bảo Yên",distance_m=25,model-review:2026-12-23
+den-ong-hoang-bay,ov-b7ffea0d-ebd2-44e4-8a24-09b26ad21d0a,Đền thờ Ông Quan Hoàng Bảy,SAME,"Đền Bảo Hà thờ Ông Hoàng Bảy; các tên cùng ở xã Bảo Hà, huyện Bảo Yên",distance_m=156,model-review:2026-12-23
+thi-tran-dia-trung-hai,ov-ce80fe4c-fe3e-40f7-b89e-ad3106ca84e5,"Thị trấn Địa Trung Hải, Phú Quốc",SAME,"Cùng tên khu phố tại An Thới, cách 46 m",canonical,model-review:2026-12-23
+thi-tran-dia-trung-hai,ov-ad422d21-e1ed-4ac8-882f-c672d0663970,"Địa Trung Hải, Phú Quốc",SAME,"Cùng tên khu phố tại An Thới, cách 46 m",distance_m=46,model-review:2026-12-23
+bai-bien-cua-lo,ov-79a5a079-76c2-416e-b784-6746d2ded0cd,Bãi biển Cửa Lò Nghệ An,SAME,"Trùng nguyên văn tên, đường và website",canonical,model-review:2026-12-23
+bai-bien-cua-lo,ov-5290972e-a815-4b66-9e10-fab04b022a79,Bãi biển Cửa Lò Nghệ An,SAME,"Trùng nguyên văn tên, đường và website",distance_m=112; same_website; same_address; same_name,model-review:2026-12-23
+khu-pho-hoa-lan,ov-a85eb137-6f87-47e0-9d4c-aef0a231dcfd,"Khu Phố Hoa Lan K1,p8,tp Vĩnh Long",SAME,Trùng nguyên văn tên,canonical,model-review:2026-12-23
+khu-pho-hoa-lan,ov-d3620748-0209-40df-a1f6-806d6f112d08,"Khu Phố Hoa Lan K1,p8,tp Vĩnh Long",SAME,Trùng nguyên văn tên,distance_m=41; same_name,model-review:2026-12-23
+chua-phap-thanh,ov-d848dcc0-1233-4d76-a614-5555b38891d9,Chùa Pháp Thạnh,SAME,Cùng số 77/2,canonical,model-review:2026-12-23
+chua-phap-thanh,ov-33890022-7531-4b08-aa53-383ae2c295e3,Chùa Pháp Thạnh,SAME,Cùng số 77/2,distance_m=113; same_name,model-review:2026-12-23
+bai-dai-nha-trang,ov-d3d7c8e2-3071-4dc3-a3b0-e4e733f35259,Bãi Dài Nha Trang,SAME,"Trùng tên, địa chỉ và website",canonical,model-review:2026-12-23
+bai-dai-nha-trang,ov-b11d6ae1-8309-44ea-b7b7-cda1ed4ecd4c,Bãi Dài Nha Trang,SAME,"Trùng tên, địa chỉ và website",distance_m=107; same_website; same_address; same_name,model-review:2026-12-23
+bo-bien-co-to,ov-34d0aa5f-8e85-42df-a791-7f3fabc0626f,Bờ Biển Cô Tô,SAME,Trùng tên và điện thoại,canonical,model-review:2026-12-23
+bo-bien-co-to,ov-8e39f0d8-05b0-46cc-b414-3deba5a5a46c,Bờ Biển Cô Tô,SAME,Trùng tên và điện thoại,distance_m=75; same_phone; same_website; same_name,model-review:2026-12-23
+giao-xu-lam-ha,ov-b06fb02d-69de-4420-8ac1-eb471e3f6088,Nhà thờ Giáo xứ Lãm Hà,SAME,"Cùng tên giáo xứ, cùng phố Lãm Hà",canonical,model-review:2026-12-23
+giao-xu-lam-ha,ov-50e1f2be-1974-4c8c-99fa-3f606c94fe46,Giáo Xứ Lãm Hà,SAME,"Cùng tên giáo xứ, cùng phố Lãm Hà",distance_m=82,model-review:2026-12-23
+vuon-hong-nguyen-nguyet,ov-46c6483d-1d71-497f-88b1-2d47cd0db099,Vườn Hồng Nguyễn Nguyệt,SAME,Trùng tên và điện thoại,canonical,model-review:2026-12-23
+vuon-hong-nguyen-nguyet,ov-c291917e-101e-4e48-b510-29b6c037d513,Vườn Hồng Nguyễn Nguyệt,SAME,Trùng tên và điện thoại,distance_m=55; same_phone; same_name,model-review:2026-12-23
+giao-xu-hoa-binh-bien-hoa,ov-56aa9f3a-47ef-42de-8ff9-82eda4dae80b,Giáo Xứ Hoà Bình,SAME,Cùng tên giáo xứ tại Biên Hòa; chỉ một mã nêu số nhà,canonical,model-review:2026-12-23
+giao-xu-hoa-binh-bien-hoa,ov-1e4eb575-7c63-4761-a1c8-3153073c019d,Nhà Thờ Giáo Xứ Hòa Bình,SAME,Cùng tên giáo xứ tại Biên Hòa; chỉ một mã nêu số nhà,distance_m=150,model-review:2026-12-23
+cong-vien-trung-tam-vinh,ov-0a1ca856-1501-4a3c-a70f-1d7420d6cfc7,Công viên trung tâm TP Vinh,SAME,Cùng số 2 Lê Mao,canonical,model-review:2026-12-23
+cong-vien-trung-tam-vinh,ov-e8300463-06a5-478b-95db-25aa2e1d7bc4,Công Viên Trung Tâm Thành Phố Vinh,SAME,Cùng số 2 Lê Mao,distance_m=120,model-review:2026-12-23
+nha-tho-tan-thong,ov-859f0456-02e6-4acf-8c32-00e14c4861e1,Nhà Thờ Tân Thông,SAME,Trùng tên và đường Liêu Bình Hương,canonical,model-review:2026-12-23
+nha-tho-tan-thong,ov-fc13ad0e-c7f6-4f8c-91ff-9eb886ffb28c,Nhà Thờ Tân Thông,SAME,Trùng tên và đường Liêu Bình Hương,distance_m=134; same_address; same_name,model-review:2026-12-23
+bao-tang-yen-bai,ov-6e068a68-9cc1-4053-a359-f426ceecf633,Bảo tàng tỉnh Yên Bái,SAME,"Trùng địa chỉ, website và điện thoại",canonical,model-review:2026-12-23
+bao-tang-yen-bai,ov-89897e91-3e49-451e-bbcd-d137ab6917eb,Bảo tàng tỉnh Yên Bái,SAME,"Trùng địa chỉ, website và điện thoại",distance_m=64; same_phone; same_website; same_address; same_name,model-review:2026-12-23
+lang-ninh-xa,ov-fa868f5b-64fa-4e1c-b691-5dccf134c834,Làng Ninh Xá Lang Ninh Xa,SAME,"Trùng nguyên văn tên và huyện, cách 35 m",canonical,model-review:2026-12-23
+lang-ninh-xa,ov-10d01642-72e7-44ef-bcd4-50f8117a2c3a,Làng Ninh Xá Lang Ninh Xa,SAME,"Trùng nguyên văn tên và huyện, cách 35 m",distance_m=35; same_name,model-review:2026-12-23
+thanh-pho-bai-do,ov-422f47cd-ee7e-4dd2-90f3-dd396132ad39,Thành Phố Bái Đô,SAME,Trùng tên và điện thoại,canonical,model-review:2026-12-23
+thanh-pho-bai-do,ov-f8c41134-989a-40de-aae5-33bde3f5916f,Thành Phố Bái Đô,SAME,Trùng tên và điện thoại,distance_m=51; same_phone; same_name,model-review:2026-12-23
+chua-phuc-lam-tien-quan,ov-017d7386-dc1b-4302-afa9-d1cd2b301701,Chùa Phúc Lâm Tiên Quán,SAME,Trùng tên và điện thoại,canonical,model-review:2026-12-23
+chua-phuc-lam-tien-quan,ov-da6548e5-37d8-4431-8b59-15faf4c7550e,Chùa Phúc Lâm Tiên Quán,SAME,Trùng tên và điện thoại,distance_m=30; same_phone; same_address; same_name,model-review:2026-12-23
+ap-6-an-phuoc,ov-54dc4997-8383-4482-8eb7-2adf7290bed7,Ap 6 Xã An Phước,SAME,Trùng nguyên văn tên và huyện,canonical,model-review:2026-12-23
+ap-6-an-phuoc,ov-d70f6b6a-0a2b-4cae-b51f-7c64cbc690a5,Ap 6 Xã An Phước,SAME,Trùng nguyên văn tên và huyện,distance_m=94; same_name,model-review:2026-12-23
+chua-cay-thi,ov-65ce9bd2-eab3-4efa-adfa-7293c8bf1ed4,Chùa Cây Thị,SAME,"Trùng tên và độ tin cậy, cách 65 m tại Phan Thiết",canonical,model-review:2026-12-23
+chua-cay-thi,ov-fc3ee820-20ee-4a36-899a-3e462f3e42d6,Chùa Cây Thị,SAME,"Trùng tên và độ tin cậy, cách 65 m tại Phan Thiết",distance_m=65; same_name,model-review:2026-12-23
+chua-phat-quan-doc,ov-5124e7a1-70b4-4b13-8ac4-afedc0fd6d75,Chùa Phật Quán Dốc Hậu Lộc Thanh Hoá,SAME,Trùng nguyên văn tên và điện thoại,canonical,model-review:2026-12-23
+chua-phat-quan-doc,ov-3f48d29d-28f6-40c4-acf6-db1c9a81db85,Chùa Phật Quán Dốc Hậu Lộc Thanh Hoá,SAME,Trùng nguyên văn tên và điện thoại,distance_m=50; same_phone; same_address; same_name,model-review:2026-12-23
+nha-tho-suoi-cat,ov-fec31440-3685-46f0-94dc-b5cfb95a8d85,Nhà Thờ Suối Cát,SAME,Trùng tên và huyện Xuân Lộc,canonical,model-review:2026-12-23
+nha-tho-suoi-cat,ov-0600cc14-ed88-4353-b168-b4fa064b12ac,Nhà Thờ Suối Cát,SAME,Trùng tên và huyện Xuân Lộc,distance_m=119; same_address; same_name,model-review:2026-12-23
+chua-kim-nguu,ov-6a7857af-fcbd-48d2-895f-3daa68517170,Chùa Kim Ngưu,SAME,Trùng địa chỉ và trang Facebook,canonical,model-review:2026-12-23
+chua-kim-nguu,ov-91221979-ce4a-4aab-922f-1f5c7f0a99fd,Chùa Kim Ngưu,SAME,Trùng địa chỉ và trang Facebook,distance_m=49; same_website; same_address; same_name,model-review:2026-12-23
+khu-pho-phuoc-ly,ov-26eaf9cd-417a-4602-972c-e1a7c84e30f7,Khu Phố Phước Lý.phuòng Xuân Yên.,SAME,Trùng nguyên văn tên,canonical,model-review:2026-12-23
+khu-pho-phuoc-ly,ov-35654f33-95d6-476f-a88d-89725070fce3,Khu Phố Phước Lý.phuòng Xuân Yên.,SAME,Trùng nguyên văn tên,distance_m=41; same_name,model-review:2026-12-23
+truc-lam-yen-tu,ov-b685a7f9-1b74-4aea-8215-7b35832d9826,Thiền Viện Trúc Lâm Yên Tử - Uông Bí - Quảng Ninh,SAME,Trùng nguyên văn tên và địa chỉ thôn Nam Mẫu,canonical,model-review:2026-12-23
+truc-lam-yen-tu,ov-cb9aa99b-02b5-4e36-b6c8-f379740ce420,Thiền Viện Trúc Lâm Yên Tử - Uông Bí - Quảng Ninh,SAME,Trùng nguyên văn tên và địa chỉ thôn Nam Mẫu,distance_m=39; same_website; same_address; same_name,model-review:2026-12-23
+ttvh-quynh-phu,ov-35eda4cf-531a-48b8-9081-8700c43cffaf,Trung Tâm Văn Hóa Thể Thao Huyện Quỳnh Phụ Trung Tam Van Hoa The Thao Huyen Quynh Phu,SAME,Trùng nguyên văn tên và địa chỉ,canonical,model-review:2026-12-23
+ttvh-quynh-phu,ov-93a5e15f-0b4e-4615-a0d1-1749c6d5f665,Trung Tâm Văn Hóa Thể Thao Huyện Quỳnh Phụ Trung Tam Van Hoa The Thao Huyen Quynh Phu,SAME,Trùng nguyên văn tên và địa chỉ,distance_m=34; same_address; same_name,model-review:2026-12-23
+chua-giang,ov-c4e192d6-4d6f-4c4f-8725-a6aeba32b619,Chùa Tường Vân - Vĩnh Lộc - Thanh Hoá,SAME,Website của mã Chùa Giáng dẫn tới bài về chùa Tường Vân; cách 31 m,canonical,model-review:2026-12-23
+chua-giang,ov-53077a3a-4430-4861-b8df-508a667bfa55,Chùa Giáng - Vĩnh Lộc - Thanh Hoá,SAME,Website của mã Chùa Giáng dẫn tới bài về chùa Tường Vân; cách 31 m,distance_m=31,model-review:2026-12-23
+rau-tuy-loan,ov-52456d76-d80f-46da-960a-a642ddba276e,Rau An Toàn Túy Loan,SAME,Trùng nguyên văn tên và địa chỉ,canonical,model-review:2026-12-23
+rau-tuy-loan,ov-cc0a0199-28f9-40eb-a4d4-b8dfaa5f39b2,Rau An Toàn Túy Loan,SAME,Trùng nguyên văn tên và địa chỉ,distance_m=45; same_address; same_name,model-review:2026-12-23
+giao-xu-phu-ha,ov-7d736ffd-c989-4d2c-bbcb-aafa32ee72eb,Nhà Thờ Giáo Xứ Phú Hạ,SAME,Trùng nguyên văn tên và xã Hòa Sơn,canonical,model-review:2026-12-23
+giao-xu-phu-ha,ov-d69e6f82-5c5d-4f75-aa58-9968492732f8,Nhà Thờ Giáo Xứ Phú Hạ,SAME,Trùng nguyên văn tên và xã Hòa Sơn,distance_m=83; same_address; same_name,model-review:2026-12-23
+chua-to-long-hung,ov-8c183d6a-f38e-4625-80e5-c03f1e511615,Chùa Tổ Long Hưng,SAME,Chùa Tổ Long Hưng ở Bến Cát còn gọi là chùa Tổ Đỉa; cách 78 m,canonical,model-review:2026-12-23
+chua-to-long-hung,ov-bc4712ef-73b3-40ec-9ee0-98f5984a68fd,Chùa Tổ Đỉa Long Hưng,SAME,Chùa Tổ Long Hưng ở Bến Cát còn gọi là chùa Tổ Đỉa; cách 78 m,distance_m=78,model-review:2026-12-23
+tra-sua-bum,ov-fad93460-5678-468b-a37c-a84dc46ae9c6,Trà Sữa BUM,SAME,"Trùng tên, địa chỉ và điện thoại",canonical,model-review:2026-12-23
+tra-sua-bum,ov-4bacad71-3976-43b9-8c2f-84d1c8aa98d3,Trà Sữa BUM,SAME,"Trùng tên, địa chỉ và điện thoại",distance_m=74; same_phone; same_address; same_name,model-review:2026-12-23
+chua-cam-lo-hau-loc,ov-bc80d4e3-394d-491e-bc25-6640fcc06ff3,Chùa Cam Lộ - Hậu Lộc - Thanh Hoá,SAME,Trùng nguyên văn tên và mã Plus Code,canonical,model-review:2026-12-23
+chua-cam-lo-hau-loc,ov-ab09bf94-7ceb-4817-898f-d21c3b283b77,Chùa Cam Lộ - Hậu Lộc - Thanh Hoá,SAME,Trùng nguyên văn tên và mã Plus Code,distance_m=38; same_address; same_name,model-review:2026-12-23
+den-nguyen-trung-truc-phu-quoc,ov-79084af0-11ce-4b5f-8009-809c108b2fae,Đền thờ Nguyễn Trung Trực,SAME,Hai ghim cách 37 m; đền và đình thần là hai cách gọi nơi thờ Nguyễn Trung Trực này,canonical,model-review:2026-12-23
+den-nguyen-trung-truc-phu-quoc,ov-d59573cb-1f13-49bf-b1ab-19bae8981d8f,Đình Thần Nguyễn Trung Trực,SAME,Hai ghim cách 37 m; đền và đình thần là hai cách gọi nơi thờ Nguyễn Trung Trực này,distance_m=37,model-review:2026-12-23
+bao-tang-lao-cai,ov-a3f30c10-5477-41e8-8c29-c38d85784652,Bảo tàng tỉnh Lào Cai,SAME,Mã kia ghi cơ sở 2 cũng ở đường 30 tháng 4 và ghim nằm tại đây,canonical,model-review:2026-12-23
+bao-tang-lao-cai,ov-797a7576-7652-4990-a0c9-08cd7e191161,BẢO TÀNg LÀO Cai,SAME,Mã kia ghi cơ sở 2 cũng ở đường 30 tháng 4 và ghim nằm tại đây,distance_m=121,model-review:2026-12-23
+dinh-luong-son,ov-a95ff216-a28d-4be1-bc95-49f91259dd2f,Đình Lương Sơn Dinh Luong Son,SAME,"Trùng nguyên văn tên, cách 39 m",canonical,model-review:2026-12-23
+dinh-luong-son,ov-ba1c5bef-e485-451f-820d-8b2c1c4584ed,Đình Lương Sơn Dinh Luong Son,SAME,"Trùng nguyên văn tên, cách 39 m",distance_m=39; same_name,model-review:2026-12-23
+chua-thien-tru,ov-396f223c-520c-4a7e-aae0-2177098292d4,Thiên Trù,SAME,"Cùng tên chùa trong quần thể Hương Sơn, cách 81 m",canonical,model-review:2026-12-23
+chua-thien-tru,ov-454025ea-6d53-419f-90a0-d211ece42e29,Thiên Trù Temple,SAME,"Cùng tên chùa trong quần thể Hương Sơn, cách 81 m",distance_m=81,model-review:2026-12-23
+dong-son-thai-binh,ov-7a7563af-cfa1-4868-9866-42f51aff9893,Đông Sơn - Thái Bình,SAME,Trùng địa chỉ và điện thoại,canonical,model-review:2026-12-23
+dong-son-thai-binh,ov-e1b67282-5a1b-48e0-b355-6f20b2884006,Đông Sơn - Thái Bình,SAME,Trùng địa chỉ và điện thoại,distance_m=94; same_phone; same_address; same_name,model-review:2026-12-23
+den-tran-thuong,ov-894f4d2a-40e9-4ba0-a16d-56d21157f4e0,Đền Trần Thương,SAME,"Cùng tên có và không dấu, cùng thôn Trần Thương",canonical,model-review:2026-12-23
+den-tran-thuong,ov-9f92d636-350b-4698-bc2b-a3d0070e7d37,Den Tran Thuong,SAME,"Cùng tên có và không dấu, cùng thôn Trần Thương",distance_m=71,model-review:2026-12-23
+den-duc-thanh-ca,ov-95b46d67-894e-420f-9933-f623511d26fb,Đền Đức Thánh Cả Hà Nam,SAME,"Cùng tên đền, cách 28 m",canonical,model-review:2026-12-23
+den-duc-thanh-ca,ov-9996a0b4-25b0-426e-a376-a32a0e69195f,Đền Đức Thánh Cả,SAME,"Cùng tên đền, cách 28 m",distance_m=28,model-review:2026-12-23
+phu-tho-ong-ba,ov-a56ab938-1209-4fcd-9acb-4ebb5e377d1e,Phủ Thờ Ông Ba,SAME,Trùng địa chỉ và liên kết bản đồ; tên thứ hai gồm cả mộ trong cùng khuôn viên,canonical,model-review:2026-12-23
+phu-tho-ong-ba,ov-b4d9440a-b5ed-4e4f-b0fe-036131420d43,Phủ thờ Ông Ba - Mộ Ông Ba,SAME,Trùng địa chỉ và liên kết bản đồ; tên thứ hai gồm cả mộ trong cùng khuôn viên,distance_m=83; same_website; same_address,model-review:2026-12-23
+dao-ong-nam-bau,ov-71656b03-4013-4ba5-bf61-4ca27198e14e,Đảo Ông Năm Bầu,SAME,"Cùng tên một đảo nhỏ, hai ghim cách 116 m",canonical,model-review:2026-12-23
+dao-ong-nam-bau,ov-a935d2ff-7d08-4f91-92a9-5e409fe3e0ff,Đảo Năm Bầu,SAME,"Cùng tên một đảo nhỏ, hai ghim cách 116 m",distance_m=116,model-review:2026-12-23
+giao-ho-luong-khe,ov-0d56f90b-4738-492b-88fa-816988318c87,Nhà Thờ Giáo Họ Lương Khê,SAME,"Trùng nguyên văn tên, cách 67 m",canonical,model-review:2026-12-23
+giao-ho-luong-khe,ov-a22919da-e68d-4f09-814d-c587000b36d1,Nhà Thờ Giáo Họ Lương Khê,SAME,"Trùng nguyên văn tên, cách 67 m",distance_m=67; same_name,model-review:2026-12-23
+cho-nui-gia-binh,ov-b6e1632a-2058-486c-84c7-ebbb634ca821,Chợ Núi Gia Bình,SAME,"Trùng nguyên văn tên, cách 58 m",canonical,model-review:2026-12-23
+cho-nui-gia-binh,ov-abbb1831-975f-4855-9100-2dbcd765dabc,Chợ Núi Gia Bình,SAME,"Trùng nguyên văn tên, cách 58 m",distance_m=58; same_name,model-review:2026-12-23
+giao-xu-dong-linh,ov-e83e7b84-21dd-489c-af5d-981a809ec720,Giáo xứ Động Linh,SAME,"Cùng tên giáo xứ, cách 45 m",canonical,model-review:2026-12-23
+giao-xu-dong-linh,ov-036f5ead-9069-4c97-9c57-d8a9efcdbe36,Nhà Thờ giáo xứ Ðộng Linh,SAME,"Cùng tên giáo xứ, cách 45 m",distance_m=45,model-review:2026-12-23
+thanh-duong-bo-ot,ov-97430e2e-74d5-433f-a530-26ae8e5e26e6,Thánh Đường Bò Ót,SAME,Cùng tên và khu vực Thới An 3,canonical,model-review:2026-12-23
+thanh-duong-bo-ot,ov-f65298e0-c1f6-425e-8e2c-b40f2c5ffb1f,Thánh Đường Giáo Xứ Bò Ót,SAME,Cùng tên và khu vực Thới An 3,distance_m=72,model-review:2026-12-23
+giao-ho-nhan-hoa,ov-b090988a-2a48-4b7f-8c7a-658ec09b07f0,Nhà Thờ Giáo Họ Nhân Hòa Nha Tho Giao Ho Nhan Hoa,SAME,"Trùng nguyên văn tên, cùng huyện Thạch Hà",canonical,model-review:2026-12-23
+giao-ho-nhan-hoa,ov-b22af340-1490-4d1d-a3b8-6c45391a669a,Nhà Thờ Giáo Họ Nhân Hòa Nha Tho Giao Ho Nhan Hoa,SAME,"Trùng nguyên văn tên, cùng huyện Thạch Hà",distance_m=101; same_name,model-review:2026-12-23
+kdl-hung-dai-duong,ov-9623bb84-3119-4348-91ff-745d51a4bf88,Khu Du Lịch Hùng Đại Dương,SAME,Trùng nguyên văn tên và số 171,canonical,model-review:2026-12-23
+kdl-hung-dai-duong,ov-9180bb68-132d-4edb-8fa8-bffa4d98bad5,Khu Du Lịch Hùng Đại Dương,SAME,Trùng nguyên văn tên và số 171,distance_m=133; same_name,model-review:2026-12-23
+chua-sung-nghiem-dien-thanh,ov-f89fb598-0b14-41f5-a63a-7ed96fb80ab0,Chùa Sùng Nghiêm Diên Thánh Hậu Lộc,SAME,"Cùng tên riêng, cùng quốc lộ 10, cách 20 m",canonical,model-review:2026-12-23
+chua-sung-nghiem-dien-thanh,ov-f8832a42-3fb8-4c75-93e7-b917ffbfb1e1,Chùa Sùng Nghiêm Diên Thánh,SAME,"Cùng tên riêng, cùng quốc lộ 10, cách 20 m",distance_m=20,model-review:2026-12-23
+nguoi-cu-nam,ov-da017ff2-26bb-456c-8f87-a4cd62128a64,NgƯỜI CỰ NẪM,SAME,Trùng tên và kênh YouTube,canonical,model-review:2026-12-23
+nguoi-cu-nam,ov-fffe5c68-62d1-4f24-bfd9-f8437bc2da60,NgƯỜI CỰ NẪM,SAME,Trùng tên và kênh YouTube,distance_m=51; same_phone; same_website; same_address; same_name,model-review:2026-12-23
+suoi-ca-than-cam-luong,ov-320bb75b-11ec-4418-af8a-9962ea2d5037,Suối cá Thần Cẩm Lương - Thanh Hóa,SAME,"Cùng tên suối cá, cùng xã Cẩm Lương",canonical,model-review:2026-12-23
+suoi-ca-than-cam-luong,ov-ff856a7f-6309-4830-a623-d53cddb591cb,"Suối cá thần tại Cẩm Thủy, Thanh Hóa",SAME,"Cùng tên suối cá, cùng xã Cẩm Lương",distance_m=76,model-review:2026-12-23
+cau-cao-lien-son,ov-ed1707a4-dbf7-4b4e-98df-802c76fca847,Cầu Cao liên Sơn. Hùng Sơn.tĩnh Giathanh Hóa,SAME,Trùng nguyên văn tên và địa chỉ,canonical,model-review:2026-12-23
+cau-cao-lien-son,ov-e62459ce-26ab-4cf0-a074-024b26d3280a,Cầu Cao liên Sơn. Hùng Sơn.tĩnh Giathanh Hóa,SAME,Trùng nguyên văn tên và địa chỉ,distance_m=48; same_address; same_name,model-review:2026-12-23
+khu-di-tich-chi-lang,ov-56ea79ac-fb41-484d-8099-8ed47c6480af,Khu Di Tích Lịch Sử Chi Lăng,SAME,Trùng nguyên văn tên và địa chỉ,canonical,model-review:2026-12-23
+khu-di-tich-chi-lang,ov-fccadefd-9ab1-4250-8479-d17ca5eb785e,Khu Di Tích Lịch Sử Chi Lăng,SAME,Trùng nguyên văn tên và địa chỉ,distance_m=134; same_name,model-review:2026-12-23
+muong-thanh-safari-land,ov-92673f36-0536-4648-856a-d5f31b7f4c3c,Mường Thanh Safari Land,SAME,Trùng nguyên văn tên và xã Diễn Lâm,canonical,model-review:2026-12-23
+muong-thanh-safari-land,ov-a31edfd0-f6bb-45a4-b6ef-6f1290b4d45e,Mường Thanh Safari Land,SAME,Trùng nguyên văn tên và xã Diễn Lâm,distance_m=119; same_name,model-review:2026-12-23
+giao-xu-nghia-yen,ov-f11ee4eb-6b41-4350-ae99-16e13a54edf0,Nha Tho Giao Xu Nghia Yen,SAME,"Cùng tên giáo xứ, cùng huyện Nhơn Trạch",canonical,model-review:2026-12-23
+giao-xu-nghia-yen,ov-c7082274-92fd-4443-816e-07f8c3babed8,Giáo Xứ Nghĩa Yên,SAME,"Cùng tên giáo xứ, cùng huyện Nhơn Trạch",distance_m=83,model-review:2026-12-23
+giao-ho-dong-am,ov-b02b09d9-0798-4103-ab00-02c75c2d897e,Giáo Họ Đồng Ầm,SAME,"Cùng tên giáo họ hiếm gặp, cách 129 m",canonical,model-review:2026-12-23
+giao-ho-dong-am,ov-aa169ea6-c63c-442f-846e-cd12d855b405,Nhà Thờ Giáo Họ Đồng Ầm,SAME,"Cùng tên giáo họ hiếm gặp, cách 129 m",distance_m=129,model-review:2026-12-23
+thac-ban-gioc,ov-ee89152a-ee22-4d47-97bd-f9d5432be3ee,"Thác Bản Giốc, Cao Bằng, Việt Nam",SAME,"Cùng tên thác ở Đàm Thủy; các ghim trong khoảng 1,2 km quanh thác",canonical,model-review:2026-12-23
+thac-ban-gioc,ov-8c2baac8-776c-4bb9-8ddd-c16395ea3aee,Detian – Ban Gioc Falls,SAME,"Cùng tên thác ở Đàm Thủy; các ghim trong khoảng 1,2 km quanh thác",distance_m=369,model-review:2026-12-23
+thac-ban-gioc,ov-8b4f028c-238b-48f9-aca5-46291e9f40d6,Detian – Ban Gioc Falls,SAME,"Cùng tên thác ở Đàm Thủy; các ghim trong khoảng 1,2 km quanh thác",distance_m=1463,model-review:2026-12-23
+thac-ban-gioc,ov-95138dee-7c02-4bb2-9c15-c3ac3b50027c,"Thác Bản Giốc Cao Bằng, Việt Nam",SAME,"Cùng tên thác ở Đàm Thủy; các ghim trong khoảng 1,2 km quanh thác",distance_m=498; same_name,model-review:2026-12-23
+thac-ban-gioc,ov-7ce40266-8994-47b5-b237-7948e6b2d3c1,Ban Gioc Falls,SAME,"Cùng tên thác ở Đàm Thủy; các ghim trong khoảng 1,2 km quanh thác",distance_m=596,model-review:2026-12-23
+thac-ban-gioc,ov-a9a9784c-6f30-467c-b11a-2c2190898a29,"Thác Bản Giốc, Cao Bằng",SAME,"Cùng tên thác ở Đàm Thủy; các ghim trong khoảng 1,2 km quanh thác",distance_m=587,model-review:2026-12-23
+cot-co-lung-cu,ov-ab6bb636-2f04-4b04-9f58-3dfc8459205b,Cột Cờ Lũng Cú,SAME,Đỉnh núi Rồng ở Lũng Cú chỉ có một cột cờ; hai ghim cách 344 m,canonical,model-review:2026-12-23
+cot-co-lung-cu,ov-1cd337fb-848d-4c4f-8001-4f3e9b8d085a,Lung Cu Flag Point,SAME,Đỉnh núi Rồng ở Lũng Cú chỉ có một cột cờ; hai ghim cách 344 m,distance_m=344,model-review:2026-12-23
+thac-dai-yem,ov-961f1415-384c-4dd5-8288-b98a6f4458f2,Thác Dải Yếm,SAME,"Khu du lịch mang tên thác, hai ghim cách 13 m",canonical,model-review:2026-12-23
+thac-dai-yem,ov-55bca26d-66dd-4df6-885d-bde3514f93a7,Khu du lịch sinh thái Thác Dải Yếm Mộc Châu Sơn La,SAME,"Khu du lịch mang tên thác, hai ghim cách 13 m",distance_m=13; same_phone,model-review:2026-12-23
+fansipan,ov-c068d353-998b-4a88-83c9-c92c95e0d64e,"Fansipan Indochina Summit, Sapa, Vietnam",SAME,Hai ghim cách 9 m tại đỉnh núi,canonical,model-review:2026-12-23
+fansipan,ov-c1c6e9c0-e7bb-4493-adef-d754e01e0463,Mt. Fansipan,SAME,Hai ghim cách 9 m tại đỉnh núi,distance_m=9,model-review:2026-12-23
+fansipan,ov-729029ce-8a8a-4e26-ad43-4089fc111372,Thành phố trên Mây - Fansipan Legend Sapa,COMPONENT,Khu dịch vụ Fansipan Legend ở ga đến gần đỉnh,distance_m=106,model-review:2026-12-23
+fansipan,ov-727b1216-1134-4b76-acb3-f407783819b4,Thành phố trên Mây - Fansipan Legend Sapa,COMPONENT,"Bản ghi thứ hai của khu Fansipan Legend, cách đỉnh dưới 400 m",distance_m=371,model-review:2026-12-23
+ho-ba-be,ov-55ab070c-bb52-4d17-a138-5fe8da576a88,Hồ Ba Bể,SAME,"Ba ghim có ảnh nằm trên mặt hồ, cách nhau tới 530 m",canonical,model-review:2026-12-23
+ho-ba-be,ov-bc5fea0c-ed08-466e-ad0e-47b2048b23c4,Hồ Ba Bể,SAME,"Ba ghim có ảnh nằm trên mặt hồ, cách nhau tới 530 m",distance_m=528; same_name,model-review:2026-12-23
+ho-ba-be,ov-c336a26a-dd87-4506-a150-4939a0f683b3,"Hồ Ba Bể, Bắc Kan - Thiên đường Hạ giới",SAME,"Ba ghim có ảnh nằm trên mặt hồ, cách nhau tới 530 m",distance_m=514,model-review:2026-12-23
+vinh-ha-long,ov-8d81b0d7-c096-485c-8780-450533f458bc,Vịnh Hạ Long,SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",canonical,model-review:2026-12-23
+vinh-ha-long,ov-846cb5f7-5132-48de-b10f-147b5da70244,Vịnh Hạ Long,SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",distance_m=1318; same_name,model-review:2026-12-23
+vinh-ha-long,ov-8b3d7b47-f2df-4ab6-9991-4311a83cb7cf,Halong Bay,SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",distance_m=4010,model-review:2026-12-23
+vinh-ha-long,ov-0185ce34-12b0-478e-8614-4eb76e90e131,"Vịnh Hạ Long, Quảng Ninh",SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",distance_m=4808,model-review:2026-12-23
+vinh-ha-long,ov-15f04166-eae9-4b00-9e02-3d5714cd038a,Ha Long Bay - Viet Nam - The World Heritage,SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",distance_m=4808,model-review:2026-12-23
+vinh-ha-long,ov-8dfd14af-4b09-478b-9559-ddbc1d2fd15e,Ha Long Bay,SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",distance_m=5584,model-review:2026-12-23
+vinh-ha-long,ov-d71aaa23-1c60-4081-8788-77dbed853843,Ha Long Bay,SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",distance_m=170,model-review:2026-12-23
+vinh-ha-long,ov-297d362e-ffc0-440b-a596-776bf6231695,Vịnh Hạ Long,SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",distance_m=3723; same_name,model-review:2026-12-23
+vinh-ha-long,ov-15081377-52f3-4cfe-b5be-5b000bbd0da4,HaLong Bay - Du lịch vịnh Hạ Long,SAME,"Các mã gọi tên cả vịnh, không phải bến hay tour; vịnh rộng nên ghim cách nhau tới 5,6 km",distance_m=406,model-review:2026-12-23
+den-hung,ov-c7d7ef80-ff57-4c75-beab-82d4069770b5,Đền Hùng,SAME,"Cùng khu di tích trên núi Nghĩa Lĩnh, ghim trong 900 m",canonical,model-review:2026-12-23
+den-hung,ov-3cb27466-f305-4bca-b801-95bc84733135,"Đền Hùng, Việt Trì, Phú Thọ",SAME,"Cùng khu di tích trên núi Nghĩa Lĩnh, ghim trong 900 m",distance_m=263,model-review:2026-12-23
+den-hung,ov-73c5c587-9b21-401f-bb1e-897f3232939a,Di tích Quốc gia đặc biệt Đền Hùng,SAME,"Cùng khu di tích trên núi Nghĩa Lĩnh, ghim trong 900 m",distance_m=881,model-review:2026-12-23
+den-hung,ov-33296b9e-63c3-40d0-b93c-0c6b66d7e847,Đền Hùng - Cội nguồn dân tộc Việt Nam,SAME,"Cùng khu di tích trên núi Nghĩa Lĩnh, ghim trong 900 m",distance_m=699,model-review:2026-12-23
+den-hung,ov-bf94b88f-9142-4551-84b8-307158f584cf,Khu Di Tích Lịch Sử Đền Hùng Khu Di Tich Lich Su Den Hung,SAME,"Cùng khu di tích trên núi Nghĩa Lĩnh, ghim trong 900 m",distance_m=458,model-review:2026-12-23
+den-hung,ov-9423b611-fdd8-4350-b3f0-f6c3044c592d,Đền Giếng - Đền Hùng . Phú Thọ,COMPONENT,Đền Giếng là một đền trong khu di tích,distance_m=288,model-review:2026-12-23
+den-hung,ov-d4230908-a898-40e7-aa2d-4b0aecbda08f,Sân Lễ Hội Đền Hùng,COMPONENT,Sân lễ hội của khu di tích,distance_m=491,model-review:2026-12-23
+den-hung,ov-a16014a8-2c72-4d25-a6b4-719142a392f8,Bảo Tàng Lịch Sử Đền Hùng,COMPONENT,Bảo tàng trong khu di tích,distance_m=402,model-review:2026-12-23
+hang-mua,ov-97bd93c4-bffc-481f-a07d-e96beff81849,Hang Múa,SAME,"Các tên cùng gọi khu Hang Múa ở Khê Hạ, Ninh Xuân, ghim trong 600 m",canonical,model-review:2026-12-23
+hang-mua,ov-b34ee35c-454c-40be-9979-26852f09c43b,"Hang Múa, Ninh Bình",SAME,"Các tên cùng gọi khu Hang Múa ở Khê Hạ, Ninh Xuân, ghim trong 600 m",distance_m=97,model-review:2026-12-23
+hang-mua,ov-69a4865d-ffd1-4b75-b6d1-8bb7ecd1ea25,Hang Múa - Ninh Bình,SAME,"Các tên cùng gọi khu Hang Múa ở Khê Hạ, Ninh Xuân, ghim trong 600 m",distance_m=585,model-review:2026-12-23
+hang-mua,ov-10c85c74-cac6-4e09-b968-9f65a0616039,Mua Caves - Hang Múa Official,SAME,"Các tên cùng gọi khu Hang Múa ở Khê Hạ, Ninh Xuân, ghim trong 600 m",distance_m=307,model-review:2026-12-23
+hang-mua,ov-bc8ea8e7-a0ea-4087-96bd-3caec8a6b532,Mua Caves - Hang Múa Official,SAME,"Các tên cùng gọi khu Hang Múa ở Khê Hạ, Ninh Xuân, ghim trong 600 m",distance_m=592,model-review:2026-12-23
+kim-lien,ov-d39e7a7e-8c53-4134-b1c8-de3230ffe8d7,Khu di tích Kim Liên Nam Đàn Nghệ An,SAME,"Tên có đủ xã Kim Liên, Nam Đàn; chỉ giữ một mã chính",canonical,model-review:2026-12-23
+kim-lien,ov-d4fab525-1ffe-42ba-94e9-642fa6511a38,Làng Sen Quê Bác,COMPONENT,Làng Sen quê nội Bác là một phần của khu di tích Kim Liên,distance_m=125,model-review:2026-12-23
+nga-ba-dong-loc,ov-a141c510-5fc5-4bcf-85bd-c9d257c7c9de,Ngã Ba Đồng Lộc,SAME,"Cùng khu di tích; hai mã kia dẫn cùng một bài Wikipedia, ghim trong 1,7 km của khu tưởng niệm",canonical,model-review:2026-12-23
+nga-ba-dong-loc,ov-21f9b74f-b3b2-4ac3-b758-171f90c3c3b6,Khu Di Tích Ngã Ba Đồng Lộc,SAME,"Cùng khu di tích; hai mã kia dẫn cùng một bài Wikipedia, ghim trong 1,7 km của khu tưởng niệm",distance_m=1153,model-review:2026-12-23
+nga-ba-dong-loc,ov-c3d7675f-84d5-4c1c-8f9f-cad61090f531,Khu Di Tích Ngã Ba Đồng Lộc,SAME,"Cùng khu di tích; hai mã kia dẫn cùng một bài Wikipedia, ghim trong 1,7 km của khu tưởng niệm",distance_m=1686,model-review:2026-12-23
+dong-phong-nha,ov-c44d7011-62a2-4afc-96e0-3b9878011a0e,"Động Phong Nha, Bố Trạch, Quảng Bình",SAME,"Tên Việt và tên Anh của một động, hai ghim cách 124 m",canonical,model-review:2026-12-23
+dong-phong-nha,ov-07171b79-9278-432f-95ee-bbe3d9d3818c,Phong Nha Cave,SAME,"Tên Việt và tên Anh của một động, hai ghim cách 124 m",distance_m=124,model-review:2026-12-23
+bien-ho-pleiku,ov-5c9807ec-ca5c-4693-a49e-dcf28af5e37c,Biển Hồ - Pleiku Gia Lai,SAME,Biển Hồ và hồ T'Nưng là hai tên của một hồ; ghim nằm quanh hồ,canonical,model-review:2026-12-23
+bien-ho-pleiku,ov-7b67add6-a04a-4dbc-a84a-d489b574f7c0,Biển Hồ Pleiku,SAME,Biển Hồ và hồ T'Nưng là hai tên của một hồ; ghim nằm quanh hồ,distance_m=1287; same_website,model-review:2026-12-23
+bien-ho-pleiku,ov-5a39c472-5abb-4345-8694-c91f3fe39e1b,"Hồ T'nưng, Gia Lai",SAME,Biển Hồ và hồ T'Nưng là hai tên của một hồ; ghim nằm quanh hồ,distance_m=38,model-review:2026-12-23
+bien-ho-pleiku,ov-9f0543ce-5fd4-4ed9-aef9-9b1742261df6,T'nung Lake,SAME,Biển Hồ và hồ T'Nưng là hai tên của một hồ; ghim nằm quanh hồ,distance_m=571,model-review:2026-12-23
+thap-ba-ponagar,ov-ac2bbe6b-f3ab-441e-9638-e04cbfca4eee,Tháp Bà Ponagar,SAME,"Cùng cụm tháp Chăm trên đồi Cù Lao, đường 2 Tháng 4; bốn ghim trong 75 m, ghim còn lại lệch 436 m",canonical,model-review:2026-12-23
+thap-ba-ponagar,ov-dd5e2bee-e372-4d41-b682-19630306214b,Tháp Bà Ponagar - Nha Trang,SAME,"Cùng cụm tháp Chăm trên đồi Cù Lao, đường 2 Tháng 4; bốn ghim trong 75 m, ghim còn lại lệch 436 m",distance_m=70,model-review:2026-12-23
+thap-ba-ponagar,ov-8c28a946-055e-488a-9723-a019cf297a39,"Po Nagar Cham Towers, Nha Trang",SAME,"Cùng cụm tháp Chăm trên đồi Cù Lao, đường 2 Tháng 4; bốn ghim trong 75 m, ghim còn lại lệch 436 m",distance_m=73,model-review:2026-12-23
+thap-ba-ponagar,ov-aec44534-7a4c-4749-b358-f8f06a11f60a,Po Nagar Temple,SAME,"Cùng cụm tháp Chăm trên đồi Cù Lao, đường 2 Tháng 4; bốn ghim trong 75 m, ghim còn lại lệch 436 m",distance_m=78,model-review:2026-12-23
+thap-ba-ponagar,ov-c0531fd0-3188-4752-9b0c-5f150360f679,Tháp Bà Ponagar - Tháp Thiên Y Thánh Mẫu,SAME,"Cùng cụm tháp Chăm trên đồi Cù Lao, đường 2 Tháng 4; bốn ghim trong 75 m, ghim còn lại lệch 436 m",distance_m=436,model-review:2026-12-23
+ganh-da-dia,ov-a3e4ef22-d971-4f60-8ade-d1498cd03436,Ghềnh Đá Dĩa - Phú Yên,SAME,"Cùng tên gành ở xã An Ninh Đông; hai mã có ảnh, ghim lệch nhau 2,4 km nên dùng mã nằm sát bờ biển",canonical,model-review:2026-12-23
+ganh-da-dia,ov-d9fb7437-c93a-45ae-ab55-605415d85f6c,Gành Đá Đĩa - Phú Yên,SAME,"Cùng tên gành ở xã An Ninh Đông; hai mã có ảnh, ghim lệch nhau 2,4 km nên dùng mã nằm sát bờ biển",distance_m=2392,model-review:2026-12-23
+ganh-da-dia,ov-1b7be101-fdae-47f5-ba55-0449721bd48f,Da Dia Reef,SAME,"Cùng tên gành ở xã An Ninh Đông; hai mã có ảnh, ghim lệch nhau 2,4 km nên dùng mã nằm sát bờ biển",distance_m=318,model-review:2026-12-23
+ho-tuyen-lam,ov-a7ae266d-cf67-483a-b1fd-a548b40a8711,Tuyen Lam LaKe,SAME,"Các mã gọi tên cả hồ, ghim quanh hồ trong 1,5 km",canonical,model-review:2026-12-23
+ho-tuyen-lam,ov-f51002c1-d3dc-4378-b49e-c49d5f710eb0,Tuyen Lam LaKe,SAME,"Các mã gọi tên cả hồ, ghim quanh hồ trong 1,5 km",distance_m=169; same_phone; same_address; same_name,model-review:2026-12-23
+ho-tuyen-lam,ov-5415d2a0-d421-4309-ad0d-fb45cb575cf8,Hồ Tuyền Lâm,SAME,"Các mã gọi tên cả hồ, ghim quanh hồ trong 1,5 km",distance_m=1468,model-review:2026-12-23
+ho-tuyen-lam,ov-4b9f449c-0821-4aa0-a28c-ad6eb075d955,Tuyen Lam Lake,SAME,"Các mã gọi tên cả hồ, ghim quanh hồ trong 1,5 km",distance_m=735; same_name,model-review:2026-12-23
+ho-tuyen-lam,ov-cc1873f4-f8a6-4679-b859-b14a4b2091ad,Hồ Tuyền Lâm,SAME,"Các mã gọi tên cả hồ, ghim quanh hồ trong 1,5 km",distance_m=716,model-review:2026-12-23
+ho-tuyen-lam,ov-3d3a1e48-2fb6-4b16-b98a-d3170ce00a50,Hồ Tuyền Lâm Đà Lạt,SAME,"Các mã gọi tên cả hồ, ghim quanh hồ trong 1,5 km",distance_m=116,model-review:2026-12-23
+ho-tuyen-lam,ov-63c84dd5-a85b-41fc-af31-948666e41117,Hồ Tuyền Lâm Đà Lạt,SAME,"Các mã gọi tên cả hồ, ghim quanh hồ trong 1,5 km",distance_m=1320,model-review:2026-12-23
+vqg-cat-tien,ov-e209c5de-75c6-4eae-950b-ada17fb61e39,Vườn quốc gia Cát Tiên,SAME,"Cùng tên vườn tại trụ sở Nam Cát Tiên, cách 989 m",canonical,model-review:2026-12-23
+vqg-cat-tien,ov-21882f5f-ba99-429a-bf5d-25fa0be0f6c7,Vườn quốc gia Cát Tiên,SAME,"Cùng tên vườn tại trụ sở Nam Cát Tiên, cách 989 m",distance_m=989; same_name,model-review:2026-12-23
+cho-ben-thanh,ov-fcc1abb0-9d3a-4c41-893e-dc712bc0aa49,Chợ Bến Thành - Quận 1 - TPHCM,SAME,Mã có ảnh nằm đúng nhà chợ,canonical,model-review:2026-12-23
+cho-ben-thanh,ov-dc3fd3b5-d080-4081-bb7a-f3b9c453790b,Cửa Tây Chợ Bến Thành,ACCESS_POINT,"Cửa Tây là một cửa vào của nhà chợ, cách 24 m",distance_m=24,model-review:2026-12-23
+nui-ba-den,ov-40b66e08-1d1a-4888-abbc-d993727aa348,Khu Du LịCh NúI Bà Đen,SAME,"Các mã gọi tên cả ngọn núi hoặc khu du lịch trên núi; ghim nằm quanh núi trong 3,1 km",canonical,model-review:2026-12-23
+nui-ba-den,ov-2dcb3e1a-06a4-4fcc-9947-35be0ba5e744,"Núi Bà Đen, Tây Ninh",SAME,"Các mã gọi tên cả ngọn núi hoặc khu du lịch trên núi; ghim nằm quanh núi trong 3,1 km",distance_m=3132,model-review:2026-12-23
+nui-ba-den,ov-becdcab4-1c52-444a-bcbf-344c2e16b81a,Ba Den Mountain Tay Ninh,SAME,"Các mã gọi tên cả ngọn núi hoặc khu du lịch trên núi; ghim nằm quanh núi trong 3,1 km",distance_m=3603,model-review:2026-12-23
+nui-ba-den,ov-de8dd9fe-b724-4d27-919f-c1ce47411302,Ba Den Mountain Tay Ninh,SAME,"Các mã gọi tên cả ngọn núi hoặc khu du lịch trên núi; ghim nằm quanh núi trong 3,1 km",distance_m=707,model-review:2026-12-23
+nui-ba-den,ov-51cd3bfd-7ed9-424c-a03c-0b6d7c1338d4,Cáp Treo Núi Bà Đen (Cable Car Ba Den Mt),COMPONENT,Cáp treo trong khu du lịch,distance_m=184,model-review:2026-12-23
+nui-ba-den,ov-ff2c0811-b98f-4a16-b713-43735bb98c62,Miếu Bà Núi Bà Đen Tây Ninh,COMPONENT,Miếu Bà trên núi,distance_m=1371,model-review:2026-12-23
+nui-ba-den,ov-3968c1fe-077d-4c01-a131-3cf3d3766a69,Chùa Hang núi Bà Đen,COMPONENT,Chùa Hang trên núi,distance_m=1340,model-review:2026-12-23
+nui-ba-den,ov-8fb36eac-885d-423b-97e8-fdb64f8e7e03,Động Ba Cô Núi Bà Đen,COMPONENT,Động Ba Cô trên núi,distance_m=1273,model-review:2026-12-23
+dinh-nui-ba-den,ov-d723b61f-357d-4719-988b-07f1561c05df,Đỉnh núi Bà Đen - Tây Ninh - Độ cao 986m,SAME,Cùng cột mốc 986 m trên đỉnh núi; một mã trùng cả tên và website,canonical,model-review:2026-12-23
+dinh-nui-ba-den,ov-9ffd6654-3382-4b7c-b00e-a12969187b32,Cot Moc Nui Ba Den 986m,SAME,Cùng cột mốc 986 m trên đỉnh núi; một mã trùng cả tên và website,distance_m=66,model-review:2026-12-23
+dinh-nui-ba-den,ov-e89b5734-8c29-4401-b3ff-2af8e9cc83b9,Mốc đỉnh Núi Bà Đen 986m,SAME,Cùng cột mốc 986 m trên đỉnh núi; một mã trùng cả tên và website,distance_m=124,model-review:2026-12-23
+dinh-nui-ba-den,ov-d916ae68-8280-4887-acb5-90d417f4abc7,Đỉnh núi Bà Đen - Tây Ninh - Độ cao 986m,SAME,Cùng cột mốc 986 m trên đỉnh núi; một mã trùng cả tên và website,distance_m=640; same_phone; same_website; same_address; same_name,model-review:2026-12-23
+vqg-tram-chim,ov-0486f078-9481-4b85-9d66-a61137a5d3cc,Tràm Chim National Park,SAME,"Hai mã dẫn cùng bài Wikipedia, cách 37 m; mã thứ ba cách 2,3 km là khu du lịch cùng tên vườn",canonical,model-review:2026-12-23
+vqg-tram-chim,ov-68b14f5c-14ab-43e9-879f-0d9fe741f9cd,Vườn Quốc Gia Tràm Chim,SAME,"Hai mã dẫn cùng bài Wikipedia, cách 37 m; mã thứ ba cách 2,3 km là khu du lịch cùng tên vườn",distance_m=37; same_website,model-review:2026-12-23
+vqg-tram-chim,ov-7514fd96-dd92-4782-9351-324676376e01,Du Lịch Vườn Quốc Gia Tràm Chim,SAME,"Hai mã dẫn cùng bài Wikipedia, cách 37 m; mã thứ ba cách 2,3 km là khu du lịch cùng tên vườn",distance_m=2258,model-review:2026-12-23
+mieu-ba-chua-xu,ov-bf410ed2-d319-43aa-ab2c-2eb95da7042b,Miếu Bà Chúa Xứ Núi Sam,SAME,Chân núi Sam có một miếu Bà Chúa Xứ; chùa Bà Châu Đốc là cách gọi dân gian,canonical,model-review:2026-12-23
+mieu-ba-chua-xu,ov-b7ba9e0c-6d0e-47af-a535-b377a3b795a6,Chùa Bà Chúa Xứ Châu Đốc,SAME,Chân núi Sam có một miếu Bà Chúa Xứ; chùa Bà Châu Đốc là cách gọi dân gian,distance_m=101,model-review:2026-12-23
+mieu-ba-chua-xu,ov-f8a1fc75-fb14-474b-9518-7d8cdc86a3e3,"Chùa Bà Châu Đốc, An Giang",SAME,Chân núi Sam có một miếu Bà Chúa Xứ; chùa Bà Châu Đốc là cách gọi dân gian,distance_m=551,model-review:2026-12-23
+mui-ca-mau,ov-a7d5f2df-6382-4bc5-b5ec-916107a6f0db,Mũi Cà Mau,SAME,Điểm mũi đất có ảnh; chỉ giữ một mã chính,canonical,model-review:2026-12-23
+mui-ca-mau,ov-578b5baf-24f7-4ccf-baf9-ac829870ab7e,"Tượng Đài Đất Mũi Cà Mau, Việt Nam",COMPONENT,"Tượng đài trong khu Đất Mũi, cách 294 m",distance_m=249,model-review:2026-12-23
+ho-ba-mau,ov-c2a3dc68-3141-4f0a-b982-6cd84db8590c,Hồ Ba Mẫu,SAME,Tên Việt và tên Anh của một hồ,canonical,model-review:2026-12-23
+ho-ba-mau,ov-02bb641e-b273-4f4b-9b51-150110dd295c,Ba Mau Lake,SAME,Tên Việt và tên Anh của một hồ,distance_m=357,model-review:2026-12-23
+thanh-co-loa,ov-05435a14-99ee-4171-adc3-b614173765bf,Thành Cổ Loa,SAME,Tên Việt và tên Anh của một khu thành,canonical,model-review:2026-12-23
+thanh-co-loa,ov-57b5596d-3cfd-4804-a158-c6683cc1b0de,Co Loa Citadel,SAME,Tên Việt và tên Anh của một khu thành,distance_m=524,model-review:2026-12-23
+den-bach-ma,ov-a4e3401e-4d9a-4977-bed2-ea1037c62cd0,Đền Bạch Mã,SAME,Cùng số 76 Hàng Buồm,canonical,model-review:2026-12-23
+den-bach-ma,ov-0e7ef231-197c-4af8-9b7f-352b25f42c38,Bach Ma Temple,SAME,Cùng số 76 Hàng Buồm,distance_m=2,model-review:2026-12-23
+ho-thien-quang,ov-0f04b6a6-e394-40a3-b6d7-7a9367b7e350,Hồ Thiền Quang,SAME,"Tên Việt và tên Anh, cách 21 m",canonical,model-review:2026-12-23
+ho-thien-quang,ov-878100a1-48da-4dbb-aa78-a922ae4cb990,Thien Quang Lake,SAME,"Tên Việt và tên Anh, cách 21 m",distance_m=21,model-review:2026-12-23
+cong-vien-cau-giay,ov-15e6cf6f-e9a7-4d3f-a1f3-08a6a0789acb,Công viên Cầu Giấy,SAME,Tên Việt và tên Anh của một công viên giữa Thành Thái và Duy Tân,canonical,model-review:2026-12-23
+cong-vien-cau-giay,ov-aa8857f4-f87b-45b8-a00c-e9f709ced0eb,Cau Giay Park,SAME,Tên Việt và tên Anh của một công viên giữa Thành Thái và Duy Tân,distance_m=173,model-review:2026-12-23
+bich-hoa-phung-hung,ov-d7452be9-812e-4063-a612-773f53ee75d1,Phố Bích Họa Phùng Hưng,SAME,"Các mã cùng chỉ đoạn vòm cầu vẽ tranh trên phố Phùng Hưng, ghim trong 110 m",canonical,model-review:2026-12-23
+bich-hoa-phung-hung,ov-1927e836-6005-4f93-bf1c-d22b9f11e4f5,Phung hung murals,SAME,"Các mã cùng chỉ đoạn vòm cầu vẽ tranh trên phố Phùng Hưng, ghim trong 110 m",distance_m=54,model-review:2026-12-23
+bich-hoa-phung-hung,ov-167072f8-c237-483c-b628-1e1e50a1b5cb,Phung Hung Street,SAME,"Các mã cùng chỉ đoạn vòm cầu vẽ tranh trên phố Phùng Hưng, ghim trong 110 m",distance_m=109,model-review:2026-12-23
+den-quan-thanh,ov-19e9882b-d6d6-4891-874b-a19443063397,Đền Quán Thánh - Ba Đình - Hà Nội,SAME,"Cùng tên đền ở góc Thanh Niên – Quán Thánh, ghim trong 31 m",canonical,model-review:2026-12-23
+den-quan-thanh,ov-386333b8-def9-400a-a485-fff738500e8c,Đền Quán Thánh,SAME,"Cùng tên đền ở góc Thanh Niên – Quán Thánh, ghim trong 31 m",distance_m=3,model-review:2026-12-23
+den-quan-thanh,ov-dad12859-b704-471b-ba14-e44995661e8e,Quan Thanh Temple,SAME,"Cùng tên đền ở góc Thanh Niên – Quán Thánh, ghim trong 31 m",distance_m=28,model-review:2026-12-23
+ho-truc-bach,ov-fb07f9aa-4206-4422-aef2-c16b5e85a317,Trúc Bạch Lake,SAME,"Cùng tên hồ bằng hai ngôn ngữ, cách 54 m",canonical,model-review:2026-12-23
+ho-truc-bach,ov-1d63b247-b192-4fab-9554-b56dc85fec64,Lago Truc Bạch,SAME,"Cùng tên hồ bằng hai ngôn ngữ, cách 54 m",distance_m=54,model-review:2026-12-23
+cau-chuong-duong,ov-f287fae4-c052-4775-8ab2-e066cb0d6353,Cầu Chương Dương Hà Nội,SAME,Cùng tên cầu; hai ghim nằm dọc thân cầu,canonical,model-review:2026-12-23
+cau-chuong-duong,ov-1e80c264-802a-48fe-84fb-3ac593801c41,Cầu Chương Dương - Sông Hồng,SAME,Cùng tên cầu; hai ghim nằm dọc thân cầu,distance_m=806,model-review:2026-12-23
+nha-tho-ham-long,ov-d4d9c9c9-a9cd-46c4-a6c8-2943764ebb27,Nhà Thờ Hàm Long,SAME,Cùng số 21 Hàm Long,canonical,model-review:2026-12-23
+nha-tho-ham-long,ov-20c36605-3077-4484-a1b6-b856be945aea,Giáo xứ Hàm Long - TGP Hà Nội,SAME,Cùng số 21 Hàm Long,distance_m=6; same_address,model-review:2026-12-23
+cau-nhat-tan,ov-248df984-f22c-49d9-b0c3-77c9c1ccd6d2,Cầu Nhật Tân,SAME,Cùng tên cầu; cầu dài nên ghim nằm rải dọc thân cầu trong 900 m,canonical,model-review:2026-12-23
+cau-nhat-tan,ov-4dcc61d9-1353-4c71-a02d-1dcb7c8f15c5,Cầu Nhật Tân,SAME,Cùng tên cầu; cầu dài nên ghim nằm rải dọc thân cầu trong 900 m,distance_m=271; same_name,model-review:2026-12-23
+cau-nhat-tan,ov-804ca5c0-b99c-461b-b2cf-e18675f2859c,Nhat Tan Bridge,SAME,Cùng tên cầu; cầu dài nên ghim nằm rải dọc thân cầu trong 900 m,distance_m=897,model-review:2026-12-23
+cau-nhat-tan,ov-dd28c123-df5e-4365-9500-2b09e2b08cb1,Cầu Nhật Tân,SAME,Cùng tên cầu; cầu dài nên ghim nằm rải dọc thân cầu trong 900 m,distance_m=731; same_name,model-review:2026-12-23
+tuong-dai-ly-thai-to,ov-c9705d49-9973-465e-b1f1-619db65cb080,Tượng Vua Lý Thái Tổ,SAME,"Cùng bức tượng trong vườn hoa Lý Thái Tổ, cách 45 m; vườn hoa là khuôn viên của tượng",canonical,model-review:2026-12-23
+tuong-dai-ly-thai-to,ov-392603ea-29b3-4f68-8412-7752e667910e,"Tượng đài Lý Thái Tổ - Hồ Hoàn Kiếm, Hà Nội",SAME,"Cùng bức tượng trong vườn hoa Lý Thái Tổ, cách 45 m; vườn hoa là khuôn viên của tượng",distance_m=45,model-review:2026-12-23
+tuong-dai-ly-thai-to,ov-28798dcb-16a7-4f57-8027-0a026262c6fd,Vườn hoa Lý Thái Tổ,SAME,"Cùng bức tượng trong vườn hoa Lý Thái Tổ, cách 45 m; vườn hoa là khuôn viên của tượng",distance_m=47,model-review:2026-12-23
+vuon-thu-ha-noi,ov-86ceaf75-7003-4683-ac55-ac0903217fb9,Công viên Thủ Lệ,SAME,Vườn thú Hà Nội nằm trong công viên Thủ Lệ và dùng chung tên; ghim trong 850 m quanh công viên,canonical,model-review:2026-12-23
+vuon-thu-ha-noi,ov-fb5e763b-eab4-4129-9323-ed773cc0dcc8,Vườn thú Hà nội,SAME,Vườn thú Hà Nội nằm trong công viên Thủ Lệ và dùng chung tên; ghim trong 850 m quanh công viên,distance_m=17,model-review:2026-12-23
+vuon-thu-ha-noi,ov-29c9822e-1920-48ff-a40e-cd3bc73d196f,Vườn Bách Thú Công Viên Thủ Lệ Ha Hội,SAME,Vườn thú Hà Nội nằm trong công viên Thủ Lệ và dùng chung tên; ghim trong 850 m quanh công viên,distance_m=404,model-review:2026-12-23
+vuon-thu-ha-noi,ov-6fddc295-ed10-45d0-82b9-9ce3b8d0801d,Công viên Thủ Lệ,SAME,Vườn thú Hà Nội nằm trong công viên Thủ Lệ và dùng chung tên; ghim trong 850 m quanh công viên,distance_m=838; same_name,model-review:2026-12-23
+nha-hat-tuong-viet-nam,ov-324d6bc2-f2e9-47f5-ad30-692bf06b9d38,Nhà Hát Tuồng Việt Nam,SAME,"Cùng 51 Đường Thành, trùng ghim",canonical,model-review:2026-12-23
+nha-hat-tuong-viet-nam,ov-b422107b-b320-4a4e-bfc6-7c2a9ad37e63,Vietnam Tuong Theatre,SAME,"Cùng 51 Đường Thành, trùng ghim",distance_m=0; same_website,model-review:2026-12-23
+dinh-ba-dan,ov-a8827d1f-7041-4f1f-b690-ddeb6bcf86ee,Đình Ba Dân,SAME,"Cùng tên, cùng đường Tứ Hiệp",canonical,model-review:2026-12-23
+dinh-ba-dan,ov-40b8648a-088e-4ec0-8444-a018c3af5f36,"Đình Ba Dân, Cổ Điển B, Tứ Hiệp",SAME,"Cùng tên, cùng đường Tứ Hiệp",distance_m=73,model-review:2026-12-23
+ho-hoang-cau,ov-e0ac3bc6-e0bf-41e9-8180-3a2899324f0d,Hồ Hoàng Cầu,SAME,"Trùng tên hồ, hai ghim ở hai phía hồ",canonical,model-review:2026-12-23
+ho-hoang-cau,ov-42e88415-d316-4635-94b3-7345de63337b,Hồ Hoàng Cầu,SAME,"Trùng tên hồ, hai ghim ở hai phía hồ",distance_m=500; same_name,model-review:2026-12-23
+cong-vien-thong-nhat,ov-fa59f532-62bf-499a-8781-c8ceace74431,Công viên Thống Nhất,SAME,Cùng tên công viên; hai ghim ở cổng Trần Nhân Tông và phía Lê Duẩn,canonical,model-review:2026-12-23
+cong-vien-thong-nhat,ov-48d606f1-94f3-4b33-9976-e9b9d18ac5e4,Công Viên Thống Nhất Hà Nội,SAME,Cùng tên công viên; hai ghim ở cổng Trần Nhân Tông và phía Lê Duẩn,distance_m=1000,model-review:2026-12-23
+pho-co-ha-noi,ov-6c585f53-961f-488f-899f-9229530edf6a,Phố Cổ Hà Nội,SAME,"Các mã gọi tên cả khu phố cổ, ghim đều trong khu 36 phố phường",canonical,model-review:2026-12-23
+pho-co-ha-noi,ov-82fc6d3d-c90b-48c7-acbf-d8bec3fb7886,Phố cổ hà nội,SAME,"Các mã gọi tên cả khu phố cổ, ghim đều trong khu 36 phố phường",distance_m=483; same_name,model-review:2026-12-23
+pho-co-ha-noi,ov-fd9afb16-b8a5-4d8b-acab-689e7111c4c5,Phố Cổ Hà Nội,SAME,"Các mã gọi tên cả khu phố cổ, ghim đều trong khu 36 phố phường",distance_m=486; same_name,model-review:2026-12-23
+chua-tay-phuong,ov-5d27de72-c591-4836-a3d2-cb003ba74b89,Chùa Tây Phương - Thạch Thất - Hà Nội,SAME,"Cùng tên, cùng xã Thạch Xá",canonical,model-review:2026-12-23
+chua-tay-phuong,ov-b92d1ed3-ed51-4411-b3cc-d774127abfd3,Chùa Tây Phương,SAME,"Cùng tên, cùng xã Thạch Xá",distance_m=806,model-review:2026-12-23
+lang-co-duong-lam,ov-7a220d5a-6012-41c7-b513-9d7fd0e56d98,Làng Cổ Đường Lâm,SAME,"Trùng tên làng, cách 313 m",canonical,model-review:2026-12-23
+lang-co-duong-lam,ov-c49635e5-92c3-4d1b-869e-2833abef2860,"Làng Cổ Đường Lâm, Sơn Tây",SAME,"Trùng tên làng, cách 313 m",distance_m=313,model-review:2026-12-23
+vqg-ba-vi,ov-f4e12a9b-d029-4080-8c46-06a707cb8d8e,Ba Vì National Park,SAME,"Trùng ghim, tên Việt và tên Anh",canonical,model-review:2026-12-23
+vqg-ba-vi,ov-c0b84a58-2f9c-403c-9a91-cec12dd15789,Vườn quốc gia Ba Vì,SAME,"Trùng ghim, tên Việt và tên Anh",distance_m=0,model-review:2026-12-23
+cau-long-bien,ov-f94033d6-e426-4a7f-a6cf-833ffcf3d515,Long Biên Bridge,SAME,Cùng tên cầu; hai ghim ở hai đầu cầu,canonical,model-review:2026-12-23
+cau-long-bien,ov-c1c15228-c2c6-4b12-95ad-2e17dcf3db89,Long Bien Bridge,SAME,Cùng tên cầu; hai ghim ở hai đầu cầu,distance_m=916,model-review:2026-12-23
+bich-cau-dao-quan,ov-cbde5125-c401-4271-a209-901e5128cd90,Bích Câu Đạo Quán Đống Đa,SAME,"Số 12–14 Cát Linh, mã kia ghi cả hai tên",canonical,model-review:2026-12-23
+bich-cau-dao-quan,ov-d012b7c7-28cd-445f-9dc7-f18acee46a0c,Chùa An Quốc - Bích Câu Đạo Quán,SAME,"Số 12–14 Cát Linh, mã kia ghi cả hai tên",distance_m=46,model-review:2026-12-23
+den-thuy-trung-tien,ov-e9eb8458-f5bd-4e62-8b35-9b94eaa3757c,Đền Thủy Trung Tiên,SAME,"Cùng tên đền trên hồ Trúc Bạch, cách 5 m",canonical,model-review:2026-12-23
+den-thuy-trung-tien,ov-cc84ad2d-d250-4064-80a0-f15068f4a817,Thủy Trung Tiên Shrine,SAME,"Cùng tên đền trên hồ Trúc Bạch, cách 5 m",distance_m=5,model-review:2026-12-23
+bot-hang-dau,ov-f902f3f4-e2b4-4688-add7-825d7519aa3c,Tháp Nước Hàng Đậu,SAME,Bốt Hàng Đậu và tháp nước Hàng Đậu là một công trình,canonical,model-review:2026-12-23
+bot-hang-dau,ov-f093a39e-6440-4260-b129-e7550ff61c23,Bốt Hàng Đậu,SAME,Bốt Hàng Đậu và tháp nước Hàng Đậu là một công trình,distance_m=36,model-review:2026-12-23
+dong-nguom-ngao,ov-d8b5345d-f248-447a-869a-18e184a59e4f,Động Ngườm Ngao,SAME,"Trùng tên động, cách 82 m",canonical,model-review:2026-12-23
+dong-nguom-ngao,ov-a48281a3-2985-4820-a557-3a37f5d88d6c,"Động Ngườm Ngao, Trùng Khánh, Cao Bằng",SAME,"Trùng tên động, cách 82 m",distance_m=82,model-review:2026-12-23
+nha-hat-lon-hai-phong,ov-d2f2c32a-90a0-4bc2-8057-bd6e58d5bf10,Haiphong Opera House,SAME,"Cùng nhà hát ở quảng trường trung tâm, cách 20 m",canonical,model-review:2026-12-23
+nha-hat-lon-hai-phong,ov-d07e65f5-19fd-4aad-a5b0-791bba78155c,Nhà Hát Lớn,SAME,"Cùng nhà hát ở quảng trường trung tâm, cách 20 m",distance_m=20,model-review:2026-12-23
+dao-cat-ba,ov-82372534-7e66-4fd7-b54e-2dbb306024ea,Đảo Cát Bà,SAME,Cùng tên đảo bằng ba ngôn ngữ; đảo rộng nên lấy ghim có hai mã trùng,canonical,model-review:2026-12-23
+dao-cat-ba,ov-a10f2905-827b-4dcb-a86d-462ae05b7c40,Isla Cát Bà,SAME,Cùng tên đảo bằng ba ngôn ngữ; đảo rộng nên lấy ghim có hai mã trùng,distance_m=0,model-review:2026-12-23
+dao-cat-ba,ov-439ace89-f07b-4e6c-b3ad-073d867867c7,Cat Ba Island,SAME,Cùng tên đảo bằng ba ngôn ngữ; đảo rộng nên lấy ghim có hai mã trùng,distance_m=1186,model-review:2026-12-23
+chua-cao-linh,ov-d8fc69f2-4937-4980-969f-9af9be216e41,Chùa Cao Linh,SAME,"Trùng tên, cùng An Dương; ghim lệch 788 m",canonical,model-review:2026-12-23
+chua-cao-linh,ov-b83cb2ea-6f1c-4506-85bd-c5efb9c7cbf3,Chùa Cao Linh Hải Phòng,SAME,"Trùng tên, cùng An Dương; ghim lệch 788 m",distance_m=788,model-review:2026-12-23
+chua-keo-thai-binh,ov-d0f34d50-8c61-41e7-b53d-cf7c745467a4,Chùa Keo Thái Bình,SAME,"Cùng chùa Keo ở Vũ Thư, ghim trong 50 m",canonical,model-review:2026-12-23
+chua-keo-thai-binh,ov-24290e65-f22f-44fc-9265-d363ebc64302,"Keo Temple, Thai Binh Province",SAME,"Cùng chùa Keo ở Vũ Thư, ghim trong 50 m",distance_m=36,model-review:2026-12-23
+chua-keo-thai-binh,ov-4f54cd39-887a-450a-a12c-255e38be68c8,Keo Pagoda,SAME,"Cùng chùa Keo ở Vũ Thư, ghim trong 50 m",distance_m=49,model-review:2026-12-23
+chua-pho-minh,ov-ed3797ab-1180-430b-85c0-a4d4904469fa,Chùa Phổ Minh,SAME,"Chùa Tháp là tên thường gọi của chùa Phổ Minh, Nam Định",canonical,model-review:2026-12-23
+chua-pho-minh,ov-2215ca88-3dab-4dc4-affa-ee89f271c69b,Chùa Tháp Phổ Minh,SAME,"Chùa Tháp là tên thường gọi của chùa Phổ Minh, Nam Định",distance_m=533,model-review:2026-12-23
+co-do-hoa-lu,ov-d2d82f36-6b9f-458b-b913-c57880eb59dd,Khu Di Tích Cố Đô Hoa Lư,SAME,"Cùng khu di tích ở Trường Yên, cách 124 m",canonical,model-review:2026-12-23
+co-do-hoa-lu,ov-b112bceb-8385-4c10-81a0-3b529e68f423,Cố Đô Hoa Lư,SAME,"Cùng khu di tích ở Trường Yên, cách 124 m",distance_m=124,model-review:2026-12-23
+bien-sam-son,ov-40e357a4-32e5-4652-950f-30f0fd545780,"Biển Sầm Sơn, Thanh Hoá",SAME,Tên Việt và tên Anh của một bãi biển dài,canonical,model-review:2026-12-23
+bien-sam-son,ov-069a837b-c4b8-469a-a4b5-6955935da4f1,Sầm Sơn Beach,SAME,Tên Việt và tên Anh của một bãi biển dài,distance_m=1193,model-review:2026-12-23
+dong-thien-duong,ov-08c7efd5-0d4a-499e-a494-ea8ac937623e,Động Thiên Đường - Quảng Bình,SAME,"Tên Việt và tên không dấu của một động, cách 30 m",canonical,model-review:2026-12-23
+dong-thien-duong,ov-d4792927-c045-4a64-839e-774ce446dc79,Thien Duong Cave,SAME,"Tên Việt và tên không dấu của một động, cách 30 m",distance_m=30,model-review:2026-12-23
+la-vang,ov-0ae43605-0d36-489f-a591-544f8af2ac83,Vương Cung Thánh Đường Đức Mẹ La Vang,SAME,"Cùng khu hành hương La Vang, ghim trong 250 m",canonical,model-review:2026-12-23
+la-vang,ov-b0d1288f-221f-4c1d-a3ae-75a6b913d6dc,La Vang Church - Nhà thờ La Vang,SAME,"Cùng khu hành hương La Vang, ghim trong 250 m",distance_m=212,model-review:2026-12-23
+la-vang,ov-fd171d14-4165-4489-9b81-331088bd85d6,Trung Tâm Thánh Mẫu La Vang,SAME,"Cùng khu hành hương La Vang, ghim trong 250 m",distance_m=187,model-review:2026-12-23
+cau-truong-tien,ov-2c4f5d75-6f6c-4fd8-94e5-5177429285e6,Trang Tien Bridge,SAME,Trường Tiền và Tràng Tiền là hai tên của một cầu; các ghim nằm dọc cầu và hai đầu cầu,canonical,model-review:2026-12-23
+cau-truong-tien,ov-c75cc368-fb76-4911-b147-69d5fddd6f73,Cầu Trường Tiền - xứ Huế,SAME,Trường Tiền và Tràng Tiền là hai tên của một cầu; các ghim nằm dọc cầu và hai đầu cầu,distance_m=32,model-review:2026-12-23
+cau-truong-tien,ov-e26c4c24-7a0e-42f8-8cfa-8fe9fddb434e,Cầu Tràng Tiền,SAME,Trường Tiền và Tràng Tiền là hai tên của một cầu; các ghim nằm dọc cầu và hai đầu cầu,distance_m=77,model-review:2026-12-23
+cau-truong-tien,ov-9d5218c4-0078-4961-9ce8-7433a8157048,Cầu Trường Tiên,SAME,Trường Tiền và Tràng Tiền là hai tên của một cầu; các ghim nằm dọc cầu và hai đầu cầu,distance_m=188,model-review:2026-12-23
+cau-truong-tien,ov-e0f300b5-4a7e-4835-9517-ece0fcd19521,"Truong Tien Bridge, Hue city",SAME,Trường Tiền và Tràng Tiền là hai tên của một cầu; các ghim nằm dọc cầu và hai đầu cầu,distance_m=467,model-review:2026-12-23
+dai-noi-hue,ov-386b0ff9-3b48-46fd-83f7-9fd71832901d,Đại Nội Huế,SAME,Hoàng thành và Đại Nội là một khu; ghim đều trong khu,canonical,model-review:2026-12-23
+dai-noi-hue,ov-ed5d9f0f-f2e7-4eaf-af0a-42d6f23a411f,Imperial City of Hue,SAME,Hoàng thành và Đại Nội là một khu; ghim đều trong khu,distance_m=39,model-review:2026-12-23
+dai-noi-hue,ov-ed46596b-8308-487f-bbdd-6cf3a16f2730,Imperial Hue,SAME,Hoàng thành và Đại Nội là một khu; ghim đều trong khu,distance_m=416,model-review:2026-12-23
+chua-dieu-de,ov-40e49319-e0d8-4742-a08c-e543476be59d,Quốc Tự Diệu Đế,SAME,"Cùng tên chùa bên sông Đông Ba, cách 72 m",canonical,model-review:2026-12-23
+chua-dieu-de,ov-4e58c617-91a4-4b70-8f7a-57be351d6033,Chùa Diệu Đế - Phú Cát - Thành Phố Huế,SAME,"Cùng tên chùa bên sông Đông Ba, cách 72 m",distance_m=72,model-review:2026-12-23
+song-huong,ov-9b65818b-4da7-4ad1-a6a7-16d54b04ad12,Sông Hương,SAME,"Trùng tên và địa chỉ, cách 356 m trên một đoạn sông",canonical,model-review:2026-12-23
+song-huong,ov-5c3e08f0-a4f6-4b25-bafd-80ffc931df2e,Sông Hương,SAME,"Trùng tên và địa chỉ, cách 356 m trên một đoạn sông",distance_m=356; same_phone; same_website; same_address; same_name,model-review:2026-12-23
+lang-minh-mang,ov-61aaae15-b6f1-4fec-9caa-9b801cba1ab2,Lăng Minh Mạng (Minh Mang Tomb),SAME,"Cùng lăng vua Minh Mạng, cách 83 m",canonical,model-review:2026-12-23
+lang-minh-mang,ov-ea460401-b937-4192-9ba9-543ac99b0c21,Lăng Minh Mạng - Hoàng Đế Thứ 2 Triều Nguyễn,SAME,"Cùng lăng vua Minh Mạng, cách 83 m",distance_m=83,model-review:2026-12-23
+lang-khai-dinh,ov-cae60077-9e31-465f-9bf7-73e60fd87bde,Lăng Khải Định,SAME,"Cùng lăng vua Khải Định, ghim trong 260 m",canonical,model-review:2026-12-23
+lang-khai-dinh,ov-693e4577-bf53-461d-8169-7909c2e0c545,Lăng Khải Định - Hoàng Đế Thứ 12 Triều Nguyễn,SAME,"Cùng lăng vua Khải Định, ghim trong 260 m",distance_m=247,model-review:2026-12-23
+lang-khai-dinh,ov-6bdb4ee5-c0b0-473b-9376-2072c81180a0,Khai Dinh Tomb,SAME,"Cùng lăng vua Khải Định, ghim trong 260 m",distance_m=257,model-review:2026-12-23
+hai-van-quan,ov-c6ff263c-2c68-435c-8ef8-174976f07711,Đỉnh Hải Vân Quan,SAME,Các ghim trong 80 m quanh cửa ải trên đỉnh đèo,canonical,model-review:2026-12-23
+hai-van-quan,ov-3c17d436-c8cb-46f7-a963-ecf0071ad3d1,"Hải Vân Quan, Ranh Giới Huế - Đà Nẵng",SAME,Các ghim trong 80 m quanh cửa ải trên đỉnh đèo,distance_m=34,model-review:2026-12-23
+hai-van-quan,ov-ee9af156-8845-4eca-8fa8-b66bb2e56d74,Đỉnh đèo Hải Vân,SAME,Các ghim trong 80 m quanh cửa ải trên đỉnh đèo,distance_m=65,model-review:2026-12-23
+hai-van-quan,ov-f3489554-d23a-4359-8aba-b3ef0f000b98,Hai Van Pass,SAME,Các ghim trong 80 m quanh cửa ải trên đỉnh đèo,distance_m=14,model-review:2026-12-23
+nha-tho-dong-chua-cuu-the-hue,ov-7e8f4eb1-8340-4130-8b97-efda52437693,Nhà Thờ Dòng Chúa Cứu Thế,SAME,"Cùng nhà thờ dòng Chúa Cứu Thế trên đường Nguyễn Huệ, cách 42 m",canonical,model-review:2026-12-23
+nha-tho-dong-chua-cuu-the-hue,ov-af622dc3-625f-49b4-bf29-dfac8ff1f464,Dòng Chúa Cứu Thế - Huế,SAME,"Cùng nhà thờ dòng Chúa Cứu Thế trên đường Nguyễn Huệ, cách 42 m",distance_m=42,model-review:2026-12-23
+chua-bao-quoc,ov-9b3efc39-be07-4708-8112-1795208460f9,Chùa Báo Quốc - TP Huế - Thừa Thiên Huế,SAME,"Tên Việt và tên Anh, cách 185 m trên đồi Hàm Long",canonical,model-review:2026-12-23
+chua-bao-quoc,ov-aa64b60f-8055-4e99-9c75-94b764aa49e2,Báo Quốc Pagoda,SAME,"Tên Việt và tên Anh, cách 185 m trên đồi Hàm Long",distance_m=185,model-review:2026-12-23
+chua-quoc-an,ov-ba860653-4cc0-4876-b2fb-50328c8a808e,Chùa Quốc Ân - TP Huế - Thừa Thiên Huế,SAME,Tên Việt và tên Anh của một chùa ở Huế; ghim lệch 594 m,canonical,model-review:2026-12-23
+chua-quoc-an,ov-fc2babf3-453b-4e59-9a0c-cd9baca4116e,Quốc Ân Temple,SAME,Tên Việt và tên Anh của một chùa ở Huế; ghim lệch 594 m,distance_m=594,model-review:2026-12-23
+kinh-thanh-hue,ov-d28c12bd-34d3-49d8-8a08-a8fba66bad6d,Kinh thành Huế,SAME,Trùng tên khu thành; ghim đều trong thành,canonical,model-review:2026-12-23
+kinh-thanh-hue,ov-f271f053-b282-42b2-a3c1-a1dbe7b39207,Kinh thành Huế,SAME,Trùng tên khu thành; ghim đều trong thành,distance_m=519; same_name,model-review:2026-12-23
+bao-tang-diem-phung-thi,ov-f2555d86-3742-4260-b1ee-754ea8bede14,Trung tâm Nghệ thuật Điềm Phùng Thị,SAME,Cùng số 17 Lê Lợi,canonical,model-review:2026-12-23
+bao-tang-diem-phung-thi,ov-fbb580da-e748-4e41-868a-bf5b12939926,Diem Phung Thi Art Museum,SAME,Cùng số 17 Lê Lợi,distance_m=41,model-review:2026-12-23
+van-thanh-hue,ov-78006f71-7673-4f9f-b9f9-0891cf354ba1,Văn Miếu Huế,SAME,"Cùng khu Văn Thánh – Võ Thánh, cách 6 m",canonical,model-review:2026-12-23
+van-thanh-hue,ov-bfc7a77c-8238-495f-ba83-b60b8a3d190a,Khu Di Tích Văn Thánh Võ Thành,SAME,"Cùng khu Văn Thánh – Võ Thánh, cách 6 m",distance_m=6,model-review:2026-12-23
+ba-na-hills,dn-ba-na-hills,Sun World Bà Nà Hills,SAME,"Tên gọi tắt của khu du lịch, cách 153 m",canonical,model-review:2026-12-23
+ba-na-hills,ov-b3b9719e-6f66-42b8-977c-efa6dca57933,Bà Nà Hills,SAME,"Tên gọi tắt của khu du lịch, cách 153 m",distance_m=153,model-review:2026-12-23
+bao-tang-quan-khu-5,dn-bao-tang-ho-chi-minh,Bảo tàng Hồ Chí Minh (Quân khu 5),SAME,Bảo tàng Khu 5 và nhà trưng bày Hồ Chí Minh nằm chung khuôn viên trên đường Duy Tân,canonical,model-review:2026-12-23
+bao-tang-quan-khu-5,ov-b780748b-2546-47a4-b6f1-04adf53f69a6,Bảo Tàng Khu 5,COMPONENT,Bảo tàng Khu 5 nằm trong cùng khuôn viên,distance_m=401,model-review:2026-12-23
+bai-bien-an-bang,dn-bien-an-bang,Bãi biển An Bàng,SAME,"Cùng tên bãi, cùng Cẩm An",canonical,model-review:2026-12-23
+bai-bien-an-bang,ov-c723fa5c-3bea-4946-953b-49d709ec69b8,"Biển Hội An - Hoi An Beach, An Bang Beach",SAME,"Cùng tên bãi, cùng Cẩm An",distance_m=376,model-review:2026-12-23
+bai-bien-an-bang,ov-5caca522-ff5c-4fb0-adee-7c88aa7b1ba9,Bãi Biển An Bàng (An Bang Beach),SAME,"Cùng tên bãi, cùng Cẩm An",distance_m=1553,model-review:2026-12-23
+bai-bien-my-khe,dn-bien-my-khe,Bãi biển Mỹ Khê,SAME,Cùng bãi Mỹ Khê; bãi dài nên ghim nằm rải dọc Võ Nguyên Giáp,canonical,model-review:2026-12-23
+bai-bien-my-khe,ov-3aaffd3f-7538-4aa9-a537-215962eb1779,Biển Mỹ Khê,SAME,Cùng bãi Mỹ Khê; bãi dài nên ghim nằm rải dọc Võ Nguyên Giáp,distance_m=926,model-review:2026-12-23
+bai-bien-my-khe,ov-5f30203c-c847-4ab7-a894-ac2961a0ca9f,Bãi Biển Mỹ Khê,SAME,Cùng bãi Mỹ Khê; bãi dài nên ghim nằm rải dọc Võ Nguyên Giáp,distance_m=1568; same_name,model-review:2026-12-23
+bai-bien-my-khe,ov-6eb596b4-7e24-458a-8b4f-c9514d9a7889,My Khe Beach,SAME,Cùng bãi Mỹ Khê; bãi dài nên ghim nằm rải dọc Võ Nguyên Giáp,distance_m=1400,model-review:2026-12-23
+bai-bien-my-khe,ov-94cf28e7-53f2-4309-bcca-771cdf6271b9,Biển Mỹ Khê - Đà Nẵng,SAME,Cùng bãi Mỹ Khê; bãi dài nên ghim nằm rải dọc Võ Nguyên Giáp,distance_m=1316,model-review:2026-12-23
+bai-bien-my-khe,ov-797108e8-1af1-48b3-b2fe-45d906034725,My Khe Beach,SAME,Cùng bãi Mỹ Khê; bãi dài nên ghim nằm rải dọc Võ Nguyên Giáp,distance_m=2075,model-review:2026-12-23
+cau-rong,dn-cau-rong,Cầu Rồng,SAME,"Tên Việt và tên Anh của một cầu, ghim trong 310 m",canonical,model-review:2026-12-23
+cau-rong,ov-be1924fb-ea5c-4090-bd7f-64ab6d4ae930,Dragon Bridge,SAME,"Tên Việt và tên Anh của một cầu, ghim trong 310 m",distance_m=191,model-review:2026-12-23
+cau-rong,ov-d0de6b78-f5fc-447c-bfea-3dafcfe12daa,Cầu Rồng Đà Nẵng,SAME,"Tên Việt và tên Anh của một cầu, ghim trong 310 m",distance_m=155,model-review:2026-12-23
+cau-rong,ov-7f9a51fe-caad-463f-afc8-443c991fae2b,"Cầu Rồng, Sông Hàn - Đà Nẵng",SAME,"Tên Việt và tên Anh của một cầu, ghim trong 310 m",distance_m=303,model-review:2026-12-23
+cau-song-han,dn-cau-song-han,Cầu Sông Hàn,SAME,Cùng cầu quay sông Hàn; ghim dọc cầu,canonical,model-review:2026-12-23
+cau-song-han,ov-1543144e-c985-4a10-bd5e-0a7af85c9458,Cầu Quay Sông Hàn,SAME,Cùng cầu quay sông Hàn; ghim dọc cầu,distance_m=365,model-review:2026-12-23
+cau-song-han,ov-c50ccee5-e551-4c62-b971-2aa5d19eb04d,Cầu Sông Hàn,SAME,Cùng cầu quay sông Hàn; ghim dọc cầu,distance_m=188; same_name,model-review:2026-12-23
+cau-song-han,ov-c6f92cb0-013b-4aa1-ac77-0d1da739dffd,Han River Bridge,SAME,Cùng cầu quay sông Hàn; ghim dọc cầu,distance_m=175,model-review:2026-12-23
+cau-song-han,ov-92c680ad-8a6a-4818-b70c-b44a8c1b9cb5,Han River Bridge,SAME,Cùng cầu quay sông Hàn; ghim dọc cầu,distance_m=977,model-review:2026-12-23
+cau-tran-thi-ly,dn-cau-tran-thi-ly,Cầu Trần Thị Lý,SAME,"Trùng tên cầu, cách 190 m",canonical,model-review:2026-12-23
+cau-tran-thi-ly,ov-a56bc2f6-1670-41a5-90dc-7767bd6d1ff5,Cầu Trần Thị Lý,SAME,"Trùng tên cầu, cách 190 m",distance_m=190; same_name,model-review:2026-12-23
+cau-vang,dn-cau-vang,Cầu Vàng,SAME,"Cùng Cầu Vàng trên Bà Nà, ghim trong 900 m",canonical,model-review:2026-12-23
+cau-vang,ov-c565dba3-f35a-4b8f-bb3b-8e7cbf0e8b37,Cầu Vàng,SAME,"Cùng Cầu Vàng trên Bà Nà, ghim trong 900 m",distance_m=224; same_name,model-review:2026-12-23
+cau-vang,ov-372e740e-3474-4ccf-9745-faf7cfb26251,Cầu Vàng Bà Nà,SAME,"Cùng Cầu Vàng trên Bà Nà, ghim trong 900 m",distance_m=156,model-review:2026-12-23
+cau-vang,ov-4151d630-bf55-4dc7-91d6-2b67abf0d806,Cầu Vàng - Bà Nà Hills,SAME,"Cùng Cầu Vàng trên Bà Nà, ghim trong 900 m",distance_m=900,model-review:2026-12-23
+chua-linh-ung-son-tra,dn-chua-linh-ung-son-tra,Chùa Linh Ứng (Bãi Bụt Sơn Trà),SAME,"Cùng chùa ở Bãi Bụt, cách 77 m",canonical,model-review:2026-12-23
+chua-linh-ung-son-tra,ov-7e28fe02-d1f5-4465-8e01-b07f80602567,"Linh Ung Pagoda, Buddha Bay",SAME,"Cùng chùa ở Bãi Bụt, cách 77 m",distance_m=77,model-review:2026-12-23
+ngu-hanh-son,dn-ngu-hanh-son,Danh thắng Ngũ Hành Sơn,SAME,"Cùng danh thắng tại 81 Huyền Trân Công Chúa, ghim trong 200 m",canonical,model-review:2026-12-23
+ngu-hanh-son,ov-fcb777fb-debc-4c84-b1b4-fa5abfbe82d3,Núi Ngũ Hành Sơn Đà Nẵng,SAME,"Cùng danh thắng tại 81 Huyền Trân Công Chúa, ghim trong 200 m",distance_m=185,model-review:2026-12-23
+ngu-hanh-son,ov-c8309b3f-fd0c-4415-a7f0-d47e5b62d8bb,"Di tích danh thắng Ngũ Hành Sơn, 81 Huyền Trân Công Chúa, Đà Nẵng",SAME,"Cùng danh thắng tại 81 Huyền Trân Công Chúa, ghim trong 200 m",distance_m=185; same_website,model-review:2026-12-23
+ngu-hanh-son,ov-e3da959c-8290-42a4-8040-8d28062c8cfd,Hòn Thủy Sơn,COMPONENT,Thủy Sơn là một trong năm ngọn,distance_m=194,model-review:2026-12-23
+ngu-hanh-son,ov-87b5d96a-ff85-4df6-b873-0146f8494fd6,"Chùa Non Nước , Ngũ Hành Sơn, Đà Nẵng",COMPONENT,Chùa trên ngọn Thủy Sơn,distance_m=179,model-review:2026-12-23
+ngu-hanh-son,ov-b9ad130e-8f19-4dcb-92a7-638573a3f62d,Chùa Linh Ứng – Ngũ Hành Sơn,COMPONENT,Chùa Linh Ứng trên ngọn Thủy Sơn,distance_m=244,model-review:2026-12-23
+thanh-dien-hai,dn-thanh-dien-hai,Thành Điện Hải,SAME,"Cùng di tích thành Điện Hải, cách 69 m",canonical,model-review:2026-12-23
+thanh-dien-hai,ov-045a93ab-eec0-410b-bd21-c9ed529fed4f,Di Tích Lịch Sử Thành Cổ Điện Hải,SAME,"Cùng di tích thành Điện Hải, cách 69 m",distance_m=69,model-review:2026-12-23
+lang-phap-ba-na,ov-70e7ad4a-02ec-45dd-8842-3b4f580cb8e2,Làng Pháp (French Village),SAME,"Tên Việt và tên Anh của khu Làng Pháp, cách 53 m",canonical,model-review:2026-12-23
+lang-phap-ba-na,ov-a51e626d-f85c-4814-aab8-4b95b6a9ae14,Làng Pháp - Bà Nà Hills,SAME,"Tên Việt và tên Anh của khu Làng Pháp, cách 53 m",distance_m=53,model-review:2026-12-23
+chua-chuc-thanh,ov-2687bedb-ebca-4088-9f97-9f02b2aaafbc,Chùa Chúc Thánh,SAME,"Tên Việt và tên Anh, cách 77 m",canonical,model-review:2026-12-23
+chua-chuc-thanh,ov-157469fd-6a35-4708-b27f-0a4ff2348b55,Chuc Thanh Buddhist Temple,SAME,"Tên Việt và tên Anh, cách 77 m",distance_m=77,model-review:2026-12-23
+hoi-quan-hai-nam-hoi-an,ov-237de2bd-bd1c-4195-883d-d21c20a44f27,Hainan Assembly Hall,SAME,"Cùng số 10 Trần Phú, cách 7 m",canonical,model-review:2026-12-23
+hoi-quan-hai-nam-hoi-an,ov-5d2bbf45-2c93-473d-9fe0-d0cd4f4c741f,Hainan Chinese Temple,SAME,"Cùng số 10 Trần Phú, cách 7 m",distance_m=7,model-review:2026-12-23
+tuong-dai-2-9,ov-fed5ad04-c3cf-4b7c-91b3-15723c23bd71,Tượng Đài 2 Tháng 9,SAME,"Cùng tên tượng đài, cách 174 m trong một quảng trường",canonical,model-review:2026-12-23
+tuong-dai-2-9,ov-2ce8e070-ff89-4ba2-83a3-bfd30bc48cf9,Tuong Dai 2 Thang 9,SAME,"Cùng tên tượng đài, cách 174 m trong một quảng trường",distance_m=174,model-review:2026-12-23
+nha-tho-go-kon-tum,ov-c371a006-ae3a-4752-9a01-0af9142ab035,Nhà thờ Gỗ Kon Tum,SAME,"Cùng nhà thờ gỗ chính tòa, cách 50 m",canonical,model-review:2026-12-23
+nha-tho-go-kon-tum,ov-e3a20365-087a-4681-b1fb-586d74a19dcd,Giáo xứ Chính tòa - Nhà thờ Gỗ,SAME,"Cùng nhà thờ gỗ chính tòa, cách 50 m",distance_m=50,model-review:2026-12-23
+bien-quy-nhon,ov-f59ad93d-ddf4-4f2f-9be5-a9ce37c88d32,Bãi biển Quy Nhơn,SAME,Cùng bãi biển trung tâm Quy Nhơn; ghim dọc bãi trong 450 m,canonical,model-review:2026-12-23
+bien-quy-nhon,ov-581970c4-3580-4c4d-bb5c-a25c15e0bb53,Biển Quy Nhơn,SAME,Cùng bãi biển trung tâm Quy Nhơn; ghim dọc bãi trong 450 m,distance_m=421,model-review:2026-12-23
+bien-quy-nhon,ov-40732df2-8528-428c-9057-515bd174c02e,Thành Phố Biển Quy Nhơn,SAME,Cùng bãi biển trung tâm Quy Nhơn; ghim dọc bãi trong 450 m,distance_m=220,model-review:2026-12-23
+thap-tram-huong,ov-360f0627-2957-44d9-89a5-af4805cc3f68,Tháp Trầm Hương,SAME,"Tên Việt và tên Anh của tháp trên quảng trường 2 Tháng 4, cách 63 m",canonical,model-review:2026-12-23
+thap-tram-huong,ov-a2498a00-31a6-41d2-a1a0-ae83d10d18d8,Tram Huong Tower,SAME,"Tên Việt và tên Anh của tháp trên quảng trường 2 Tháng 4, cách 63 m",distance_m=63,model-review:2026-12-23
+chua-long-son-nha-trang,ov-b4b05392-449e-452a-a6c0-1f7ad14550cf,Chùa Long Sơn,SAME,"Tên Việt và tên Anh của chùa ở 23 Tháng 10, Nha Trang",canonical,model-review:2026-12-23
+chua-long-son-nha-trang,ov-ef30eedf-6be8-4fc0-9e47-5689b8ea0314,Long Son Pagoda,SAME,"Tên Việt và tên Anh của chùa ở 23 Tháng 10, Nha Trang",distance_m=167,model-review:2026-12-23
+chua-khai-doan,ov-02b019fe-926b-42aa-ab66-2d350e1d8c41,Chùa Sắc tứ Khải Đoan,SAME,Cùng số 117 Phan Bội Châu,canonical,model-review:2026-12-23
+chua-khai-doan,ov-c8f9efa4-f572-4248-96b4-8b1447ba843f,Temple of Sac Tu Khai Doan,SAME,Cùng số 117 Phan Bội Châu,distance_m=18; same_phone; same_website,model-review:2026-12-23
+nha-tho-mang-lang,ov-13177f1a-de95-4e6e-90b5-a2be1dcd8476,Nhà Thờ MẰNG LĂNG,SAME,"Tên có và không dấu, cùng An Thạch, cách 54 m",canonical,model-review:2026-12-23
+nha-tho-mang-lang,ov-aa9622a6-6a89-41ae-9a1f-7f7baf9f1380,Mang Lang Church,SAME,"Tên có và không dấu, cùng An Thạch, cách 54 m",distance_m=54,model-review:2026-12-23
+bien-tuy-hoa,ov-16c288ae-2165-4609-84f1-15a6ddfa5c3c,Bãi Biển Tuy Hòa,SAME,Cùng bãi biển Tuy Hòa; ghim dọc bãi trong 900 m,canonical,model-review:2026-12-23
+bien-tuy-hoa,ov-000ad721-3305-406b-97ad-da178e7eea6d,Bãi Biển Tuy Hoà (KS Công Đoàn),SAME,Cùng bãi biển Tuy Hòa; ghim dọc bãi trong 900 m,distance_m=790,model-review:2026-12-23
+bien-tuy-hoa,ov-6420509d-6028-41bc-829b-df0dc6f670f0,Tuy Hoa Beach,SAME,Cùng bãi biển Tuy Hòa; ghim dọc bãi trong 900 m,distance_m=884,model-review:2026-12-23
+bai-mon,ov-da1b1a4b-6458-4dff-a587-e124527a5141,Bãi môn,SAME,Trùng tên bãi dưới Mũi Điện,canonical,model-review:2026-12-23
+bai-mon,ov-9fe2baa5-259b-479d-acd4-80e82b2613f8,Bãi môn,SAME,Trùng tên bãi dưới Mũi Điện,distance_m=796; same_name,model-review:2026-12-23
+co-thach-beach,ov-53ecf918-ec20-422a-afa0-23abb4185c45,Biển Cổ Thạch,SAME,"Cùng tên bãi, cách 272 m",canonical,model-review:2026-12-23
+co-thach-beach,ov-0497c5e6-8af3-446f-b7d8-29b4602770d5,Bãi Biển Cổ Thạch,SAME,"Cùng tên bãi, cách 272 m",distance_m=272,model-review:2026-12-23
+chua-co-thach,ov-0eff33f2-605b-4a3f-b7f6-8865358ca3d8,Chùa Cổ Thạch - Phan Thiết,SAME,"Mã kia ghi rõ chùa Cổ Thạch (chùa Hang), cách 96 m",canonical,model-review:2026-12-23
+chua-co-thach,ov-fbfa82f3-3892-489f-a17c-34b79e0cdf13,"Chùa Cổ thạch (chùa hang), Tuy phong, Bình thuận.",SAME,"Mã kia ghi rõ chùa Cổ Thạch (chùa Hang), cách 96 m",distance_m=96,model-review:2026-12-23
+langbiang,ov-9ba182a1-064a-4286-aef2-3cde8c90ce9a,Đỉnh Langbiang,SAME,"Cùng đỉnh Langbiang, cách 84 m",canonical,model-review:2026-12-23
+langbiang,ov-24b6534b-3a6c-43d5-8d67-6df7db69711b,Langbiang Mountain,SAME,"Cùng đỉnh Langbiang, cách 84 m",distance_m=84,model-review:2026-12-23
+thung-lung-tinh-yeu,ov-795f2740-ba32-4eca-86f4-e5469a0a7acf,Thung lũng tình yêu,SAME,"Trùng tên, cùng đường Mai Anh Đào",canonical,model-review:2026-12-23
+thung-lung-tinh-yeu,ov-2abc4a5b-6668-4341-b6df-68fc163094ad,Thung lũng Tình yêu,SAME,"Trùng tên, cùng đường Mai Anh Đào",distance_m=514; same_name,model-review:2026-12-23
+ho-xuan-huong,ov-2bfd52f7-6da1-4594-852f-2388c819d7d4,Hồ Xuân Hương Đà Lạt,SAME,"Tên Việt và tên Anh của một hồ, cách 141 m",canonical,model-review:2026-12-23
+ho-xuan-huong,ov-5d7ba455-d9d8-4ce7-bc23-0318c6cadeb6,Xuân Hương Lake,SAME,"Tên Việt và tên Anh của một hồ, cách 141 m",distance_m=141,model-review:2026-12-23
+dinh-3-bao-dai,ov-711aff9c-b90c-4e6e-ab44-996af52bfa31,Dinh Bao Dai III,SAME,"Cùng số 1 Triệu Việt Vương, ghim trong 61 m",canonical,model-review:2026-12-23
+dinh-3-bao-dai,ov-6455be93-6633-4bd7-911f-5f7989ed98cf,Dinh Bảo Đại Đà Lạt,SAME,"Cùng số 1 Triệu Việt Vương, ghim trong 61 m",distance_m=43; same_address,model-review:2026-12-23
+dinh-3-bao-dai,ov-fe1ba7f6-6e60-487e-85d6-925e52bcca87,Bao Dai Summer Palace,SAME,"Cùng số 1 Triệu Việt Vương, ghim trong 61 m",distance_m=61,model-review:2026-12-23
+chua-linh-phuoc,ov-675b07cb-e193-4f60-bb02-bb28e6bc816a,Chùa Linh Phước,SAME,Cùng số 120 Tự Phước,canonical,model-review:2026-12-23
+chua-linh-phuoc,ov-7fb7c119-1602-4345-b5bc-63881eabf282,Linh Phuoc Pagoda,SAME,Cùng số 120 Tự Phước,distance_m=7,model-review:2026-12-23
+chua-linh-phuoc,ov-863a062e-a082-45f1-a876-e794db960b51,Linh Phước Temple,SAME,Cùng số 120 Tự Phước,distance_m=0; same_phone; same_address,model-review:2026-12-23
+doi-cat-mui-ne,ov-68810e0e-f502-45ba-b019-4692a41cd71c,Đồi cát bay Mũi Né,SAME,Hai ghim cách 8 m trên cùng đồi cát,canonical,model-review:2026-12-23
+doi-cat-mui-ne,ov-a5ed7053-b750-4d33-9e4f-93bb53f99f10,Đồi Cát Vàng,SAME,Hai ghim cách 8 m trên cùng đồi cát,distance_m=8,model-review:2026-12-23
+nha-tho-duc-ba,ov-ff80b330-c5af-4ef2-8356-ac74224f743f,Saigon Notre Dame Basilica,SAME,Cùng nhà thờ ở số 1 Công xã Paris; các mã khác tên theo ngôn ngữ,canonical,model-review:2026-12-23
+nha-tho-duc-ba,ov-2f656c2d-62ff-42be-8083-42b83eabb639,Notre-Dame Cathedral Ho Chi Minh,SAME,Cùng nhà thờ ở số 1 Công xã Paris; các mã khác tên theo ngôn ngữ,distance_m=38,model-review:2026-12-23
+nha-tho-duc-ba,ov-6ef0bea4-e57a-4fb0-8baf-17196e1b63b3,Nhà thờ Đức Bà,SAME,Cùng nhà thờ ở số 1 Công xã Paris; các mã khác tên theo ngôn ngữ,distance_m=24,model-review:2026-12-23
+nha-tho-duc-ba,ov-ee6c9bb2-c80a-4937-9ddd-b71cdd9187d9,Nhà thờ đức bà,SAME,Cùng nhà thờ ở số 1 Công xã Paris; các mã khác tên theo ngôn ngữ,distance_m=769,model-review:2026-12-23
+nha-tho-duc-ba,ov-11708caf-6d72-4483-94fd-8ba600b2bf51,"Notre Dame Cathedral, Ho Chi Minh City, Vietnam",SAME,Cùng nhà thờ ở số 1 Công xã Paris; các mã khác tên theo ngôn ngữ,distance_m=886,model-review:2026-12-23
+chua-hoi-khanh,ov-918cc9ea-a739-4aa3-90bc-4fdaa26f9c50,Chùa Hội Khánh,SAME,"Tên Việt và tên Anh trên đường Yersin; tượng và chính điện ghi hai số nhà của một chùa, cách 80 m",canonical,model-review:2026-12-23
+chua-hoi-khanh,ov-0b316988-4227-40be-8e3a-0169947fe497,Hoi Khanh Pagoda,SAME,"Tên Việt và tên Anh trên đường Yersin; tượng và chính điện ghi hai số nhà của một chùa, cách 80 m",distance_m=80,model-review:2026-12-23
+lang-ong-ba-chieu,ov-0b3cab85-9d3e-4c35-a7ff-6cba7f20fb3c,Lăng Ông Bà Chiểu,SAME,"Tên thường gọi của lăng Tả quân Lê Văn Duyệt, số 1 Vũ Tùng",canonical,model-review:2026-12-23
+lang-ong-ba-chieu,ov-ebb26503-ddf6-488d-bf63-e19876fd3071,Cổng Tam quan Lăng Ông,COMPONENT,"Cổng tam quan của lăng, có ảnh riêng",distance_m=112,model-review:2026-12-23
+lang-ong-ba-chieu,ov-64af575c-c299-45b1-8189-1ebed4f541b2,Mộ Tả Quân Lê Văn Duyệt,COMPONENT,Phần mộ trong khuôn viên lăng,distance_m=27,model-review:2026-12-23
+cong-vien-tao-dan,ov-5aae02fc-3b06-4401-8a47-f4578e0e1306,Công Viên Văn Hóa Tao Đàn,SAME,Cùng công viên giữa Cách Mạng Tháng Tám và Trương Định,canonical,model-review:2026-12-23
+cong-vien-tao-dan,ov-da3151f3-f674-4b84-9b5b-c2a691d70732,Tao Dan Park,SAME,Cùng công viên giữa Cách Mạng Tháng Tám và Trương Định,distance_m=334,model-review:2026-12-23
+cong-vien-tao-dan,ov-0ca06be5-b2e9-4442-8859-d57d9965d1a6,Công viên Tao Đàn (cổng Huyền Trân Công Chúa),ACCESS_POINT,Tên ghi rõ là cổng Huyền Trân Công Chúa của công viên,distance_m=522,model-review:2026-12-23
+bai-truoc-vung-tau,ov-18d59439-c937-47e1-8a3a-9521a2346ef9,Vung Tau Front Beach,SAME,Cùng Bãi Trước; các ghim dọc Quang Trung – Hạ Long,canonical,model-review:2026-12-23
+bai-truoc-vung-tau,ov-3a0d50c8-47d6-4597-b6c2-a56eb8ead7ba,Front Beach,SAME,Cùng Bãi Trước; các ghim dọc Quang Trung – Hạ Long,distance_m=276,model-review:2026-12-23
+bai-truoc-vung-tau,ov-49316122-6a20-4632-8da7-39f6b1a3433b,Biển Bãi Trước,SAME,Cùng Bãi Trước; các ghim dọc Quang Trung – Hạ Long,distance_m=900,model-review:2026-12-23
+bai-truoc-vung-tau,ov-a25eaaa6-fdd3-486f-b297-b57e1e7a074c,Bãi Trước Vũng Tàu,SAME,Cùng Bãi Trước; các ghim dọc Quang Trung – Hạ Long,distance_m=47,model-review:2026-12-23
+bai-truoc-vung-tau,ov-598c18e6-9717-498e-a641-59bcec7e37fd,Biển Bờ Kè Bãi Trước Vũng Tàu,SAME,Cùng Bãi Trước; các ghim dọc Quang Trung – Hạ Long,distance_m=526,model-review:2026-12-23
+chua-pho-quang,ov-19738568-2299-4e57-b566-10ccc7b1e1de,Chùa Phổ Quang,SAME,"Tên Việt và tên Anh; chùa có lối vào từ hai đường, cách 48 m",canonical,model-review:2026-12-23
+chua-pho-quang,ov-20165d58-14c4-4746-8f8b-6945309b83d7,Pho Quang Pagoda,SAME,"Tên Việt và tên Anh; chùa có lối vào từ hai đường, cách 48 m",distance_m=48,model-review:2026-12-23
+den-vua-hung-hcm,ov-6dcca7d8-4189-45a1-86b3-84a6d9e46565,Đền thờ Vua Hùng,SAME,"Tên Việt và tên Anh của đền trong Thảo Cầm Viên, cách 60 m",canonical,model-review:2026-12-23
+den-vua-hung-hcm,ov-21eadeee-32dd-4315-a177-42c215cf2d2e,The Hung Kings Temple,SAME,"Tên Việt và tên Anh của đền trong Thảo Cầm Viên, cách 60 m",distance_m=60,model-review:2026-12-23
+dinh-doc-lap,ov-4c7e891e-2b60-4d2d-81f7-df5a8760a1d3,Dinh Độc Lập - Dấu Ấn Thống Nhất,SAME,Dinh Thống Nhất và Dinh Độc Lập là một công trình ở 135 Nam Kỳ Khởi Nghĩa,canonical,model-review:2026-12-23
+dinh-doc-lap,ov-276e8f1a-1d52-44d9-bcf0-b23d13d56052,BT Dinh Thống Nhất BT Dinh Thong Nhat,SAME,Dinh Thống Nhất và Dinh Độc Lập là một công trình ở 135 Nam Kỳ Khởi Nghĩa,distance_m=245,model-review:2026-12-23
+dinh-doc-lap,ov-4fc97297-a4b8-4dce-a391-9ac7245bf7cc,Hội trường Thống Nhất,SAME,Dinh Thống Nhất và Dinh Độc Lập là một công trình ở 135 Nam Kỳ Khởi Nghĩa,distance_m=211,model-review:2026-12-23
+chua-tu-nghiem,ov-bf6a67b8-23c8-4a0f-aa91-c12aeb47509d,Chùa Từ Nghiêm,SAME,Cùng số 415 Bà Hạt,canonical,model-review:2026-12-23
+chua-tu-nghiem,ov-28958610-b976-467c-ab95-736558481790,Tổ đình Từ Nghiêm,SAME,Cùng số 415 Bà Hạt,distance_m=3,model-review:2026-12-23
+pho-di-bo-nguyen-hue,ov-f1dc7ced-ed65-41db-80c8-1aee2403dfe8,Phố đi bộ Nguyễn Huê - Walking Street,SAME,"Phố đi bộ, quảng trường và đường hoa Tết cùng là trục Nguyễn Huệ",canonical,model-review:2026-12-23
+pho-di-bo-nguyen-hue,ov-d7db376a-b4fa-424a-9080-5645204ef3ff,Phố đi bộ Nguyễn Huệ,SAME,"Phố đi bộ, quảng trường và đường hoa Tết cùng là trục Nguyễn Huệ",distance_m=320,model-review:2026-12-23
+pho-di-bo-nguyen-hue,ov-7cdfd3c7-7d26-40fe-8cba-686af182b294,Quảng trường Nguyễn Huệ,SAME,"Phố đi bộ, quảng trường và đường hoa Tết cùng là trục Nguyễn Huệ",distance_m=30,model-review:2026-12-23
+pho-di-bo-nguyen-hue,ov-ed44ef4d-ed66-452c-983b-26bdf4545ff0,Đường hoa Nguyễn Huệ - Nét đẹp văn hoá Tết Việt,SAME,"Phố đi bộ, quảng trường và đường hoa Tết cùng là trục Nguyễn Huệ",distance_m=0,model-review:2026-12-23
+pho-di-bo-nguyen-hue,ov-2d435a52-3e62-48b9-ae26-61005dd78187,Duong hoa nguyen hue,SAME,"Phố đi bộ, quảng trường và đường hoa Tết cùng là trục Nguyễn Huệ",distance_m=82,model-review:2026-12-23
+pho-di-bo-nguyen-hue,ov-cc91adea-8dd5-48db-b7ea-f3bea78ba9b3,Đường hoa Nguyễn Huệ,SAME,"Phố đi bộ, quảng trường và đường hoa Tết cùng là trục Nguyễn Huệ",distance_m=352,model-review:2026-12-23
+dia-dao-cu-chi,ov-ebc15598-b693-4804-9c89-801d25c2cbb8,"Cu Chi Tunnel, Ho Chi Min City, Vietnam",SAME,"Hai tên tiếng Anh của một khu, cách 45 m; hai khu Bến Đình và Bến Dược cách xa nhau được giữ riêng",canonical,model-review:2026-12-23
+dia-dao-cu-chi,ov-2ea4b08f-1c50-44a0-ad9b-597f4dd48448,Cu Chi tunnels,SAME,"Hai tên tiếng Anh của một khu, cách 45 m; hai khu Bến Đình và Bến Dược cách xa nhau được giữ riêng",distance_m=45,model-review:2026-12-23
+nha-tho-hanh-thong-tay,ov-6b095250-07ca-4ddc-af50-56de4729549c,Hanh Thong Tay Parish Church,SAME,"Tên Việt và tên Anh trên đường Quang Trung, cách 29 m",canonical,model-review:2026-12-23
+nha-tho-hanh-thong-tay,ov-314728bd-d0a6-4c84-af8e-577f70f9fb00,Nhà Thờ Hạnh Thông Tây,SAME,"Tên Việt và tên Anh trên đường Quang Trung, cách 29 m",distance_m=29,model-review:2026-12-23
+nghia-trang-hang-duong,ov-3720248a-c81c-4dfa-88bf-4ff6760396a9,Nghĩa Trang Hàng Dương,SAME,Côn Đảo có một nghĩa trang Hàng Dương; khuôn viên dài nên ghim lệch 893 m,canonical,model-review:2026-12-23
+nghia-trang-hang-duong,ov-ace521fa-da8d-4b26-ba4b-6190b05fac95,Nghĩa Trang Liệt Sỹ Hàng Dương-Côn Đảo,SAME,Côn Đảo có một nghĩa trang Hàng Dương; khuôn viên dài nên ghim lệch 893 m,distance_m=893,model-review:2026-12-23
+nha-tho-tan-dinh,ov-50eda250-d822-484b-8e91-cc6a13d61a84,Nhà Thờ Tân Định,SAME,"Cùng nhà thờ ở 289 Hai Bà Trưng, ghim trong 40 m",canonical,model-review:2026-12-23
+nha-tho-tan-dinh,ov-38bdcd62-3691-4a95-8a36-695f34bbed3e,胡志明Nhà thờ Tân Định 新定(粉紅)教堂,SAME,"Cùng nhà thờ ở 289 Hai Bà Trưng, ghim trong 40 m",distance_m=40; same_address,model-review:2026-12-23
+nha-tho-tan-dinh,ov-fa2a7b9d-acf0-4ead-ae6d-7915e99259d8,Giáo xứ Tân Định,SAME,"Cùng nhà thờ ở 289 Hai Bà Trưng, ghim trong 40 m",distance_m=40; same_website,model-review:2026-12-23
+chua-buu-long,ov-73a67079-6142-4561-9227-bd0b5550d52e,Chùa Bửu Long,SAME,"Cùng tổ đình Bửu Long ở Thủ Đức, cách 34 m",canonical,model-review:2026-12-23
+chua-buu-long,ov-410e5e70-104a-4b63-b5b2-556e89d3a313,Tổ Đình Bửu Long - Trung Tâm Hộ Tông,SAME,"Cùng tổ đình Bửu Long ở Thủ Đức, cách 34 m",distance_m=34,model-review:2026-12-23
+bao-tang-my-thuat-hcm,ov-43c5de08-174e-441e-a82f-2b0e05725fa8,Ho Chi Minh City Fine Arts Museum,SAME,"Tên Pháp và tên Anh, cách 31 m",canonical,model-review:2026-12-23
+bao-tang-my-thuat-hcm,ov-429b5212-76b0-4990-8733-17b7176d0a0f,Musée des beaux-arts de Saigon,SAME,"Tên Pháp và tên Anh, cách 31 m",distance_m=31,model-review:2026-12-23
+thanh-that-sai-gon,ov-bbef620f-72f0-417a-a1b6-1613dc7d6d27,Saigon Cao Dai Temple,SAME,"Cùng thánh thất ở 891 Trần Hưng Đạo, Quận 5, ghim trong 30 m",canonical,model-review:2026-12-23
+thanh-that-sai-gon,ov-45903a7a-68fa-44dd-ab3c-5e53751e57ae,Thánh Thất Cao Đài Q5,SAME,"Cùng thánh thất ở 891 Trần Hưng Đạo, Quận 5, ghim trong 30 m",distance_m=17,model-review:2026-12-23
+thanh-that-sai-gon,ov-ae4cb4fa-e98e-4ee3-af61-9c9a24d4efbc,Thánh Thất Saigon,SAME,"Cùng thánh thất ở 891 Trần Hưng Đạo, Quận 5, ghim trong 30 m",distance_m=12,model-review:2026-12-23
+nha-hat-thanh-pho,ov-9ef377f1-2cf9-4446-b33b-35388072e7ce,Saigon Opera House,SAME,"Tên Pháp, tên Anh và tên chính thức của nhà hát ở 7 Công trường Lam Sơn",canonical,model-review:2026-12-23
+nha-hat-thanh-pho,ov-85db167b-9626-49c9-b8db-f31d9c28e61d,Municipal Theatre,SAME,"Tên Pháp, tên Anh và tên chính thức của nhà hát ở 7 Công trường Lam Sơn",distance_m=25,model-review:2026-12-23
+nha-hat-thanh-pho,ov-52b4c040-d49b-4717-b2a1-89e8c3f0c029,Grand Théâtre de l'Opéra de HCMV,SAME,"Tên Pháp, tên Anh và tên chính thức của nhà hát ở 7 Công trường Lam Sơn",distance_m=51,model-review:2026-12-23
+giao-xu-vinh-hoi,ov-77d5422b-10da-41bc-80a7-90f5dba0e299,"Nhà Thờ Vĩnh Hội , Bến Vân Đồn . Quận 4",SAME,"Số 156–158 Bến Vân Đồn của một giáo xứ, cách 9 m",canonical,model-review:2026-12-23
+giao-xu-vinh-hoi,ov-52f26418-a813-464b-9059-a377fb6b0189,GiÁO XỨ VĨNh HỘI,SAME,"Số 156–158 Bến Vân Đồn của một giáo xứ, cách 9 m",distance_m=9,model-review:2026-12-23
+nha-hat-hoa-binh,ov-56feaba4-5bc4-4c9a-8138-cb652190f636,Hoa Binh Theater,SAME,"Tên Việt và tên Anh trên đường 3 Tháng 2, cách 43 m",canonical,model-review:2026-12-23
+nha-hat-hoa-binh,ov-545e631e-476c-4e00-95ea-d5699ab67273,Nhà Hát Hoà Bình,SAME,"Tên Việt và tên Anh trên đường 3 Tháng 2, cách 43 m",distance_m=43,model-review:2026-12-23
+chua-ba-mariamman,ov-cc5d7ab4-9ffd-4db2-bcc8-9f8382cb662b,Mariamman Hindu temple,SAME,"Cùng đền ở 45 Trương Định, cách 10 m",canonical,model-review:2026-12-23
+chua-ba-mariamman,ov-566b5933-d20e-4484-a64b-b01ba42ef0bf,"Mariamman Temple, Ho Chi Minh City",SAME,"Cùng đền ở 45 Trương Định, cách 10 m",distance_m=10,model-review:2026-12-23
+chua-giac-vien,ov-5b74f836-5c4c-4106-9507-750094d57b05,Chùa Giác Viên,SAME,"Trùng tên, cùng Quận 11, cách 59 m",canonical,model-review:2026-12-23
+chua-giac-vien,ov-79646c66-f8b6-4d01-ae4c-e370bd3b4761,Chùa Giác Viên - Quận 11 - TP Hồ Chí Minh,SAME,"Trùng tên, cùng Quận 11, cách 59 m",distance_m=59,model-review:2026-12-23
+chua-van-son-con-dao,ov-d3552826-b1d5-4b3f-97b7-dcbbdc599222,Chùa Vân Sơn,SAME,"Cùng tên chùa trên Núi Một, Côn Đảo, ghim trong 65 m",canonical,model-review:2026-12-23
+chua-van-son-con-dao,ov-5e6f674d-4cf1-41da-9949-0cda0cbd2271,Vân Sơn Tự,SAME,"Cùng tên chùa trên Núi Một, Côn Đảo, ghim trong 65 m",distance_m=39,model-review:2026-12-23
+chua-van-son-con-dao,ov-e6290448-5fa8-411e-ac1a-0af4ab5f3a20,Van Son Pagoda,SAME,"Cùng tên chùa trên Núi Một, Côn Đảo, ghim trong 65 m",distance_m=26,model-review:2026-12-23
+cong-vien-hoang-van-thu,ov-cbc3d7e8-207c-472e-94db-e3adfe84ac95,Công Viên Hoàng Văn Thụ,SAME,"Tên Việt và tên Anh, cách 174 m",canonical,model-review:2026-12-23
+cong-vien-hoang-van-thu,ov-620e9bf8-79cd-4a66-a983-27faa6c289f1,Hoang Van Thu Park,SAME,"Tên Việt và tên Anh, cách 174 m",distance_m=174,model-review:2026-12-23
+chua-giac-lam,ov-f4f39011-8e00-478a-859d-7f496c07fa69,Chùa Giác Lâm,SAME,Cùng số 565 Lạc Long Quân,canonical,model-review:2026-12-23
+chua-giac-lam,ov-679728e8-93ff-4979-9ec9-d1a2d1cc0b5f,Giac Lam Buddhist Temple,SAME,Cùng số 565 Lạc Long Quân,distance_m=66; same_address,model-review:2026-12-23
+chua-hoang-phap,ov-84b38a85-9431-4929-bbf7-2a1c903e5ce8,"Chùa Hoằng Pháp, Huyện Hóc Môn, TPHCM",SAME,"Tên Việt và tên Anh, cùng Hóc Môn, cách 45 m",canonical,model-review:2026-12-23
+chua-hoang-phap,ov-73e2fe09-3125-4d86-be45-d5e4f90e9d70,Hoang Phap Buddhist Temple,SAME,"Tên Việt và tên Anh, cùng Hóc Môn, cách 45 m",distance_m=45,model-review:2026-12-23
+dai-thich-quang-duc,ov-e25bba6d-a034-4e7e-a435-26d94694cc5f,Đài tưởng niệm Bồ tát Thích Quảng Đức,SAME,"Cùng góc 185 Cách Mạng Tháng Tám, cách 5 m",canonical,model-review:2026-12-23
+dai-thich-quang-duc,ov-7e1fcacf-9434-4d24-831e-bccb557a6d9b,The Venerable Thich Quảng Đức Monument,SAME,"Cùng góc 185 Cách Mạng Tháng Tám, cách 5 m",distance_m=5; same_address,model-review:2026-12-23
+ben-bach-dang,ov-a782f0c5-38aa-4357-8603-965eeab1cdd4,Công Viên Bến Bạch Đằng,SAME,Cùng công viên bờ sông trên đường Tôn Đức Thắng; ghim dọc bờ sông trong 410 m,canonical,model-review:2026-12-23
+ben-bach-dang,ov-8032fdae-2206-4ec4-b74c-cefd23ff8dc0,Bến Bạch Đằng,SAME,Cùng công viên bờ sông trên đường Tôn Đức Thắng; ghim dọc bờ sông trong 410 m,distance_m=185,model-review:2026-12-23
+ben-bach-dang,ov-2ff2e3bb-2113-42ae-b8d6-0213117ecae7,Công viên Bạch Đằng,SAME,Cùng công viên bờ sông trên đường Tôn Đức Thắng; ghim dọc bờ sông trong 410 m,distance_m=409,model-review:2026-12-23
+phap-vien-minh-dang-quang,ov-889891a3-6aa9-42d3-bae0-87c27a46af12,Phap Vien Minh Dang Quang,SAME,"Cùng số 505 Võ Nguyên Giáp (xa lộ Hà Nội), ghim trong 45 m",canonical,model-review:2026-12-23
+phap-vien-minh-dang-quang,ov-809602e4-2562-47a2-9731-cba1d96543b6,Minh Dang Quang Buddhist Temple,SAME,"Cùng số 505 Võ Nguyên Giáp (xa lộ Hà Nội), ghim trong 45 m",distance_m=9; same_phone; same_address,model-review:2026-12-23
+phap-vien-minh-dang-quang,ov-c443b7c6-462a-40dc-9f55-2eaae69b1fb6,Minh Dang Quang Institute,SAME,"Cùng số 505 Võ Nguyên Giáp (xa lộ Hà Nội), ghim trong 45 m",distance_m=35,model-review:2026-12-23
+phap-vien-minh-dang-quang,ov-e0566a5d-4d1e-4420-bb2d-16e423246732,Chùa Minh Đăng Quang,SAME,"Cùng số 505 Võ Nguyên Giáp (xa lộ Hà Nội), ghim trong 45 m",distance_m=27,model-review:2026-12-23
+bien-ho-tram,ov-a0e504cb-85a0-4758-aa61-fe72c0c5a69b,Biển Hồ Tràm,SAME,"Trùng tên bãi, cách 23 m",canonical,model-review:2026-12-23
+bien-ho-tram,ov-86e6a97d-68cf-4382-a5a6-cdf35907a137,"Biển Hồ Tràm, huyện Xuyên Mộc, tỉnh Bà Rịa - Vũng Tàu.",SAME,"Trùng tên bãi, cách 23 m",distance_m=23,model-review:2026-12-23
+nha-tho-cho-quan,ov-e0450012-13de-43d8-a1b3-493052e3cc85,Nhà Thờ Chợ Quán,SAME,"Cùng giáo xứ trên đường Trần Bình Trọng, cách 69 m",canonical,model-review:2026-12-23
+nha-tho-cho-quan,ov-ab18a2ba-f610-49d9-81c9-24c0fcabbbbf,Giáo Xứ Chợ Quán - Hạt Chợ Quán Giao Xu Cho Quan - Hat Cho Quan,SAME,"Cùng giáo xứ trên đường Trần Bình Trọng, cách 69 m",distance_m=69,model-review:2026-12-23
+thao-cam-vien,ov-ab22d158-2103-4a20-95f9-39d41d8f1bb6,Thảo Cầm Viên Sài Gòn,SAME,Cùng vườn thú ở 2 Nguyễn Bỉnh Khiêm; ghim ở các phía của khuôn viên,canonical,model-review:2026-12-23
+thao-cam-vien,ov-d1a25f2f-c8f3-421a-8899-983d3ea8a8b6,Thảo Cầm Viên - Sài gòn Zoo & Botanical Gardens,SAME,Cùng vườn thú ở 2 Nguyễn Bỉnh Khiêm; ghim ở các phía của khuôn viên,distance_m=574,model-review:2026-12-23
+thao-cam-vien,ov-eb9127be-453a-4eda-96b1-5cd975a1d1d0,Công Viên Thảo Cầm Viên Sài Gòn,SAME,Cùng vườn thú ở 2 Nguyễn Bỉnh Khiêm; ghim ở các phía của khuôn viên,distance_m=395,model-review:2026-12-23
+chua-ong-bon,ov-f23d0f0c-a401-4aaa-a0be-9d1807846a6b,Chùa Ông Bổn,SAME,Cùng số 264 Hải Thượng Lãn Ông,canonical,model-review:2026-12-23
+chua-ong-bon,ov-b9eec418-b288-422e-a2c8-f04e32157781,Ong Bon Temple,SAME,Cùng số 264 Hải Thượng Lãn Ông,distance_m=27; same_phone,model-review:2026-12-23
+chua-xa-loi,ov-bc6f9797-9e8c-4765-a2d0-d43276e6d96e,Chùa Xá Lợi,SAME,Cùng số 89 Bà Huyện Thanh Quan,canonical,model-review:2026-12-23
+chua-xa-loi,ov-e491be90-1c50-4a72-bc1c-5a471c83853c,Xa Loi Pagoda,SAME,Cùng số 89 Bà Huyện Thanh Quan,distance_m=43; same_website,model-review:2026-12-23
+bao-tang-tphcm,ov-89f4fc75-c7a4-40fd-8377-476dd911a2c2,Museum of Ho Chi Minh City,SAME,"Bảo tàng Thành phố đặt trong dinh Gia Long, 65 Lý Tự Trọng; hai mã kia là tên dinh bằng tiếng Anh và tiếng Indonesia",canonical,model-review:2026-12-23
+bao-tang-tphcm,ov-cc7fa276-3553-4782-8f0f-3fbc438136fe,Gia Long Palace,SAME,"Bảo tàng Thành phố đặt trong dinh Gia Long, 65 Lý Tự Trọng; hai mã kia là tên dinh bằng tiếng Anh và tiếng Indonesia",distance_m=27,model-review:2026-12-23
+bao-tang-tphcm,ov-d24c876c-e11f-4728-8b87-b40c2c21846b,Istana Gia Long,SAME,"Bảo tàng Thành phố đặt trong dinh Gia Long, 65 Lý Tự Trọng; hai mã kia là tên dinh bằng tiếng Anh và tiếng Indonesia",distance_m=27; same_website,model-review:2026-12-23
+cau-phu-my,ov-f6313dce-02fd-49ab-a918-cd4daa657f2c,Phu My Bridge,SAME,"Tên Việt và tên Anh, cách 188 m trên thân cầu",canonical,model-review:2026-12-23
+cau-phu-my,ov-ed9d3afe-5495-4941-b31b-14ea5e704967,Cầu Phú Mỹ,SAME,"Tên Việt và tên Anh, cách 188 m trên thân cầu",distance_m=188,model-review:2026-12-23
+tuong-chua-kito-vung-tau,ov-f7abcce9-7efd-45c8-a83b-0825d5a0285a,Jesus Christ Statue,SAME,"Trùng tên trên Núi Nhỏ; một ghim ở chân núi, một ở tượng",canonical,model-review:2026-12-23
+tuong-chua-kito-vung-tau,ov-f669f2a6-b861-4129-a5ba-b3faac794022,Jesus Christ Statue,SAME,"Trùng tên trên Núi Nhỏ; một ghim ở chân núi, một ở tượng",distance_m=323; same_name,model-review:2026-12-23
+toa-thanh-tay-ninh,ov-7add5744-83ac-42d0-a72a-2815da24794a,Tòa Thánh Tây Ninh,SAME,Cùng nội ô Tòa Thánh ở Hòa Thành,canonical,model-review:2026-12-23
+toa-thanh-tay-ninh,ov-5f50abcf-295d-45c7-a02d-3b6350b77cb1,Tòa Thánh Tây Ninh,SAME,Cùng nội ô Tòa Thánh ở Hòa Thành,distance_m=511; same_name,model-review:2026-12-23
+toa-thanh-tay-ninh,ov-d60be55e-d150-4ff5-8560-839d15cd9ddb,Tòa Thánh Cao Đài,SAME,Cùng nội ô Tòa Thánh ở Hòa Thành,distance_m=426; same_website,model-review:2026-12-23
+nha-tho-cai-be,ov-3fc9a210-d75a-4396-8ef5-d6682d0f75af,Giáo xứ Cái Bè - Giáo phận Mỹ Tho,SAME,"Cùng giáo xứ Cái Bè, cách 51 m",canonical,model-review:2026-12-23
+nha-tho-cai-be,ov-01db072f-87ba-49a9-86e8-e46e02a380dc,Nhà Thờ Cái Bè,SAME,"Cùng giáo xứ Cái Bè, cách 51 m",distance_m=51,model-review:2026-12-23
+chua-vinh-trang,ov-3c7c09ee-47db-4c86-a7fb-b921674f0397,Chùa Vĩnh Tràng,SAME,"Tên Việt và tên Anh, cách 28 m",canonical,model-review:2026-12-23
+chua-vinh-trang,ov-d4695aed-1107-4651-9dc4-9e998717cac2,Vĩnh Tràng Pagoda,SAME,"Tên Việt và tên Anh, cách 28 m",distance_m=28,model-review:2026-12-23
+nha-tu-phu-quoc,ov-381ca820-316b-4b4c-9589-c5fac63733a6,Nhà Tù Phú Quốc Kiên Giang,SAME,"Cùng di tích ở 350 Nguyễn Văn Cừ, An Thới, cách 72 m",canonical,model-review:2026-12-23
+nha-tu-phu-quoc,ov-8a853531-9c18-4e9d-a961-2647a9de24c5,Phu Quoc Prison History Museum,SAME,"Cùng di tích ở 350 Nguyễn Văn Cừ, An Thới, cách 72 m",distance_m=72,model-review:2026-12-23
+cau-rach-mieu,ov-fe0a8f45-b706-48d7-9428-8feb08a49e09,Cầu Rạch Miễu,SAME,Rạch Miễu 1 là cây cầu đang mang tên Rạch Miễu; cách 404 m trên thân cầu,canonical,model-review:2026-12-23
+cau-rach-mieu,ov-f79f4c59-258f-4919-88c2-4b51b3b1ec72,Cầu Rạch Miễu 1,SAME,Rạch Miễu 1 là cây cầu đang mang tên Rạch Miễu; cách 404 m trên thân cầu,distance_m=404,model-review:2026-12-23
+bao-hai-linh-thong-tu,ov-f2a257a2-d6d5-4f59-88c4-c4074ec86c87,Chùa Bảo Hải Linh Thông,SAME,"Cùng tên chùa trên đồi Ba Đèo, ghim trong 360 m",canonical,model-review:2026-12-23
+bao-hai-linh-thong-tu,ov-b1e43741-3303-4fb6-88ce-05389d086019,Bảo Hải Linh Thông Tự Hạ Long,SAME,"Cùng tên chùa trên đồi Ba Đèo, ghim trong 360 m",distance_m=129,model-review:2026-12-23
+bao-hai-linh-thong-tu,ov-63fd11e2-5f20-4cef-80c5-09472e28e17b,Bảo Hải Linh Thông Tự,SAME,"Cùng tên chùa trên đồi Ba Đèo, ghim trong 360 m",distance_m=359,model-review:2026-12-23
+chua-huong,ov-23760bb9-c340-497a-a455-210fa4c4e5bf,Chùa Hương,SAME,"Cùng khu chùa Hương ở Hương Sơn, Mỹ Đức, cách 147 m",canonical,model-review:2026-12-23
+chua-huong,ov-70bf4555-5a15-4e8b-95c9-b8e5a81af482,Chùa Hương - Tùng lâm Hương tích,SAME,"Cùng khu chùa Hương ở Hương Sơn, Mỹ Đức, cách 147 m",distance_m=147,model-review:2026-12-23
+chua-dong-yen-tu,ov-09ddb24c-708b-49fc-be88-a974246633c8,Đỉnh Thiêng Yên Tử - Chùa Đồng,SAME,"Chùa Đồng đặt trên đỉnh Yên Tử, hai ghim cách khoảng 20 m",canonical,model-review:2026-12-23
+chua-dong-yen-tu,ov-93e88113-25ef-4bdd-9a7d-d42aedc9bc72,Đỉnh núi Yên tử,SAME,"Chùa Đồng đặt trên đỉnh Yên Tử, hai ghim cách khoảng 20 m",distance_m=17,model-review:2026-12-23
+bai-tam-my-khe-ngu-hanh-son,ov-c5dfe5fc-76fd-4612-a27c-49e052b5af60,Bãi tắm Mỹ Khê,SAME,"Đoạn bãi Mỹ Khê thuộc Ngũ Hành Sơn, cách ghim Sơn Trà khoảng 3 km nên giữ riêng; ba ghim này cùng tên trong khoảng 1 km",canonical,model-review:2026-12-23
+bai-tam-my-khe-ngu-hanh-son,ov-12ca4568-d6ad-4cf9-b235-168639779a4c,Mỹ Khê Beach,SAME,"Đoạn bãi Mỹ Khê thuộc Ngũ Hành Sơn, cách ghim Sơn Trà khoảng 3 km nên giữ riêng; ba ghim này cùng tên trong khoảng 1 km",distance_m=677,model-review:2026-12-23
+bai-tam-my-khe-ngu-hanh-son,ov-eeb4deb4-a482-4dfb-874e-f60682f9643a,"Mỹ Khê Beach, Đà Nẵng City",SAME,"Đoạn bãi Mỹ Khê thuộc Ngũ Hành Sơn, cách ghim Sơn Trà khoảng 3 km nên giữ riêng; ba ghim này cùng tên trong khoảng 1 km",distance_m=361,model-review:2026-12-23
+trai-phu-hai,ov-f53da5cf-e281-46d7-93bc-27fe6cc30675,Phú Hải Prison,SAME,"Tên Việt và tên Anh của một trại giam ở Côn Đảo, cách khoảng 60 m",canonical,model-review:2026-12-23
+trai-phu-hai,ov-7101e0fd-221e-4b21-a5be-ef6d1c16e3de,Trại giam Phú Hải,SAME,"Tên Việt và tên Anh của một trại giam ở Côn Đảo, cách khoảng 60 m",distance_m=58,model-review:2026-12-23
+khu-di-tich-phu-chu-tich,ov-c12cfd63-dec3-4875-999f-774ddc0df145,Khu di tích Phủ Chủ tịch,SAME,Tên cả khu di tích; chỉ giữ một mã chính,canonical,model-review:2026-12-23
+khu-di-tich-phu-chu-tich,ov-00e93127-1dbc-462a-b425-a8b762565da3,Phủ Chủ Tịch,COMPONENT,Phủ Chủ tịch là tòa nhà trong khu di tích,distance_m=147,model-review:2026-12-23
+nha-tho-huyen-sy,ov-8ed33608-4a84-4012-9fb0-a86a60e35656,Nhà Thờ Huyện Sĩ,SAME,Cùng số 1 Tôn Thất Tùng,canonical,model-review:2026-12-23
+nha-tho-huyen-sy,ov-bef3ba41-6f0c-41cc-bb2e-882f86ddea74,Huyen Si Church,SAME,Cùng số 1 Tôn Thất Tùng,distance_m=40,model-review:2026-12-23
+idecaf,ov-444512b0-72cb-49de-a87c-06dc960a59bd,Nhà hát Kịch IDECAF,SAME,Cùng số 28 Lê Thánh Tôn,canonical,model-review:2026-12-23
+idecaf,ov-9940c340-a79c-4e74-ae4d-5d92e53c078f,San khau kich Idecaf,SAME,Cùng số 28 Lê Thánh Tôn,distance_m=22; same_website,model-review:2026-12-23
+nui-bai-tho,ov-413ef40b-15f3-45c1-8883-6f47a3144921,"Núi Bài Thơ, Hạ Long",SAME,"Đỉnh và tên núi gọi cùng một điểm lên núi, cách 74 m",canonical,model-review:2026-12-23
+nui-bai-tho,ov-06c5aa8d-15a7-420c-9a3d-dfcb5819d5c3,Đỉnh Núi Bài Thơ,SAME,"Đỉnh và tên núi gọi cùng một điểm lên núi, cách 74 m",distance_m=74,model-review:2026-12-23
+doi-cat-trang,ov-85b0df09-0155-40db-ac0e-18a6cfca902a,White Sand Dunes,SAME,"Cùng đồi cát trắng ở Hòa Thắng, cách khoảng 1 km",canonical,model-review:2026-12-23
+doi-cat-trang,ov-d2497428-e9da-41ba-a521-ee70978ccdec,White Sand Dunes - Đồi Cát Trắng,SAME,"Cùng đồi cát trắng ở Hòa Thắng, cách khoảng 1 km",distance_m=1050,model-review:2026-12-23
+nha-tho-phat-diem,ov-69f78829-b859-4984-b05d-49728e37cae6,Nhà Thờ Chính Tòa Phát Diệm,SAME,"Tên Việt và tên Anh, cách dưới 50 m ở Kim Sơn",canonical,model-review:2026-12-23
+nha-tho-phat-diem,ov-209ea676-f056-42e1-afae-58d09aca8d3c,Phat Diem Cathedral,SAME,"Tên Việt và tên Anh, cách dưới 50 m ở Kim Sơn",distance_m=27,model-review:2026-12-23
+chua-bich-dong,ov-bad75572-2b42-4d67-b760-d6f81649e86d,碧寺洞,SAME,"Hai mã trùng tên chữ Hán của chùa Bích Động, cùng Hoa Lư",canonical,model-review:2026-12-23
+chua-bich-dong,ov-249b0d88-a5d3-4f3f-819e-4f52c07bd654,碧寺洞,SAME,"Hai mã trùng tên chữ Hán của chùa Bích Động, cùng Hoa Lư",distance_m=283; same_name,model-review:2026-12-23
+truc-chi-garden,ov-89db171d-e2a5-4cf8-b023-0b0d74b83290,Trúc Chỉ Garden,SAME,Cùng số 301 Bùi Thị Xuân; mã công ty ở cùng địa chỉ xác nhận ghim phía tây,canonical,model-review:2026-12-23
+truc-chi-garden,ov-d0626d21-2f5f-4f38-9e07-90e0f90b8a78,Trúc Chỉ Garden,SAME,Cùng số 301 Bùi Thị Xuân; mã công ty ở cùng địa chỉ xác nhận ghim phía tây,distance_m=2008; same_phone; same_website; same_address; same_name,model-review:2026-12-23
+chung-tich-son-my,ov-9cae75c7-410c-4f2a-afea-7351c6d89a02,Khu Chứng Tích Sơn Mỹ,SAME,"Cùng khu chứng tích ở Tịnh Khê; ghim lệch nhau tới 2,5 km nên dùng mã có ảnh ở thôn Tư Cung",canonical,model-review:2026-12-23
+chung-tich-son-my,ov-3bfa5e11-8eb5-4b03-a382-9347988fabc9,Chứng tích Sơn Mỹ,SAME,"Cùng khu chứng tích ở Tịnh Khê; ghim lệch nhau tới 2,5 km nên dùng mã có ảnh ở thôn Tư Cung",distance_m=925,model-review:2026-12-23
+chung-tich-son-my,ov-3593a694-ea8d-40b2-b9db-9c30e64db674,Sơn Mỹ Memorial,SAME,"Cùng khu chứng tích ở Tịnh Khê; ghim lệch nhau tới 2,5 km nên dùng mã có ảnh ở thôn Tư Cung",distance_m=1499,model-review:2026-12-23
+chung-tich-son-my,ov-f8a02299-3b81-459b-a4c5-6d69d3ae9a22,Chứng tích Sơn Mỹ - Mỹ Lai - Quảng Ngãi,SAME,"Cùng khu chứng tích ở Tịnh Khê; ghim lệch nhau tới 2,5 km nên dùng mã có ảnh ở thôn Tư Cung",distance_m=2489,model-review:2026-12-23
+thap-po-sah-inu,ov-d8a86d1d-d8fa-43a8-ba99-867f109e45fa,Tháp Chăm Pô Sah Inư,SAME,"Tên Việt và tên Anh của một cụm tháp, cách khoảng 115 m",canonical,model-review:2026-12-23
+thap-po-sah-inu,ov-b132855a-6b5c-4d90-9c54-35ab033f58a9,Po Sah Inu Towers,SAME,"Tên Việt và tên Anh của một cụm tháp, cách khoảng 115 m",distance_m=118,model-review:2026-12-23
+dao-ky-uc-hoi-an,ov-6dee18a3-5cf9-4e7e-8e6d-7ea28f96ad55,Đảo Ký Ức Hội An - Hoian Memories Land,SAME,"Công viên Ấn tượng và Đảo Ký Ức là một khu trên cồn Hến, cách khoảng 110 m",canonical,model-review:2026-12-23
+dao-ky-uc-hoi-an,ov-796b8445-d0f9-47d3-b63b-d34133aa2149,Ký Ức Hội An - Công Viên Ấn Tượng Hội An,SAME,"Công viên Ấn tượng và Đảo Ký Ức là một khu trên cồn Hến, cách khoảng 110 m",distance_m=108,model-review:2026-12-23
+dao-ky-uc-hoi-an,ov-d1c8c7fb-68cb-4f78-b4c2-94976d2c1a82,KÝ ỨC HỘI AN  - Hoi An Memories Show,COMPONENT,Show diễn tổ chức trong khu,distance_m=150,model-review:2026-12-23
+dao-ky-uc-hoi-an,ov-63cb1cb2-d364-45a6-ae1c-de5748225335,Nhà Hát Ký Ức Hội An,COMPONENT,Nhà hát trong khu,distance_m=53,model-review:2026-12-23
+dao-ky-uc-hoi-an,ov-88a5b768-0570-4d0f-acee-47519fa75d16,Show Ký Ức Hội An,COMPONENT,Show diễn ghi cùng 200 Nguyễn Tri Phương,distance_m=458,model-review:2026-12-23
+bao-tang-vu-khi-co,ov-6d31a6be-2d88-4226-bbd0-b71c5ca2e0cd,Worldwide Arms Museum,SAME,"Cùng số 98 Trần Hưng Đạo, Vũng Tàu",canonical,model-review:2026-12-23
+bao-tang-vu-khi-co,ov-3f44c24b-9433-4b6e-aefa-aa3059e09572,Bảo Tàng Vũ Khí Cổ RobertTaylor Vũng Tàu,SAME,"Cùng số 98 Trần Hưng Đạo, Vũng Tàu",distance_m=41; same_phone; same_website,model-review:2026-12-23
+tu-luong-xam,ov-001ca67a-93c6-47c1-840f-95deca447743,Di tích quốc gia đặc biệt Từ Lương Xâm,SAME,"Cùng tên di tích và đường, cách dưới 30 m",canonical,model-review:2026-12-23
+tu-luong-xam,ov-725995a3-1533-4468-8750-cd902f8216a0,Từ Lương Xâm,SAME,"Cùng tên di tích và đường, cách dưới 30 m",distance_m=25; same_address,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-7d51af78-3afb-4e42-b03a-b03336691631,Vườn Quốc Gia Phong Nha-Kẻ Bàng,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,canonical,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-1a5707a3-4a1d-41b9-b6f0-f26674442367,Phong Nha Kẻ Bàng,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,distance_m=457,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-3a309c30-3da1-4810-b707-1fbe45b6936d,Phong Nha Kẻ Bàng,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,distance_m=228,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-3dae701a-d56b-4b58-8592-6bee457c594f,Phong Nha Kẻ Bàng - Quảng Bình,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,distance_m=2093,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-566a87b1-db98-4a4d-a316-a6c84e24b74e,Phong Nha Ke Bang National Park,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,distance_m=1609,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-c818bd94-daf6-4757-8968-38960c4aef5a,Phong Nha Kẻ Bàng,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,distance_m=1271,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-9aa2a9c8-6c4a-4593-8c3d-eb631049a3ef,Phong Nha-Kẻ Bàng National Park,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,distance_m=18886,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-9f92c62b-3676-4999-bbae-be5ca06bbc8a,Phong Nha-Ke Bang National Park,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,distance_m=18574,model-review:2026-12-23
+vqg-phong-nha-ke-bang,ov-279c63f8-8fd2-41f4-8184-f3bf389636e3,Phong Nha-Ke Bang National Park,SAME,Các mã gọi tên cả vườn; dùng ghim ở khu trung tâm vì ghim giữa vùng lõi không đi tới được,distance_m=8254,model-review:2026-12-23
+nha-co-tan-ky,dn-nha-co-tan-ky,Nhà cổ Tấn Ký,SAME,"Cùng số 101 Nguyễn Thái Học, cách khoảng 15 m",canonical,model-review:2026-12-23
+nha-co-tan-ky,ov-99b2d498-561d-4810-9bac-7f00dcba1b42,Tan Ky Merchant Heritage House,SAME,"Cùng số 101 Nguyễn Thái Học, cách khoảng 15 m",distance_m=15,model-review:2026-12-23
+bien-thuan-an,ov-c8661b61-1a08-4129-9db2-b708abce583d,Bãi Biển Thuận An,SAME,"Trùng tên bãi, cách khoảng 450 m",canonical,model-review:2026-12-23
+bien-thuan-an,ov-74257504-5ad3-4d0c-a13b-15c5ba361a19,Bãi Biển Thuận An,SAME,"Trùng tên bãi, cách khoảng 450 m",distance_m=445; same_name,model-review:2026-12-23
+lo-lo-chai,ov-e6f3e95d-96fd-43e6-9ea1-816a8e6a55b2,Thôn Lô Lô Chải,SAME,"Cùng thôn Lô Lô Chải, cách khoảng 35 m",canonical,model-review:2026-12-23
+lo-lo-chai,ov-0647b068-ed9d-4443-b22e-a0588bcb4eb9,Di tích lịch sử Lô Lô Chải,SAME,"Cùng thôn Lô Lô Chải, cách khoảng 35 m",distance_m=35,model-review:2026-12-23

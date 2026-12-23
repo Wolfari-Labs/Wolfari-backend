@@ -45,7 +45,7 @@ async function checkItinerary(target, preview, selected, requested, available) {
     assert.equal(outcome.timing.duration_minutes, minutes);
     if (place.planning_facts.duration_minutes.value === null) {
       assert.equal(outcome.timing.duration_origin, 'POLICY_ESTIMATE');
-      assert.equal(outcome.timing.duration_policy_version, 'dss-duration-v1');
+      assert.equal(outcome.timing.duration_policy_version, 'dss-duration-v2');
     }
     assert.ok(start >= Date.parse(available.starts_at) && end <= Date.parse(available.ends_at));
     return { place, outcome, start, end };

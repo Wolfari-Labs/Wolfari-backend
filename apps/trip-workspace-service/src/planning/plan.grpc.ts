@@ -102,6 +102,7 @@ function plan(value: PlanView): TripV1.Plan {
       ({ metadata, opening_hours, planning_facts, ...row }) => ({
         planning_facts_json: JSON.stringify(planning_facts),
         ...row,
+        category: row.category ?? undefined,
         address: row.address ?? undefined,
         latitude: row.latitude ?? undefined,
         longitude: row.longitude ?? undefined,
@@ -113,6 +114,14 @@ function plan(value: PlanView): TripV1.Plan {
         opening_hours_json: opening_hours === null ? undefined : JSON.stringify(opening_hours),
       }),
     ),
+    day_anchors: value.day_anchors?.map((row) => ({
+      plan_date: row.plan_date,
+      source: row.source ?? undefined,
+      selected_location_id: row.selected_location_id ?? undefined,
+      activity_id: row.activity_id ?? undefined,
+      arrival_location_id: row.arrival_location_id ?? undefined,
+      missing_reason: row.missing_reason ?? undefined,
+    })),
     dress_codes: value.dress_codes.map(dressCode),
     packing_items: value.packing_items.map((row) => ({
       ...row,

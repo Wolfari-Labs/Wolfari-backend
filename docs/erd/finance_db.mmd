@@ -63,6 +63,7 @@ erDiagram
     timestamptz waived_at
     timestamptz cancelled_at
     timestamptz reversed_at
+    uuid replaces_contribution_id FK
   }
   payment_attempts {
     uuid id PK
@@ -125,6 +126,7 @@ erDiagram
     text rejected_reason
     timestamptz deleted_at
     varchar_20_ source
+    uuid advanced_by_user_id
   }
   financial_notes {
     uuid id PK
@@ -282,6 +284,7 @@ erDiagram
   funds ||--o{ contributions : "fund_id"
   contribution_requests ||--o{ contributions : "request_id, fund_id"
   contributions ||--o{ payment_attempts : "contribution_id"
+  contributions |o--o| contributions : "replaces_contribution_id"
   payment_attempts |o--o{ payment_webhook_receipts : "payment_attempt_id"
   funds ||--o{ fund_expenses : "fund_id"
   funds ||--o{ financial_notes : "fund_id"

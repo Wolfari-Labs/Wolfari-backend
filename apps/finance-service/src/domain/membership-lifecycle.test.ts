@@ -18,14 +18,32 @@ describe('membership lifecycle finance rules', () => {
   it('allows a regular member without an unresolved obligation', () => {
     expect(planMembershipLifecycle(facts())).toEqual({
       blocked: false,
+      blockers: [],
       waivePending: false,
       financeVersion: 7,
+    });
+  });
+
+  it('names every blocker so a preview can say what to settle first', () => {
+    expect(
+      planMembershipLifecycle(
+        facts({
+          targetIsHolder: true,
+          hasTransferReported: true,
+          hasBlockingRefund: true,
+          pendingContributionVersions: [1],
+        }),
+      ),
+    ).toMatchObject({
+      blockers: ['FUND_HOLDER', 'TRANSFER_REPORTED', 'REFUNDS_OPEN'],
+      waivePending: false,
     });
   });
 
   it('waives every eligible pending contribution with one Fund version advance', () => {
     expect(planMembershipLifecycle(facts({ pendingContributionVersions: [1, 4, 9] }))).toEqual({
       blocked: false,
+      blockers: [],
       waivePending: true,
       financeVersion: 8,
     });

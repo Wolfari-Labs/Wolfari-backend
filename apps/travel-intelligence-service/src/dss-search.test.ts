@@ -39,9 +39,9 @@ describe('DSS Places discovery scope', () => {
   });
 
   it.each([
-    { name: 'text, national and fuzzy', query: 'abc', indices: [11, 7, 7] },
-    { name: 'nearby', query: '', indices: [11] },
-    { name: 'bbox', query: '', bbox: [107.99, 15.99, 108.01, 16.01] as const, indices: [10] },
+    { name: 'text, national and fuzzy', query: 'abc', statements: 4 },
+    { name: 'nearby', query: '', statements: 1 },
+    { name: 'bbox', query: '', bbox: [107.99, 15.99, 108.01, 16.01] as const, statements: 1 },
   ])('binds province in $name before ranking and limiting', async (scenario) => {
     const query = vi.fn(async (...[sql]: [string, unknown[]?]) => ({
       rows: sql.includes('FROM poi_snapshots') ? [{ id: 'snapshot', created_at: new Date() }] : [],
@@ -55,14 +55,14 @@ describe('DSS Places discovery scope', () => {
       dssRegions: ['48'],
       bbox: scenario.bbox,
     });
-    const calls = query.mock.calls.slice(1);
-    expect(calls).toHaveLength(scenario.indices.length);
-    for (const [i, [sql, params]] of calls.entries()) {
-      const n = scenario.indices[i]!;
-      const predicate = `p.province_code = ANY($${n}::text[])`;
-      expect(sql).toContain(predicate);
-      expect(sql.indexOf(predicate)).toBeLessThan(sql.lastIndexOf('ORDER BY'));
+    // Suggestions for an empty answer look outside the scope on purpose; they return no places.
+    const calls = query.mock.calls.filter(([sql, params]) => sql.includes('FROM pois') &&
+      params?.some((value) => Array.isArray(value) && value.length === 1 && value[0] === 'cafe'));
+    expect(calls).toHaveLength(scenario.statements);
+    for (const [sql, params] of calls) {
+      const n = Number(/p\.province_code = ANY\(\$(\d+)::text\[\]\)/.exec(sql)?.[1]);
       expect(params?.[n - 1]).toEqual(['48']);
+      expect(sql.search(/p\.province_code = ANY/)).toBeLessThan(sql.lastIndexOf('ORDER BY'));
     }
   });
 

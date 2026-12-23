@@ -1,3 +1,4 @@
+import { AdminProxy } from './admin-proxy';
 import { TripToolsProxy } from './trip-tools-proxy';
 import { DresscodeProxy } from './dresscode-proxy';
 import { TravelProxy } from './travel-proxy';
@@ -65,9 +66,13 @@ export class GatewayRouter implements OnApplicationShutdown {
     this.identity.validateSession(accessToken, correlationId),
   );
 
+  private readonly admin = new AdminProxy((token, correlation) =>
+    this.identity.validateSession(token, correlation),
+  );
   private readonly poiImages = new PoiImageHttp();
 
   handle(request: IncomingMessage & { originalUrl?: string }, response: ServerResponse) {
+    if (this.admin.matches(request)) return this.admin.handle(request, response);
     if (this.dresscode.matches(request)) return this.dresscode.handle(request, response);
     if (this.poiImages.matches(request)) return this.poiImages.handle(request, response);
     if (this.places.matches(request)) return this.places.handle(request, response);

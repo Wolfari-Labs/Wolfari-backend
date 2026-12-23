@@ -13,6 +13,7 @@ service AutomationService {
   rpc DeleteDevice(DeleteDeviceRequest) returns (DeleteDeviceResponse);
   rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
   rpc MarkNotificationRead(MarkNotificationReadRequest) returns (MarkNotificationReadResponse);
+  rpc MarkAllNotificationsRead(MarkAllNotificationsReadRequest) returns (MarkAllNotificationsReadResponse);
   rpc CreatePriceWatch(CreatePriceWatchRequest) returns (CreatePriceWatchResponse);
   rpc ListPriceWatches(ListPriceWatchesRequest) returns (ListPriceWatchesResponse);
   rpc UpdatePriceWatch(UpdatePriceWatchRequest) returns (UpdatePriceWatchResponse);
@@ -67,6 +68,14 @@ message DeviceView {
   google.protobuf.Timestamp last_seen_at = 4;
 }
 
+// Where a client goes when the notification is opened. Clients ignore screens they do not know.
+message NotificationTarget {
+  string screen = 1;
+  optional string trip_id = 2;
+  optional string resource_type = 3;
+  optional string resource_id = 4;
+}
+
 message NotificationView {
   string id = 1;
   string type = 2;
@@ -77,6 +86,7 @@ message NotificationView {
   NotificationStatus status = 7;
   google.protobuf.Timestamp created_at = 8;
   optional google.protobuf.Timestamp read_at = 9;
+  NotificationTarget target = 10; // Absent: nothing to open.
 }
 
 message GetNotificationPreferencesRequest { string actor_user_id = 1; }
@@ -113,6 +123,12 @@ message MarkNotificationReadRequest {
   string notification_id = 2;
 }
 
+message MarkAllNotificationsReadRequest {
+  string actor_user_id = 1;
+  // The newest notification the caller has seen; omitted: everything up to the server's clock.
+  optional string up_to_notification_id = 2;
+}
+
 message GetNotificationPreferencesResponse { NotificationPreferenceView preference = 1; }
 message UpdateNotificationPreferencesResponse { NotificationPreferenceView preference = 1; }
 message RegisterDeviceResponse { DeviceView device = 1; }
@@ -120,8 +136,13 @@ message DeleteDeviceResponse {}
 message ListNotificationsResponse {
   repeated NotificationView items = 1;
   optional string next_cursor = 2;
+  optional int32 unread_count = 3; // Every unread notification of the caller, regardless of page and filter.
 }
 message MarkNotificationReadResponse { NotificationView notification = 1; }
+message MarkAllNotificationsReadResponse {
+  optional int32 updated_count = 1;
+  optional int32 unread_count = 2;
+}
 
 enum JourneyType {
   JOURNEY_TYPE_UNSPECIFIED = 0;
@@ -161,7 +182,8 @@ message PriceWatchWrite {
   optional string cabin_class = 8;
   string currency = 9;
   string threshold_price = 10;
-  google.protobuf.Timestamp departure_at = 11;
+  google.protobuf.Timestamp departure_at = 11; // When the watch stops, on the departure day.
+  optional string departure_timezone = 12; // IANA zone the client used for departure_at.
 }
 
 message PriceWatchPatch {
@@ -176,6 +198,7 @@ message PriceWatchPatch {
   optional string currency = 9;
   optional string threshold_price = 10;
   optional google.protobuf.Timestamp departure_at = 11;
+  optional string departure_timezone = 12;
 }
 
 message PriceQueryView {
@@ -190,6 +213,7 @@ message PriceQueryView {
   optional string cabin_class = 9;
   string currency = 10;
   google.protobuf.Timestamp departure_at = 11;
+  optional string departure_timezone = 12; // Zone of the origin airport; absent when unknown.
 }
 
 message PriceWatchView {
@@ -263,6 +287,13 @@ message StopPriceWatchRequest {
 message GetPriceWatchCapabilitiesRequest {
   string actor_user_id = 1;
 }
+message Airport {
+  string code = 1; // IATA
+  string name = 2;
+  string city = 3;
+  repeated string aliases = 4; // Other place names people search for.
+  string timezone = 5; // IANA
+}
 message GetPriceWatchCapabilitiesResponse {
   string provider = 1;
   bool available = 2; // false: creating a watch answers PRICE_PROVIDER_NOT_CONFIGURED.
@@ -273,6 +304,7 @@ message GetPriceWatchCapabilitiesResponse {
   int32 max_infants = 7;
   int32 max_passengers = 8;
   repeated string currencies = 9;
+  repeated Airport airports = 10; // Suggestions only: any other IATA code stays accepted.
 }
 message ListPriceObservationsRequest {
   string actor_user_id = 1;
@@ -301,7 +333,10 @@ message ListPriceObservationsResponse {
 }
 
 message ListRemindersRequest { string actor_user_id = 1; string trip_id = 2; }
-message ListRemindersResponse { string result_json = 1; }
+message ListRemindersResponse {
+  string result_json = 1;
+  optional bool delivery_enabled = 2; // false: the reminder worker is off, nothing will be sent.
+}
 message CreateReminderRequest {
   string actor_user_id = 1;
   string trip_id = 2;
@@ -310,7 +345,10 @@ message CreateReminderRequest {
   string source_id = 6;
   string remind_at = 7;
 }
-message CreateReminderResponse { string result_json = 1; }
+message CreateReminderResponse {
+  string result_json = 1;
+  optional bool delivery_enabled = 2;
+}
 message CancelReminderRequest {
   string actor_user_id = 1;
   string trip_id = 2;

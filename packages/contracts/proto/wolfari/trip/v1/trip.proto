@@ -17,6 +17,8 @@ service TripService {
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
   rpc LeaveTrip(LeaveTripRequest) returns (LeaveTripResponse);
   rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse);
+  // Read-only consequences of LeaveTrip (no member_id) or RemoveMember (member_id).
+  rpc PreviewMemberDeparture(PreviewMemberDepartureRequest) returns (PreviewMemberDepartureResponse);
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);
   rpc ListInvitations(ListInvitationsRequest) returns (ListInvitationsResponse);
   rpc PreviewInvitation(PreviewInvitationRequest) returns (PreviewInvitationResponse);
@@ -42,6 +44,11 @@ service TripService {
   rpc GetPlan(GetPlanRequest) returns (GetPlanResponse);
   rpc GetPlanConflicts(GetPlanConflictsRequest) returns (GetPlanConflictsResponse);
   rpc MutatePlanItem(MutatePlanItemRequest) returns (MutatePlanItemResponse);
+  rpc CreatePackingItems(CreatePackingItemsRequest) returns (CreatePackingItemsResponse);
+  rpc GetDestinationDraft(GetDestinationDraftRequest) returns (GetDestinationDraftResponse);
+  rpc SaveDestinationDraft(SaveDestinationDraftRequest) returns (SaveDestinationDraftResponse);
+  rpc GetTripRecap(GetTripRecapRequest) returns (GetTripRecapResponse);
+  rpc GetTripStats(GetTripStatsRequest) returns (GetTripStatsResponse);
   rpc PreviewRecommendation(PreviewRecommendationRequest) returns (PreviewRecommendationResponse);
   rpc ApplyRecommendation(ApplyRecommendationRequest) returns (ApplyRecommendationResponse);
   rpc IgnoreRecommendation(IgnoreRecommendationRequest) returns (IgnoreRecommendationResponse);
@@ -130,7 +137,8 @@ message StringPatch {
 message TripPermissions {
   bool can_read = 1;
   bool can_update = 2;
-  bool can_invite = 3;
+  bool can_invite = 3; // Owner only.
+  bool can_edit_plan = 4; // Owner, or a member allowed by plan_edit_policy.
 }
 
 // Public application projection. Internal receipt and audit data are excluded.
@@ -163,6 +171,8 @@ message CreateTripRequest {
   optional string timezone = 6;
   optional string description = 7;
   optional string budget_amount = 8;
+  // Named but not yet located places; stored as the Owner's destination draft with the Trip.
+  repeated string pending_destinations = 9;
 }
 message CreateTripResponse {
   Trip trip = 1;
@@ -217,6 +227,9 @@ message GetAccessContextResponse {
   wolfari.common.v1.AccessContext context = 1;
   // Read-time observation only; not a write guard. Missing means unknown.
   optional bool finance_closure_locked = 2;
+  // Finance caller only: current Owner and members, so reads evaluate the same rules as writes.
+  optional string owner_user_id = 3;
+  repeated string active_user_ids = 4;
 }
 
 message PlanPolicySettings {
@@ -303,6 +316,25 @@ message RemoveMemberRequest {
   string member_id = 6;
 }
 message RemoveMemberResponse { wolfari.common.v1.Operation operation = 1; }
+message PreviewMemberDepartureRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  optional string member_id = 3;
+}
+message DepartureBlocker { string kind = 1; int32 count = 2; }
+message PreviewMemberDepartureResponse {
+  string member_id = 1;
+  string user_id = 2;
+  bool can_leave = 3;
+  repeated DepartureBlocker blockers = 4;
+  // Absent when Finance was not asked (archived Trip, feature off, already left), never "none".
+  optional int32 waived_contribution_count = 5;
+  optional string waived_contribution_amount = 6;
+  // Packing items that return to the group unassigned and unchecked.
+  int32 packing_item_count = 7;
+  repeated string packing_item_titles = 8;
+  int32 membership_revision = 9;
+}
 message GetOperationResultResponse {
   wolfari.common.v1.Operation operation = 1;
 }
@@ -390,6 +422,10 @@ message PreviewInvitationResponse {
   string invitation_type = 6;
   google.protobuf.Timestamp trip_start_at = 7;
   google.protobuf.Timestamp trip_end_at = 8;
+  string trip_timezone = 9;
+  // Set only when the caller already is an active member of that Trip.
+  optional bool already_member = 10;
+  optional string trip_id = 11;
 }
 message ListMyInvitationsRequest {
   string actor_user_id = 1;
@@ -437,6 +473,7 @@ message DeclineInvitationResponse {
   string invitation_type = 6;
   google.protobuf.Timestamp trip_start_at = 7;
   google.protobuf.Timestamp trip_end_at = 8;
+  string trip_timezone = 9;
 }
 message RevokeInvitationResponse {
   Invitation invitation = 1;
@@ -516,6 +553,7 @@ message SelectedLocation {
   repeated OpeningPeriod opening_hours = 8;
   google.protobuf.Timestamp fetched_at = 9;
   optional string planning_facts_json = 10;
+  optional string category = 11; // Wolfari POI taxonomy code of the saved place, when known.
 }
 message DressCode {
   string id = 1;
@@ -572,6 +610,16 @@ message PlanLocation {
   optional string opening_hours_json = 10; google.protobuf.Timestamp fetched_at = 11;
   string metadata_json = 12; int32 plan_version = 13;
   optional string planning_facts_json = 14;
+  optional string category = 15; // Wolfari POI taxonomy code, absent when unknown.
+}
+// The place that stands for one trip day (weather, map centre). No source means unknown.
+message PlanDayAnchor {
+  string plan_date = 1;
+  optional string source = 2; // ACTIVITY, STAY or DESTINATION.
+  optional string selected_location_id = 3;
+  optional string activity_id = 4;
+  optional string arrival_location_id = 5; // Last place of a day that ends in another area.
+  optional string missing_reason = 6; // NO_ACTIVITY or LOCATION_MISSING.
 }
 message PlanDressCode {
   string id = 1; string trip_id = 2; DressScope scope_type = 3; optional string plan_date = 4;
@@ -585,6 +633,8 @@ message PlanPackingItem {
   google.protobuf.Timestamp due_at = 9; ActivityStatus status = 10; EntitySource source = 11;
   optional string completed_by_user_id = 12; google.protobuf.Timestamp completed_at = 13;
   int32 plan_version = 14;
+  // The caller may mark and unmark this item; the completion command applies the same rule.
+  optional bool can_change_completion = 15;
 }
 message Plan {
   string trip_id = 1; int32 plan_version = 2; int32 export_revision = 3;
@@ -598,11 +648,15 @@ message Plan {
   // Canonical, read-only per-activity color/garment projection from typed Dresscode.
   optional string effective_dresscode_json = 13;
   bool locations_reorder = 14;
+  repeated PlanDayAnchor day_anchors = 15;
 }
 message PlanVersion { string trip_id = 1; int32 plan_version = 2; int32 export_revision = 3; }
 
 message GetPlanRequest { string actor_user_id = 1; string trip_id = 2; }
-message GetPlanConflictsRequest { string actor_user_id = 1; string trip_id = 2; }
+message GetPlanConflictsRequest {
+  string actor_user_id = 1; string trip_id = 2;
+  optional string travel_mode = 3; // DRIVING (default), WALKING or CYCLING.
+}
 message PlanConflict {
   string kind = 1; // OVERLAP, TIGHT_TRANSFER, PAST_MIDNIGHT, LONG_DAY.
   string plan_date = 2;
@@ -612,10 +666,26 @@ message PlanConflict {
   optional int32 travel_seconds = 6;
   optional int32 planned_seconds = 7;
 }
+message UncheckedTransfer {
+  string from_activity_id = 1;
+  string to_activity_id = 2;
+  string plan_date = 3;
+  int32 gap_seconds = 4;
+  // MISSING_LOCATION, MISSING_COORDINATES, ROUTE_UNAVAILABLE, LEG_LIMIT or LONG_GAP.
+  string reason = 5;
+}
+message TravelCoverage {
+  string travel_mode = 1;
+  int32 total_legs = 2;
+  int32 checked_legs = 3;
+  int32 unchecked_legs = 4;
+  repeated UncheckedTransfer unchecked = 5; // First 50 in timeline order.
+}
 message GetPlanConflictsResponse {
   int32 plan_version = 1;
-  bool travel_checked = 2;
+  bool travel_checked = 2; // True only when unchecked_legs is zero.
   repeated PlanConflict items = 3;
+  TravelCoverage travel_coverage = 4;
 }
 message GetPlanResponse { Plan plan = 1; }
 
@@ -681,6 +751,59 @@ message MutatePlanItemRequest {
 message MutatePlanItemResponse {
   PlanVersion version = 1;
   optional string item_json = 2;
+  // Packing UPDATE only: a completed item went back to TODO because of this change.
+  optional bool reopened = 3;
+}
+message CreatePackingItemsRequest {
+  string operation_id = 1;
+  string actor_user_id = 2;
+  string trip_id = 3;
+  int32 expected_plan_version = 4;
+  string items_json = 5; // JSON array of 1-50 packing items, same fields as MutatePlanItem CREATE.
+}
+message CreatePackingItemsResponse {
+  PlanVersion version = 1;
+  string items_json = 2; // Created items in request order.
+}
+// Private to the calling member; never part of the Plan or of its version.
+message DestinationDraft {
+  repeated string names = 1;
+  int32 version = 2; // 0 when nothing was ever saved.
+  google.protobuf.Timestamp updated_at = 3;
+}
+message GetDestinationDraftRequest { string actor_user_id = 1; string trip_id = 2; }
+message GetDestinationDraftResponse { DestinationDraft draft = 1; }
+message SaveDestinationDraftRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  int32 expected_version = 3;
+  repeated string names = 4; // The full list; empty clears the draft.
+}
+message SaveDestinationDraftResponse { DestinationDraft draft = 1; }
+message GetTripRecapRequest { string actor_user_id = 1; string trip_id = 2; }
+// Counts of what the group recorded. An absent field means no data, which is not zero.
+message GetTripRecapResponse {
+  string trip_id = 1;
+  string phase = 2; // NOT_STARTED, IN_PROGRESS or ENDED.
+  int32 activities_planned = 3;
+  optional int32 activities_confirmed = 4;
+  int32 places_planned = 5;
+  optional int32 places_confirmed = 6;
+  int32 places_without_activity = 7;
+  int32 packing_planned = 8;
+  optional int32 packing_confirmed = 9;
+  int32 members_current = 10;
+  int32 members_left = 11;
+}
+message GetTripStatsRequest { string actor_user_id = 1; }
+// Every Trip the caller is an active member of, archived ones included.
+message GetTripStatsResponse {
+  int32 total = 1;
+  int32 upcoming = 2;
+  int32 ongoing = 3;
+  int32 completed = 4;
+  int32 archived = 5;
+  int32 days_travelled = 6;
 }
 // FR-DS01: Trip asks Travel for a proposal, keeps it 30 minutes, applies only chosen items.
 message PreviewRecommendationRequest {

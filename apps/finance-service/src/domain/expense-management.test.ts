@@ -157,6 +157,36 @@ describe('expense management rules', () => {
     );
   });
 
+  it('accepts an advancing member only while they are active, without touching an unchanged one', () => {
+    const left = '10000000-0000-4000-8000-000000000009';
+    expect(
+      planExpenseMutation(
+        'UPDATE_EXPENSE',
+        { ...action, advancedByUserId: member },
+        state,
+        context(creator),
+      ).changed,
+    ).toBe(true);
+    code(
+      () =>
+        planExpenseMutation(
+          'UPDATE_EXPENSE',
+          { ...action, advancedByUserId: left },
+          state,
+          context(creator),
+        ),
+      'STATE_CONFLICT',
+    );
+    expect(
+      planExpenseMutation(
+        'UPDATE_EXPENSE',
+        { ...action, advancedByUserId: left },
+        { ...state, advancedByUserId: left },
+        context(creator),
+      ).changed,
+    ).toBe(false);
+  });
+
   it('allows the Holder to reverse only a confirmed expense', () => {
     expect(
       planExpenseSettlement(

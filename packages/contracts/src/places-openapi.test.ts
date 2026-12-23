@@ -23,7 +23,7 @@ it('round-trips the opt-in scopes through the Travel wire contract without chang
     expect(response.meta?.scope).toBe(scope);
   }
 });
-it('the documented Places search reaches real router auth; no network call', async () => {
+it('the documented Places routes reach real router auth; no network call', async () => {
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('GATEWAY_TRIP_SECRET', 's'.repeat(64));
   vi.stubEnv('TRIP_GRPC_TARGET', '127.0.0.1:3202');
@@ -54,7 +54,7 @@ it('the documented Places search reaches real router auth; no network call', asy
   } finally {
     proxy.close();
   }
-  expect(count).toBe(1);
+  expect(count).toBe(2);
 });
 it('MAP-POI Place: gateway fills documented defaults and strips proto-loader virtual keys', () => {
   const schema = spec.components.schemas.Place;
@@ -81,6 +81,9 @@ it('MAP-POI Place: gateway fills documented defaults and strips proto-loader vir
     typical_duration_min: 60,
     _typical_duration_min: 'typical_duration_min',
     activity_type: 'SHOPPING',
+    entity_id: 'e-1',
+    merged_count: 2,
+    curation_role: 'DESTINATION',
   });
   for (const place of [geoapify, wolfari]) {
     for (const key of schema.required) expect(place).toHaveProperty(key);

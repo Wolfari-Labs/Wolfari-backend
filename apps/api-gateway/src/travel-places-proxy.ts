@@ -8,6 +8,7 @@ import {
 } from '@wolfari/contracts/grpc';
 import { isInternalGrpcTarget } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { publicSearchMeta } from './places-proxy';
 import { TripClient } from './trip-client';
 import {
   authenticate,
@@ -24,6 +25,9 @@ import {
 const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)[
   'wolfari.travel.v1.TravelService'
 ] as ServiceDefinition;
+/** proto-loader adds a `_field` key next to every optional field that is set. */
+const withoutOneofKeys = (value: object) =>
+  Object.fromEntries(Object.entries(value).filter(([key]) => !key.startsWith('_')));
 /** GET /api/v1/travel/places: text search for a Trip the caller belongs to. */
 export class TravelPlacesProxy {
   private readonly client?: Client;
@@ -97,9 +101,7 @@ export class TravelPlacesProxy {
             query,
             actor_user_id: auth.actorUserId,
             trip_id: tripId.toLowerCase(),
-            // Text search: same default centre as trip place search, widest radius.
-            coordinates: { latitude: 16.0544, longitude: 108.2022 },
-            radius_m: 20000,
+            // This endpoint takes no position, so the name is searched nationwide.
             limit: 8,
           },
           metadata,
@@ -112,17 +114,20 @@ export class TravelPlacesProxy {
         throw Error('Invalid Travel response');
       json(response, 200, {
         data: (result.data ?? []).map((row) => ({
-          ...row,
+          ...withoutOneofKeys(row),
           opening_hours: row.opening_hours ?? [],
         })),
         meta: {
-          ...result.meta,
+          ...withoutOneofKeys(result.meta),
           status: ({ 1: 'SUCCESS', 2: 'NO_RESULT', 3: 'ERROR' } as Record<number, string>)[
             result.meta.status!
           ],
           fetched_at: timestampToIso(result.meta.fetched_at),
           warnings: result.meta.warnings ?? [],
           attribution: result.meta.attribution ?? [],
+          ...publicSearchMeta(result.meta),
+          // One page only: this endpoint takes no cursor.
+          next_cursor: undefined,
           correlation_id: auth.correlationId,
         },
       });

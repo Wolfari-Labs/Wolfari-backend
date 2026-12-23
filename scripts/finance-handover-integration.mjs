@@ -5,6 +5,13 @@ const require = createRequire(import.meta.url);
 const {
   PaymentRepository,
 } = require('../apps/finance-service/dist/repositories/payment.repository.js');
+const {
+  BankTransferRepository,
+} = require('../apps/finance-service/dist/repositories/bank-transfer.repository.js');
+const { contributionTransferReference } = require('../packages/common/dist/index.js');
+const {
+  parseContributionManagementInput,
+} = require('../apps/finance-service/dist/inputs/contribution-management.input.js');
 
 export async function runHandoverTests(h, helpers) {
   const { request, query, transaction, bearer, waitFor, pass } = h;
@@ -20,6 +27,7 @@ export async function runHandoverTests(h, helpers) {
     });
     return invoke();
   };
+  await runOpenContributionsAfterHandover(h, helpers, mutate);
   const tripId = await newTrip();
   const enabled = await write(`/api/v1/trips/${tripId}/fund`, enableBody());
   assert.equal(enabled.status, 201);
@@ -377,4 +385,414 @@ export async function runHandoverTests(h, helpers) {
   pass(
     'Committed handover command recovers after missing Trip completion without duplicate nomination',
   );
+}
+
+/**
+ * Lan holds the Fund. Minh already told Lan "đã chuyển", An has not paid. The Fund goes to Bình, who
+ * is also the Owner. Every old contribution must have a legal way to finish, and only once.
+ */
+async function runOpenContributionsAfterHandover(h, helpers, mutate) {
+  const { request, query, bearer, waitFor, pass } = h;
+  const { newTrip, write, enableBody, repo, tripClient, fundCommandHash } = helpers;
+  const { owner: binh, holder: lan, member: minh, outsider: an } = h.actors;
+  const tripId = await newTrip();
+  for (const user of [minh, an])
+    await query(
+      'trip',
+      "INSERT INTO trip_members(trip_id,user_id,role,joined_at) VALUES($1,$2,'MEMBER',now())",
+      [tripId, user.id],
+    );
+  const enabled = await write(`/api/v1/trips/${tripId}/fund`, enableBody());
+  assert.equal(enabled.status, 201);
+  const fundId = enabled.body.data.id;
+  const ok = (result, status = 200) => {
+    assert.equal(result.status, status, JSON.stringify(result.body));
+    return result.body.data;
+  };
+  const get = async (path, user) => ok(await request(path, 'GET', undefined, bearer(user)));
+  const fund = (user = binh) => get(`/api/v1/trips/${tripId}/fund`, user);
+  const version = async () => (await fund()).finance_version;
+  const reason = (result) => {
+    assert.equal(result.status, 409, JSON.stringify(result.body));
+    assert.equal(result.body.error.code, 'STATE_CONFLICT');
+    return result.body.error.details?.reason;
+  };
+  const ledger = async () =>
+    (
+      await query(
+        'finance',
+        'SELECT count(*)::int n,COALESCE(sum(amount),0)::text total FROM fund_transactions WHERE fund_id=$1',
+        [fundId],
+      )
+    )[0];
+  const contributions = async (user) =>
+    (await get(`/api/v1/funds/${fundId}/contribution-requests?limit=50`, user)).items.flatMap(
+      (item) => item.contributions,
+    );
+  const find = async (user, id) => (await contributions(user)).find((c) => c.id === id);
+  const act = async (row, name, user, extra = {}, key = randomUUID()) =>
+    mutate(
+      `/api/v1/contributions/${row.id}/${name}`,
+      { expected_version: row.version, expected_finance_version: await version(), ...extra },
+      user,
+      key,
+    );
+  const destination = async () =>
+    (
+      await query(
+        'finance',
+        'SELECT * FROM payment_destinations WHERE fund_id=$1 AND active AND is_default',
+        [fundId],
+      )
+    )[0];
+  const confirmDestination = async (user) => {
+    const row = await destination();
+    ok(
+      await mutate(
+        `/api/v1/funds/${fundId}/destinations/${row.id}/confirm`,
+        { expected_version: row.version, expected_finance_version: await version() },
+        user,
+      ),
+    );
+    return row.id;
+  };
+  const collect = async (title, rows, destinationId) =>
+    ok(
+      await mutate(`/api/v1/funds/${fundId}/contribution-requests`, {
+        title,
+        contributions: rows.map(([user, amount]) => ({
+          member_user_id: user.id,
+          amount,
+          destination_id: destinationId,
+        })),
+        expected_finance_version: await version(),
+      }),
+      201,
+    ).contributions;
+
+  assert.deepEqual((await fund(lan)).setup, {
+    step: 'HOLDER_CONFIRMATION_REQUIRED',
+    required_roles: ['HOLDER'],
+    required_user_id: lan.id,
+  });
+  const first = await confirmDestination(lan);
+  assert.equal((await fund(binh)).viewer.can_create_contribution_request, true);
+  assert.equal((await fund(lan)).viewer.can_create_contribution_request, false);
+  const one = await collect(
+    'Đợt 1',
+    [
+      [minh, '500000'],
+      [an, '500000'],
+    ],
+    first,
+  );
+  const two = await collect('Đợt 2', [[an, '200000']], first);
+  const minhOld = one.find((c) => c.member_user_id === minh.id),
+    anOld = one.find((c) => c.member_user_id === an.id),
+    anSecond = two[0];
+  const storedOld = (
+    await query('finance', 'SELECT * FROM contributions WHERE id=$1', [anOld.id])
+  )[0];
+  const totals = (toTransfer, awaiting, confirmed) => ({
+    to_transfer: toTransfer,
+    awaiting_confirmation: awaiting,
+    confirmed,
+  });
+  const sum = (amount, count) => ({ amount, count });
+  assert.deepEqual(
+    (await fund(an)).my_contributions,
+    totals(sum('700000', 2), sum('0', 0), sum('0', 0)),
+  );
+  ok(await act(minhOld, 'report-transfer', minh));
+  assert.deepEqual(
+    (await fund(minh)).my_contributions,
+    totals(sum('0', 0), sum('500000', 1), sum('0', 0)),
+  );
+  assert.deepEqual(
+    (await fund(lan)).all_contributions,
+    totals(sum('700000', 2), sum('500000', 1), sum('0', 0)),
+  );
+  pass('Fund tells each member what is to transfer, awaiting confirmation and confirmed');
+
+  let handover = ok(
+    await mutate(`/api/v1/funds/${fundId}/holder-handovers`, {
+      new_holder_user_id: binh.id,
+      expected_finance_version: await version(),
+    }),
+    201,
+  );
+  const step = async (name, user, extra = {}) => {
+    handover = ok(
+      await mutate(
+        `/api/v1/holder-handovers/${handover.id}/${name}`,
+        {
+          expected_version: handover.version,
+          expected_finance_version: handover.finance_version,
+          ...extra,
+        },
+        user,
+      ),
+    );
+  };
+  await step('accept', binh);
+  for (const user of [lan, binh])
+    await step('confirm', user, {
+      expected_snapshot_finance_version: handover.snapshot_finance_version,
+    });
+  assert.equal(handover.status, 'COMPLETED');
+
+  const minhRow = await find(binh, minhOld.id);
+  assert.equal(minhRow.recipient_holder_user_id, lan.id);
+  assert.equal(minhRow.previous_holder_confirmation_required, true);
+  assert(minhRow.available_actions.includes('CONFIRM_RECEIVED'));
+  assert.equal(
+    reason(await act(minhRow, 'confirm-received', binh)),
+    'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED',
+  );
+  assert.deepEqual(await ledger(), { n: 0, total: '0' });
+  const confirmKey = randomUUID(),
+    confirmBody = {
+      expected_version: minhRow.version,
+      expected_finance_version: await version(),
+      previous_holder_transfer_confirmed: true,
+    };
+  const confirm = () =>
+    mutate(`/api/v1/contributions/${minhRow.id}/confirm-received`, confirmBody, binh, confirmKey);
+  const confirmed = ok(await confirm());
+  assert.equal(confirmed.status, 'CONFIRMED');
+  assert.deepEqual(ok(await confirm()), confirmed);
+  assert.deepEqual(await ledger(), { n: 1, total: '500000' });
+  pass('Money reported to the former Holder needs an explicit acknowledgement and is booked once');
+
+  const paidOldAccount = await new BankTransferRepository(helpers.financeDb).receive(
+    {
+      provider: 'SEPAY',
+      providerTransactionId: randomUUID(),
+      transferType: 'IN',
+      amount: 500000n,
+      content: contributionTransferReference(anOld.id),
+      accountNumber: storedOld.destination_snapshot.recipient.account_number,
+      bankGateway: storedOld.destination_snapshot.recipient.bank_code,
+      referenceCode: null,
+      subAccount: null,
+      transactionAt: new Date(),
+      payload: {},
+    },
+    randomUUID(),
+  );
+  assert.equal(paidOldAccount.status, 'NEEDS_REVIEW');
+  assert.equal(
+    (
+      await query('finance', 'SELECT review_reason FROM bank_transfer_receipts WHERE id=$1', [
+        paidOldAccount.receiptId,
+      ])
+    )[0].review_reason,
+    'PREVIOUS_HOLDER_REVIEW_REQUIRED',
+  );
+  assert.deepEqual(await ledger(), { n: 1, total: '500000' });
+  assert.equal((await find(an, anOld.id)).status, 'PENDING');
+  // Isolated fixture only: the rest of this scenario closes the Fund without that transfer.
+  await query('finance', 'DELETE FROM bank_transfer_receipts WHERE id=$1', [
+    paidOldAccount.receiptId,
+  ]);
+  pass('A bank webhook never books money that reached the former Holder');
+
+  const anRow = await find(an, anOld.id);
+  assert.equal(anRow.instruction_valid, false);
+  assert.equal(anRow.instruction_invalid_reason, 'DESTINATION_HOLDER_CHANGED');
+  assert.equal(anRow.available_actions.includes('REISSUE'), false);
+  assert.equal(
+    reason(await request(`/api/v1/contributions/${anOld.id}/vietqr`, 'GET', undefined, bearer(an))),
+    'DESTINATION_HOLDER_CHANGED',
+  );
+  assert.equal(
+    reason(await act(anRow, 'reissue', binh, { reason: 'Đổi người giữ quỹ' })),
+    'DEFAULT_DESTINATION_NOT_READY',
+  );
+  assert.equal((await find(binh, anOld.id)).available_actions.includes('REISSUE'), false);
+  assert.equal((await fund()).setup.step, 'DESTINATION_REQUIRED');
+  ok(
+    await mutate(`/api/v1/funds/${fundId}/destinations`, {
+      destination_type: 'VIETQR',
+      bank_code: 'VCB',
+      account_number: '0009998887',
+      account_name: 'TEST BINH HOLDER',
+      is_default: true,
+      active: true,
+      expected_finance_version: await version(),
+    }),
+    201,
+  );
+  await confirmDestination(binh);
+  assert((await find(binh, anOld.id)).available_actions.includes('REISSUE'));
+  assert.equal((await act(anRow, 'reissue', an, { reason: 'Tự đổi' })).status, 403);
+  const reissueKey = randomUUID(),
+    reissueBody = {
+      expected_version: anRow.version,
+      expected_finance_version: await version(),
+      reason: 'Đổi người giữ quỹ',
+    };
+  const reissue = (body = reissueBody) =>
+    mutate(`/api/v1/contributions/${anOld.id}/reissue`, body, binh, reissueKey);
+  const fresh = ok(await reissue(), 201);
+  assert.deepEqual(ok(await reissue(), 201), fresh);
+  assert.equal((await reissue({ ...reissueBody, reason: 'Khác' })).status, 409);
+  assert.equal(fresh.status, 'PENDING');
+  assert.equal(fresh.amount, '500000');
+  assert.equal(fresh.request_id, anOld.request_id);
+  assert.equal(fresh.replaces_contribution_id, anOld.id);
+  assert.equal(fresh.recipient_holder_user_id, binh.id);
+  assert.equal(fresh.instruction_valid, true);
+  const cancelled = await find(an, anOld.id);
+  assert.equal(cancelled.status, 'CANCELLED');
+  assert.equal(cancelled.replaced_by_contribution_id, fresh.id);
+  assert.deepEqual(cancelled.available_actions, []);
+  const [oldRow, newRow] = await Promise.all(
+    [anOld.id, fresh.id].map(
+      async (id) => (await query('finance', 'SELECT * FROM contributions WHERE id=$1', [id]))[0],
+    ),
+  );
+  assert.deepEqual(oldRow.destination_snapshot, storedOld.destination_snapshot);
+  assert.notDeepEqual(newRow.destination_snapshot, storedOld.destination_snapshot);
+  assert.equal(
+    (await query('finance', 'SELECT id FROM contributions WHERE request_id=$1', [anOld.request_id]))
+      .length,
+    3,
+  );
+  assert.equal(JSON.stringify(await contributions(binh)).includes('0009998887'), false);
+  const instruction = await get(`/api/v1/contributions/${fresh.id}/vietqr`, an);
+  assert.equal(instruction.account_number, '0009998887');
+  assert.equal(instruction.amount, '500000');
+  assert.equal((await act(cancelled, 'report-transfer', an)).status, 409);
+  assert.equal((await act(cancelled, 'reissue', binh, { reason: 'Lần hai' })).status, 409);
+  assert.equal(fresh.available_actions?.includes('REISSUE') ?? false, false);
+  assert.equal(
+    reason(await act(fresh, 'reissue', binh, { reason: 'Không có gì đổi' })),
+    'INSTRUCTION_STILL_VALID',
+  );
+  pass('Unpaid contribution is reissued to the new Holder once; the old snapshot stays as written');
+
+  const reportedFresh = ok(await act(fresh, 'report-transfer', an));
+  assert.equal(reportedFresh.previous_holder_confirmation_required, false);
+  ok(await act(reportedFresh, 'confirm-received', binh));
+  assert.deepEqual(await ledger(), { n: 2, total: '1000000' });
+  const readiness = () => get(`/api/v1/funds/${fundId}/closure-readiness`, binh);
+  const blocked = (await readiness()).blockers.flatMap((b) => b.items ?? []);
+  assert.deepEqual(
+    blocked.filter((item) => item.id === anSecond.id).map((item) => item.required_user_id),
+    [binh.id],
+  );
+  assert.equal(
+    blocked.some((item) => [minhOld.id, anOld.id, fresh.id].includes(item.id)),
+    false,
+  );
+  // Finance commits the second reissue, then Trip never hears back: recovery must finish it.
+  const second = await find(binh, anSecond.id),
+    recoveryId = randomUUID();
+  const recoveryBody = {
+    expected_version: second.version,
+    expected_finance_version: await version(),
+    reason: 'Đổi người giữ quỹ',
+  };
+  const command = {
+    scope: 'REISSUE_CONTRIBUTION',
+    actor: binh.id,
+    tripId,
+    fundId,
+    requestId: second.request_id,
+    contributionId: second.id,
+    body: parseContributionManagementInput('REISSUE_CONTRIBUTION', recoveryBody),
+  };
+  const input = { ...command, operationId: recoveryId, hash: fundCommandHash(command) };
+  const guard = await tripClient.call(
+    'BeginFinanceOperation',
+    {
+      operation_id: recoveryId,
+      trip_id: tripId,
+      actor: { actor_user_id: binh.id },
+      command: input.scope,
+      request_hash: input.hash,
+    },
+    randomUUID(),
+    Date.now() + 5000,
+  );
+  assert.equal((await repo.execute(input, guard, randomUUID())).status, 'COMMITTED');
+  await query('trip', 'UPDATE trip_operations SET next_retry_at=now() WHERE operation_id=$1', [
+    recoveryId,
+  ]);
+  await waitFor(async () => {
+    const r = await request(`/api/v1/operations/${recoveryId}`, 'GET', undefined, bearer(binh));
+    return r.status === 200 && r.body.data.state === 'SUCCEEDED';
+  });
+  const recovered = ok(
+    await mutate(`/api/v1/contributions/${second.id}/reissue`, recoveryBody, binh, recoveryId),
+    201,
+  );
+  assert.equal(recovered.replaces_contribution_id, second.id);
+  assert.equal(
+    (
+      await query('finance', 'SELECT count(*)::int n FROM contributions WHERE request_id=$1', [
+        second.request_id,
+      ])
+    )[0].n,
+    2,
+  );
+  pass('A reissue committed before Trip completion is recovered without a second replacement');
+  const [parent] = await query('finance', 'SELECT version FROM contribution_requests WHERE id=$1', [
+    second.request_id,
+  ]);
+  ok(
+    await mutate(
+      `/api/v1/funds/${fundId}/contribution-requests/${second.request_id}`,
+      {
+        due_at: '2099-10-21T00:00:00Z',
+        expected_version: parent.version,
+        expected_finance_version: await version(),
+      },
+      binh,
+      randomUUID(),
+      'PATCH',
+    ),
+  );
+  pass('The deadline can still move after a reissue');
+  ok(await act(recovered, 'waive', binh, { reason: 'Không cần nữa' }));
+  assert.deepEqual(
+    (await readiness()).blockers.map((b) => b.kind),
+    ['BALANCE_NOT_ZERO'],
+  );
+  assert.deepEqual(
+    (await fund(an)).my_contributions,
+    totals(sum('0', 0), sum('0', 0), sum('500000', 1)),
+  );
+  assert.equal((await fund()).current_balance, '1000000');
+  for (const user of [minh, an]) {
+    let refund = ok(
+      await mutate(`/api/v1/funds/${fundId}/refunds`, {
+        member_user_id: user.id,
+        amount: '500000',
+        reason: 'Trả lại phần dư',
+        expected_finance_version: await version(),
+      }),
+      201,
+    );
+    for (const [name, actor] of [
+      ['report-paid', binh],
+      ['confirm-received', user],
+    ])
+      refund = ok(
+        await mutate(
+          `/api/v1/refunds/${refund.id}/${name}`,
+          { expected_version: refund.version, expected_finance_version: refund.finance_version },
+          actor,
+        ),
+      );
+  }
+  assert.deepEqual((await readiness()).blockers, []);
+  ok(
+    await mutate(`/api/v1/funds/${fundId}/closures`, {
+      expected_finance_version: await version(),
+    }),
+    201,
+  );
+  pass('Every contribution of both requests is settled and the closure check opens again');
 }

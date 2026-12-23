@@ -49,7 +49,20 @@ export async function runScheduleReadScenarios({
     plan_version: trip.plan_version,
     travel_checked: true,
     items: [],
+    travel_coverage: {
+      travel_mode: 'DRIVING',
+      total_legs: 0,
+      checked_legs: 0,
+      unchecked_legs: 0,
+      unchecked: [],
+    },
   });
+  for (const mode of ['MOTORBIKE', 'driving', ''])
+    status(await read(conflicts + '?travel_mode=' + mode), 400);
+  assert.equal(
+    status(await read(conflicts + '?travel_mode=WALKING'), 200).travel_coverage.travel_mode,
+    'WALKING',
+  );
   let version = trip.plan_version;
   const ids = [];
   for (const [start, end] of [
@@ -82,7 +95,30 @@ export async function runScheduleReadScenarios({
   const before = await revisions();
   const result = status(await read(conflicts, member), 200);
   assert.equal(result.plan_version, version);
-  assert.equal(result.travel_checked, true);
+  // None of these stops has a place, so no transfer may be reported as checked.
+  assert.equal(result.travel_checked, false);
+  assert.deepEqual(result.travel_coverage, {
+    travel_mode: 'DRIVING',
+    total_legs: 2,
+    checked_legs: 0,
+    unchecked_legs: 2,
+    unchecked: [
+      {
+        from_activity_id: ids[1],
+        to_activity_id: ids[2],
+        plan_date: '2032-05-02',
+        gap_seconds: 0,
+        reason: 'MISSING_LOCATION',
+      },
+      {
+        from_activity_id: ids[2],
+        to_activity_id: ids[3],
+        plan_date: '2032-05-02',
+        gap_seconds: 75_600,
+        reason: 'MISSING_LOCATION',
+      },
+    ],
+  });
   assert.deepEqual(result.items, [
     {
       kind: 'PAST_MIDNIGHT',
@@ -107,6 +143,39 @@ export async function runScheduleReadScenarios({
   pass(
     'Plan conflicts use local dates, include cross-midnight overlaps, exclude touching intervals, enforce membership and preserve revisions',
   );
+
+  const [{ id: placeId }] = await query(
+    'trip',
+    `INSERT INTO selected_locations(trip_id,name,latitude,longitude,metadata,created_by_user_id)
+     VALUES($1,'Mỹ Khê',16.0612,108.2465,'{"categories":["beach"]}',$2) RETURNING id`,
+    [trip.id, owner.id],
+  );
+  await query('trip', 'UPDATE activities SET selected_location_id=$2 WHERE id=$1', [
+    ids[1],
+    placeId,
+  ]);
+  const plan = status(await read(root + '/plan', member), 200);
+  assert.equal(plan.selected_locations[0].category, 'beach');
+  const unknown = {
+    source: null,
+    selected_location_id: null,
+    activity_id: null,
+    arrival_location_id: null,
+  };
+  assert.deepEqual(plan.day_anchors, [
+    { plan_date: '2032-05-01', ...unknown, missing_reason: 'LOCATION_MISSING' },
+    {
+      plan_date: '2032-05-02',
+      ...unknown,
+      source: 'ACTIVITY',
+      selected_location_id: placeId,
+      activity_id: ids[1],
+      missing_reason: null,
+    },
+    { plan_date: '2032-05-03', ...unknown, missing_reason: 'NO_ACTIVITY' },
+  ]);
+  await query('trip', 'UPDATE activities SET selected_location_id=NULL WHERE id=$1', [ids[1]]);
+  pass('Plan day anchors name a known place per day and stay empty when the place is unknown');
 
   const list = (params, user = owner) => read('/api/v1/trips?' + new URLSearchParams(params), user);
   const range = { overlaps_from: from, overlaps_to: to };

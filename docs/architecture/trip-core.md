@@ -29,6 +29,13 @@ Owner và Member active được đọc. Người ngoài, người đã rời, T
 
 PATCH đợt này chỉ nhận `name`, `description` và `public_description`. `description` và `public_description` giữ đủ ba trạng thái: không truyền, đặt chuỗi, hoặc đặt `null`. Thay đổi ngày và timezone cần luồng preview riêng nên được để cho đợt Planning.
 
+## Quyền, nháp điểm đến, tổng kết và thống kê
+
+- `permissions.can_edit_plan` (Owner hoặc thành viên được `plan_edit_policy` cho phép) tách khỏi `can_invite` (chỉ Owner); cả hai là false khi Trip archived.
+- `GET/PUT /trips/{trip_id}/destination-draft`: danh sách tên nơi chưa định vị, riêng từng membership (V027 `trip_destination_drafts`). Không ai khác đọc được, không đụng `selected_locations`, `plan_version` hay outbox; vào lại nhóm thì bắt đầu trống. `POST /trips` nhận `pending_destinations` để ghi nháp cùng transaction với Trip. `expected_version` cũ trả `VERSION_CONFLICT`; gửi lại đúng danh sách đang lưu luôn thành công.
+- `GET /trips/{trip_id}/recap`: số dự kiến và số đã xác nhận của hoạt động, địa điểm, hành lý, cùng số thành viên. `null` là không có gì để đo, `0` là có dự kiến nhưng chưa ai xác nhận. Địa điểm chỉ được xác nhận qua hoạt động đã hoàn thành ở đó. Không gồm chi tiêu.
+- `GET /me/trip-stats`: tính bằng SQL trên mọi Trip đang là thành viên, gồm archived. `days_travelled` là ngày lịch theo múi giờ từng Trip, dừng ở thời điểm archive.
+
 ## Runtime và cấu hình
 
 Trip mở gRPC loopback tại `TRIP_GRPC_PORT` mặc định `3202`. Gateway dùng `TRIP_GRPC_TARGET`, `TRIP_HTTP_URL` và `GATEWAY_TRIP_SECRET`. Gateway không nhận credential `trip_db`; Trip không tin actor từ header Internet. Correlation ID được truyền tới gRPC và ghi trong audit.

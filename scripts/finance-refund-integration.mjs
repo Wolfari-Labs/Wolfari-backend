@@ -148,6 +148,17 @@ export async function runRefundTests(h, helpers) {
     { expected_version: c.version, expected_finance_version: financeVersion },
     holder,
   );
+  const refundFor = async (user) =>
+    (await request(collection, 'GET', undefined, bearer(user))).body.data.items.find(
+      (item) => item.id === c.id,
+    );
+  for (const user of [owner, holder, outsider]) {
+    const seen = await refundFor(user);
+    assert.equal(seen.payer_user_id, holder.id);
+    assert.equal(seen.next_confirmer_user_id, owner.id);
+    assert.equal(seen.next_confirmation_mode, 'OWNER');
+    assert.equal(seen.available_actions.includes('CONFIRM_RECEIVED'), user === owner);
+  }
   const selfConfirmBody = { expected_version: c.version, expected_finance_version: financeVersion };
   const selfDenied = await mutate(
     `/api/v1/refunds/${c.id}/confirm-received`,
@@ -416,6 +427,12 @@ async function runIndependentRefundTests(h, helpers, mutate) {
       return { response, body, key };
     };
     assert.equal((await action('report-paid', owner)).response.status, 200);
+    // The read model must name the same person the confirm command will accept.
+    assert.equal(refund.payer_user_id, owner.id);
+    assert.equal(refund.verifier_required, !singleMember);
+    assert.equal(refund.next_confirmer_user_id, singleMember ? owner.id : null);
+    assert.equal(refund.available_actions.includes('ASSIGN_VERIFIER'), !singleMember);
+    assert.equal(refund.available_actions.includes('CONFIRM_RECEIVED'), singleMember);
     if (!singleMember) {
       assert.equal((await action('confirm-received', owner)).response.status, 409);
       assert.equal(

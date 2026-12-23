@@ -47,6 +47,7 @@ export interface LocationFact {
   facts: PlanningFacts;
   region: string | null;
   taxonomy: string;
+  name?: string;
 }
 
 export function hash(value: unknown): string {
@@ -155,6 +156,7 @@ export function prepareDay(
           }
         : {}),
       taxonomy: location?.taxonomy ?? '',
+      name: location?.name,
       overrideMinutes: overrides.get(key),
       savedMinutes: activity?.duration_minutes,
       poiMinutes: facts?.duration_minutes.value,

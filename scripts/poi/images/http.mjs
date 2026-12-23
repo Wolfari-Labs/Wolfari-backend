@@ -1,7 +1,7 @@
 // POI-IMAGES: polite HTTP for Wikimedia/OSM — ≤ 3 requests in flight, retry with backoff,
 // Retry-After honoured, and an on-disk cache so a re-run resumes without re-fetching.
-import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 /**
@@ -32,6 +32,27 @@ function release() {
 }
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+export function retrySeconds(value, attempt, now = Date.now()) {
+  const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - now) / 1000;
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 2 ** attempt * 2;
+}
+
+// 1280-wide Commons derivatives are small. Bound the transfer even without Content-Length.
+export async function boundedPhoto(response, maxBytes = 20 * 1024 * 1024) {
+  if (Number(response.headers.get('content-length')) > maxBytes) {
+    await response.body?.cancel();
+    throw new Error('Photo exceeds download limit');
+  }
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of response.body) {
+    length += chunk.byteLength;
+    if (length > maxBytes) throw new Error('Photo exceeds download limit');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, length);
+}
+
 export function createHttp(cacheDir, { log = () => {} } = {}) {
   const stats = { requests: 0, cached: 0, retries: 0 };
   async function cached(key, produce) {
@@ -45,41 +66,40 @@ export function createHttp(cacheDir, { log = () => {} } = {}) {
     // API-level errors (e.g. "too busy") are retried later, so they are never cached.
     if (!value?.error) {
       await mkdir(cacheDir, { recursive: true });
-      await writeFile(file, JSON.stringify(value));
+      const temp = file + '.' + randomUUID() + '.tmp';
+      await writeFile(temp, JSON.stringify(value));
+      await rename(temp, file);
     }
     return value;
   }
   async function request(url, init = {}, kind = 'json', gap) {
     for (let attempt = 0; ; attempt++) {
       await slot();
-      await pace(url, gap);
       let response;
       try {
+        await pace(url, gap);
         stats.requests++;
         response = await fetch(url, {
           ...init,
+          ...(kind === 'bytes' ? { redirect: 'error' } : {}),
           headers: { 'User-Agent': USER_AGENT, 'Api-User-Agent': USER_AGENT, Accept: kind === 'json' ? 'application/json' : '*/*', ...(init.headers ?? {}) },
           signal: AbortSignal.timeout(60_000),
         });
+        if (response.ok) return await (kind === 'json' ? response.json() : boundedPhoto(response));
+        await response.body?.cancel();
+        if ((response.status !== 429 && response.status < 500) || attempt >= 5)
+          throw new Error(`HTTP ${response.status} ${url.slice(0, 120)}`);
       } catch (error) {
+        if (attempt >= 4 || (response && !response.ok) || error.message === 'Photo exceeds download limit')
+          throw error;
+      } finally {
         release();
-        if (attempt >= 4) throw error;
-        stats.retries++;
-        await sleep(2000 * 2 ** attempt);
-        continue;
       }
-      release();
-      if (response.status === 429 || response.status >= 500) {
-        if (attempt >= 5) throw new Error(`HTTP ${response.status} ${url.slice(0, 120)}`);
-        const after = Number(response.headers.get('retry-after'));
-        stats.retries++;
-        const where = new URL(url);
-        log(`  chờ ${after || 2 ** attempt * 2}s (HTTP ${response.status} ${where.host} ${where.searchParams.get('list') ?? where.searchParams.get('prop') ?? ''})`);
-        await sleep((Number.isFinite(after) && after > 0 ? after : 2 * 2 ** attempt) * 1000);
-        continue;
-      }
-      if (!response.ok) throw new Error(`HTTP ${response.status} ${url.slice(0, 120)}`);
-      return kind === 'json' ? response.json() : Buffer.from(await response.arrayBuffer());
+      const seconds = retrySeconds(response?.headers.get('retry-after'), attempt);
+      stats.retries++;
+      const where = new URL(url);
+      log(`  chờ ${seconds}s (${response?.status ?? 'network'} ${where.host} ${where.searchParams.get('list') ?? where.searchParams.get('prop') ?? ''})`);
+      await sleep(seconds * 1000);
     }
   }
   return {

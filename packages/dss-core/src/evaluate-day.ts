@@ -7,7 +7,7 @@ import type {
 } from './contracts';
 import type { Assessment } from './index';
 import { duration, DSS_POLICY } from './index';
-import { accessPeriods, fitVisit } from './opening-hours';
+import { accessPeriods, fitVisit, type Availability } from './opening-hours';
 import type { EngineDay, TimeRange } from './engine-types';
 import { occurrenceId, validInterval } from './engine-types';
 
@@ -61,6 +61,12 @@ export function baseSequence(input: Prepared): Sequence {
     active: new Set(),
   };
 }
+function outsideEstimate({ preferredPeriods }: Availability, visit: TimeRange) {
+  return (
+    preferredPeriods !== undefined &&
+    !preferredPeriods.some((p) => p.startMs <= visit.startMs && visit.endMs <= p.endMs)
+  );
+}
 type Note = { reason: string; indices: number[]; evidence?: string };
 type Timed = { interval: TimeRange; conditional: boolean; slack: number };
 export interface Evaluation {
@@ -71,11 +77,20 @@ export interface Evaluation {
   timed: Map<number, Timed>;
   travel: number;
   waiting: number;
+  /** Flexible visits placed outside their estimated opening hours. */
+  outside: number;
   disruption: number;
   tie: string;
   slack: number;
 }
+/** Waits for estimated opening hours unless that wait would break the plan. */
 export function evaluate(input: Prepared, seq: Sequence): Evaluation {
+  const preferred = evaluateSequence(input, seq, true);
+  const estimated =
+    preferred.hard.length > 0 && seq.order.some((i) => input.visits[i].hours.preferredPeriods);
+  return estimated ? evaluateSequence(input, seq, false) : preferred;
+}
+function evaluateSequence(input: Prepared, seq: Sequence, waitForEstimates: boolean): Evaluation {
   const { day, visits, windows, ids } = input;
   const hard: Note[] = [],
     unknown: Note[] = [];
@@ -88,6 +103,7 @@ export function evaluate(input: Prepared, seq: Sequence): Evaluation {
   let latestIndex: number | undefined;
   let travel = 0,
     waiting = 0,
+    outside = 0,
     disruption = 0,
     slack = Infinity;
   function transit(to: number | null, indices: number[], required: boolean) {
@@ -166,13 +182,14 @@ export function evaluate(input: Prepared, seq: Sequence): Evaluation {
         hard.push({ reason: 'UNTIMED_CONTEXT_BARRIER', indices: [i] });
         break;
       }
-      const fit = fitVisit(
-        arrival,
-        Math.round(d.minutes! * 60000),
-        windows,
-        hours,
-        v.lastAdmissionMs,
-      );
+      const minutes = Math.round(d.minutes! * 60000);
+      const place = (known: typeof hours) =>
+        fitVisit(arrival, minutes, windows, known, v.lastAdmissionMs);
+      let fit = place(hours);
+      if (waitForEstimates && hours.preferredPeriods) {
+        const inside = place({ ...hours, periods: hours.preferredPeriods });
+        if (!('reason' in inside)) fit = inside;
+      }
       if ('reason' in fit) {
         hard.push({ reason: fit.reason, indices: [i] });
         break;
@@ -180,6 +197,7 @@ export function evaluate(input: Prepared, seq: Sequence): Evaluation {
       interval = fit.interval;
       remaining = fit.slack;
       waiting += interval.startMs - arrival;
+      if (outsideEstimate(hours, interval)) outside++;
     } else {
       interval = v.interval!;
       if (
@@ -203,6 +221,7 @@ export function evaluate(input: Prepared, seq: Sequence): Evaluation {
         waiting += Math.max(0, interval.startMs - arrival);
       uncertainBarrier = false;
     }
+    if (outsideEstimate(hours, interval)) reason('OUTSIDE_ESTIMATED_HOURS');
     // A missing leg or untimed barrier never erases a prior reservation.
     if (latestIndex !== undefined && interval.startMs < latestEnd) {
       const prior = timed.get(latestIndex)!.interval;
@@ -237,6 +256,7 @@ export function evaluate(input: Prepared, seq: Sequence): Evaluation {
     timed,
     travel,
     waiting,
+    outside,
     disruption,
     slack,
     tie: seq.order.map((i) => ids[i]).join('\u0000'),
@@ -246,6 +266,7 @@ export function compare(a: Evaluation, b: Evaluation): number {
   return (
     a.hard.length - b.hard.length ||
     b.seq.active.size - a.seq.active.size ||
+    a.outside - b.outside ||
     a.travel - b.travel ||
     a.waiting - b.waiting ||
     a.disruption - b.disruption ||

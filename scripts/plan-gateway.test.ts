@@ -4,6 +4,7 @@ import {
   planRoute,
   projectActivity,
   projectPlan,
+  projectPlanConflicts,
 } from '../apps/api-gateway/src/plan-proxy';
 const trip = '20000000-0000-4000-8000-00000000000b';
 const activity = '30000000-0000-4000-8000-00000000000c';
@@ -49,6 +50,55 @@ describe('Planning Gateway', () => {
       expect(() =>
         planRequest(route, { expected_plan_version: version, status: 'TODO' }, trip, activity),
       ).toThrow();
+  });
+  it('adds travel coverage and day anchors only when Trip sends them', () => {
+    const old = projectPlanConflicts({ plan_version: 1, travel_checked: true });
+    expect(old).not.toHaveProperty('travel_coverage');
+    // Zero counts and empty lists are absent on the wire.
+    expect(
+      projectPlanConflicts({ plan_version: 1, travel_coverage: { travel_mode: 'DRIVING' } }),
+    ).toMatchObject({
+      travel_checked: false,
+      travel_coverage: {
+        travel_mode: 'DRIVING',
+        total_legs: 0,
+        checked_legs: 0,
+        unchecked_legs: 0,
+        unchecked: [],
+      },
+    });
+    const leg = { from_activity_id: activity, to_activity_id: trip, plan_date: '2032-05-01' };
+    expect(
+      projectPlanConflicts({
+        plan_version: 1,
+        travel_coverage: {
+          travel_mode: 'WALKING',
+          total_legs: 1,
+          unchecked_legs: 1,
+          unchecked: [{ ...leg, reason: 'MISSING_LOCATION', internal: 'x' }],
+        },
+      }).travel_coverage?.unchecked,
+    ).toEqual([{ ...leg, gap_seconds: 0, reason: 'MISSING_LOCATION' }]);
+
+    const plan = { trip_id: trip, plan_version: 1, export_revision: 1, permissions: {} };
+    expect(projectPlan(plan)).not.toHaveProperty('day_anchors');
+    expect(
+      projectPlan({
+        ...plan,
+        day_anchors: [{ plan_date: '2032-05-01', missing_reason: 'NO_ACTIVITY' }],
+      }),
+    ).toMatchObject({
+      day_anchors: [
+        {
+          plan_date: '2032-05-01',
+          source: null,
+          selected_location_id: null,
+          activity_id: null,
+          arrival_location_id: null,
+          missing_reason: 'NO_ACTIVITY',
+        },
+      ],
+    });
   });
   it('defaults omitted protobuf collections, booleans and zero position', () => {
     expect(

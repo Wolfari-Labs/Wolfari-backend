@@ -544,6 +544,16 @@
   {
     "package": "wolfari.travel.v1",
     "service": "TravelService",
+    "method": "GetPlace",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 3000,
+    "source": "POI-CURATION - refresh one catalogue place"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
     "method": "GetRoute",
     "callers": [
       "Trip",
@@ -560,7 +570,7 @@
       "Trip"
     ],
     "deadline_ms": 1200,
-    "source": "Plan conflicts: bounded driving estimates for an authorized Trip snapshot"
+    "source": "Plan conflicts: bounded route estimates for an authorized Trip snapshot"
   },
   {
     "package": "wolfari.travel.v1",
@@ -762,6 +772,16 @@
     ],
     "deadline_ms": 2000,
     "source": "DDL/API/Event v1.1 API131"
+  },
+  {
+    "package": "wolfari.automation.v1",
+    "service": "AutomationService",
+    "method": "MarkAllNotificationsRead",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Review 2026-12-22 N3 - mark every notification read up to a marker"
   },
   {
     "package": "wolfari.automation.v1",
@@ -1446,6 +1466,56 @@
   {
     "package": "wolfari.trip.v1",
     "service": "TripService",
+    "method": "CreatePackingItems",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Atomic packing batch (H4)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetDestinationDraft",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Private destination draft (T2)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "SaveDestinationDraft",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Private destination draft (T2)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetTripRecap",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Trip recap from recorded data (C1)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetTripStats",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Caller trip totals (K3)"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
     "method": "PreviewRecommendation",
     "callers": [
       "ApiGateway"
@@ -1642,5 +1712,29 @@
     ],
     "deadline_ms": 8000,
     "source": "FR-DS02/FR-DS04 Travel DSS contract freeze v1"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "PreviewMemberDeparture",
+    "callers": ["ApiGateway"],
+    "deadline_ms": 2000,
+    "source": "Member departure preview 2026-12-22"
+  },
+  {
+    "package": "wolfari.finance.v1",
+    "service": "FinanceService",
+    "method": "ReissueContribution",
+    "callers": ["ApiGateway"],
+    "deadline_ms": 2000,
+    "source": "Holder handover reissue 2026-12-22"
+  },
+  {
+    "package": "wolfari.finance.v1",
+    "service": "FinanceService",
+    "method": "PreviewMemberLifecycle",
+    "callers": ["Trip"],
+    "deadline_ms": 1800,
+    "source": "Member departure preview 2026-12-22"
   }
 ]

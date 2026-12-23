@@ -11,6 +11,7 @@ import { compose } from './infrastructure.mjs';
 import { migrate, migrationFiles } from './migrations.mjs';
 import { createTestPortAllocator } from './test-ports.mjs';
 import { runIdentityNotificationEligibilityTests } from './identity-notification-eligibility-integration.mjs';
+import { runAdminIdentityTests } from './admin-identity-integration.mjs';
 import { startGoogleOAuthFixture } from './google-oauth-fixture.mjs';
 import { GOOGLE_LIVE_REDIRECT_URI, runGoogleOAuthLive } from './google-oauth-live.mjs';
 
@@ -84,7 +85,7 @@ function tokenFromMail(text) {
   return new URL(match[0]).searchParams.get('token');
 }
 
-const ports = { gateway: 0, identity: 0, trip: 0, automation: 0, grpc: 0, tripGrpc: 0, automationGrpc: 0 };
+const ports = { gateway: 0, adminGateway: 0, identity: 0, trip: 0, automation: 0, grpc: 0, tripGrpc: 0, automationGrpc: 0 };
 const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const secrets = {
   IDENTITY_ACCESS_PRIVATE_KEY: pair.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'),
@@ -142,6 +143,40 @@ async function liveGoogleOAuthConfiguration() {
     GOOGLE_OAUTH_CLIENT_SECRET: selected.GOOGLE_OAUTH_CLIENT_SECRET,
     GOOGLE_OAUTH_REDIRECT_URIS: GOOGLE_LIVE_REDIRECT_URI,
   };
+}
+
+/** A second Gateway: the console is off by default and must not spend the main one's rate limits. */
+async function adminTests() {
+  const origin = `http://127.0.0.1:${ports.adminGateway}`;
+  assert.equal((await request('/api/v1/admin/users')).status, 404);
+  await start('api-gateway', {
+    GATEWAY_PORT: String(ports.adminGateway), IDENTITY_HTTP_URL: `http://127.0.0.1:${ports.identity}`,
+    IDENTITY_GRPC_TARGET: `127.0.0.1:${ports.grpc}`, GATEWAY_IDENTITY_SECRET: secrets.GATEWAY_IDENTITY_SECRET,
+    TRIP_HTTP_URL: `http://127.0.0.1:${ports.trip}`, TRIP_GRPC_TARGET: `127.0.0.1:${ports.tripGrpc}`,
+    GATEWAY_TRIP_SECRET: secrets.GATEWAY_TRIP_SECRET,
+    AUTOMATION_GRPC_TARGET: `127.0.0.1:${ports.automationGrpc}`, GATEWAY_AUTOMATION_SECRET: secrets.GATEWAY_AUTOMATION_SECRET,
+    GATEWAY_CSRF_KEY: secrets.GATEWAY_CSRF_KEY, WEB_ORIGIN: origin,
+    GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER: '20', GATEWAY_ADMIN_ENABLED: 'true',
+  });
+  const adminRequest = async (path, method, body, headers = {}) => {
+    const response = await fetch(origin + path, {
+      method, headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
+      body: body && JSON.stringify(body), signal: AbortSignal.timeout(10000),
+    });
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : null };
+  };
+  await runAdminIdentityTests({
+    request: adminRequest, origin, pass, databaseUrl: databaseUrl(infra, 'identity'),
+    query: (sql, params) => query('identity', sql, params),
+    createUser: async (fullName) => {
+      const user = { email: `admin-${randomUUID()}@example.test`, password: 'Wolfari-admin-1' };
+      const result = await adminRequest('/api/v1/auth/register', 'POST', { ...user, full_name: fullName });
+      assert.equal(result.status, 202);
+      const [row] = await query('identity', 'UPDATE users SET email_verified_at=now() WHERE email=$1 RETURNING id', [user.email]);
+      return { ...user, id: row.id };
+    },
+  });
 }
 
 async function verifyLiveGoogleOAuth(configuration) {
@@ -304,6 +339,38 @@ async function googleOAuthTests({ email, originalPassword, linkedUserId, linkedA
   assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM users WHERE email=$1', [parallelIdentity.email]))[0].n, 1);
   assert.equal((await query('identity', "SELECT count(*)::int AS n FROM oauth_accounts WHERE provider='google' AND provider_user_id=$1", [parallelIdentity.sub]))[0].n, 1);
   pass('concurrent first Google login keeps one user and provider identity');
+
+  const [ownSession, otherSession] = parallel.map(result => ({ ...mobileHeaders, authorization: `Bearer ${result.body.data.access_token}` }));
+  const firstPassword = 'FirstPassword1';
+  const googleOnly = await request('/api/v1/me', 'GET', undefined, ownSession);
+  assert.equal(googleOnly.body.data.has_password, false);
+  const noPassword = await request('/api/v1/me/password-change', 'POST', { current_password: 'anything1', new_password: firstPassword }, ownSession);
+  assert.equal(noPassword.status, 401);
+  assert.deepEqual(noPassword.body.error.details, { reason: 'PASSWORD_NOT_SET' });
+  const parallelGoogle = google.issue(parallelIdentity);
+  const firstProof = await request('/api/v1/auth/reauthenticate', 'POST', {
+    google_code: parallelGoogle.code, code_verifier: parallelGoogle.code_verifier, redirect_uri: parallelGoogle.redirect_uri,
+  }, ownSession);
+  assert.equal(firstProof.status, 200);
+  const proof = firstProof.body.data.reauthentication_token;
+  google.sensitive.push(proof, firstPassword);
+  const setPassword = (token, session) => request('/api/v1/me/password', 'POST', { reauthentication_token: token, new_password: firstPassword }, session);
+  assert.equal((await setPassword(ownSession.authorization.slice(7), ownSession)).status, 401);
+  assert.equal((await setPassword(proof, otherSession)).status, 401);
+  assert.equal((await query('identity', 'SELECT count(*)::int AS n FROM credentials WHERE user_id=$1', [googleOnly.body.data.id]))[0].n, 0);
+  assert.equal((await setPassword(proof, ownSession)).status, 200);
+  for (const session of [ownSession, otherSession]) assert.equal((await request('/api/v1/me', 'GET', undefined, session)).status, 401);
+  const withPassword = await request('/api/v1/auth/login', 'POST', { email: parallelIdentity.email, password: firstPassword }, mobileHeaders);
+  assert.equal(withPassword.status, 200);
+  assert.equal(withPassword.body.data.profile.has_password, true);
+  const passwordSession = { ...mobileHeaders, authorization: `Bearer ${withPassword.body.data.access_token}` };
+  const secondProof = await request('/api/v1/auth/reauthenticate', 'POST', { password: firstPassword }, passwordSession);
+  assert.equal(secondProof.status, 200);
+  google.sensitive.push(secondProof.body.data.reauthentication_token);
+  const replaced = await setPassword(secondProof.body.data.reauthentication_token, passwordSession);
+  assert.equal(replaced.status, 409);
+  assert.deepEqual(replaced.body.error.details, { reason: 'PASSWORD_ALREADY_SET' });
+  pass('Google-only account sets a first password after reauthentication; it never replaces one and revokes all sessions');
 }
 
 async function main() {
@@ -601,6 +668,8 @@ async function main() {
   assert.equal((await request('/api/v1/me', 'GET', undefined, finalAuth)).status, 401);
   assert.equal((await request('/api/v1/auth/login', 'POST', { email, password: finalPassword }, mobileHeaders)).status, 401);
   pass('password change revokes sessions; locked account blocks new requests');
+
+  await adminTests();
 
   const outageEmail = `outage-${randomUUID()}@example.test`;
   await docker(['stop', 'rabbitmq']);

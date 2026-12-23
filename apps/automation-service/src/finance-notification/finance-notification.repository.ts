@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import type { QueryResult, QueryResultRow } from 'pg';
+import type { NotificationType } from '../notification/notification-target';
 import {
   FINANCE_NOTIFICATION_CONSUMER,
   InvalidFinanceNotificationEvent,
@@ -87,6 +88,7 @@ export class FinanceNotificationRepository {
     const review = 'contributionId' in event;
     const handover = 'handoverId' in event;
     const confirmed = review && event.contributionStatus === 'CONFIRMED';
+    const reissued = review && !confirmed && event.replacesContributionId !== undefined;
     const sourceId = closure
       ? event.closureId
       : handover
@@ -182,9 +184,11 @@ export class FinanceNotificationRepository {
                   ? 'Yêu cầu xác nhận đóng quỹ'
                   : confirmed
                     ? 'Quỹ đã nhận tiền góp'
-                    : review
-                      ? 'Báo chuyển chờ xác nhận'
-                      : 'Yêu cầu đóng góp',
+                    : reissued
+                      ? 'Hướng dẫn góp quỹ đã thay đổi'
+                      : review
+                        ? 'Báo chuyển chờ xác nhận'
+                        : 'Yêu cầu đóng góp',
               // Lock-screen text stays generic: no amount, account or member name (AC-AU01).
               handover
                 ? 'Bạn được đề cử nhận bàn giao quỹ chuyến đi. Mở thông báo để xem chi tiết và phản hồi.'
@@ -192,29 +196,35 @@ export class FinanceNotificationRepository {
                   ? 'Có yêu cầu xác nhận đóng quỹ. Mở chuyến đi để xem thông tin hiện tại.'
                   : confirmed
                     ? 'Một khoản góp đã được xác nhận. Mở chuyến đi để xem thông tin hiện tại.'
-                    : review
-                      ? 'Có báo chuyển cần kiểm tra. Mở chuyến đi để xem thông tin hiện tại.'
-                      : 'Một yêu cầu đóng góp đã được tạo. Mở chuyến đi để xem thông tin hiện tại.',
+                    : reissued
+                      ? 'Khoản góp của bạn có hướng dẫn chuyển tiền mới. Mở chuyến đi để xem, đừng dùng mã cũ.'
+                      : review
+                        ? 'Có báo chuyển cần kiểm tra. Mở chuyến đi để xem thông tin hiện tại.'
+                        : 'Một yêu cầu đóng góp đã được tạo. Mở chuyến đi để xem thông tin hiện tại.',
               sourceId,
               event.eventId,
-              handover
+              (handover
                 ? 'HOLDER_HANDOVER_REQUESTED'
                 : closure
                   ? 'CLOSURE_REQUESTED'
                   : confirmed
                     ? 'CONTRIBUTION_CONFIRMED'
-                    : review
-                      ? 'CONTRIBUTION_REVIEW'
-                      : 'CONTRIBUTION_REQUESTED',
+                    : reissued
+                      ? 'CONTRIBUTION_REISSUED'
+                      : review
+                        ? 'CONTRIBUTION_REVIEW'
+                        : 'CONTRIBUTION_REQUESTED') satisfies NotificationType,
               handover
                 ? 'finance-handover:'
                 : closure
                   ? 'finance-closure:'
                   : confirmed
                     ? 'finance-confirmed:'
-                    : review
-                      ? 'finance-review:'
-                      : 'finance-request:',
+                    : reissued
+                      ? 'finance-reissued:'
+                      : review
+                        ? 'finance-review:'
+                        : 'finance-request:',
               closure,
               handover ? sourceId : review ? `${sourceId}:${sourceRevision}` : event.eventId,
             ],

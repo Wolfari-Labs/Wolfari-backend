@@ -247,6 +247,18 @@ export class FinanceGrpcController {
     });
   }
 
+  @GrpcMethod('FinanceService', 'PreviewMemberLifecycle')
+  previewMemberLifecycle(
+    request: FinanceV1.PreviewMemberLifecycleRequest,
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ) {
+    return this.execute('PreviewMemberLifecycle', metadata, call, async () => {
+      if (!this.lifecycle) throw new FinanceReadError('SERVICE_UNAVAILABLE');
+      return this.lifecycle.preview(request);
+    });
+  }
+
   @GrpcMethod('FinanceService', 'ExecuteTripOperation')
   executeTripOperation(
     request: FinanceV1.ExecuteTripOperationRequest,
@@ -929,6 +941,16 @@ export class FinanceGrpcController {
       this.contributions.manage('CANCEL_CONTRIBUTION', request, correlation, deadline),
     );
   }
+  @GrpcMethod('FinanceService', 'ReissueContribution')
+  reissueContribution(
+    request: FinanceV1.ReissueContributionRequest,
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ) {
+    return this.execute('ReissueContribution', metadata, call, (correlation, deadline) =>
+      this.contributions.manage('REISSUE_CONTRIBUTION', request, correlation, deadline),
+    );
+  }
   @GrpcMethod('FinanceService', 'CreateContributionRequest')
   createContributionRequest(
     request: FinanceV1.CreateContributionRequestRequest,
@@ -1045,7 +1067,7 @@ export class FinanceGrpcController {
   @GrpcMethod('FinanceService', 'GetFund')
   getFund(request: FinanceV1.GetFundRequest, metadata?: Metadata, call?: DeadlineCall) {
     return this.execute('GetFund', metadata, call, (correlation, deadline) =>
-      this.queries.getFund(request, correlation, deadline),
+      this.queries.getFundView(request, correlation, deadline),
     );
   }
   @GrpcMethod('FinanceService', 'ListFundTransactions')

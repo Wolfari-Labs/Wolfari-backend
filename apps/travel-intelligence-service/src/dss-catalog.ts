@@ -1,4 +1,11 @@
-import { resolveFacts, resolveRegion, type PlanningFacts, type Region } from '@wolfari/dss-core';
+import {
+  resolveFacts,
+  resolveRegion,
+  type Field,
+  type Hours,
+  type PlanningFacts,
+  type Region,
+} from '@wolfari/dss-core';
 import type { DssBoundaryIndex } from './dss-catalog-boundary';
 
 type Database = {
@@ -11,6 +18,11 @@ type Row = {
   category: string | null;
   planning_facts: PlanningFacts | null;
   province_code: string | null;
+  hours?: string | null;
+  hours_windows?: Hours['windows'] | null;
+  hours_source?: string | null;
+  hours_reference?: string | null;
+  hours_collected_on?: string | null;
 };
 type Input = { occurrenceId: string; facts: PlanningFacts };
 type RegionSource = 'SAVED' | 'CATALOG_IDENTITY' | 'POLYGON' | 'UNRESOLVED';
@@ -116,6 +128,39 @@ function catalogFacts(row: Row, boundary: Boundary): PlanningFacts | null {
     throw Error('Invalid catalog hours');
   return f;
 }
+// A record about this very place. The other sources are recollection or travel guides: planning defaults.
+const CITED_HOURS = new Set(['website', 'openstreetmap']);
+/** Opening hours of the active curation release (scripts/poi/curation/hours.mjs). */
+function curatedHours(row: Row): Field<Hours> | null {
+  if (!row.hours || !row.hours_source || !Array.isArray(row.hours_windows)) return null;
+  const osm = row.hours_source === 'openstreetmap';
+  return {
+    value: {
+      raw: row.hours,
+      kind: 'ACCESS',
+      timezone: 'Asia/Ho_Chi_Minh',
+      parser_version: 'dss-hours-v1',
+      ...(CITED_HOURS.has(row.hours_source) ? {} : { estimated: true }),
+      windows: row.hours_windows,
+      exceptions: [],
+    },
+    origin: 'PROVIDER',
+    status: 'SOURCE_SUPPORTED',
+    // Nobody has confirmed these hours with the place, so a visit that relies on them stays conditional.
+    stale: null,
+    evidence: {
+      source: row.hours_source,
+      record_id: row.hours_reference || row.wolfari_key,
+      revision: null,
+      license: osm ? 'ODbL-1.0' : null,
+      attribution: osm ? '© OpenStreetMap contributors' : null,
+      fetched_at: row.hours_collected_on ? `${row.hours_collected_on}T00:00:00.000Z` : null,
+    },
+  };
+}
+export const hasUsableHours = ({ hours }: PlanningFacts) =>
+  hours.origin === 'USER_OVERRIDE' ||
+  (hours.status === 'SOURCE_SUPPORTED' && !!hours.value?.parser_version);
 function supportedRegion(facts: PlanningFacts, boundary: Boundary) {
   const field = facts.region,
     value = field.value;
@@ -155,11 +200,16 @@ export async function pinDssCatalog(
         throw Error('Duplicate occurrence ID');
       const categories = new Map<string, string>();
       const catalog = new Map<string, PlanningFacts>();
+      const curated = new Map<string, Field<Hours>>();
       if (snapshotId && keys.length) {
         // Left join distinguishes a pruned snapshot from a valid snapshot with no matching key.
         const result = await db.query<Row>(
-          `SELECT p.wolfari_key,p.planning_facts,p.province_code,p.category
+          `SELECT p.wolfari_key,p.planning_facts,p.province_code,p.category,
+            h.hours,h.windows AS hours_windows,h.source AS hours_source,h.reference AS hours_reference,
+            h.collected_on::text AS hours_collected_on
           FROM poi_snapshots s LEFT JOIN pois p ON p.snapshot_id=s.id AND p.wolfari_key=ANY($2::text[])
+          LEFT JOIN poi_curation_releases r ON r.snapshot_id=s.id AND r.is_active
+          LEFT JOIN poi_hours h ON h.release_id=r.id AND h.wolfari_key=p.wolfari_key
           WHERE s.id=$1 AND coalesce(s.manifest->>'status','complete')='complete'`,
           [snapshotId, keys],
         );
@@ -167,6 +217,8 @@ export async function pinDssCatalog(
         for (const row of result.rows) {
           if (!row.wolfari_key) continue;
           if (row.category) categories.set(row.wolfari_key, row.category);
+          const hours = curatedHours(row);
+          if (hours) curated.set(row.wolfari_key, hours);
           const f = catalogFacts(row, boundary);
           if (f) catalog.set(row.wolfari_key, f);
         }
@@ -228,7 +280,13 @@ export async function pinDssCatalog(
         }
         return {
           occurrenceId,
-          facts: { ...merged, region: resolvedField },
+          facts: {
+            ...merged,
+            region: resolvedField,
+            hours: hasUsableHours(merged)
+              ? merged.hours
+              : (curated.get(saved.canonical_key ?? '') ?? merged.hours),
+          },
           resolvedRegion: region as Region | null,
           regionSource,
           taxonomy: saved.canonical_key ? categories.get(saved.canonical_key) ?? null : null,

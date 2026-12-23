@@ -13,6 +13,7 @@ The source documents and protobuf do not enumerate source_type strings. This imp
 | CONTRIBUTION_REQUEST | Contribution request UUID | Current members with PENDING contributions in that request      | Current request deadline, if present |
 | CONTRIBUTION_DUE     | Contribution UUID         | That PENDING contribution's member                              | Current request deadline, if present |
 | CONTRIBUTION_REVIEW  | Contribution UUID         | Current Fund Holder while the contribution is TRANSFER_REPORTED | Absent                               |
+| CONTRIBUTION_REISSUED | Contribution UUID        | The member of a PENDING contribution that replaces a cancelled one | Absent                            |
 | CLOSURE              | Closure UUID              | Required snapshot users who have not confirmed that closure     | Absent                               |
 
 Contribution purposes require both Fund and request OPEN. Closure requires Fund CLOSING and the specified closure PENDING_CONFIRMATIONS. A source must belong to the supplied Fund. CONFIRMED, WAIVED, CANCELLED and REVERSED contributions yield no audience for these purposes. A stale contribution reminder never changes into a Holder review message.
@@ -43,7 +44,7 @@ Trusted Trip business denial excludes a recipient. A transport failure, malforme
 | Existing but ineligible source, or no authorized recipients                  | Current Fund version/status, empty recipients, no deadline |
 | Failed dependency, invalid dependency response, deadline or changed snapshot | SERVICE_UNAVAILABLE / UNAVAILABLE                          |
 
-The successful response contains finance_version, Fund status, authorized_recipients with user_id, optional due_at, and optional source_revision. source_revision is populated only for CONTRIBUTION_REVIEW from the existing contribution.version, including an ineligible source with no audience. The source fingerprint already checks this revision across the two SQL reads. Other purposes omit it. The additive field lets Holder inbox consumers distinguish metadata events from a later report after rejection; it is not Fund version or a new business revision counter. It contains no amounts, account numbers, request titles, notes, payment snapshots, receipt keys or provider payloads. The read does not change ledger, balance, Fund/source version, audit, outbox or command receipts.
+The successful response contains finance_version, Fund status, authorized_recipients with user_id, optional due_at, and optional source_revision. source_revision is populated for CONTRIBUTION_REVIEW, CONTRIBUTION_CONFIRMED and CONTRIBUTION_REISSUED from the existing contribution.version, including an ineligible source with no audience. The source fingerprint already checks this revision across the two SQL reads. Other purposes omit it. The additive field lets Holder inbox consumers distinguish metadata events from a later report after rejection; it is not Fund version or a new business revision counter. It contains no amounts, account numbers, request titles, notes, payment snapshots, receipt keys or provider payloads. The read does not change ledger, balance, Fund/source version, audit, outbox or command receipts.
 
 ## Validation and remaining work
 

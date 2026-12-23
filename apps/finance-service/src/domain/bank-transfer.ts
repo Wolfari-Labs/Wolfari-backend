@@ -64,6 +64,7 @@ export type BankTransferReview =
   | 'CONTRIBUTION_NOT_PAYABLE'
   | 'ALREADY_CONFIRMED'
   | 'FUND_NOT_OPEN'
+  | 'PREVIOUS_HOLDER_REVIEW_REQUIRED'
   | 'VERSION_LIMIT';
 
 export type BankTransferDecision =
@@ -86,6 +87,9 @@ export type BankTransferCandidate = Readonly<{
   fundStatus: string;
   financeVersion: number;
   hasLedgerEntry: boolean;
+  /** Who holds the account in the instruction, and who holds the Fund now. */
+  recipientHolderUserId: string;
+  holderUserId: string;
 }>;
 
 /**
@@ -121,6 +125,9 @@ export function planBankTransfer(
     return { status: 'NEEDS_REVIEW', reason: 'CONTRIBUTION_NOT_PAYABLE' };
   if (candidate.requestStatus !== 'OPEN' || candidate.fundStatus !== 'OPEN')
     return { status: 'NEEDS_REVIEW', reason: 'FUND_NOT_OPEN' };
+  // The account belongs to a former Holder: the Fund does not have this money until it is handed over.
+  if (candidate.recipientHolderUserId !== candidate.holderUserId)
+    return { status: 'NEEDS_REVIEW', reason: 'PREVIOUS_HOLDER_REVIEW_REQUIRED' };
   if (candidate.amount !== receipt.amount)
     return { status: 'NEEDS_REVIEW', reason: 'AMOUNT_MISMATCH' };
   if (candidate.version >= 2147483647 || candidate.financeVersion >= 2147483647)

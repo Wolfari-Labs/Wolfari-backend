@@ -51,3 +51,46 @@ export function isVnProvinceCode(code: unknown): code is VnProvinceCode {
 export function vnProvinceName(code: string | null | undefined): string {
   return isVnProvinceCode(code) ? VN_PROVINCES[code] : '';
 }
+
+/**
+ * Other names people type for a place inside a province: provinces merged on 1 July 2025
+ * (Nghị quyết 202/2025/QH15), abbreviations and well-known cities. Used to read the area at the
+ * end of a search such as "Hồ Gươm Hà Nội"; never shown as an administrative name.
+ */
+export const VN_PROVINCE_ALIASES: Readonly<Record<VnProvinceCode, readonly string[]>> = Object.freeze({
+  '01': ['Hanoi', 'HN'],
+  '04': [],
+  '08': ['Hà Giang'],
+  '11': [],
+  '12': [],
+  '14': ['Mộc Châu'],
+  '15': ['Yên Bái', 'Sa Pa', 'Sapa'],
+  '19': ['Bắc Kạn'],
+  '20': [],
+  '22': ['Hạ Long', 'Halong', 'Móng Cái'],
+  '24': ['Bắc Giang'],
+  '25': ['Vĩnh Phúc', 'Hòa Bình', 'Việt Trì', 'Tam Đảo'],
+  '31': ['Hải Dương', 'Haiphong', 'Cát Bà'],
+  '33': ['Thái Bình'],
+  '37': ['Hà Nam', 'Nam Định'],
+  '38': ['Sầm Sơn'],
+  '40': ['Cửa Lò'],
+  '42': [],
+  '44': ['Quảng Bình', 'Đồng Hới', 'Đông Hà'],
+  '46': ['Thừa Thiên Huế'],
+  '48': ['Quảng Nam', 'Danang', 'Hội An', 'Hoian', 'Tam Kỳ'],
+  '51': ['Kon Tum'],
+  '52': ['Bình Định', 'Quy Nhơn', 'Pleiku'],
+  '56': ['Ninh Thuận', 'Nha Trang', 'Nhatrang', 'Cam Ranh', 'Phan Rang'],
+  '66': ['Phú Yên', 'Daklak', 'Đắc Lắc', 'Buôn Ma Thuột', 'Tuy Hòa'],
+  '68': ['Đắk Nông', 'Bình Thuận', 'Đà Lạt', 'Dalat', 'Phan Thiết', 'Mũi Né'],
+  '75': ['Bình Phước', 'Biên Hòa'],
+  '79': ['HCM', 'TPHCM', 'HCMC', 'Sài Gòn', 'Saigon', 'SG', 'Bình Dương', 'Bà Rịa Vũng Tàu',
+    'Vũng Tàu', 'Côn Đảo', 'Thủ Đức'],
+  '80': ['Long An'],
+  '82': ['Tiền Giang', 'Mỹ Tho', 'Sa Đéc'],
+  '86': ['Bến Tre', 'Trà Vinh'],
+  '91': ['Kiên Giang', 'Phú Quốc', 'Hà Tiên', 'Rạch Giá', 'Long Xuyên', 'Châu Đốc'],
+  '92': ['Sóc Trăng', 'Hậu Giang'],
+  '96': ['Bạc Liêu'],
+});

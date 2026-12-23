@@ -1597,7 +1597,7 @@
       "get": {
         "operationId": "getPlanConflicts",
         "summary": "Schedule conflicts in the shared Plan",
-        "description": "Advisory checks for active members, with the same read permissions as the Plan. Days use the Trip time zone. Only activities with both times participate. OVERLAP reports a positive intersection of intervals. TIGHT_TRANSFER compares consecutive activities at distinct places when the nonnegative gap is under 3 hours. Checks at most 40 directed driving legs. LONG_DAY counts more than 12 hours of planned time with overlaps counted once. PAST_MIDNIGHT means time spent on a later day. Unavailable travel estimates never block other checks.",
+        "description": "Advisory checks for active members, with the same read permissions as the Plan. Days use the Trip time zone. Only activities with both times participate. OVERLAP reports a positive intersection of intervals. TIGHT_TRANSFER compares consecutive activities at distinct places for every nonnegative gap. Checks at most 40 distinct directed legs, those needing the highest straight-line speed first; travel_coverage accounts for the rest. Straight-line distance only sets that order and is never reported as travel time. LONG_DAY counts more than 12 hours of planned time with overlaps counted once. PAST_MIDNIGHT means time spent on a later day. Unavailable travel estimates never block other checks.",
         "parameters": [
           {
             "name": "trip_id",
@@ -1607,6 +1607,21 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "travel_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRIVING",
+                "WALKING",
+                "CYCLING"
+              ],
+              "default": "DRIVING"
+            },
+            "description": "A mode whose route server is not configured leaves its legs ROUTE_UNAVAILABLE. Motorbike and transit are not offered because no route provider supports them."
           }
         ],
         "responses": {
@@ -1979,6 +1994,10 @@
             },
             "additionalProperties": false
           },
+          "category": {
+            "type": "string",
+            "description": "Wolfari POI taxonomy code of the saved place, such as beach or restaurant. Absent when the place type is unknown or ambiguous."
+          },
           "planning_facts": {
             "type": "object",
             "description": "Versioned planning facts from the selected location, including per-field origin, status and source evidence."
@@ -2161,6 +2180,65 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 2147483647
+          },
+          "can_change_completion": {
+            "type": "boolean",
+            "description": "Người gọi có được đánh dấu và bỏ đánh dấu món này không; lệnh completion dùng đúng luật này. Thiếu nghĩa là chưa biết (receipt cũ)."
+          }
+        }
+      },
+      "PlanDayAnchor": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The saved place that stands for one Trip day, for weather and map centre. source null means unknown: clients must not substitute the place of another day.",
+        "required": [
+          "plan_date",
+          "source",
+          "selected_location_id",
+          "activity_id",
+          "arrival_location_id",
+          "missing_reason"
+        ],
+        "properties": {
+          "plan_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "source": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "ACTIVITY",
+              "STAY",
+              "DESTINATION",
+              null
+            ],
+            "description": "ACTIVITY: first located activity of the day. STAY: lodging whose times cover the day. DESTINATION: nothing planned that day while every activity has a known place and all saved places lie in one area."
+          },
+          "selected_location_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "activity_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "arrival_location_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "Last place of a day that ends more than 50 km from its first place."
+          },
+          "missing_reason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "NO_ACTIVITY",
+              "LOCATION_MISSING",
+              null
+            ]
           }
         }
       },
@@ -2203,6 +2281,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Location"
+            }
+          },
+          "day_anchors": {
+            "type": "array",
+            "description": "One entry per Trip day, at most 366.",
+            "items": {
+              "$ref": "#/components/schemas/PlanDayAnchor"
             }
           },
           "dress_codes": {
@@ -2670,6 +2755,89 @@
         },
         "description": "A schedule warning. Measurements unrelated to the warning kind are null."
       },
+      "UncheckedTransfer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from_activity_id",
+          "to_activity_id",
+          "plan_date",
+          "gap_seconds",
+          "reason"
+        ],
+        "properties": {
+          "from_activity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "to_activity_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "plan_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Day of the arriving activity."
+          },
+          "gap_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "MISSING_LOCATION",
+              "MISSING_COORDINATES",
+              "ROUTE_UNAVAILABLE",
+              "LEG_LIMIT",
+              "LONG_GAP"
+            ],
+            "description": "LEG_LIMIT and LONG_GAP (3 hours or more free) both mean the leg fell outside the 40 checked routes, which are chosen by highest required speed."
+          }
+        }
+      },
+      "TravelCoverage": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "How much of the schedule was checked for travel time. A leg is a pair of consecutive activities that do not overlap and are not at the same place.",
+        "required": [
+          "travel_mode",
+          "total_legs",
+          "checked_legs",
+          "unchecked_legs",
+          "unchecked"
+        ],
+        "properties": {
+          "travel_mode": {
+            "type": "string",
+            "enum": [
+              "DRIVING",
+              "WALKING",
+              "CYCLING"
+            ]
+          },
+          "total_legs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checked_legs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unchecked_legs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unchecked": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/UncheckedTransfer"
+            },
+            "description": "First 50 unchecked legs in timeline order; unchecked_legs is the full count."
+          }
+        }
+      },
       "PlanConflicts": {
         "type": "object",
         "additionalProperties": false,
@@ -2686,13 +2854,16 @@
           },
           "travel_checked": {
             "type": "boolean",
-            "description": "False if any candidate was skipped or could not be checked. Other warnings remain valid."
+            "description": "True only when travel_coverage.unchecked_legs is zero, so false also covers activities without a place. Other warnings remain valid."
           },
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PlanConflict"
             }
+          },
+          "travel_coverage": {
+            "$ref": "#/components/schemas/TravelCoverage"
           }
         },
         "description": "Read-only warnings at one plan_version. A client displaying a different version should refresh the Plan before showing warnings."

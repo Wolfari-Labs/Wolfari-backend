@@ -3,6 +3,8 @@ import { DatabaseProvider } from '@wolfari/database';
 import { timestamp } from './grpc-common';
 import { captureDresscodeContext, syncDresscodeTripContext } from './dresscode/synchronization';
 import { insertPlanUpdated } from './planning/plan.events';
+import { draftNames, insertDestinationDraft } from './planning/destination-draft.service';
+import { isPlanEditor } from './planning/plan.service';
 import {
   UUID,
   TripError,
@@ -26,7 +28,8 @@ const UPDATE_OPERATION = 'UPDATE_TRIP_METADATA';
 
 export type TripLifecycle = 'UPCOMING' | 'ONGOING' | 'COMPLETED' | 'ARCHIVED';
 export type MembershipRole = 'OWNER' | 'MEMBER';
-export type TripPermission = 'TRIP_VIEW' | 'TRIP_UPDATE_METADATA' | 'TRIP_INVITE';
+export type TripPermission =
+  'TRIP_VIEW' | 'TRIP_UPDATE_METADATA' | 'TRIP_INVITE' | 'TRIP_EDIT_PLAN';
 
 export interface MembershipView {
   id: string;
@@ -66,6 +69,7 @@ export interface CreateTripInput {
   endAt: unknown;
   timezone?: unknown;
   budgetAmount?: unknown;
+  pendingDestinations?: unknown;
   correlationId: unknown;
 }
 
@@ -181,6 +185,10 @@ function project(row: TripRow, now = new Date()): TripView {
       // Only the Owner invites (SRS FR-TR03), whatever the plan editing policy is.
       ...(archivedAt === null && row.membership_role === 'OWNER'
         ? (['TRIP_INVITE'] as TripPermission[])
+        : []),
+      ...(archivedAt === null &&
+      isPlanEditor(row.membership_role, row.plan_edit_policy, row.selected_editor)
+        ? (['TRIP_EDIT_PLAN'] as TripPermission[])
         : []),
     ],
     budget_amount:
@@ -337,6 +345,7 @@ export class TripService {
     const endAt = instant(input.endAt);
     const timezone = timeZone(input.timezone === undefined ? 'Asia/Ho_Chi_Minh' : input.timezone);
     const budget = input.budgetAmount === undefined ? null : budgetAmount(input.budgetAmount);
+    const pending = draftNames(input.pendingDestinations ?? []);
     if (endAt.getTime() <= startAt.getTime()) return fail('VALIDATION_FAILED', 400);
 
     const commandPayload = {
@@ -347,6 +356,7 @@ export class TripService {
       timezone,
       // Absent keeps old receipts' request hashes stable.
       ...(budget === null ? {} : { budget_amount: budget }),
+      ...(pending.length ? { pending_destinations: pending } : {}),
     };
     const requestHash = digest({
       actor_user_id: actorUserId,
@@ -388,6 +398,7 @@ export class TripService {
       );
       const owner = membership.rows[0];
       if (!owner) throw new Error('Owner membership insert returned no row');
+      if (pending.length) await insertDestinationDraft(client, owner.id, trip.id, pending);
       const row: TripRow = {
         ...trip,
         membership_id: owner.id,

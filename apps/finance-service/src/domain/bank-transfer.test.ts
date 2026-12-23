@@ -21,6 +21,8 @@ const candidate: BankTransferCandidate = {
   fundStatus: 'OPEN',
   financeVersion: 3,
   hasLedgerEntry: false,
+  recipientHolderUserId: 'holder',
+  holderUserId: 'holder',
 };
 const receipt = {
   transferType: 'IN' as const,
@@ -90,6 +92,13 @@ describe('bank transfer decision', () => {
     [receipt, [id], { ...candidate, fundStatus: 'CLOSING' }, 'NEEDS_REVIEW', 'FUND_NOT_OPEN'],
     [receipt, [id], { ...candidate, requestStatus: 'CLOSED' }, 'NEEDS_REVIEW', 'FUND_NOT_OPEN'],
     [{ ...receipt, amount: 299999n }, [id], candidate, 'NEEDS_REVIEW', 'AMOUNT_MISMATCH'],
+    [
+      receipt,
+      [id],
+      { ...candidate, holderUserId: 'successor' },
+      'NEEDS_REVIEW',
+      'PREVIOUS_HOLDER_REVIEW_REQUIRED',
+    ],
     [receipt, [id], { ...candidate, version: 2147483647 }, 'NEEDS_REVIEW', 'VERSION_LIMIT'],
   ] as const)('records case %# instead of guessing', (rcpt, ids, cand, status, reason) => {
     expect(planBankTransfer(rcpt, [...ids], cand)).toEqual({ status, reason });

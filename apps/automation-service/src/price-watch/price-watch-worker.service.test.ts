@@ -59,6 +59,17 @@ function setup(result: unknown) {
 }
 
 describe('PriceWatchWorkerService', () => {
+  it('schedules and claims nothing while an operator has switched checks off', async () => {
+    const { service, repository, provider } = setup(null);
+    await service.runCycle();
+    expect(repository.scheduleDue).toHaveBeenCalledTimes(1);
+    Object.assign(provider, { enabled: async () => false });
+    repository.claimNext.mockClear();
+    await service.runCycle();
+    expect(repository.scheduleDue).toHaveBeenCalledTimes(1);
+    expect(repository.claimNext).not.toHaveBeenCalled();
+  });
+
   it('schedules, claims and atomically completes a valid quote', async () => {
     const { service, repository, provider } = setup({
       kind: 'SUCCESS',

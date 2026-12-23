@@ -3,12 +3,14 @@ import {
   DEFAULT_PLACE_SEARCH_CATEGORIES,
   PLACE_SEARCH_CATEGORIES,
   POI_CATEGORIES,
+  POI_LANDMARK_CATEGORIES,
   POI_SEARCH_CATEGORIES,
+  POI_TYPE_WORDS,
   isPoiCategory,
   poiCategoryGroup,
   poiCategoryLabel,
 } from './poi-taxonomy';
-import { VN_PROVINCES, isVnProvinceCode, vnProvinceName } from './vn-provinces';
+import { VN_PROVINCES, VN_PROVINCE_ALIASES, isVnProvinceCode, vnProvinceName } from './vn-provinces';
 
 const OVERTURE_CODES = [
   'accommodation',
@@ -85,5 +87,21 @@ describe('VN provinces', () => {
     expect(vnProvinceName('02')).toBe('');
     expect(vnProvinceName(null)).toBe('');
     expect(isVnProvinceCode('hasOwnProperty')).toBe(false);
+  });
+});
+
+describe('words for place search', () => {
+  it('maps every type word to taxonomy codes, once', () => {
+    const words = POI_TYPE_WORDS.flatMap(([texts]) => [...texts]);
+    expect(new Set(words).size).toBe(words.length);
+    for (const [, codes] of POI_TYPE_WORDS) for (const code of codes) expect(isPoiCategory(code)).toBe(true);
+    for (const code of POI_LANDMARK_CATEGORIES) expect(isPoiCategory(code)).toBe(true);
+    expect(POI_LANDMARK_CATEGORIES).toContain('transport_hub');
+    expect(POI_LANDMARK_CATEGORIES).not.toContain('restaurant');
+  });
+  it('gives each former province or city to exactly one current province', () => {
+    expect(Object.keys(VN_PROVINCE_ALIASES).sort()).toEqual(Object.keys(VN_PROVINCES).sort());
+    const aliases = Object.values(VN_PROVINCE_ALIASES).flat().map((name) => name.toLowerCase());
+    expect(new Set(aliases).size).toBe(aliases.length);
   });
 });

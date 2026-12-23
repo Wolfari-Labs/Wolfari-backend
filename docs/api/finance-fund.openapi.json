@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Wolfari Fund Setup and Ledger",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "API070–077 current runtime. No schema redesign; references original specification plus Demo 1 addendum."
   },
   "servers": [
@@ -1433,6 +1433,67 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "my_contributions": {
+            "$ref": "#/components/schemas/ContributionTotals"
+          },
+          "all_contributions": {
+            "$ref": "#/components/schemas/ContributionTotals"
+          },
+          "viewer": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "is_owner",
+              "is_holder",
+              "can_create_contribution_request"
+            ],
+            "properties": {
+              "is_owner": {
+                "type": "boolean"
+              },
+              "is_holder": {
+                "type": "boolean"
+              },
+              "can_create_contribution_request": {
+                "type": "boolean",
+                "description": "True only when a request created now would be accepted: Owner, OPEN Fund and setup READY."
+              }
+            }
+          },
+          "setup": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "step",
+              "required_roles",
+              "required_user_id"
+            ],
+            "properties": {
+              "step": {
+                "type": "string",
+                "enum": [
+                  "DESTINATION_REQUIRED",
+                  "HOLDER_CONFIRMATION_REQUIRED",
+                  "READY"
+                ]
+              },
+              "required_roles": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "OWNER",
+                    "HOLDER"
+                  ]
+                }
+              },
+              "required_user_id": {
+                "type": "string",
+                "format": "uuid",
+                "nullable": true
+              }
+            }
           }
         }
       },
@@ -1926,6 +1987,46 @@
             }
           }
         }
+      },
+      "ContributionTotal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "amount",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 19
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ContributionTotals": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to_transfer",
+          "awaiting_confirmation",
+          "confirmed"
+        ],
+        "properties": {
+          "to_transfer": {
+            "$ref": "#/components/schemas/ContributionTotal"
+          },
+          "awaiting_confirmation": {
+            "$ref": "#/components/schemas/ContributionTotal"
+          },
+          "confirmed": {
+            "$ref": "#/components/schemas/ContributionTotal"
+          }
+        },
+        "description": "PENDING, TRANSFER_REPORTED and CONFIRMED contributions; waived, cancelled and reversed ones are not counted. Never add the three together as money in the Fund."
       }
     }
   }

@@ -45,7 +45,8 @@ export async function runPriceWatchTests({
     bearer(outsider),
   );
   assert.equal(capabilities.status, 200);
-  assert.deepEqual(capabilities.body.data, {
+  const { airports, ...source } = capabilities.body.data;
+  assert.deepEqual(source, {
     provider: 'MOCK_FLIGHT',
     available: true,
     journey_types: ['ONE_WAY', 'ROUND_TRIP'],
@@ -56,6 +57,7 @@ export async function runPriceWatchTests({
     max_passengers: 9,
     currencies: ['VND'],
   });
+  assert.equal(airports.find((airport) => airport.code === 'DAD').timezone, 'Asia/Ho_Chi_Minh');
   assert.equal((await request('/api/v1/price-watch-capabilities')).status, 401);
   assert.equal(
     (await request('/api/v1/price-watch-capabilities?x=1', 'GET', undefined, bearer(outsider)))
@@ -131,6 +133,42 @@ export async function runPriceWatchTests({
   assert.equal(page.status, 200);
   assert.equal(page.body.data.length, 1);
   pass('Trip access scopes watch listing and hides it from outsiders');
+
+  // 05:00 in Đà Nẵng is still the previous day in UTC.
+  const early = {
+    ...body,
+    departure_at: `${body.departure_date}T05:00:00+07:00`,
+    departure_timezone: 'Asia/Ho_Chi_Minh',
+  };
+  const earlyKey = randomUUID();
+  const morning = await createWatch(firstTrip, firstOwner, earlyKey, early);
+  assert.equal(morning.status, 201, JSON.stringify(morning.body));
+  assert.equal(morning.body.data.normalized_query.departure_date, body.departure_date);
+  assert.equal(morning.body.data.normalized_query.departure_timezone, 'Asia/Ho_Chi_Minh');
+  assert.equal(
+    (await createWatch(firstTrip, firstOwner, earlyKey, early)).body.data.id,
+    morning.body.data.id,
+  );
+  for (const [change, reason] of [
+    [{ departure_at: `${body.departure_date}T23:30:00Z` }, 'DEPARTURE_DATE_MISMATCH'],
+    [{ departure_timezone: 'Asia/Nowhere' }, 'DEPARTURE_TIMEZONE_INVALID'],
+  ]) {
+    const refused = await createWatch(firstTrip, firstOwner, randomUUID(), { ...early, ...change });
+    assert.equal(refused.status, 400);
+    assert.equal(refused.body.error.details?.reason, reason);
+  }
+  assert.equal(
+    (
+      await request(
+        `/api/v1/price-watches/${morning.body.data.id}`,
+        'DELETE',
+        { expected_version: 1 },
+        bearer(firstOwner),
+      )
+    ).status,
+    200,
+  );
+  pass('Departure day is checked where the flight leaves: 05:00 local is accepted, a wrong day is not');
 
   const noOp = await request(
     `/api/v1/price-watches/${first.body.data.id}`,

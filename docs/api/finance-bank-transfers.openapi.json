@@ -220,6 +220,7 @@
           "CONTRIBUTION_NOT_PAYABLE",
           "ALREADY_CONFIRMED",
           "FUND_NOT_OPEN",
+          "PREVIOUS_HOLDER_REVIEW_REQUIRED",
           "VERSION_LIMIT",
           null
         ]

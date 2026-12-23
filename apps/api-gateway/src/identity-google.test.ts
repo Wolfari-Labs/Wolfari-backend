@@ -102,7 +102,7 @@ describe('Google Identity Gateway with socket HTTP upstream (not real Identity/D
     expect(f.validator).not.toHaveBeenCalled();
   });
 
-  it.each(['/api/v1/auth/reauthenticate', '/api/v1/me/oauth/google'])(
+  it.each(['/api/v1/auth/reauthenticate', '/api/v1/me/oauth/google', '/api/v1/me/password'])(
     'requires a live bearer session before proxying %s',
     async (path) => {
       const f = await setup();
@@ -136,6 +136,7 @@ describe('Google Identity Gateway with socket HTTP upstream (not real Identity/D
   it.each([
     ['/api/v1/auth/google', 10, 60_000],
     ['/api/v1/auth/reauthenticate', 5, 900_000],
+    ['/api/v1/me/password', 5, 900_000],
     ['/api/v1/me/oauth/google', 10, 900_000],
   ] as const)('limits %s to %i requests per configured window', async (path, count, windowMs) => {
     const now = 1_700_000_000_000;

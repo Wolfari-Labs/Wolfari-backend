@@ -18,6 +18,12 @@ Luồng Expense ghi nhận các khoản chi cho hoạt động chung của nhóm
 
 Owner chỉ được confirm, reject hoặc reverse khi chính Owner cũng là Holder hiện tại. REJECTED và REVERSED là trạng thái cuối; muốn đề nghị lại phải tạo Expense mới. Finance không tin role từ HTTP mà kiểm quyền từ durable Trip authorization context và dữ liệu Fund đã khóa.
 
+## Người ứng tiền và khả năng chi
+
+`advanced_by_user_id` (tùy chọn, Finance V010) là thành viên đang hoạt động đã ứng tiền riêng; chỉ đặt hoặc xóa khi `DRAFT`. Đây là thông tin, không tạo ledger. `paid_by_user_id` vẫn là Holder chi từ quỹ khi xác nhận.
+
+Expense `SUBMITTED` trả thêm `available_balance_after` (không âm) và `shortfall_amount` (phần còn thiếu). `available_actions` hỏi chính quy tắc của lệnh ghi, nên `CONFIRM` không xuất hiện khi quỹ thiếu tiền.
+
 ## Tiền, chứng từ và dữ liệu công khai
 
 Amount là chuỗi VND nguyên dương trong giới hạn int64. Title tối đa 200 ký tự, category 80, payment method 30 và reason 1024; chuỗi không được chứa NUL. Dữ liệu `paid_at` và `payment_method` Holder gửi ở API102 là dữ liệu có thẩm quyền và ghi đè metadata nháp. `paid_by_user_id` và `confirmed_by_user_id` đều là Holder thực hiện xác nhận; `confirmed_at` lấy theo giờ server.
@@ -40,7 +46,7 @@ Fund lock tuần tự hóa các writer nên hai confirm cạnh tranh không th�
 
 Tám mutation dùng UUID `Idempotency-Key`, `expected_version`, `expected_finance_version`, Trip Begin/Complete và command receipt. Cùng key và cùng intent trả snapshot đã lưu sau khi kiểm quyền hiện tại; cùng key khác payload trả conflict. Kết quả chưa rõ trả 202 để client poll operation rồi retry đúng method, body và key.
 
-Mọi thay đổi nghiệp vụ, ledger, balance, audit và command receipt commit hoặc rollback cùng transaction. PATCH no-op vẫn kiểm quyền và version nhưng không tăng version, không ghi audit hay ledger. Không thêm Expense event vì catalog v1 hiện không có loại event này. Không cần migration mới vì schema hiện có đã đủ Expense và ledger reversal.
+Mọi thay đổi nghiệp vụ, ledger, balance, audit và command receipt commit hoặc rollback cùng transaction. PATCH no-op vẫn kiểm quyền và version nhưng không tăng version, không ghi audit hay ledger. Không thêm Expense event vì catalog v1 hiện không có loại event này. Ledger reversal dùng schema hiện có; V010 chỉ thêm người ứng tiền.
 
 ## Danh sách và kiểm thử
 

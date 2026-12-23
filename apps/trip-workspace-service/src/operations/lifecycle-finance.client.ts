@@ -63,6 +63,14 @@ export class LifecycleFinanceClient implements OnApplicationShutdown {
       Date.now() + 1600,
     );
   }
+  preview(tripId: string, userId: string, correlation: string, deadline: number) {
+    return this.call<FinanceV1.PreviewMemberLifecycleResponse>(
+      'PreviewMemberLifecycle',
+      { trip_id: tripId, user_id: userId },
+      correlation,
+      deadline,
+    );
+  }
   private request(row: LifecycleRow) {
     const intent = row.command_payload;
     return {

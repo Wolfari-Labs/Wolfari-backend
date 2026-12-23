@@ -24,7 +24,17 @@ import {
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TripClient } from './trip-client';
 
-type Route = 'create' | 'list' | 'get' | 'update' | 'planPolicy' | 'getPlanPolicy';
+type Route =
+  | 'create'
+  | 'list'
+  | 'get'
+  | 'update'
+  | 'planPolicy'
+  | 'getPlanPolicy'
+  | 'getDraft'
+  | 'saveDraft'
+  | 'recap'
+  | 'stats';
 
 const lifecycleValues: Record<string, number> = {
   UPCOMING: 1,
@@ -111,6 +121,7 @@ export function projectTrip(value: unknown) {
       can_read: permissions.can_read,
       can_update: permissions.can_update,
       can_invite: permissions.can_invite === true,
+      can_edit_plan: permissions.can_edit_plan === true,
     },
     budget_amount: trip.budget_amount === undefined ? null : budgetValue(trip.budget_amount),
     cover_image_available: trip.cover_image_available === true,
@@ -139,6 +150,79 @@ function projectPlanPolicy(value: unknown) {
   };
 }
 
+/** protobuf omits a zero counter. */
+function counter(value: unknown): number {
+  const number = value ?? 0;
+  if (!Number.isSafeInteger(number) || Number(number) < 0) throw new Error('Invalid Trip response');
+  return Number(number);
+}
+function destinationNames(value: unknown): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > 20 ||
+    value.some((name) => typeof name !== 'string' || !name.trim() || [...name.trim()].length > 200)
+  )
+    throw new RequestError('Invalid destination names');
+  return (value as string[]).map((name) => name.trim());
+}
+export function draftRequest(body: RpcMessage) {
+  onlyKeys(body, ['names', 'expected_version']);
+  if (
+    !Number.isInteger(body.expected_version) ||
+    Number(body.expected_version) < 0 ||
+    Number(body.expected_version) > 2_147_483_647
+  )
+    throw new RequestError('Invalid draft version');
+  return { names: destinationNames(body.names), expected_version: body.expected_version };
+}
+export function projectDraft(value: unknown) {
+  const draft = responseRecord(value ?? {});
+  if (draft.names !== undefined && !Array.isArray(draft.names))
+    throw new Error('Invalid Trip response');
+  return {
+    names: ((draft.names ?? []) as unknown[]).map(requiredString),
+    version: counter(draft.version),
+    updated_at: draft.updated_at === undefined ? null : timestampToIso(draft.updated_at),
+  };
+}
+/** `null` is "nothing to measure"; it never becomes 0 here. */
+export function projectRecap(value: RpcMessage) {
+  const confirmed = (count: unknown) => (count === undefined ? null : counter(count));
+  const phase = requiredString(value.phase);
+  if (!['NOT_STARTED', 'IN_PROGRESS', 'ENDED'].includes(phase))
+    throw new Error('Invalid Trip response');
+  const current = counter(value.members_current);
+  const left = counter(value.members_left);
+  return {
+    trip_id: requiredString(value.trip_id),
+    phase,
+    activities: {
+      planned: counter(value.activities_planned),
+      confirmed: confirmed(value.activities_confirmed),
+    },
+    places: {
+      planned: counter(value.places_planned),
+      confirmed: confirmed(value.places_confirmed),
+      without_activity: counter(value.places_without_activity),
+    },
+    packing: {
+      planned: counter(value.packing_planned),
+      confirmed: confirmed(value.packing_confirmed),
+    },
+    members: { current, left, total: current + left },
+  };
+}
+export function projectStats(value: RpcMessage) {
+  return {
+    total: counter(value.total),
+    upcoming: counter(value.upcoming),
+    ongoing: counter(value.ongoing),
+    completed: counter(value.completed),
+    archived: counter(value.archived),
+    days_travelled: counter(value.days_travelled),
+  };
+}
+
 export { projectMembership };
 export {
   RequestError,
@@ -163,6 +247,17 @@ function routeFor(method: string, pathname: string): { route: Route; tripId?: st
     if (method === 'POST') return { route: 'create' };
     if (method === 'GET') return { route: 'list' };
     return null;
+  }
+  if (pathname === '/api/v1/me/trip-stats') return method === 'GET' ? { route: 'stats' } : null;
+  const memberMatch = /^\/api\/v1\/trips\/([^/]+)\/(destination-draft|recap)$/.exec(pathname);
+  if (memberMatch) {
+    const draft = memberMatch[2] === 'destination-draft';
+    if (method !== 'GET' && !(draft && method === 'PUT')) return null;
+    if (!uuid.test(memberMatch[1]!)) throw new RequestError('Invalid trip id');
+    return {
+      route: draft ? (method === 'GET' ? 'getDraft' : 'saveDraft') : 'recap',
+      tripId: memberMatch[1]!.toLowerCase(),
+    };
   }
   const planPolicyMatch = /^\/api\/v1\/trips\/([^/]+)\/plan-policy$/.exec(pathname);
   if (planPolicyMatch) {
@@ -237,7 +332,10 @@ function createRequest(body: RpcMessage, actorUserId: string, headerKey?: string
     'timezone',
     'client_request_id',
     'budget_amount',
+    'pending_destinations',
   ]);
+  const pending =
+    body.pending_destinations === undefined ? [] : destinationNames(body.pending_destinations);
   if (
     body.budget_amount !== undefined &&
     (typeof body.budget_amount !== 'string' || !/^[1-9][0-9]{0,11}$/.test(body.budget_amount))
@@ -271,6 +369,7 @@ function createRequest(body: RpcMessage, actorUserId: string, headerKey?: string
     timezone,
     ...(typeof body.description === 'string' ? { description: body.description } : {}),
     ...(typeof body.budget_amount === 'string' ? { budget_amount: body.budget_amount } : {}),
+    ...(pending.length ? { pending_destinations: pending } : {}),
   };
 }
 
@@ -365,10 +464,8 @@ export class TripProxy {
 
   matches(request: IncomingMessage & { originalUrl?: string }): boolean {
     try {
-      return new URL(
-        request.originalUrl ?? request.url ?? '/',
-        'http://localhost',
-      ).pathname.startsWith('/api/v1/trips');
+      const path = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost').pathname;
+      return path.startsWith('/api/v1/trips') || path === '/api/v1/me/trip-stats';
     } catch {
       return false;
     }
@@ -389,7 +486,10 @@ export class TripProxy {
     }
     if (!route) return fail(response, 404, 'RESOURCE_NOT_FOUND');
     const write =
-      route.route === 'create' || route.route === 'update' || route.route === 'planPolicy';
+      route.route === 'create' ||
+      route.route === 'update' ||
+      route.route === 'planPolicy' ||
+      route.route === 'saveDraft';
 
     const auth = await authenticate(request, response, this.validateSession, write);
     if (!auth) return;
@@ -450,6 +550,34 @@ export class TripProxy {
           data: projectTrip(result.trip),
           meta: { correlation_id: correlationId },
         });
+      }
+      const meta = { correlation_id: correlationId };
+      const actor = { actor_user_id: actorUserId };
+      if (route.route === 'stats') {
+        ensureQuery(url, []);
+        result = await this.client.call('GetTripStats', actor, correlationId);
+        return json(response, 200, { data: projectStats(result), meta });
+      }
+      if (route.route === 'recap') {
+        ensureQuery(url, []);
+        const input = { ...actor, trip_id: route.tripId };
+        result = await this.client.call('GetTripRecap', input, correlationId);
+        return json(response, 200, { data: projectRecap(result), meta });
+      }
+      if (route.route === 'getDraft' || route.route === 'saveDraft') {
+        ensureQuery(url, []);
+        const save = route.route === 'saveDraft';
+        const input = {
+          ...(save ? draftRequest(await requestBody(request)) : {}),
+          ...actor,
+          trip_id: route.tripId,
+        };
+        result = await this.client.call(
+          save ? 'SaveDestinationDraft' : 'GetDestinationDraft',
+          input,
+          correlationId,
+        );
+        return json(response, 200, { data: projectDraft(result.draft), meta });
       }
       if (route.route === 'getPlanPolicy') {
         ensureQuery(url, []);

@@ -66,7 +66,63 @@ export interface ProviderMetadata {
     | boolean
     | undefined;
   /** Travel confirms the explicit Places search scope it applied. */
-  scope?: string | undefined;
+  scope?:
+    | string
+    | undefined;
+  /** Places search only (additive). */
+  next_cursor?:
+    | string
+    | undefined;
+  /** Area really searched; absent for geocode. */
+  search_area?:
+    | SearchArea
+    | undefined;
+  /** Only for an empty name search. */
+  suggestions?:
+    | SearchSuggestion[]
+    | undefined;
+  /** Active curation decisions, absent without one. */
+  curation_release?: string | undefined;
+}
+
+/** AROUND a known point, inside the map FRAME, or NATIONWIDE when no position is known. */
+export interface SearchArea {
+  kind?:
+    | string
+    | undefined;
+  /** AROUND only. */
+  center?:
+    | Coordinate
+    | undefined;
+  /** AROUND only. */
+  radius_m?:
+    | number
+    | undefined;
+  /** Too little around the point, so results also come from the whole country. */
+  widened?: boolean | undefined;
+}
+
+/** A change that would find something. Never applied by the server. */
+export interface SearchSuggestion {
+  /** OTHER_GROUP | OTHER_AREA | SIMILAR_NAME */
+  reason?:
+    | string
+    | undefined;
+  /** OTHER_GROUP */
+  category_group?:
+    | string
+    | undefined;
+  /** OTHER_AREA */
+  province_code?: string | undefined;
+  province_name?:
+    | string
+    | undefined;
+  /** SIMILAR_NAME */
+  name?:
+    | string
+    | undefined;
+  /** At least this many matches. */
+  count?: number | undefined;
 }
 
 export interface ProviderAttribution {
@@ -142,7 +198,19 @@ export interface Place {
     | PlaceImage
     | undefined;
   /** Versioned nullable field evidence. */
-  planning_facts_json?: string | undefined;
+  planning_facts_json?:
+    | string
+    | undefined;
+  /** POI-CURATION (additive): absent without an active release or decision. */
+  entity_id?:
+    | string
+    | undefined;
+  /** Records of that place shown as this one card. */
+  merged_count?:
+    | number
+    | undefined;
+  /** DESTINATION | SERVICE | ACCESS | UNKNOWN */
+  curation_role?: string | undefined;
 }
 
 /** A licensed photo stored by Wolfari; `sha256` names it, variants are 320/640/1280 px wide WebP. */
@@ -215,7 +283,15 @@ export interface SearchPlacesRequest {
     | string[]
     | undefined;
   /** viewport or nationwide, catalog only. Omit for legacy search. */
-  scope?: string | undefined;
+  scope?:
+    | string
+    | undefined;
+  /** next_cursor of the previous page of the same search. */
+  cursor?:
+    | string
+    | undefined;
+  /** Catalogue keys already saved, left out before the limit. */
+  exclude_ids?: string[] | undefined;
 }
 
 export interface SearchPlacesResponse {
@@ -223,7 +299,21 @@ export interface SearchPlacesResponse {
   meta?: ProviderMetadata | undefined;
 }
 
-/** Trip supplies at most 40 distinct directed driving legs from an authorized snapshot. */
+export interface GetPlaceRequest {
+  actor_user_id?: string | undefined;
+  trip_id?:
+    | string
+    | undefined;
+  /** Catalogue key: Place.id of a WOLFARI result. */
+  place_id?: string | undefined;
+}
+
+export interface GetPlaceResponse {
+  data?: Place | undefined;
+  meta?: ProviderMetadata | undefined;
+}
+
+/** Trip supplies at most 40 distinct directed legs from an authorized snapshot, most urgent first. */
 export interface TransferLeg {
   from?: Coordinate | undefined;
   to?: Coordinate | undefined;
@@ -235,11 +325,20 @@ export interface TransferDuration {
 }
 
 export interface GetTransferDurationsRequest {
-  legs?: TransferLeg[] | undefined;
+  legs?:
+    | TransferLeg[]
+    | undefined;
+  /** UNSPECIFIED means DRIVING. */
+  mode?: RouteMode | undefined;
 }
 
 export interface GetTransferDurationsResponse {
-  durations?: TransferDuration[] | undefined;
+  /** Request order. */
+  durations?:
+    | TransferDuration[]
+    | undefined;
+  /** The profile that answered. Absent from servers that only know DRIVING. */
+  mode?: RouteMode | undefined;
 }
 
 export interface GetRouteRequest {
@@ -302,7 +401,11 @@ export interface ProposalItem {
     | string[]
     | undefined;
   /** e.g. ALREADY_IN_PLAN: shown, never applied silently. */
-  warnings?: string[] | undefined;
+  warnings?:
+    | string[]
+    | undefined;
+  /** Set when the item is only needed under this condition. */
+  condition?: string | undefined;
 }
 
 export interface GetRecommendationResponse {
@@ -354,6 +457,10 @@ export interface TravelServiceClient {
 
   searchPlaces(request: SearchPlacesRequest, metadata?: Metadata): Observable<SearchPlacesResponse>;
 
+  /** One catalogue place by its key, with a fresh selection_token for the caller. */
+
+  getPlace(request: GetPlaceRequest, metadata?: Metadata): Observable<GetPlaceResponse>;
+
   getRoute(request: GetRouteRequest, metadata?: Metadata): Observable<GetRouteResponse>;
 
   getTransferDurations(
@@ -403,6 +510,13 @@ export interface TravelServiceController {
     metadata?: Metadata,
   ): Promise<SearchPlacesResponse> | Observable<SearchPlacesResponse> | SearchPlacesResponse;
 
+  /** One catalogue place by its key, with a fresh selection_token for the caller. */
+
+  getPlace(
+    request: GetPlaceRequest,
+    metadata?: Metadata,
+  ): Promise<GetPlaceResponse> | Observable<GetPlaceResponse> | GetPlaceResponse;
+
   getRoute(
     request: GetRouteRequest,
     metadata?: Metadata,
@@ -439,6 +553,7 @@ export function TravelServiceControllerMethods() {
       "rankDresscode",
       "evaluateClothingNotices",
       "searchPlaces",
+      "getPlace",
       "getRoute",
       "getTransferDurations",
       "getWeather",

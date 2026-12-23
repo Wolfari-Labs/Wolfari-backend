@@ -23,6 +23,7 @@ export type ExpenseState = {
   receiptObjectKey: string | null;
   paidAt: Date | null;
   paymentMethod: string | null;
+  advancedByUserId?: string | null;
 };
 export class ExpenseRuleError extends Error {
   constructor(
@@ -44,6 +45,11 @@ function actor(scope: ExpenseDraftMutationScope, state: ExpenseState, authority:
   if (scope === 'WITHDRAW_EXPENSE' ? !creator : !creator && !owner)
     throw new ExpenseRuleError('PERMISSION_DENIED');
 }
+/** The member who paid out of pocket has to be someone the group can still pay back. */
+function advancer(userId: string | null | undefined, context: FundSetupContext) {
+  if (userId && !context.activeMemberUserIds.has(userId))
+    throw new ExpenseRuleError('STATE_CONFLICT', 'MEMBER_NOT_ACTIVE');
+}
 type ExpenseContext = {
   financeVersion: number;
   fundStatus: string;
@@ -56,6 +62,7 @@ export function assertCanCreateExpense(
   base(body.expectedFinanceVersion, context.financeVersion, context.fundStatus);
   if (!context.activeMemberUserIds.has(context.actorUserId))
     throw new ExpenseRuleError('PERMISSION_DENIED');
+  advancer(body.advancedByUserId, context);
 }
 export function planExpenseMutation(
   scope: ExpenseDraftMutationScope,
@@ -75,7 +82,12 @@ export function planExpenseMutation(
   if (scope === 'DELETE_EXPENSE') return { changed: true, status: 'DRAFT' as const };
   if (scope === 'SUBMIT_EXPENSE') return { changed: true, status: 'SUBMITTED' as const };
   const patch = body as ExpensePatch;
+  const advancerChanged =
+    patch.advancedByUserId !== undefined &&
+    patch.advancedByUserId !== (state.advancedByUserId ?? null);
+  if (advancerChanged) advancer(patch.advancedByUserId, context);
   const changed =
+    advancerChanged ||
     (patch.title !== undefined && patch.title !== state.title) ||
     (patch.description !== undefined && patch.description !== state.description) ||
     (patch.amount !== undefined && patch.amount !== state.amount) ||

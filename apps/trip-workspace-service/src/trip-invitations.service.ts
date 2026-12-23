@@ -72,6 +72,34 @@ type Outcome =
   | TripV1.AcceptInvitationResponse
   | TripV1.PreviewInvitationResponse;
 const expired = Symbol('expired');
+/**
+ * Why a known invitation cannot be used. Only someone who presented its secret, or whose verified
+ * email it was sent to, gets this far; everybody else sees the same 404 as an unknown code.
+ */
+type ClosedReason =
+  | 'INVITATION_EXPIRED'
+  | 'INVITATION_REVOKED'
+  | 'INVITATION_USED_UP'
+  | 'INVITATION_DECLINED'
+  | 'NEW_INVITATION_REQUIRED';
+const closed = (reason: ClosedReason): never => fail('STATE_CONFLICT', 409, { reason });
+/** `rejoining`: the caller once joined this Trip and left; their old invitation cannot be reused. */
+export function closedReason(
+  row: Pick<InvitationRow, 'status' | 'resolved_by_user_id'>,
+  actor: string,
+  rejoining: boolean,
+): ClosedReason {
+  if (row.status === 'EXPIRED') return 'INVITATION_EXPIRED';
+  if (row.status === 'REVOKED') return 'INVITATION_REVOKED';
+  if (row.resolved_by_user_id === actor)
+    return row.status === 'DECLINED'
+      ? 'INVITATION_DECLINED'
+      : rejoining
+        ? 'NEW_INVITATION_REQUIRED'
+        : 'INVITATION_USED_UP';
+  // Someone else took or refused a single-use link; which of the two is not the caller's business.
+  return 'INVITATION_USED_UP';
+}
 const states = ['PENDING', 'ACCEPTED', 'DECLINED', 'REVOKED', 'EXPIRED'];
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const stamp = (value: Date): { seconds: string; nanos: number } => ({
@@ -516,8 +544,10 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
     )
       return { items: [] };
     const rows = (
-      await this.db.query<InvitationRow & { trip_name: string; trip_start: Date; trip_end: Date }>(
-        `SELECT i.*,t.name AS trip_name,t.start_at AS trip_start,t.end_at AS trip_end
+      await this.db.query<
+        InvitationRow & { trip_name: string; trip_start: Date; trip_end: Date; trip_tz: string }
+      >(
+        `SELECT i.*,t.name AS trip_name,t.start_at AS trip_start,t.end_at AS trip_end,t.timezone AS trip_tz
         FROM invitations i JOIN trips t ON t.id=i.trip_id
         WHERE i.invitation_type='EMAIL' AND i.status='PENDING' AND i.expires_at>clock_timestamp()
           AND lower(btrim(i.email))=$1 AND t.deleted_at IS NULL AND t.archived_at IS NULL
@@ -545,6 +575,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         invitation_type: row.invitation_type,
         trip_start_at: stamp(row.trip_start),
         trip_end_at: stamp(row.trip_end),
+        trip_timezone: row.trip_tz,
       })),
     };
   }
@@ -609,7 +640,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
       await this.receipt(client, operation, actor, command, trip, requestHash, outcome);
       return outcome;
     });
-    if (result === expired) return fail('STATE_CONFLICT', 409);
+    if (result === expired) return closed('INVITATION_EXPIRED');
     return result;
   }
   private recipient(row: InvitationRow, actor: IdentityV1.GetInvitationIdentityResponse) {
@@ -619,9 +650,6 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
       row.invitation_type === 'EMAIL' &&
       (actor.normalized_email !== row.email?.trim().toLowerCase() || !actor.email_verified_at)
     )
-      return fail('RESOURCE_NOT_FOUND', 404);
-    // A single-use invitation belongs to whoever resolved it; a group link admits many people.
-    if (!groupLink(row) && row.resolved_by_user_id && row.resolved_by_user_id !== actor.user_id)
       return fail('RESOURCE_NOT_FOUND', 404);
   }
   async tokenCommand(
@@ -698,8 +726,6 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         command === 'ACCEPT_INVITATION' && (row.status === 'ACCEPTED' || groupLink(row))
           ? await admitted()
           : undefined;
-      if (command === 'ACCEPT_INVITATION' && row.status === 'ACCEPTED' && !original)
-        return groupLink(row) ? fail('STATE_CONFLICT', 409) : fail('RESOURCE_NOT_FOUND', 404);
       if (original) {
         const stored = (
           await client.query<{ outcome: TripV1.AcceptInvitationResponse }>(
@@ -711,12 +737,25 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         await this.receipt(client, operation!, actor, command, trip, requestHash, stored.outcome);
         return stored.outcome;
       }
-      if (trip.archived_at) return fail('STATE_CONFLICT', 409);
+      const memberships = (
+        await client.query<{ left_at: Date | null }>(
+          'SELECT left_at FROM trip_members WHERE trip_id=$1 AND user_id=$2',
+          [trip.id, actor],
+        )
+      ).rows;
+      const member = memberships.some((item) => item.left_at === null);
+      const alreadyMember = () =>
+        fail('STATE_CONFLICT', 409, { reason: 'ALREADY_MEMBER', trip_id: trip.id });
+      // Archiving withdraws every open invitation, so an outsider learns no more than "revoked".
+      if (trip.archived_at) return member ? alreadyMember() : closed('INVITATION_REVOKED');
       await this.expire(client, trip.id, correlation);
       row = (await client.query<InvitationRow>('SELECT * FROM invitations WHERE id=$1', [row.id]))
         .rows[0]!;
-      if (row.status === 'EXPIRED') return expired;
-      if (row.status !== 'PENDING') return fail('STATE_CONFLICT', 409);
+      if (row.status !== 'PENDING') {
+        // Returned, not thrown: the expiry recorded above has to be committed.
+        if (row.status === 'EXPIRED' && !member) return expired;
+        return member ? alreadyMember() : closed(closedReason(row, actor, memberships.length > 0));
+      }
       const preview = (): TripV1.PreviewInvitationResponse => ({
         id: row!.id,
         trip_name: trip.name,
@@ -726,8 +765,10 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         invitation_type: row!.invitation_type,
         trip_start_at: stamp(trip.start_at),
         trip_end_at: stamp(trip.end_at),
+        trip_timezone: trip.timezone,
       });
-      if (command === 'PREVIEW_INVITATION') return preview();
+      if (command === 'PREVIEW_INVITATION')
+        return { ...preview(), ...(member ? { already_member: true, trip_id: trip.id } : {}) };
       if (row.version >= maximumRevision) return fail('STATE_CONFLICT', 409);
       // Declining a group link only dismisses it for this person; it stays open for the others.
       if (command === 'DECLINE_INVITATION' && groupLink(row)) {
@@ -737,6 +778,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
       }
       let outcome: TripV1.PreviewInvitationResponse | TripV1.AcceptInvitationResponse;
       if (command === 'ACCEPT_INVITATION') {
+        if (member) return alreadyMember();
         // Rejoin needs a genuinely new invitation after the last departure; resend
         // keeps created_at and cannot restore a removed membership or editor grant.
         if (
@@ -748,7 +790,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
             )
           ).rowCount
         )
-          return fail('STATE_CONFLICT', 409);
+          return closed('NEW_INVITATION_REQUIRED');
         if (
           trip.closure_lock_id ||
           (
@@ -760,17 +802,11 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         )
           return fail('STATE_CONFLICT', 409);
         if (
-          (
-            await client.query(
-              'SELECT 1 FROM trip_members WHERE trip_id=$1 AND user_id=$2 AND left_at IS NULL',
-              [trip.id, actor],
-            )
-          ).rowCount ||
           trip.membership_revision >= maximumRevision ||
           trip.export_revision >= maximumRevision
         )
           return fail('STATE_CONFLICT', 409);
-        const member = (
+        const joined = (
           await client.query<MemberRow>(
             "INSERT INTO trip_members(trip_id,user_id,role,joined_at) VALUES($1,$2,'MEMBER',clock_timestamp()) RETURNING *",
             [trip.id, actor],
@@ -778,14 +814,14 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         ).rows[0]!;
         await client.query(
           'INSERT INTO invitation_acceptances(invitation_id,trip_id,member_id,user_id) VALUES($1,$2,$3,$4)',
-          [row.id, trip.id, member.id, actor],
+          [row.id, trip.id, joined.id, actor],
         );
         // The last allowed use closes the invitation; a group link with uses left stays PENDING.
         row = (
           row.use_count + 1 >= row.max_uses
             ? await client.query<InvitationRow>(
                 `UPDATE invitations SET status='ACCEPTED',use_count=use_count+1,accepted_member_id=$2,resolved_by_user_id=$3,resolved_at=clock_timestamp(),version=version+1,delivery_token_ciphertext=NULL,delivery_token_expires_at=NULL WHERE id=$1 RETURNING *`,
-                [row.id, member.id, actor],
+                [row.id, joined.id, actor],
               )
             : await client.query<InvitationRow>(
                 'UPDATE invitations SET use_count=use_count+1,version=version+1 WHERE id=$1 RETURNING *',
@@ -800,11 +836,11 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         trip.export_revision++;
         outcome = {
           membership: {
-            id: member.id,
+            id: joined.id,
             trip_id: trip.id,
             user_id: actor,
             role: CommonV1.MembershipRole.MEMBERSHIP_ROLE_MEMBER,
-            joined_at: stamp(member.joined_at),
+            joined_at: stamp(joined.joined_at),
             left_at: undefined,
           },
           revisions: {
@@ -813,7 +849,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
             export_revision: trip.export_revision,
           },
         };
-        await this.event(client, row, trip, actor, correlation, operation!, member);
+        await this.event(client, row, trip, actor, correlation, operation!, joined);
       } else {
         row = (
           await client.query<InvitationRow>(
@@ -833,7 +869,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
       await this.receipt(client, operation!, actor, command, trip, requestHash, outcome);
       return outcome;
     });
-    if (result === expired) return fail('STATE_CONFLICT', 409);
+    if (result === expired) return closed('INVITATION_EXPIRED');
     return result;
   }
   async delivery(

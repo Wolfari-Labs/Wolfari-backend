@@ -440,10 +440,21 @@ export interface GetClosureResponse {
   closure?: ClosureView | undefined;
 }
 
+/** The record to open and who has to act on it. user_id is absent when it is not one known member. */
+export interface ClosureBlockerItem {
+  id?: string | undefined;
+  status?: string | undefined;
+  required_role?: string | undefined;
+  required_user_id?: string | undefined;
+  amount?: string | undefined;
+}
+
 /** Same counts the closure writers enforce; kind is a ClosureBlockerKind string. */
 export interface ClosureBlocker {
   kind?: string | undefined;
   count?: number | undefined;
+  items?: ClosureBlockerItem[] | undefined;
+  has_more_items?: boolean | undefined;
 }
 
 export interface GetClosureReadinessRequest {
@@ -506,6 +517,14 @@ export interface RemindClosureResponse {
   operation?: Operation | undefined;
 }
 
+/**
+ * Commands the viewer may send now, evaluated with the writers' own rules. Items are the HTTP action
+ * names (report-transfer -> REPORT_TRANSFER). An absent message means not evaluated, never "none".
+ */
+export interface AvailableActions {
+  items?: string[] | undefined;
+}
+
 export interface RefundView {
   id?: string | undefined;
   fund_id?: string | undefined;
@@ -529,6 +548,14 @@ export interface RefundView {
   confirmed_by_user_id?: string | undefined;
   confirmation_mode?: string | undefined;
   independent_verification?: boolean | undefined;
+  payer_user_id?:
+    | string
+    | undefined;
+  /** Who has to confirm receipt; absent while an Owner still has to assign a verifier. */
+  next_confirmer_user_id?: string | undefined;
+  next_confirmation_mode?: string | undefined;
+  verifier_required?: boolean | undefined;
+  available_actions?: AvailableActions | undefined;
 }
 
 export interface AssignRefundVerifierRequest {
@@ -761,7 +788,17 @@ export interface ExpenseView {
   created_at?: Timestamp | undefined;
   updated_at?: Timestamp | undefined;
   version?: number | undefined;
-  finance_version?: number | undefined;
+  finance_version?:
+    | number
+    | undefined;
+  /** Member who paid out of pocket; paid_by_user_id is the Holder who recorded the Fund payout. */
+  advanced_by_user_id?:
+    | string
+    | undefined;
+  /** SUBMITTED only: available balance once this expense is paid (never negative) and what is missing. */
+  available_balance_after?: string | undefined;
+  shortfall_amount?: string | undefined;
+  available_actions?: AvailableActions | undefined;
 }
 
 export interface ListExpensesRequest {
@@ -789,6 +826,7 @@ export interface CreateExpenseRequest {
   paid_at?: string | undefined;
   payment_method?: string | undefined;
   expected_finance_version?: number | undefined;
+  advanced_by_user_id?: string | undefined;
 }
 
 export interface CreateExpenseResponse {
@@ -809,6 +847,7 @@ export interface UpdateExpenseRequest {
   payment_method?: NullableStringChange | undefined;
   expected_version?: number | undefined;
   expected_finance_version?: number | undefined;
+  advanced_by_user_id?: NullableStringChange | undefined;
 }
 
 export interface DeleteExpenseRequest {
@@ -956,7 +995,17 @@ export interface ContributionView {
     | undefined;
   /** Payment rail only; recipient snapshot remains private. */
   destination_type?: string | undefined;
-  latest_payment_attempt_id?: string | undefined;
+  latest_payment_attempt_id?:
+    | string
+    | undefined;
+  /** Holder named by the immutable recipient snapshot, i.e. who received or will receive the money. */
+  recipient_holder_user_id?: string | undefined;
+  instruction_valid?: boolean | undefined;
+  instruction_invalid_reason?: string | undefined;
+  previous_holder_confirmation_required?: boolean | undefined;
+  replaces_contribution_id?: string | undefined;
+  replaced_by_contribution_id?: string | undefined;
+  available_actions?: AvailableActions | undefined;
 }
 
 export interface ListContributionRequestsRequest {
@@ -1138,6 +1187,34 @@ export interface FundView {
   status?: FundStatus | undefined;
   finance_version?: number | undefined;
   closed_at?: Timestamp | undefined;
+  my_contributions?: ContributionTotals | undefined;
+  all_contributions?: ContributionTotals | undefined;
+  viewer?: FundViewer | undefined;
+  setup?: FundSetup | undefined;
+}
+
+export interface AmountCount {
+  amount?: string | undefined;
+  count?: number | undefined;
+}
+
+export interface ContributionTotals {
+  to_transfer?: AmountCount | undefined;
+  awaiting_confirmation?: AmountCount | undefined;
+  confirmed?: AmountCount | undefined;
+}
+
+export interface FundViewer {
+  is_owner?: boolean | undefined;
+  is_holder?: boolean | undefined;
+  can_create_contribution_request?: boolean | undefined;
+}
+
+/** step: DESTINATION_REQUIRED, HOLDER_CONFIRMATION_REQUIRED or READY. */
+export interface FundSetup {
+  step?: string | undefined;
+  required_roles?: string[] | undefined;
+  required_user_id?: string | undefined;
 }
 
 export interface ListPaymentDestinationsRequest {
@@ -1231,7 +1308,7 @@ export interface GetAutomationContextResponse {
   due_at?:
     | Timestamp
     | undefined;
-  /** Present for CONTRIBUTION_REVIEW: current contribution version, not Fund version. */
+  /** Present for CONTRIBUTION_REVIEW, _CONFIRMED and _REISSUED: current contribution version, not Fund version. */
   source_revision?:
     | number
     | undefined;
@@ -1381,6 +1458,21 @@ export interface CancelContributionResponse {
   operation?: Operation | undefined;
 }
 
+export interface ReissueContributionRequest {
+  operation_id?: string | undefined;
+  actor_user_id?: string | undefined;
+  contribution_id?: string | undefined;
+  reason?: string | undefined;
+  expected_version?: number | undefined;
+  expected_finance_version?: number | undefined;
+}
+
+/** contribution is the new PENDING row; replaces_contribution_id names the cancelled one. */
+export interface ReissueContributionResponse {
+  contribution?: ContributionView | undefined;
+  operation?: Operation | undefined;
+}
+
 export interface UploadFinanceReceiptRequest {
   actor_user_id?: string | undefined;
   fund_id?: string | undefined;
@@ -1525,6 +1617,26 @@ export interface GetTripLifecycleStateResponse {
   can_transfer?: boolean | undefined;
 }
 
+export interface PreviewMemberLifecycleRequest {
+  trip_id?: string | undefined;
+  user_id?: string | undefined;
+}
+
+export interface LifecycleBlocker {
+  kind?: string | undefined;
+  count?: number | undefined;
+}
+
+export interface PreviewMemberLifecycleResponse {
+  blocked?: boolean | undefined;
+  blockers?:
+    | LifecycleBlocker[]
+    | undefined;
+  /** Unpaid contributions that leaving would waive. */
+  waived_contribution_count?: number | undefined;
+  waived_contribution_amount?: string | undefined;
+}
+
 /** Test checkout only. No fund ledger or actual scanned-bank transfer is created. */
 export interface CreateQrSandboxPaymentRequest {
   actor_user_id?: string | undefined;
@@ -1585,6 +1697,13 @@ export interface FinanceServiceClient {
     request: GetTripLifecycleStateRequest,
     metadata?: Metadata,
   ): Observable<GetTripLifecycleStateResponse>;
+
+  /** Read-only: what ExecuteTripOperation would decide for this member now. */
+
+  previewMemberLifecycle(
+    request: PreviewMemberLifecycleRequest,
+    metadata?: Metadata,
+  ): Observable<PreviewMemberLifecycleResponse>;
 
   listFundHistory(request: ListFundHistoryRequest, metadata?: Metadata): Observable<ListFundHistoryResponse>;
 
@@ -1760,6 +1879,13 @@ export interface FinanceServiceClient {
 
   cancelContribution(request: CancelContributionRequest, metadata?: Metadata): Observable<CancelContributionResponse>;
 
+  /** Cancels a PENDING contribution and issues it again to the Fund's current default destination. */
+
+  reissueContribution(
+    request: ReissueContributionRequest,
+    metadata?: Metadata,
+  ): Observable<ReissueContributionResponse>;
+
   listContributionRequests(
     request: ListContributionRequestsRequest,
     metadata?: Metadata,
@@ -1885,6 +2011,16 @@ export interface FinanceServiceController {
     request: GetTripLifecycleStateRequest,
     metadata?: Metadata,
   ): Promise<GetTripLifecycleStateResponse> | Observable<GetTripLifecycleStateResponse> | GetTripLifecycleStateResponse;
+
+  /** Read-only: what ExecuteTripOperation would decide for this member now. */
+
+  previewMemberLifecycle(
+    request: PreviewMemberLifecycleRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<PreviewMemberLifecycleResponse>
+    | Observable<PreviewMemberLifecycleResponse>
+    | PreviewMemberLifecycleResponse;
 
   listFundHistory(
     request: ListFundHistoryRequest,
@@ -2168,6 +2304,13 @@ export interface FinanceServiceController {
     metadata?: Metadata,
   ): Promise<CancelContributionResponse> | Observable<CancelContributionResponse> | CancelContributionResponse;
 
+  /** Cancels a PENDING contribution and issues it again to the Fund's current default destination. */
+
+  reissueContribution(
+    request: ReissueContributionRequest,
+    metadata?: Metadata,
+  ): Promise<ReissueContributionResponse> | Observable<ReissueContributionResponse> | ReissueContributionResponse;
+
   listContributionRequests(
     request: ListContributionRequestsRequest,
     metadata?: Metadata,
@@ -2326,6 +2469,7 @@ export function FinanceServiceControllerMethods() {
       "createQrSandboxPayment",
       "getQrSandboxPayment",
       "getTripLifecycleState",
+      "previewMemberLifecycle",
       "listFundHistory",
       "createPaymentAttempt",
       "getPaymentAttempt",
@@ -2376,6 +2520,7 @@ export function FinanceServiceControllerMethods() {
       "updateContributionAmount",
       "waiveContribution",
       "cancelContribution",
+      "reissueContribution",
       "listContributionRequests",
       "listContributions",
       "createContributionRequest",

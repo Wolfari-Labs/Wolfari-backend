@@ -8,8 +8,9 @@ an unresolved financial obligation and, when safe, waives unpaid contributions
 before it stores a terminal operation receipt.
 
 The baseline is SRS v2.3 FR-TR05/QD08–09/BR-FN02, ERD v1.2 and DDL/API/Event v1.1.
-Both lifecycle commands use the same financial rules. There is no new REST API,
-RPC, event type, migration or public Finance projection in this increment.
+Both lifecycle commands use the same financial rules. The original increment added no
+REST API, RPC, event type, migration or public Finance projection; the read-only
+preview below came later.
 
 ## Decision matrix
 
@@ -38,6 +39,17 @@ requires its original `CONTRIBUTION` ledger entry and no reversal. A `REVERSED`
 contribution requires both the original entry and a linked `REVERSAL`. A ledger
 attached to `PENDING`, `TRANSFER_REPORTED`, `WAIVED` or `CANCELLED` is also a
 blocker. Provider success without the matching state/ledger is unresolved.
+
+## Preview
+
+`GET /api/v1/trips/{id}/leave/preview` (own departure) and
+`GET /api/v1/trips/{id}/members/{memberId}/removal-preview` (Owner, or the member
+themselves) return the blockers, the unpaid contributions that would be waived and
+the packing items that would return to the shared list. Trip and Finance evaluate the
+same functions as the command (`departureBlockers`, `membership-lifecycle.ts`) in read
+only transactions, so nothing is reserved: the command decides again. If Finance
+cannot answer the preview fails with 503. `waived_contributions` is null when a Trip
+blocker already decides and Finance was not asked.
 
 ## Transaction and lock order
 

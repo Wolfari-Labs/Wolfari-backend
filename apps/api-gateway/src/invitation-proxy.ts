@@ -20,6 +20,7 @@ import {
   requestBody,
   ensureQuery,
 } from './trip-proxy';
+import { domainFailure } from './trip-http';
 
 type Message = Record<string, unknown>;
 type Request = IncomingMessage & { originalUrl?: string };
@@ -75,6 +76,12 @@ export function joinCode(value: unknown): string | undefined {
     .replace(/[IL]/g, '1');
   return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(code) ? code : undefined;
 }
+/** Closed invitations count as misses too: a distinct answer must not make guessing cheaper. */
+export function countsAsCodeMiss(cause: unknown): boolean {
+  if ((cause as { code?: number }).code === status.NOT_FOUND) return true;
+  const reason = domainFailure(cause)?.details?.reason;
+  return typeof reason === 'string' && reason.startsWith('INVITATION_');
+}
 const CODE_WINDOW_MS = 15 * 60_000;
 const CODE_FAILURES = 10;
 function preview(value: Message) {
@@ -92,6 +99,10 @@ function preview(value: Message) {
     invitation_type: value.invitation_type ?? null,
     trip_start_at: value.trip_start_at ? timestampToIso(value.trip_start_at) : null,
     trip_end_at: value.trip_end_at ? timestampToIso(value.trip_end_at) : null,
+    trip_timezone: value.trip_timezone === undefined ? null : requiredString(value.trip_timezone),
+    ...(value.already_member === true
+      ? { already_member: true, trip_id: requiredString(value.trip_id) }
+      : {}),
   };
 }
 /** The LINK share page: the configured web origin, path /invitations and only a #code fragment. */
@@ -283,7 +294,7 @@ export class InvitationProxy {
       try {
         result = await this.client.call<Message, Message>(method, rpc, correlation);
       } catch (cause) {
-        if (usedCode && (cause as { code?: number }).code === status.NOT_FOUND) {
+        if (usedCode && countsAsCodeMiss(cause)) {
           const now = Date.now();
           const previous = this.codeFailures.get(actor);
           const current =

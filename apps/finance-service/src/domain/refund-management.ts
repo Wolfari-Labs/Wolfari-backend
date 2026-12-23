@@ -65,10 +65,33 @@ export type RefundConfirmationMode = 'RECIPIENT' | 'OWNER' | 'ASSIGNED_MEMBER' |
  * The member who pays or paid this refund. Once reported, the reporter stays the payer even if the
  * Fund Holder changes later (handover), so the payer can never become their own verifier.
  */
-export function refundPayerUserId(state: RefundState, context: RefundContext) {
+export function refundPayerUserId(
+  state: RefundState,
+  context: Pick<RefundContext, 'holderUserId'>,
+) {
   return state.status === 'HOLDER_REPORTED' && state.holderReportedByUserId
     ? state.holderReportedByUserId
     : context.holderUserId;
+}
+function hasVerifier(state: RefundState, context: RefundContext, payer: string) {
+  return Boolean(
+    state.verifierUserId &&
+    state.verifierUserId !== payer &&
+    context.activeMemberUserIds.has(state.verifierUserId) &&
+    state.verifierAssignedByUserId === context.ownerUserId &&
+    state.verifierHolderUserId === payer,
+  );
+}
+/** The Owner paid themselves in a group: nobody may confirm until they assign another member. */
+export function refundNeedsVerifier(state: RefundState, context: RefundContext): boolean {
+  const payer = refundPayerUserId(state, context);
+  return (
+    context.activeMemberUserIds.has(payer) &&
+    state.memberUserId === payer &&
+    context.ownerUserId === payer &&
+    context.activeMemberUserIds.size > 1 &&
+    !hasVerifier(state, context, payer)
+  );
 }
 export function refundConfirmer(
   state: RefundState,
@@ -90,15 +113,8 @@ export function refundConfirmer(
   }
   if (context.activeMemberUserIds.size === 1)
     return { userId: payer, mode: 'SELF_UNVERIFIED', independent: false };
-  if (
-    !state.verifierUserId ||
-    state.verifierUserId === payer ||
-    !context.activeMemberUserIds.has(state.verifierUserId) ||
-    state.verifierAssignedByUserId !== context.ownerUserId ||
-    state.verifierHolderUserId !== payer
-  )
-    throw new RefundRuleError('STATE_CONFLICT');
-  return { userId: state.verifierUserId, mode: 'ASSIGNED_MEMBER', independent: true };
+  if (!hasVerifier(state, context, payer)) throw new RefundRuleError('STATE_CONFLICT');
+  return { userId: state.verifierUserId!, mode: 'ASSIGNED_MEMBER', independent: true };
 }
 export function planRefundAction(
   scope: Exclude<RefundScope, 'CREATE_REFUND'>,

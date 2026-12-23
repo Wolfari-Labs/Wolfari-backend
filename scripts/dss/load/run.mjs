@@ -57,7 +57,7 @@ function fingerprint() {
       'scripts/migrations.mjs',
       'scripts/config.mjs',
     );
-    for (const name of ['poi-catalog', 'dss-search', 'dss-route', 'dss-route-config']) {
+    for (const name of ['poi-catalog', 'poi-query', 'dss-search', 'dss-route', 'dss-route-config']) {
       roots.push(
         'apps/travel-intelligence-service/src/' + name + '.ts',
         'apps/travel-intelligence-service/dist/' + name + '.js',

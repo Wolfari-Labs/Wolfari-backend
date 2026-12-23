@@ -110,6 +110,37 @@ export async function checkNotificationRepository(client) {
       repository.markRead(second, unreadId),
       (error) => error.code === 'RESOURCE_NOT_FOUND',
     );
+    const late = randomUUID();
+    await client.query(
+      `INSERT INTO notifications(id,user_id,type,title,body,status,dedupe_key,created_at)
+       SELECT id,$1,'ACCOUNT_EMAIL','Bulk','Body','AVAILABLE',id::text,clock_timestamp()
+       FROM unnest($2::uuid[]) id`,
+      [first, Array.from({ length: 25 }, () => randomUUID())],
+    );
+    const [newest] = await repository.listNotifications(first, 'ALL', 10);
+    await client.query(
+      `INSERT INTO notifications(id,user_id,type,title,body,status,dedupe_key,created_at)
+       VALUES($1,$2,'ACCOUNT_EMAIL','Late','Body','AVAILABLE',($1::uuid)::text,clock_timestamp())`,
+      [late, first],
+    );
+    assert.equal(await repository.unreadCount(first), 26);
+    assert.deepEqual(await repository.markAllRead(first, newest.id), {
+      updated_count: 25,
+      unread_count: 1,
+    });
+    assert.deepEqual(await repository.markAllRead(first, newest.id), {
+      updated_count: 0,
+      unread_count: 1,
+    });
+    await assert.rejects(
+      repository.markAllRead(second, newest.id),
+      (error) => error.code === 'RESOURCE_NOT_FOUND',
+    );
+    assert.equal(await repository.unreadCount(second), 1);
+    assert.deepEqual(await repository.markAllRead(first, null), {
+      updated_count: 1,
+      unread_count: 0,
+    });
     const indexes = await client.query(
       `SELECT indexname FROM pg_indexes
        WHERE schemaname='public' AND indexname=ANY($1::text[]) ORDER BY indexname`,

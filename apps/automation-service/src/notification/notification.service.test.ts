@@ -30,6 +30,8 @@ function setup(canRead = true) {
     deleteDevice: vi.fn(),
     listNotifications: vi.fn(),
     markRead: vi.fn(),
+    markAllRead: vi.fn(),
+    unreadCount: vi.fn().mockResolvedValue(25),
   };
   const access = {
     get: canRead
@@ -91,7 +93,9 @@ describe('NotificationService', () => {
       source_id: null,
       title: 'Thông báo không còn khả dụng',
     });
+    expect(result.items[0]!.target).toBeNull();
     expect(JSON.stringify(result)).not.toContain('100 VND');
+    expect(JSON.stringify(result)).not.toContain(tripId);
   });
 
   it('shows an invitee their invitation without revealing the Trip', async () => {
@@ -109,6 +113,7 @@ describe('NotificationService', () => {
       source_id: null,
       title: 'Lời mời chuyến đi',
       body: 'Bạn có lời mời tham gia chuyến đi. Mở để xem và trả lời.',
+      target: { screen: 'MY_INVITATIONS', trip_id: null, resource_id: null },
     });
     expect(JSON.stringify(result)).not.toContain(tripId);
     expect(JSON.stringify(result)).not.toContain('secret trip');
@@ -125,8 +130,27 @@ describe('NotificationService', () => {
       '55555555-5555-4555-8555-555555555555',
     );
     expect(result.items.map((item) => item.title)).toEqual(['Giá vé đã giảm', 'Giá vé đã giảm']);
+    expect(result.items.map((item) => item.target?.screen)).toEqual(['PRICE_WATCH', undefined]);
+    expect(result.unread_count).toBe(25);
     expect(access.get).toHaveBeenCalledTimes(1);
     expect(repository.listNotifications).toHaveBeenCalledWith(userId, 'READ', 21, undefined);
+  });
+
+  it('marks everything read up to the server clock or up to one seen notification', async () => {
+    const { service, repository } = setup();
+    repository.markAllRead.mockResolvedValue({ updated_count: 25, unread_count: 0 });
+    await expect(service.markAllRead({ actor_user_id: userId })).resolves.toEqual({
+      updated_count: 25,
+      unread_count: 0,
+    });
+    await service.markAllRead({ actor_user_id: userId, up_to_notification_id: notificationId });
+    expect(repository.markAllRead.mock.calls).toEqual([
+      [userId, null],
+      [userId, notificationId],
+    ]);
+    expect(() =>
+      service.markAllRead({ actor_user_id: userId, up_to_notification_id: 'latest' }),
+    ).toThrowError('VALIDATION_FAILED');
   });
 
   it('marks only through the Self-scoped repository and masks the returned projection', async () => {

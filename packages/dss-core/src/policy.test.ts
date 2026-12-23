@@ -12,8 +12,8 @@ it('uses only positive durations and the closed taxonomy table', () => {
   expect(duration({ taxonomy: 'museum', savedMinutes: 0 })).toEqual({
     minutes: 90,
     origin: 'POLICY_ESTIMATE',
-    policy: 'dss-duration-v1',
+    policy: 'dss-duration-v2',
   });
-  for (const taxonomy of ['cave', 'accommodation', 'other', 'constructor'])
+  for (const taxonomy of ['accommodation', 'transport_hub', 'traveler_service', 'other', 'constructor'])
     expect(duration({ taxonomy }).minutes).toBeNull();
 });
