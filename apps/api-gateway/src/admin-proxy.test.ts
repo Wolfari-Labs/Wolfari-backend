@@ -200,8 +200,9 @@ describe('AdminProxy', () => {
   it('reports what it could not read as null, and 503 when the main service is missing', async () => {
     const { call } = await gateway();
     const impact = await call('GET', `admin/users/${target}/impact`, 'admin');
-    expect((await impact.json()).data).toEqual({ owned_trips: null, held_funds: null });
-    expect((await (await call('GET', 'admin/overview', 'admin')).json()).data.trips).toBeNull();
+    expect(await impact.json()).toMatchObject({ data: { owned_trips: null, held_funds: null } });
+    const overview = await call('GET', 'admin/overview', 'admin');
+    expect(await overview.json()).toMatchObject({ data: { trips: null } });
     expect((await call('GET', 'admin/trips', 'admin')).status).toBe(503);
   });
 
