@@ -5,7 +5,7 @@ Snapshot POI giữ nguyên bản ghi nguồn. Lớp tuyển chọn nằm bên ng
 - Mã này có nên xuất hiện khi khám phá không: `ELIGIBLE`, `REVIEW` (xếp cuối) hay `EXCLUDED` (ẩn khỏi khám phá, vẫn tìm được bằng tên; nơi thờ tự có thêm điều kiện ở dưới).
 - Những mã nào cùng chỉ một địa điểm: `SAME`, `COMPONENT` (bộ phận bên trong), `ACCESS_POINT` (cổng, bến).
 
-Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu trữ: migration `V011` của travel-intelligence.
+Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu trữ: migration `V011` và `V012` (giờ mở cửa) của travel-intelligence.
 
 ## Tệp quyết định
 
@@ -18,6 +18,7 @@ Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu t
 | `roles.csv` | Quyết định vai trò theo từng mã |
 | `reviewed.csv` | Các mã đã đọc tên và kết luận không phải điểm đến, trùng hoặc ghim lệch; luôn là `EXCLUDED` |
 | `coordinates.csv` | Vị trí đúng của mã bị ghim sai: tọa độ, mã tỉnh, khu vực, nguồn. Mã phải có dòng không bị loại trong `roles.csv` |
+| `hours.csv` | Giờ mở cửa theo mã: giờ trong tuần, nguồn, tham chiếu, ngày thu thập |
 | `entities.csv`, `members.csv` | Thực thể, mã chính, tên thường gọi, quan hệ của từng mã |
 | `pairs.csv` | Cặp đã xem và giữ riêng (`KEEP_SEPARATE`) hoặc chưa kết luận (`UNSURE`) |
 | `landmarks.csv` | 34 cụm tên của báo cáo kiểm tra §8.2, chỉ dùng để đo |
@@ -54,9 +55,43 @@ corepack pnpm poi:curation rollback --to <release>|none
 
 Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs`.
 
+## Giờ mở cửa cho DSS (2026-12-23)
+
+Release đang dùng trên DB dev: `cur-9a427a15-160d675c15e4`. Bản trước: `cur-9a427a15-8b28c0a87444`.
+
+Snapshot không có giờ mở cửa cho mã nào, nên DSS không biết nơi nào đóng cửa. Chủ dự án chọn độ phủ cao nhất, chấp nhận độ tin cậy thấp và chỉ bỏ giờ quá sai thực tế. Vì vậy mọi giờ đều ghi rõ nguồn, và giờ ước lượng không bao giờ được coi là sự thật.
+
+| Nguồn | Số mã | Cách DSS dùng |
+| --- | --- | --- |
+| `website`: trang của chính địa điểm | 848 | Ràng buộc cứng |
+| `openstreetmap`: bản trích 21/11/2026, khớp theo tên, loại hình và khoảng cách | 3.068 | Ràng buộc cứng |
+| `guide`: trang hướng dẫn du lịch hoặc báo, đã mở và đọc đúng giờ | 47 | Ưu tiên mềm |
+| `knowledge`: kiến thức chung của mô hình, **chưa đối chiếu nguồn** | 290 | Ưu tiên mềm |
+| `wolfari-estimate`: giờ điển hình theo tên và loại hình, tính lúc chạy, không lưu DB | mọi mã còn lại | Ưu tiên mềm |
+
+Trong 2.134 mã `ELIGIBLE`: 447 mã có giờ riêng, 1.687 mã dùng giờ ước lượng.
+
+- **Ràng buộc cứng**: nơi đóng cửa hôm đó không được xếp (`CLOSED_FOR_DATE`), như quy tắc sẵn có của DSS.
+- **Ưu tiên mềm**: DSS xếp lượt ghé vào trong giờ và chờ tới lúc mở nếu được. Nếu không được, lượt ghé vẫn được xếp và có ghi chú `OUTSIDE_ESTIMATED_HOURS`. Giờ mềm không bao giờ làm lịch thành `INFEASIBLE` hay làm rơi một lượt ghé.
+- Mọi giờ ở đây đều kèm `OPENING_HOURS_UNVERIFIED`, nên lượt ghé luôn ở trạng thái có điều kiện. Giờ do người dùng tự đặt không bị thay.
+- `evidence.source` trong phản hồi DSS là một trong năm tên ở bảng trên.
+- Bảng ước lượng: `packages/dss-core/src/hours-estimate.ts`, hiệu chỉnh theo trung vị của các giờ OpenStreetMap khớp được. Các loại hình có ít mẫu (công viên giải trí, công viên nước, sở thú, nhà hát) dựa vào phán đoán.
+
+Đã loại vì quá sai: bảo tàng mở 24/7, công viên chỉ mở ban đêm, tổng dưới 5 giờ mỗi tuần, chợ đêm đóng cửa buổi sáng, "09:00–17:00 cả tuần" do plugin SEO tự điền, trang không nhắc tên địa điểm, trang ghi nhiều giờ khác nhau cho một ngày.
+
+Giới hạn: không có lịch nghỉ lễ, Tết hay bảo trì; giờ theo mùa (Lăng Bác, Đại Nội Huế) đang lấy lịch mùa đông, cần đổi khoảng tháng 4. Giờ OpenStreetMap có thể cũ. Chưa ai gọi điện hay đến nơi kiểm tra. Khám phá và tìm kiếm chưa hiển thị giờ.
+
+```
+node scripts/poi/curation/hours-osm.mjs --pbf <tệp .osm.pbf>                      # dòng openstreetmap
+node scripts/poi/curation/hours-web.mjs --places <ds.json> --out <web.csv>        # một trang mỗi website, theo robots.txt
+node scripts/poi/curation/hours-merge.mjs <web.csv>                               # gộp vào hours.csv, nguồn tốt hơn thắng
+```
+
+`hours-web` nên chạy dưới 200 luồng cùng lúc; nhiều hơn làm nghẽn mạng và trang nào cũng báo lỗi. Sau đó chạy `build`, `load`, `verify`, `activate` như thường lệ. Mã `SAME` dùng chung giờ của bản ghi có nguồn tốt nhất. Phải áp `V012` trước khi chạy bản travel-intelligence này.
+
 ## Sửa tọa độ các điểm bị ghim sai (2026-12-23)
 
-Release đang dùng trên DB dev: `cur-9a427a15-8b28c0a87444`. Bản trước: `cur-9a427a15-9c33147c0f60`.
+Release của bước này: `cur-9a427a15-8b28c0a87444`. Bản trước: `cur-9a427a15-9c33147c0f60`.
 
 297 mã có lý do `misplaced_pin` đã được đối chiếu với danh mục. Phần lớn là bản sao của nơi đã có mã đúng vị trí nên vẫn bị loại. 21 nơi không còn mã nào đúng được sửa tọa độ và chuyển sang `ELIGIBLE`:
 

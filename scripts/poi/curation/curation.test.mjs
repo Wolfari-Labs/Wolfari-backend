@@ -6,6 +6,7 @@ import { root } from '../../config.mjs';
 import { parseCsv } from '../csv.mjs';
 import { decideBusiness, markAdverts, markCopies } from './businesses.mjs';
 import { buildRelease, contentHash, movedPlaces, releaseProblems } from './entities.mjs';
+import { hoursRows, implausible, matchScore, pageHours, pageIsAbout, saneWebsiteRow, simplifyHours } from './hours.mjs';
 import { buildQueues, pairKind } from './queues.mjs';
 import { assertSnapshot } from './release.mjs';
 import { sample } from './report.mjs';
@@ -221,4 +222,55 @@ test('a corrected location travels with the decision and needs a kept record', (
   assert.throws(() => buildRelease([a], files([{ ...role, explore_status: 'EXCLUDED' }], [fix])), /roles.csv/);
   assert.throws(() => buildRelease([a], files([role], [{ ...fix, latitude: '' }])), /tọa độ/);
   assert.throws(() => buildRelease([a], files([role], [fix, fix])), /hai lần/);
+});
+
+test('loosely typed opening hours become strict weekly ones or nothing', () => {
+  for (const [raw, hours] of [
+    ['24/7', 'Mo-Su 00:00-24:00'], ['Mo-Su,PH 08:00-17:00', 'Mo-Su 08:00-17:00'], ['8:00-22:00', '08:00-22:00'],
+    ['Mo-Su 08:00-17:00; Mo off', 'Tu,We,Th,Fr,Sa,Su 08:00-17:00'], ['Mo-Fr 08:00-17:00, Sa 08:00-12:00', 'Mo-Fr 08:00-17:00; Sa 08:00-12:00'],
+    ['by appointment', null], ['', null],
+  ]) assert.equal(simplifyHours(raw), hours, raw);
+});
+
+test('a web page gives hours only when it states them once and is about the place', () => {
+  for (const [text, hours] of [
+    ['Giờ mở cửa: 8h00 - 22h00', 'Mo-Su 08:00-22:00'],
+    ['<b>Giờ làm việc</b>: Thứ 2 - Thứ 7: 8:00 - 17:30', 'Mo,Tu,We,Th,Fr,Sa 08:00-17:30'],
+    ['Giờ mở cửa: 8:00 - 11:30, 13:30 - 17:00', 'Mo-Su 08:00-11:30,13:30-17:00'],
+    ['Giờ mở cửa 01/02 - 03/04', null],
+    ['Giờ mở cửa: 8h00 - 22h00. Bếp: giờ mở cửa: 10h00 - 21h00', null],
+    ['<script type="application/ld+json">{"openingHours":"Mo-Su 09:00-17:00"}</script>', null],
+  ]) assert.equal(pageHours(text), hours, text);
+  assert.equal(pageIsAbout('<title>Bảo tàng Chăm</title>', 'example.vn', 'Bảo tàng Điêu khắc Chăm'), false);
+  assert.equal(pageIsAbout('<title>Tour DMZ</title>', 'v-explorer.com', 'Vinh Moc Tunnels'), false);
+  assert.equal(pageIsAbout('<title>Trang chủ</title>', 'suoitien.vn', 'Suoi Tien Theme Park'), true);
+  assert.equal(saneWebsiteRow({ catalogue_name: 'Chợ đêm Sơn Trà', hours: 'Mo-Su 04:00-07:30' }), false);
+});
+
+test('only hours that cannot be right are rejected', () => {
+  assert.equal(implausible('Mo-Su 00:00-24:00', 'museum'), 'mở suốt ngày đêm');
+  assert.equal(implausible('Mo-Su 22:00-23:00', 'park'), 'chỉ mở ban đêm');
+  assert.equal(implausible('Mo-Su 21:30-23:00', 'performance_venue'), null);
+  assert.equal(implausible('Mo-Su 00:00-24:00', 'cafe'), null);
+});
+
+test('an OSM object must share the name, the kind and the spot of a record', () => {
+  const at = (name, group, metres = 0) => ({ names: [name], group, lat: 21.03 + metres / 111320, lon: 105.85 });
+  const target = (name, category) => ({ name_vi: name, name_en: null, aliases: [], category, latitude: 21.03, longitude: 105.85 });
+  assert.ok(matchScore(at('Bảo tàng Hải Phòng', 'sight', 60), target('Bảo Tàng Hải Phòng', 'museum')));
+  assert.equal(matchScore(at('Island Lodge Phu Quoc', 'stay'), target('Phú Quốc', 'historic')), null);
+  assert.equal(matchScore(at('Chợ Nam Phước', 'market', 100), target('Cafe Cỏ Đá Nam Phước', 'cafe')), null);
+  assert.equal(matchScore(at('Bảo tàng Hải Phòng', 'sight', 400), target('Bảo Tàng Hải Phòng', 'museum')), null);
+});
+
+test('hours reach every record of a place, best source first, and change the release hash', () => {
+  const line = (wolfari_key, hours, source) => ({ wolfari_key, hours, source, reference: 'r', collected_on: '2026-12-23' });
+  const same = (wolfari_key) => ({ entity_id: 'e', wolfari_key, relation: 'SAME' });
+  const hours = hoursRows([line('b', 'Mo-Su 18:00-02:00', 'openstreetmap'), line('a', 'Mo-Su 08:00-17:00', 'knowledge')], [same('a'), same('b'), same('c')]);
+  assert.deepEqual(hours.map((item) => [item.wolfari_key, item.source]), [['a', 'openstreetmap'], ['b', 'openstreetmap'], ['c', 'openstreetmap']]);
+  assert.deepEqual(hours[0].windows.slice(0, 2), [{ weekday: 1, start_minute: 0, end_minute: 120 }, { weekday: 1, start_minute: 1080, end_minute: 1440 }], 'midnight splits the window');
+  const release = { curation: [], entities: [], members: [] };
+  assert.equal(contentHash(release), contentHash({ ...release, hours: [] }), 'older releases keep their hash');
+  assert.notEqual(contentHash(release), contentHash({ ...release, hours }));
+  assert.throws(() => hoursRows([line('a', 'khoảng 8 giờ', 'website')], []), /không đọc được/);
 });

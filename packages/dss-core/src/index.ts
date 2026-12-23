@@ -1,4 +1,5 @@
 export * from './facts';
+export * from './hours-estimate';
 export * from './engine-types';
 export * from './opening-hours';
 export * from './request';

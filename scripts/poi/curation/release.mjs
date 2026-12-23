@@ -8,9 +8,11 @@ const TABLES = {
   entities: ['poi_entities', 'entity_id text, canonical_key text, name_vi text, name_en text, aliases text[], search_text text'],
   members: ['poi_entity_members', `entity_id text, wolfari_key text, relation text, method text, evidence jsonb,
     decided_by text, decided_at timestamptz`],
+  hours: ['poi_hours', 'wolfari_key text, hours text, windows jsonb, source text, reference text, collected_on date'],
 };
+export const PARTS = Object.keys(TABLES);
 const columnsOf = (definition) => definition.split(/,(?![^(]*\))/).map((part) => part.trim().split(/\s+/)[0]).join(', ');
-const ORDER = { curation: 'wolfari_key', entities: 'entity_id', members: 'wolfari_key' };
+const ORDER = { curation: 'wolfari_key', entities: 'entity_id', members: 'wolfari_key', hours: 'wolfari_key' };
 const BATCH = 5000;
 
 async function transaction(client, work) {
@@ -49,7 +51,7 @@ export async function loadRelease(client, manifest, release) {
         throw new Error(`Release ${manifest.release} đã có trong DB với nội dung khác.`);
       return { loaded: false };
     }
-    for (const part of ['curation', 'entities', 'members']) {
+    for (const part of PARTS) {
       const [table, definition] = TABLES[part];
       const columns = columnsOf(definition);
       for (let i = 0; i < release[part].length; i += BATCH)
@@ -64,10 +66,10 @@ export async function loadRelease(client, manifest, release) {
 /** Release content as stored, in the shape of the built files. */
 export async function readRelease(client, id) {
   const release = {};
-  for (const part of ['curation', 'entities', 'members']) {
+  for (const part of PARTS) {
     const [table, definition] = TABLES[part];
     const { rows } = await client.query(
-      `SELECT ${columnsOf(definition)} FROM ${table} WHERE release_id = $1 ORDER BY ${ORDER[part]} COLLATE "C"`, [id]);
+      `SELECT ${columnsOf(definition).replace('collected_on', 'collected_on::text AS collected_on')} FROM ${table} WHERE release_id = $1 ORDER BY ${ORDER[part]} COLLATE "C"`, [id]);
     release[part] = rows.map((row) => (row.decided_at ? { ...row, decided_at: row.decided_at.toISOString() } : row));
   }
   return release;
@@ -89,7 +91,8 @@ export async function storedProblems(client, manifest) {
     `SELECT count(*)::int AS n FROM (
        SELECT wolfari_key FROM poi_curation WHERE release_id = $1
        UNION SELECT wolfari_key FROM poi_entity_members WHERE release_id = $1
-       UNION SELECT canonical_key FROM poi_entities WHERE release_id = $1) k
+       UNION SELECT canonical_key FROM poi_entities WHERE release_id = $1
+       UNION SELECT wolfari_key FROM poi_hours WHERE release_id = $1) k
      WHERE NOT EXISTS (SELECT 1 FROM pois p WHERE p.snapshot_id = $2 AND p.wolfari_key = k.wolfari_key)`,
     [manifest.release, manifest.snapshot.id]);
   if (orphans.rows[0].n) problems.push(`${orphans.rows[0].n} mã không có trong snapshot`);
@@ -111,7 +114,7 @@ export async function switchRelease(client, snapshotId, id) {
     }
     return current;
   });
-  for (const table of ['poi_curation_releases', 'poi_curation', 'poi_entities', 'poi_entity_members'])
+  for (const table of ['poi_curation_releases', 'poi_curation', 'poi_entities', 'poi_entity_members', 'poi_hours'])
     await client.query(`ANALYZE ${table}`);
   return previous;
 }

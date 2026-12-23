@@ -56,11 +56,11 @@ Lặp lại với dịch vụ bị lệch còn lại nếu có, rồi chạy `db
 | --- | --- | --- | ---: |
 | identity_db | identity_app | V003 | 8 |
 | trip_db | trip_app | V027 | 38 |
-| travel_db | travel_app | V011 | 25 |
+| travel_db | travel_app | V012 | 26 |
 | finance_db | finance_app | V010 | 20 |
 | automation_db | automation_app | V011 | 16 |
 
-Có 102 bảng mô hình, 5 bảng lịch sử và 107 FK trong cùng database. Mỗi role chỉ kết nối DB sở hữu. Khi triển khai, chạy một job migrate trước khi đưa replica mới vào phục vụ. Job kiểm tra trước tất cả các DB được chọn, sau đó kiểm tra lại từng DB dưới advisory lock. Readiness chỉ truy vấn các phiên bản bắt buộc. Không chạy doctor hoặc migrate trên đường xử lý API.
+Có 103 bảng mô hình, 5 bảng lịch sử và 108 FK trong cùng database. Mỗi role chỉ kết nối DB sở hữu. Khi triển khai, chạy một job migrate trước khi đưa replica mới vào phục vụ. Job kiểm tra trước tất cả các DB được chọn, sau đó kiểm tra lại từng DB dưới advisory lock. Readiness chỉ truy vấn các phiên bản bắt buộc. Không chạy doctor hoặc migrate trên đường xử lý API.
 
 ## Hợp đồng runner
 

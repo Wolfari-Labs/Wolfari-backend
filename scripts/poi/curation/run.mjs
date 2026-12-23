@@ -24,7 +24,8 @@ import { DEFAULT_ENV, connectTravel, travelUrl } from '../poi-db.mjs';
 import { buildRelease, contentHash, currentReviews, movedPlaces, releaseCounts, releaseProblems } from './entities.mjs';
 import { AUDIT_COUNTS, buildQueues, queueCounts } from './queues.mjs';
 import { compileRules } from './rules.mjs';
-import { assertSnapshot, loadRelease, storedProblems, switchRelease } from './release.mjs';
+import { hoursRows } from './hours.mjs';
+import { PARTS, assertSnapshot, loadRelease, storedProblems, switchRelease } from './release.mjs';
 import { coverage, indexRelease, landmarkReport, mapReport, sample } from './report.mjs';
 import { activeInputs, attachOverture, readBusinesses, readMisfiledWorship, readRows, sha256File } from './source.mjs';
 
@@ -42,8 +43,7 @@ const { values: args, positionals } = parseArgs({
 });
 const DATA = resolve(root, 'data/poi/curation');
 const WORK = resolve(root, '.local/poi/curation');
-const FILES = ['rules.json', 'businesses.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv', 'coordinates.csv'];
-const PARTS = ['curation', 'entities', 'members'];
+const FILES = ['rules.json', 'businesses.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv', 'coordinates.csv', 'hours.csv'];
 
 const csv = async (name) => parseCsv(await readFile(resolve(DATA, name), 'utf8')).records;
 async function decisionFiles() {
@@ -70,7 +70,8 @@ async function builtRelease() {
   const manifest = JSON.parse(await readFile(resolve(folder, 'manifest.json'), 'utf8'));
   const release = {};
   for (const part of PARTS)
-    release[part] = (await readFile(resolve(folder, `${part}.ndjson`), 'utf8')).split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    // Releases built before hours existed have no file for them.
+    release[part] = (existsSync(resolve(folder, `${part}.ndjson`)) ? await readFile(resolve(folder, `${part}.ndjson`), 'utf8') : '').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   if (contentHash(release) !== manifest.content_sha256) throw new Error(`Tệp của release ${id} đã bị sửa sau khi dựng; chạy lại build.`);
   return { folder, manifest, release };
 }
@@ -114,6 +115,7 @@ async function build(client) {
   const others = await otherGroups(client, inputs, files);
   const all = [...rows, ...others.rows];
   const release = buildRelease(all, files);
+  release.hours = hoursRows(await csv('hours.csv'), release.members);
   const stale = files.reviewed.length - currentReviews(rows, files.reviewed).length;
   const problems = releaseProblems(release, all);
   if (problems.length) throw new Error(`Release không đạt:\n${problems.slice(0, 20).join('\n')}`);

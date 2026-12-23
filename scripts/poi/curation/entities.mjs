@@ -166,7 +166,9 @@ export function contentHash(release) {
   const stable = (value) => Array.isArray(value) ? value.map(stable)
     : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])])) : value;
   return createHash('sha256')
-    .update(JSON.stringify(stable({ curation: release.curation, entities: release.entities, members: release.members }))).digest('hex');
+    .update(JSON.stringify(stable({ curation: release.curation, entities: release.entities, members: release.members,
+      // Releases built before hours existed keep their hash.
+      ...(release.hours?.length ? { hours: release.hours } : {}) }))).digest('hex');
 }
 
 export function releaseCounts(release) {
@@ -174,6 +176,7 @@ export function releaseCounts(release) {
   return {
     curation: release.curation.length, status: tally(release.curation, 'explore_status'), method: tally(release.curation, 'method'),
     entities: release.entities.length, members: release.members.length, relation: tally(release.members, 'relation'),
+    hours: tally(release.hours ?? [], 'source'),
   };
 }
 

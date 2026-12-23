@@ -175,4 +175,36 @@ describe('DSS boundary + pinned catalog (TEST_FIXTURE)', () => {
       'unavailable',
     );
   });
+  it('fills missing hours from the curation release and marks uncited ones as estimates', async () => {
+    const row = (hours_source: string) => ({
+      wolfari_key: 'place-a',
+      province_code: '01',
+      planning_facts: null,
+      hours: '08:00-17:00',
+      hours_windows: [{ weekday: 1, start_minute: 480, end_minute: 1020 }],
+      hours_source,
+      hours_reference: 'way/1',
+      hours_collected_on: '2026-11-21',
+    });
+    const read = async (source: string, facts: PlanningFacts) => {
+      const db = {
+        query: async <T extends Record<string, unknown>>(sql: string) => ({
+          rows: (sql.includes('LEFT JOIN') ? [row(source)] : [{ id: 's' }]) as unknown as T[],
+        }),
+      };
+      const catalog = await pinDssCatalog(db, boundary);
+      return (await catalog.resolve([{ occurrenceId: 'a', facts }]))[0].facts.hours;
+    };
+    const cited = await read('openstreetmap', fixture());
+    expect(cited).toMatchObject({
+      status: 'SOURCE_SUPPORTED',
+      stale: null,
+      evidence: { source: 'openstreetmap', record_id: 'way/1', license: 'ODbL-1.0' },
+    });
+    expect(cited.value?.estimated).toBeUndefined();
+    expect((await read('knowledge', fixture())).value?.estimated).toBe(true);
+    const own = fixture();
+    own.hours = { ...own.hours, origin: 'USER_OVERRIDE' };
+    expect(await read('website', own)).toEqual(own.hours);
+  });
 });
