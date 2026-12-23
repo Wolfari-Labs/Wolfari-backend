@@ -398,6 +398,21 @@ describe('active curation release', () => {
     expect(keys(result)).toEqual(['real', 'fake']);
     expect(result.rows[1]).toMatchObject({ curation_role: 'SERVICE' });
   });
+  it('shows a left-out pagoda only when it is asked for', async () => {
+    const pool = [
+      row('pagoda', 'Chùa Bình An', { category: 'temple', explore_status: 'EXCLUDED' }),
+      row('misfiled', 'Nhà thờ Bình An', { explore_status: 'EXCLUDED' }),
+      row('known', 'Chùa Bình An Lớn', { category: 'temple', explore_status: 'ELIGIBLE' }),
+      row('a', 'Quán Bình An'), row('b', 'Bình An Quán'),
+    ];
+    const find = async (query: string, rows = pool) => keys(await searchCatalog(fakeDb({ release: 'r1', pools: [rows] }).db, { ...nationwide, query }));
+    expect((await find('Bình An')).sort()).toEqual(['a', 'b', 'known']);
+    expect(await find('chùa Bình An')).toContain('pagoda');
+    expect(await find('binh an pagoda', [row('en', 'Chùa Bình An', { category: 'temple', explore_status: 'EXCLUDED', name_en: 'Binh An Pagoda' })])).toEqual(['en']);
+    // Too few other answers: still found, after them.
+    expect(await find('Bình An', pool.slice(0, 4))).toEqual(['known', 'a', 'misfiled', 'pagoda']);
+    expect(await find('Bình An', [...pool, row('exact', 'Bình An', { category: 'temple', explore_status: 'EXCLUDED' })])).toContain('exact');
+  });
   it('keeps components after their parent', () => {
     const rows = [row('part', 'Tháp Rùa', { parent_id: 'e-guom', relation: 'COMPONENT' }), row('x', 'X'), lake];
     expect(mergeEntities(rows as never[]).map(({ row: r }) => (r as unknown as Row).wolfari_key)).toEqual(['x', 'ov-lake', 'part']);

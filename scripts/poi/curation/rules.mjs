@@ -26,7 +26,16 @@ export function compileRules(config) {
     subjects: matcher(config.review_without_subject.subjects, 'any'),
     worshipCategories: new Set(config.worship_needs_evidence.categories),
     worshipNames: matcher(config.worship_needs_evidence.starts, 'start'),
+    // Accents required: "Den Coffee" is not "Đền …".
+    misfiledNames: phraseMatcher(config.worship_filed_elsewhere.starts.map(accented), { anchor: 'start' }),
+    misfiledExcept: phraseMatcher(config.worship_filed_elsewhere.except.map(accented)),
   };
+}
+
+/** A pagoda, shrine or church the source filed as a restaurant, hotel, shop or service. */
+export function isMisfiledWorship(name_vi, compiled) {
+  const name = accented(name_vi);
+  return compiled.misfiledNames.test(name) && !compiled.misfiledExcept.test(name);
 }
 
 const hasHero = (row) => (row.photos ?? []).some((photo) => photo.role === 'hero');
@@ -56,6 +65,10 @@ export function decide(row, compiled) {
   const evidence = [golden && 'golden', hasHero(row) && 'accepted_hero', hasIdentifier(row) && 'external_identifier']
     .filter(Boolean);
   if (golden) return decision('ELIGIBLE', 'DESTINATION', evidence, 'destination_evidence', { evidence });
+  // Records of other groups are read only to take misfiled worship places out of those lists.
+  if (row.misfiled_worship)
+    return evidence.length ? null
+      : decision('EXCLUDED', 'UNKNOWN', ['worship_filed_elsewhere'], 'worship_filed_elsewhere', { category: row.category });
   const headed = compiled.starts.test(name);
   const heritage = compiled.contains.test(name);
   const subject = headed || heritage || compiled.subjects.test(name.replace(LOCALITIES, '')) || !/\p{Script=Latin}/u.test(name);

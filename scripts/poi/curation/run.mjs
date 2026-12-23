@@ -23,9 +23,10 @@ import { parseCsv, serializeCsv } from '../csv.mjs';
 import { DEFAULT_ENV, connectTravel, travelUrl } from '../poi-db.mjs';
 import { buildRelease, contentHash, currentReviews, releaseCounts, releaseProblems } from './entities.mjs';
 import { AUDIT_COUNTS, buildQueues, queueCounts } from './queues.mjs';
+import { compileRules } from './rules.mjs';
 import { assertSnapshot, loadRelease, storedProblems, switchRelease } from './release.mjs';
 import { coverage, indexRelease, landmarkReport, mapReport, sample } from './report.mjs';
-import { activeInputs, attachOverture, readRows, sha256File } from './source.mjs';
+import { activeInputs, attachOverture, readMisfiledWorship, readRows, sha256File } from './source.mjs';
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
@@ -101,16 +102,18 @@ async function build(client) {
   const inputs = await activeInputs(client);
   const rows = await readRows(client, inputs);
   const files = await decisionFiles();
-  const release = buildRelease(rows, files);
+  const misfiled = await readMisfiledWorship(client, inputs, compileRules(files.rules));
+  const all = [...rows, ...misfiled];
+  const release = buildRelease(all, files);
   const stale = files.reviewed.length - currentReviews(rows, files.reviewed).length;
-  const problems = releaseProblems(release, rows);
+  const problems = releaseProblems(release, all);
   if (problems.length) throw new Error(`Release không đạt:\n${problems.slice(0, 20).join('\n')}`);
   const hash = contentHash(release);
   // Named by snapshot and content, so the same inputs always give the same release.
   const id = `cur-${inputs.snapshot.id.slice(0, 8)}-${hash.slice(0, 12)}`;
   const manifest = {
     kind: 'poi-curation-v1', release: id, snapshot: inputs.snapshot, media_batch: inputs.batch,
-    tourism_records: rows.length, inputs: await inputHashes(), counts: releaseCounts(release), stale_reviews: stale, content_sha256: hash,
+    tourism_records: rows.length, misfiled_worship: misfiled.length, inputs: await inputHashes(), counts: releaseCounts(release), stale_reviews: stale, content_sha256: hash,
   };
   await writeAll(resolve(WORK, id), {
     'manifest.json': `${JSON.stringify(manifest, null, 1)}\n`,
@@ -174,7 +177,9 @@ async function printCoverage(client) {
 async function verify(client) {
   const { manifest, release } = await builtRelease();
   await assertSnapshot(client, manifest);
-  const rows = await readRows(client, await activeInputs(client));
+  const inputs = await activeInputs(client);
+  const { rules } = await decisionFiles();
+  const rows = [...await readRows(client, inputs), ...await readMisfiledWorship(client, inputs, compileRules(rules))];
   const problems = [...await storedProblems(client, manifest), ...releaseProblems(release, rows)];
   const now = await inputHashes();
   for (const name of FILES) if (now[name] !== manifest.inputs[name]) problems.push(`${name} đã đổi sau khi dựng; chạy lại build`);

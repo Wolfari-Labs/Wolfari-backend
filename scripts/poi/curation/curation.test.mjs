@@ -8,7 +8,7 @@ import { buildRelease, contentHash, releaseProblems } from './entities.mjs';
 import { buildQueues, pairKind } from './queues.mjs';
 import { assertSnapshot } from './release.mjs';
 import { sample } from './report.mjs';
-import { compileRules, decide } from './rules.mjs';
+import { compileRules, decide, isMisfiledWorship } from './rules.mjs';
 import { curatedList } from './simulate.mjs';
 import { accented, entitySearchText } from './text.mjs';
 
@@ -71,6 +71,17 @@ test('worship places need evidence to be offered', () => {
   assert.equal(status('Chùa Quan Âm', 'temple', { links: { wikidata: ['Q1'] } }), 'ELIGIBLE');
   for (const [name, category] of [['Vũng Chùa - Đảo Yến', 'historic'], ['Núi Chứa Chan', 'nature_area'], ['Hồ chứa nước Ngàn Trươi', 'nature_area']])
     assert.equal(status(name, category), null, name);
+});
+
+test('worship places filed as shops or restaurants leave those lists', () => {
+  for (const name of ['Chùa Thái Hòa', 'GIÁO XỨ XUÂN THIỆN', 'Đình Làng Phú Vinh', 'Nhà thờ Họ Nguyễn Văn'])
+    assert.ok(isMisfiledWorship(name, compiled), name);
+  for (const name of ['Đình Văn Cafe', 'Đình Cường Gym', 'Chùa Trầm Bus Coffee', 'Den Coffee', 'Chữa răng Sài Gòn', 'Quán Chùa'])
+    assert.ok(!isMisfiledWorship(name, compiled), name);
+  const misfiled = { misfiled_worship: true };
+  assert.deepEqual(decide(row('Chùa Thái Hòa', 'restaurant', misfiled), compiled).reasons, ['worship_filed_elsewhere']);
+  assert.equal(status('Chùa Hương', 'accommodation', { ...misfiled, ...hero }), null);
+  assert.equal(status('Chùa Hương', 'accommodation', { ...misfiled, tier: 1 }), 'ELIGIBLE');
 });
 
 test('a reviewed row leaves out one record until its name changes', () => {

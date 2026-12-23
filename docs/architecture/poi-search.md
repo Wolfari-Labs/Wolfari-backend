@@ -41,7 +41,7 @@ Khi không có kết quả, `meta.suggestions` nêu nhóm khác (`OTHER_GROUP`),
 
 ## Duyệt và lớp tuyển chọn
 
-Thứ tự: REVIEW ở cuối, rồi tier, ELIGIBLE trước điểm chưa có quyết định, thành phần sau địa điểm cha, độ tin cậy (hoặc khoảng cách khi duyệt quanh điểm). `EXCLUDED` và `ACCESS_POINT` không hiện khi duyệt nhưng vẫn tìm được bằng tên. Bản ghi `SAME` gộp thành một thẻ trước khi giới hạn, kèm `entity_id` và `merged_count`. Thẻ của mã chính dùng tên đã duyệt của thực thể ("Hồ Tây" thay "West Lake"), cả trong `selection_token`; thẻ thiếu ảnh dùng ảnh tốt nhất của bản ghi cùng thực thể.
+Thứ tự: REVIEW ở cuối, rồi tier, ELIGIBLE trước điểm chưa có quyết định, thành phần sau địa điểm cha, độ tin cậy (hoặc khoảng cách khi duyệt quanh điểm). `EXCLUDED` và `ACCESS_POINT` không hiện khi duyệt nhưng vẫn tìm được bằng tên. Riêng nơi thờ tự `EXCLUDED` chỉ trả lời khi câu tìm có từ chỉ nơi thờ tự, trùng đúng tên, hoặc có dưới 3 kết quả khác. Bản ghi `SAME` gộp thành một thẻ trước khi giới hạn, kèm `entity_id` và `merged_count`. Thẻ của mã chính dùng tên đã duyệt của thực thể ("Hồ Tây" thay "West Lake"), cả trong `selection_token`; thẻ thiếu ảnh dùng ảnh tốt nhất của bản ghi cùng thực thể.
 
 Khi duyệt khung, trong mười thẻ liền nhau có tối đa ba thẻ cùng loại nếu khung còn loại khác. Quy tắc này chỉ đổi chỗ các thẻ ngang hạng và giữ nguyên thứ tự golden. Đo trước khi có bản tuyển chọn, trên 240 ô lưới bốn cỡ: số loại trong mười thẻ đầu tăng từ 4,1–4,6 lên 5,5–5,6. Không dùng khoảng cách tới tâm khung: thử nghiệm chỉ kéo thẻ gần tâm hơn 5–18%, không tăng số loại và giảm nhẹ độ tin cậy.
 

@@ -58,6 +58,12 @@ const TYPES = longestFirst(
   POI_TYPE_WORDS.flatMap(([texts, codes]) => texts.map((text) => phrase(text, codes as readonly string[]))),
 );
 const LANDMARKS = new Set<string>(POI_LANDMARK_CATEGORIES);
+/** Heads of worship names; as query words they also mean that such places are wanted. */
+const WORSHIP = longestFirst(['chùa', 'đền', 'đình', 'miếu', 'miễu', 'nhà thờ', 'giáo xứ', 'giáo họ', 'thánh thất',
+  'thánh đường', 'tịnh xá', 'tịnh thất', 'thiền viện', 'tu viện', 'tổ đình', 'đan viện', 'hội thánh', 'điện thờ',
+  'điện mẫu', 'niệm phật đường', 'pagoda', 'temple', 'church', 'cathedral', 'monastery', 'mosque', 'parish',
+].map((text) => phrase(text, null)));
+const WORSHIP_TOPICS = [...WORSHIP, ...['phật', 'đức mẹ', 'cổ tự', 'linh từ', 'tâm linh'].map((text) => phrase(text, null))];
 
 export type SearchArea = {
   /** Province codes the area can be in; empty for a named district or ward. */
@@ -146,6 +152,16 @@ export function parsePlaceQuery(text: string): PlaceQuery {
   const core = end > 0 ? words.slice(0, end) : words;
   const type = typeOf(core, accented.slice(0, core.length));
   return { words, accented, core, area: end > 0 ? area : null, types: type?.codes ?? null, generic: type?.bare === true };
+}
+
+/** The query says that it looks for a worship place ("chùa Bằng", "Tran Quoc pagoda"). */
+export function asksForWorship({ words, accented }: PlaceQuery): boolean {
+  return words.some((_, at) => WORSHIP_TOPICS.some((p) => phraseAt(words, accented, at, p)));
+}
+export function isWorshipPlace(category: string, name: string): boolean {
+  if (category === 'temple') return true;
+  const words = foldName(name).split(' ').filter(Boolean);
+  return WORSHIP.some((p) => phraseAt(words, accentedWords(name), 0, p));
 }
 
 /** How a label answers a query, best first. */

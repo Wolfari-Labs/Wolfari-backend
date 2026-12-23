@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { root } from '../../config.mjs';
+import { isMisfiledWorship } from './rules.mjs';
 
 export function tourismCodes() {
   try {
@@ -57,6 +58,15 @@ export async function readRows(client, { snapshot, batch }, { keys } = {}) {
     if (target && !(target[scheme] ??= []).includes(value)) target[scheme].push(value);
   }
   return [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
+}
+
+/** Worship places filed outside the tourism group, marked `misfiled_worship`. */
+export async function readMisfiledWorship(client, inputs, compiled) {
+  const { rows } = await client.query(
+    `SELECT wolfari_key AS key, name_vi FROM pois
+     WHERE snapshot_id = $1 AND discoverable AND category <> ALL($2::text[])`, [inputs.snapshot.id, [...tourismCodes()]]);
+  const keys = rows.filter((row) => isMisfiledWorship(row.name_vi, compiled)).map((row) => row.key);
+  return (await readRows(client, inputs, { keys })).map((row) => ({ ...row, misfiled_worship: true }));
 }
 
 /** Adds `source` = { path, basic, website, phone, social, brand } from the raw Overture extract. */

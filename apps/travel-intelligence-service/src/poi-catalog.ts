@@ -3,8 +3,10 @@ import { POI_LANDMARK_CATEGORIES, POI_SEARCH_CATEGORIES, poiCategoryGroup } from
 import { dssCatalogScopeSql } from './dss-search';
 import {
   NAME_MATCH,
+  asksForWorship,
   categoryFit,
   foldName,
+  isWorshipPlace,
   matchLabel,
   parsePlaceQuery,
   type LabelMatch,
@@ -375,6 +377,19 @@ function chainKind(hits: readonly { row: NameCandidate; best: LabelMatch }[]): r
   const [top] = [...counts].sort((a, b) => b[1] - a[1]);
   return top && top[1] >= 3 && top[1] / total >= 0.6 && !LANDMARK.has(top[0]) ? [top[0]] : null;
 }
+/**
+ * Small worship places share their names with villages and shops ("Bình An", "Phước Lâm"). The ones
+ * curation left out answer only when the query asks for a worship place, is exactly their name, or
+ * has too few other answers; then they come last.
+ */
+function quietWorship(q: PlaceQuery, hits: NameHit[]): NameHit[] {
+  if (asksForWorship(q)) return hits;
+  const quiet = new Set(hits.filter((hit) => hit.explore_status === 'EXCLUDED' &&
+    hit.match > NAME_MATCH.EXACT_IN_AREA && isWorshipPlace(hit.category, hit.name_vi)));
+  if (!quiet.size) return hits;
+  const others = hits.filter((hit) => !quiet.has(hit));
+  return others.filter((hit) => hit.match < NAME_MATCH.INSIDE_WORD).length >= THIN_ANSWER ? others : [...others, ...quiet];
+}
 function rankNames(q: PlaceQuery, rows: readonly NameCandidate[], namesOnly: boolean, everywhere = false): NameHit[] {
   const matched = rows.flatMap((row) => {
     const inArea = everywhere || !q.area || (q.area.codes.length
@@ -404,7 +419,7 @@ function rankNames(q: PlaceQuery, rows: readonly NameCandidate[], namesOnly: boo
   const second = (p: NameHit) => (p.fit && p.leads ? 0 : p.match <= NAME_MATCH.EXACT_IN_AREA ? 1 : 2);
   const phrase = (p: NameHit) => (q.generic ? 0 : p.match);
   const share = (p: NameHit) => (q.generic ? 0 : p.coverage >= 0.75 ? 0 : p.coverage >= 0.4 ? 1 : 2);
-  return hits.sort((a, b) =>
+  return quietWorship(q, hits.sort((a, b) =>
     a.band - b.band ||
     (a.band === 1 ? second(a) - second(b) : 0) ||
     exact(a) - exact(b) ||
@@ -417,7 +432,7 @@ function rankNames(q: PlaceQuery, rows: readonly NameCandidate[], namesOnly: boo
     share(a) - share(b) ||
     (a.distance_m ?? 0) - (b.distance_m ?? 0) ||
     b.confidence - a.confidence ||
-    (a.wolfari_key < b.wolfari_key ? -1 : 1));
+    (a.wolfari_key < b.wolfari_key ? -1 : 1)));
 }
 
 /** Map frame or radius without text. EXCLUDED records and access points never enter the list. */

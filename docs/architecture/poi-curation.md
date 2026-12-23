@@ -2,7 +2,7 @@
 
 Snapshot POI giữ nguyên bản ghi nguồn. Lớp tuyển chọn nằm bên ngoài `pois` và trả lời hai câu hỏi cho nhóm du lịch (50.475 mã):
 
-- Mã này có nên xuất hiện khi khám phá không: `ELIGIBLE`, `REVIEW` (xếp cuối) hay `EXCLUDED` (ẩn khỏi khám phá, vẫn tìm được bằng tên).
+- Mã này có nên xuất hiện khi khám phá không: `ELIGIBLE`, `REVIEW` (xếp cuối) hay `EXCLUDED` (ẩn khỏi khám phá, vẫn tìm được bằng tên; nơi thờ tự có thêm điều kiện ở dưới).
 - Những mã nào cùng chỉ một địa điểm: `SAME`, `COMPONENT` (bộ phận bên trong), `ACCESS_POINT` (cổng, bến).
 
 Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu trữ: migration `V011` của travel-intelligence.
@@ -29,6 +29,8 @@ Kết quả hàng loạt không commit. `build` dựng lại đúng cùng nội 
 - So khớp trên tên còn dấu (chùa ≠ chữa, thác ≠ thạc). Dạng không dấu chỉ dùng khi không trùng từ khác.
 - Quy tắc chỉ loại khi tên nói rõ nhà ở, cửa hàng, dịch vụ hoặc quảng cáo. Mã golden, có ảnh đã duyệt, có định danh ngoài hoặc có tên di tích, bảo tàng, chùa… thì tối đa bị chuyển sang `REVIEW`.
 - Nơi thờ tự (nhóm `temple`, hoặc tên bắt đầu bằng chùa, đền, đình, nhà thờ…) cần bằng chứng mới được đề xuất: ảnh đã duyệt, định danh ngoài, golden hoặc quyết định tay. Thiếu bằng chứng thì `EXCLUDED` (`worship_without_evidence`), kể cả khi tên có chữ "di tích"; vẫn tìm được bằng tên. Nơi nổi tiếng mà thiếu ảnh phải được thêm vào `roles.csv`.
+- Ngoài nhóm du lịch, bản ghi có tên bắt đầu bằng chùa, đền, nhà thờ, giáo xứ… (đủ dấu) là nơi thờ tự bị nguồn xếp nhầm: `EXCLUDED` (`worship_filed_elsewhere`) theo cùng điều kiện bằng chứng. Chữ "Đình" đứng riêng không tính, vì còn là tên người trên biển hiệu; danh sách từ và ngoại lệ ở `rules.json`.
+- Khi tìm bằng tên, nơi thờ tự `EXCLUDED` chỉ trả lời nếu câu tìm có từ chỉ nơi thờ tự ("chùa Bằng"), trùng đúng tên, hoặc có dưới 3 kết quả khác; trường hợp cuối thì xếp sau cùng (`quietWorship` trong `poi-catalog.ts`).
 - Thứ tự ưu tiên: `roles.csv`, rồi thực thể, rồi `reviewed.csv`, rồi quy tắc. Các mã `SAME` luôn cùng trạng thái.
 - Không tự gộp theo tên hay khoảng cách. Mỗi thành viên có lý do và bằng chứng riêng.
 - Tên của mã trong CSV phải khớp snapshot; nếu nguồn đổi tên, `build` dừng và yêu cầu duyệt lại dòng đó. Riêng `reviewed.csv`: dòng đã cũ bị bỏ qua, mã đó quay về quy tắc, và số dòng cũ nằm ở `stale_reviews` trong manifest.
@@ -49,9 +51,28 @@ corepack pnpm poi:curation rollback --to <release>|none
 
 Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs`.
 
+## Giảm nơi thờ tự còn khoảng 250 (2026-12-23)
+
+Release đang dùng trên DB dev: `cur-9a427a15-986044a23097`. Bản trước: `cur-9a427a15-4aab5e8f06cb`.
+
+| | Trước | Sau |
+| --- | ---: | ---: |
+| `ELIGIBLE` | 2.301 | 2.112 |
+| `EXCLUDED` trong nhóm du lịch | 46.080 | 46.280 |
+| `EXCLUDED` ngoài nhóm du lịch | 0 | 993 |
+| Mã hiện khi khám phá | 4.395 | 4.195 |
+| Nơi thờ tự hiện khi khám phá, tính theo địa điểm | 437 | 252 |
+| Mã được đếm theo tên hoặc danh mục như các lần trước | 566 | 367 |
+
+- 367 mã nhiều hơn 252 địa điểm vì nhiều mã đã gộp thành một thẻ, và cách đếm theo tên bắt cả nơi không phải chỗ thờ tự (Văn Miếu, Mỹ Sơn, Phủ Chủ tịch, núi Yên Tử…). Những nơi đó được giữ.
+- Chọn theo mức nổi tiếng với khách ngoài địa phương, mỗi nơi một bản ghi, có trải theo tỉnh. Nhiều nhất là TP.HCM mới (40), Hà Nội (21), Ninh Bình mới (16).
+- Trong các tên thử không nhắc tới nơi thờ tự (12 tên × 2 phạm vi), số nơi thờ tự trong 10 kết quả đầu giảm từ 50 xuống 20.
+- Cái giá: gõ tên trống như "Thái Hòa" không còn ra chùa cùng tên; phải gõ "chùa Thái Hòa". Ô 0,1° không còn mã nào để khám phá: 1.051 → 1.064 trong 2.088 ô.
+- Không xóa bản ghi nguồn nào. Việc chọn do mô hình làm theo hiểu biết chung, chưa có người xác minh.
+
 ## Đọc hết các mã chưa có quyết định (2026-12-23)
 
-Release đang dùng trên DB dev: `cur-9a427a15-4aab5e8f06cb`. Bản trước: `cur-9a427a15-94dfc44bff69`.
+Release của lần này: `cur-9a427a15-4aab5e8f06cb`. Bản trước: `cur-9a427a15-94dfc44bff69`.
 
 | | Trước | Sau |
 | --- | ---: | ---: |
