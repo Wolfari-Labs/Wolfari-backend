@@ -16,6 +16,7 @@ import {
   receiptFor,
   releaseRun,
   requireCheck,
+  retrying,
   ReleaseError,
   validateCandidate,
   artifactName,
@@ -153,7 +154,8 @@ async function metadata(env) {
 async function record(env) {
   const info = JSON.parse(await readFile('candidate.json', 'utf8'));
   requireCheck(/^[1-9]\d+$/.test(env.ARTIFACT_ID), 'Missing artifact ID');
-  const artifact = github('repos/' + backendRepo + '/actions/artifacts/' + env.ARTIFACT_ID);
+  const api = retrying(github);
+  const artifact = await api('repos/' + backendRepo + '/actions/artifacts/' + env.ARTIFACT_ID);
   requireCheck(
     artifact.name === artifactName &&
       String(artifact.id) === env.ARTIFACT_ID &&
@@ -164,8 +166,8 @@ async function record(env) {
       Date.parse(artifact.expires_at) > Date.now(),
     'GitHub upload receipt mismatch',
   );
-  const backendCI = await checkCI(backendRepo, info.backend, github, true);
-  const webCI = await checkCI(webRepo, info.web, github, true);
+  const backendCI = await checkCI(backendRepo, info.backend, api, true);
+  const webCI = await checkCI(webRepo, info.web, api, true);
   await summary(
     '### [Candidate run ' +
       info.runId +

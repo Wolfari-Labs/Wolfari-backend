@@ -15,6 +15,7 @@ export const artifactName = 'paired-amd64';
 const prefix = 'repos/' + backendRepo + '/actions/';
 const sha = /^[0-9a-f]{40}$/;
 const digest = /^[0-9a-f]{64}$/;
+const apiUnavailable = 'GitHub API unavailable. Check access, rate limits and run or artifact ID.';
 const decimal = /^[1-9]\d{0,15}$/;
 const validId = (value) => decimal.test(String(value)) && Number.isSafeInteger(Number(value));
 const runURL = (repo, id) => 'https://github.com/' + repo + '/actions/runs/' + id;
@@ -47,9 +48,7 @@ function gh(path, output) {
       maxBuffer: 16 * 1024 * 1024,
     });
   } catch {
-    throw new ReleaseError(
-      'GitHub API unavailable. Check access, rate limits and run or artifact ID.',
-    );
+    throw new ReleaseError(apiUnavailable);
   }
 }
 export function github(path) {
@@ -59,6 +58,22 @@ export function github(path) {
   } catch {
     throw new ReleaseError('Invalid GitHub API response');
   }
+}
+
+// GitHub can answer 404 for a moment after it accepts an upload. Retry only a failed read;
+// every check on the returned data still fails at once.
+export function retrying(api = github, waits = [2_000, 4_000, 8_000, 16_000]) {
+  return async (path) => {
+    for (const wait of waits) {
+      try {
+        return await api(path);
+      } catch (error) {
+        if (!(error instanceof ReleaseError) || error.message !== apiUnavailable) throw error;
+        await delay(wait);
+      }
+    }
+    return api(path);
+  };
 }
 
 function downloadZip(path, file) {

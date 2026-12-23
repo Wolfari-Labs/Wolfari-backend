@@ -17,6 +17,8 @@ import {
   findCandidate,
   releaseRun,
   recheckCandidate,
+  retrying,
+  ReleaseError,
 } from './release-candidate.mjs';
 import { checkRequest, selectPair, checkPromotion, requireApproved } from './paired-release.mjs';
 
@@ -484,3 +486,31 @@ test(
     assert.match(await readFile(env.GITHUB_STEP_SUMMARY, 'utf8'), /deploy failed/);
   },
 );
+
+test('a read just after upload is retried, but rejected data and a lasting outage still fail', async () => {
+  const unavailable = () =>
+    new ReleaseError('GitHub API unavailable. Check access, rate limits and run or artifact ID.');
+  let calls = 0;
+  const late = async (path) => {
+    if (++calls < 3) throw unavailable();
+    return { path };
+  };
+  assert.deepEqual(await retrying(late, [0, 0, 0])('artifact'), { path: 'artifact' });
+  assert.equal(calls, 3);
+
+  calls = 0;
+  const down = async () => {
+    calls++;
+    throw unavailable();
+  };
+  await assert.rejects(retrying(down, [0, 0])('artifact'), /GitHub API unavailable/);
+  assert.equal(calls, 3);
+
+  calls = 0;
+  const invalid = async () => {
+    calls++;
+    throw new ReleaseError('Invalid GitHub API response');
+  };
+  await assert.rejects(retrying(invalid, [0, 0])('artifact'), /Invalid GitHub API response/);
+  assert.equal(calls, 1);
+});
