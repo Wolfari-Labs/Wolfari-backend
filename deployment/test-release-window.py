@@ -21,7 +21,7 @@ class WindowTest(unittest.TestCase):
                        for path in root.glob('apps/*/migrations/V[0-9]*.sql'))
         def fingerprint(items):
             return window.hashlib.sha256(json.dumps(items, separators=(',', ':')).encode()).hexdigest()
-        # Merged, but no production release may carry them until their own window is reviewed.
+        # Pin all six paths and the complete old and new inventories.
         unreleased = ['Wolfari-backend/apps/automation-service/migrations/V012.sql',
                       'Wolfari-backend/apps/finance-service/migrations/V010.sql',
                       'Wolfari-backend/apps/travel-intelligence-service/migrations/V011.sql',
@@ -34,6 +34,12 @@ class WindowTest(unittest.TestCase):
         old = [row for row in reviewed if row[0] != added]
         self.assertEqual(fingerprint(old), window.V025)
         self.assertEqual(fingerprint(reviewed), window.V026)
+        self.assertEqual(fingerprint(files), window.SCHEMA_65)
+        current = dict(schema=window.V026, digest=window.RELEASE_59)
+        self.assertEqual(window.migration_plan(current, fingerprint(files)), 'FORWARD_65')
+        for target in [fingerprint(files[:-1]), window.V025, '0'*64]:
+            with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                window.migration_plan(current, target)
         active = dict(schema=window.V025, digest=window.V025_RELEASE)
         self.assertEqual(window.migration_plan(active, window.V026), 'TRIP_V026')
         self.assertIsNone(window.migration_plan(active, window.V025))
@@ -43,6 +49,27 @@ class WindowTest(unittest.TestCase):
                                (dict(active, schema=window.V026), window.V025)]:
             with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
                 window.migration_plan(source, target)
+
+    def test_forward_read_only_drift_and_separate_approval(self):
+        with patch.object(window.subprocess, 'run') as run:
+            run.return_value = window.subprocess.CompletedProcess([], 0, b't')
+            window.check_forward()
+            self.assertEqual(run.call_count, 4)
+            for call in run.call_args_list:
+                sql = call.kwargs['input']
+                self.assertTrue(sql.startswith(b'BEGIN TRANSACTION READ ONLY;'))
+                self.assertTrue(sql.strip().endswith(b'ROLLBACK;'))
+            for code, output in [(1, b't'), (0, b''), (0, b'f'), (0, b't\nt')]:
+                run.return_value = window.subprocess.CompletedProcess([], code, output)
+                with self.assertRaisesRegex(ValueError, 'FORWARD_SCHEMA_DRIFT'):
+                    window.check_forward()
+        with patch.object(window, 'marker') as marker:
+            for op in ['open', 'open-v026']:
+                with self.assertRaisesRegex(ValueError, 'MIGRATION_CONFIRMATION_REQUIRED'):
+                    window.approvals(op, self.digest, self.token, 'FORWARD_65')
+            marker.assert_not_called()
+            window.approvals('open-65', self.digest, self.token, 'FORWARD_65')
+            self.assertEqual(marker.call_count, 2)
 
     def test_live_trip_check_is_read_only_and_rejects_drift(self):
         with patch.object(window.subprocess, 'run') as run:

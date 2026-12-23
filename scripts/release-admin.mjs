@@ -123,7 +123,7 @@ export function releaseWindow(args, input) {
   check(
     Array.isArray(args) &&
       args.length === 8 &&
-      ['open', 'open-v026', 'plan', 'close', 'audit'].includes(args[0]) &&
+      ['open', 'open-v026', 'open-65', 'plan', 'close', 'audit'].includes(args[0]) &&
       args
         .slice(1)
         .every(
