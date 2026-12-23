@@ -4,7 +4,13 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-export function compareSources(specs, manifest) {
+// The operator console lives in Wolfari-Labs/web-admin, whose own CI checks this contract.
+const elsewhere = ['admin'];
+
+export function compareSources(all, manifest) {
+  const specs = all.filter(
+    ({ file }) => !elsewhere.includes(file.replace(/\.openapi\.(json|ya?ml)$/, '')),
+  );
   if (!specs.length || specs.length !== Object.keys(manifest).length)
     throw new Error('Web and Backend API module counts differ.');
   for (const { file, text } of specs) {
@@ -30,5 +36,9 @@ if (import.meta.main) {
     .filter((file) => /\.openapi\.(json|ya?ml)$/.test(file))
     .map((file) => ({ file, text: readFileSync(join('docs/api', file), 'utf8') }));
   compareSources(specs, manifest);
-  console.log('Verified ' + specs.length + ' Backend OpenAPI sources against the Web manifest.');
+  console.log(
+    'Verified ' +
+      Object.keys(manifest).length +
+      ' Backend OpenAPI sources against the Web manifest.',
+  );
 }

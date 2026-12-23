@@ -146,6 +146,17 @@ describe('AdminProxy', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('AD-18 takes writes only from the console site once it has its own', async () => {
+    vi.stubEnv('ADMIN_WEB_ORIGIN', 'http://localhost:5174');
+    const { call } = await gateway();
+    const path = `admin/users/${target}/lock`;
+    expect((await call('POST', path, 'admin', { body })).status).toBe(403);
+    const console = { body, headers: { origin: 'http://localhost:5174' } };
+    expect((await call('POST', path, 'admin', console)).status).toBe(200);
+    vi.stubEnv('ADMIN_WEB_ORIGIN', 'http://localhost:5174/');
+    expect(() => new AdminProxy(vi.fn())).toThrow('admin configuration');
+  });
+
   it('answers 404 for unknown admin routes and never lets them reach Identity', async () => {
     const { call } = await gateway();
     for (const [method, path] of [

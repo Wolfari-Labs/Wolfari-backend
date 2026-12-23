@@ -2,6 +2,8 @@
 
 Phạm vi: tổng quan, tài khoản, chuyến đi (chỉ đọc), vận hành, nhà cung cấp và nhật ký quản trị (FR-AD01). Template và preset chưa có vì chưa có tính năng đọc các bảng đó. Hợp đồng REST: [admin.openapi.json](../api/admin.openapi.json).
 
+Giao diện nằm ở repo riêng [web-admin](https://github.com/Wolfari-Labs/web-admin), chạy ở địa chỉ riêng. Wolfari-web-new không chứa trang quản trị.
+
 ## Quyền
 
 - Gateway chỉ mở `/api/v1/admin/*` khi `GATEWAY_ADMIN_ENABLED=true`. Mặc định trả 404.
@@ -60,9 +62,10 @@ Tài khoản được cấp quyền phải `ACTIVE` và đã xác minh email. L�
 ## Vận hành trang
 
 1. Chạy `db:migrate` trước khi thay container; readiness của Travel và Automation đòi migration mới.
-2. Bật Gateway bằng `GATEWAY_ADMIN_ENABLED=true`, Web bằng `VITE_FEATURE_ADMIN=true`. Tắt một trong hai là đóng trang; tắt Gateway thì API trả 404.
-3. Khi có `failed` ở trang Tình trạng: đọc mã lỗi, xử lý nguyên nhân, rồi mới phát lại hoặc thử lại.
-4. Khi nhà cung cấp gặp sự cố hoặc gần hết hạn mức: tắt hoặc hạ hạn mức, bật lại sau khi ổn định.
+2. Bật Gateway bằng `GATEWAY_ADMIN_ENABLED=true` và đặt `ADMIN_WEB_ORIGIN` bằng đúng địa chỉ trang quản trị (HTTPS, khác `WEB_ORIGIN` ở production). Khi đã đặt, Gateway chỉ nhận thao tác ghi quản trị từ địa chỉ này. Để `false` thì API trả 404.
+3. Đưa bản build của `web-admin` lên địa chỉ đó, chuyển tiếp `/api/v1` về Gateway như trang người dùng. Gói phát hành ghép cặp hiện chưa chứa `web-admin`.
+4. Khi có `failed` ở trang Tình trạng: đọc mã lỗi, xử lý nguyên nhân, rồi mới phát lại hoặc thử lại.
+5. Khi nhà cung cấp gặp sự cố hoặc gần hết hạn mức: tắt hoặc hạ hạn mức, bật lại sau khi ổn định.
 
 Sau khi nâng cấp, không gỡ bảng mới khi quay về bản cũ: bản cũ bỏ qua chúng.
 

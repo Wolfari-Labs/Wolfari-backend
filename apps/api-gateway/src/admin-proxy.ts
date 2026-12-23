@@ -92,7 +92,8 @@ export class AdminProxy {
       path: '/internal/admin',
     },
   };
-  private readonly origin = process.env.WEB_ORIGIN ?? '';
+  /** The console's own site; without one it is served by the user web. */
+  private readonly origin = process.env.ADMIN_WEB_ORIGIN || process.env.WEB_ORIGIN || '';
   /** Above 1 only in local tests: production configuration must be 1, IdentityProxy validates it. */
   private readonly multiplier = Number(process.env.GATEWAY_LOCAL_RATE_LIMIT_MULTIPLIER || 1);
 
@@ -103,7 +104,8 @@ export class AdminProxy {
       this.enabled &&
       (!isInternalHttpUrl(this.upstreams.identity.url) ||
         this.upstreams.identity.secret.length < 32 ||
-        !this.origin)
+        !URL.canParse(this.origin) ||
+        new URL(this.origin).origin !== this.origin)
     )
       throw new Error('Gateway admin configuration invalid');
     if (this.enabled && productionTransportBlocked())
