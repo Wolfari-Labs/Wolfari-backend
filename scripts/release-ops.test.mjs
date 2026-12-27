@@ -374,3 +374,35 @@ test('59 to 65 configuration review rejects other releases, host drift and extra
   current.set('vite.config.ts', '0'.repeat(40));
   assert.equal(matches(host), false);
 });
+
+test('66 to 67 permits only the scoped Automation delta, clean host and unchanged Web validators', () => {
+  const host = { migration: 'FORWARD_67', config: { unknown: 0, deprecated: 0 } };
+  const old = new Map([
+    ['apps/automation-service/.env.example', 'c633294bf0d71c419c5a425ddd1230d535cde74c'],
+    ['scripts/config.mjs', 'ba821f9dfe409416806702c90f3417a8bf7cf797'],
+    ['scripts/trial.mjs', '25099bf27c3e85dbc0d3dc48c109553b6237d89b'],
+    ['packages/common/src/production.ts', '5319e598df5ee97969d17593c02a762b3830cac0'],
+  ]);
+  const next = new Map([
+    ['apps/automation-service/.env.example', 'cd03723b308af5ad6d6ef5d8f20d7205aaf9159f'],
+    ['scripts/config.mjs', '56879fd18e21899879ae36bb5ae8e9a16b8330eb'],
+    ['scripts/trial.mjs', '132db2355811269fbb4c738f220ebcea2ab7a456'],
+    ['packages/common/src/production.ts', 'de889aeddf7fd28e39c94bae5865d9685232547c'],
+  ]);
+  const files = [...old.keys()];
+  const matches = (active, from = old, to = next, changes = files) =>
+    forwardContract(active, 'backend', from, to, changes);
+  assert.equal(matches(host), true);
+  for (const migration of [null, 'FORWARD_65', 'FORWARD_66', 'FORWARD_68'])
+    assert.equal(matches({ ...host, migration }), false);
+  for (const config of [undefined, { unknown: 1, deprecated: 0 }, { unknown: 0, deprecated: 1 }])
+    assert.equal(matches({ ...host, config }), false);
+  for (const file of files) {
+    assert.equal(matches(host, new Map(old).set(file, 'a'.repeat(40))), false);
+    assert.equal(matches(host, old, new Map(next).set(file, 'b'.repeat(40))), false);
+    assert.equal(matches(host, old, next, files.filter((path) => path !== file)), false);
+  }
+  assert.equal(matches(host, old, next, [...files, 'extra']), false);
+  assert.equal(forwardContract(host, 'web', old, next, []), true);
+  assert.equal(forwardContract(host, 'web', old, next, ['vite.config.ts']), false);
+});
