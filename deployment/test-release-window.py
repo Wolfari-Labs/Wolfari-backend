@@ -21,6 +21,16 @@ class WindowTest(unittest.TestCase):
                        for path in root.glob('apps/*/migrations/V[0-9]*.sql'))
         def fingerprint(items):
             return window.hashlib.sha256(json.dumps(items, separators=(',', ':')).encode()).hexdigest()
+        # Identity V004 is present in development but not approved for the 59 -> 65 window.
+        pending = ['Wolfari-backend/apps/identity-service/migrations/V004.sql',
+                   '5044ffdd02a50da7116606c24621daa58d6fb1f5e3466376f419b3a534540621']
+        self.assertIn(pending, files)
+        candidate = fingerprint(files)
+        for current in [dict(schema=window.V026, digest=window.RELEASE_59),
+                        dict(schema=window.SCHEMA_65, digest=window.RELEASE_59)]:
+            with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                window.migration_plan(current, candidate)
+        files = [row for row in files if row != pending]
         # Pin all six paths and the complete old and new inventories.
         unreleased = ['Wolfari-backend/apps/automation-service/migrations/V012.sql',
                       'Wolfari-backend/apps/finance-service/migrations/V010.sql',

@@ -17,7 +17,7 @@ import { Pool, PoolClient, PoolConfig, QueryResultRow } from 'pg';
 export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | 'automation';
 // Only the migration job performs full checks. Readiness stays a single version query.
 export const requiredMigrationCounts = {
-  identity: 3,
+  identity: 4,
   trip: 27,
   travel: 13,
   finance: 10,
