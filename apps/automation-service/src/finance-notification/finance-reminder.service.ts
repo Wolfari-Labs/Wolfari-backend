@@ -15,8 +15,10 @@ import type { NotificationType } from '../notification/notification-target';
 import { FinanceNotificationClient } from './finance-notification.client';
 import { notificationEnabled, recipientUuid } from './finance-notification.event';
 import {
+  DAY,
   planReminder,
   REMINDER_TEXT,
+  reminderDay,
   reminderDedupeKey,
   type ReminderSource,
 } from './finance-reminder.domain';
@@ -143,11 +145,27 @@ export class FinanceReminderService implements OnApplicationBootstrap, OnApplica
           accepted.push(recipientUuid(item.user_id));
     }
     const text = REMINDER_TEXT[plan.kind];
+    // next_at can be advanced by an outage retry. Bound the original occurrence by
+    // the deadline window or the start of this daily reminder in Vietnam as well.
+    const due = timestampDate(source.due_at);
+    const dayStart = Date.parse(reminderDay(now) + 'T00:00:00+07:00');
+    const occurrenceLowerBound = Math.min(
+      new Date(row.next_at).getTime(),
+      plan.kind === 'CONTRIBUTION_DUE_SOON'
+        ? due!.getTime() - DAY
+        : Math.max(dayStart, due?.getTime() ?? new Date(row.created_at).getTime() + DAY),
+    );
     await this.db.withTransaction(async (client) => {
       for (const userId of accepted)
         await client.query(
-          `INSERT INTO notifications(user_id,trip_id,type,title,body,source_id,status,dedupe_key)
-          VALUES($1,$2,$3,$4,$5,$6,'AVAILABLE',$7) ON CONFLICT(dedupe_key) DO NOTHING`,
+          `WITH created AS (
+            INSERT INTO notifications(user_id,trip_id,type,title,body,source_id,status,dedupe_key,event_id)
+            VALUES($1,$2,$3,$4,$5,$6,'AVAILABLE',$7,gen_random_uuid())
+            ON CONFLICT(dedupe_key) DO NOTHING RETURNING event_id,source_id,type
+          )
+          INSERT INTO inbox_events(consumer_name,event_id,event_type,aggregate_id,result)
+          SELECT 'AutomationFinanceReminder',event_id,type,source_id::uuid,
+                 jsonb_build_object('earliest_at_ms',$8::bigint) FROM created`,
           [
             userId,
             row.trip_id,
@@ -156,6 +174,7 @@ export class FinanceReminderService implements OnApplicationBootstrap, OnApplica
             text.body,
             row.source_id,
             reminderDedupeKey(plan.kind, row.source_id, userId, now),
+            occurrenceLowerBound,
           ],
         );
       await client.query(

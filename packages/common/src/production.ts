@@ -5,6 +5,57 @@ import { findVietQrBank } from './vietqr-banks';
 import { isPayosReturnUrl } from './payos-return';
 
 type Values = Record<string, unknown>;
+export type PushScope =
+  | { mode: 'all'; startedAt: string }
+  | { mode: 'trial'; userId: string; startedAt: string };
+
+function utcInstant(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    !/^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value) ||
+    !Number.isFinite(Date.parse(value))
+  )
+    return false;
+  const canonical = new Date(value).toISOString();
+  return canonical === value || canonical.replace('.000Z', 'Z') === value;
+}
+
+const empty = (value: unknown) => value === undefined || value === '';
+
+/** No implicit audience. In particular, a typo in a trial must never mean everyone. */
+export function readPushScope(
+  mode: unknown,
+  userId: unknown,
+  startedAt: unknown,
+  deliveryStartedAt?: unknown,
+): PushScope | undefined {
+  if (mode === 'all' && empty(userId) && empty(startedAt) && utcInstant(deliveryStartedAt))
+    return { mode, startedAt: deliveryStartedAt };
+  if (
+    mode !== 'trial' ||
+    !empty(deliveryStartedAt) ||
+    typeof userId !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId) ||
+    !utcInstant(startedAt)
+  )
+    return undefined;
+  return { mode, userId: userId.toLowerCase(), startedAt };
+}
+
+/** Only the local MinIO metrics endpoint may receive its private monitoring credential. */
+export function isMinioMetricsEndpoint(value: unknown, container = false): value is string {
+  const path = '/minio/metrics/v3/cluster/usage/objects';
+  if (container && value === 'http://minio:9000' + path) return true;
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (
+    ['http:', 'https:'].includes(url.protocol) &&
+    url.hostname === '127.0.0.1' &&
+    Number(url.port) >= 1024 &&
+    value === url.origin + path
+  );
+}
+
 const storage = ['MINIO_ENDPOINT', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY'];
 const required: Partial<Record<AppName, string[]>> = {
   'api-gateway': ['TRAVEL_HTTP_URL', 'TRAVEL_GRPC_TARGET', 'GATEWAY_TRAVEL_SECRET'],

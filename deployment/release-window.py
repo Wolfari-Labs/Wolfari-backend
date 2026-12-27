@@ -18,6 +18,10 @@ V025 = '65a94080c16d0a22dd204e7c89f180bdbc7222acf890841cc4c59953dab1f33c'
 V026 = 'ff35398a866634a14c194ba076a84840f47fb8a75a386c3c4d5d41b47d93c23d'
 SCHEMA_65 = 'd129d382fafc4d5ca44f180ee44a4437b9732fc4a5261564aa16c20c9b525f59'
 SCHEMA_66 = '626291732e56cecb38adcf01b0f34aee2ecb234087e2e0a6e29f17313643f4e9'
+SCHEMA_67 = 'ea5bc03d23dd01449e6223e956bbe2ad3c84079829bc5b4a7116617075b01074'
+# Installed DSS pair ca14d48 / a66dcf1. Promotion 52159897567, 28 Dec 2026.
+# Require the reviewed tar digest even if another release has the same schema.
+RELEASE_66 = '7a5ad2c808d52b4ce3705e35bd9b37cdbb16d10d5b80667ff0c4d1a30b57d19b'
 RELEASE_59 = '87e0637061997ae966b919f104a4559a7600889a8b60c9be0bc940e245134598'
 # The paired release of 24/12/2026. If another release without migrations has been installed since,
 # review and pin the digest that is running before preparing the 65 -> 66 upgrade.
@@ -91,6 +95,10 @@ def migration_plan(active, schema):
         return 'FORWARD_65'
     if (active['schema'], schema, active['digest']) == (SCHEMA_65, SCHEMA_66, RELEASE_65):
         return 'FORWARD_66'
+    if (active['schema'], schema) == (SCHEMA_66, SCHEMA_67):
+        require(isinstance(RELEASE_66, str) and re.fullmatch('[a-f0-9]{64}', RELEASE_66)
+                and active['digest'] == RELEASE_66, 'SCHEMA_CHANGED')
+        return 'FORWARD_67'
     # This exception is one-way and restricted to the reviewed, running release.
     require((active['schema'], schema, active['digest']) == (V025, V026, V025_RELEASE),
             'SCHEMA_CHANGED')
@@ -151,6 +159,17 @@ FORWARD_66_CHECKS = {
 }
 
 
+FORWARD_67_CHECKS = {
+    'identity': (3, """EXISTS (SELECT FROM pg_class WHERE oid=to_regclass('public.refresh_sessions')
+                       AND relkind='r' AND relowner=current_user::regrole)
+        AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.refresh_sessions')
+            AND attname='device_label' AND NOT attisdropped)
+        AND (SELECT count(*) FROM pg_attribute WHERE attrelid=to_regclass('public.refresh_sessions')
+            AND attname IN ('id','user_id','family_id') AND atttypid='uuid'::regtype
+            AND attnotnull AND NOT attisdropped)=3"""),
+}
+
+
 def forward_query(service, checks=FORWARD_CHECKS):
     count, predicate = checks[service]
     return f"""BEGIN TRANSACTION READ ONLY;
@@ -186,7 +205,7 @@ def approvals(operation, digest, session, migration=None):
         marker(primary, 'open', digest, session)
         return
     require((operation, migration) in (('open-v026', 'TRIP_V026'), ('open-65', 'FORWARD_65'),
-                                      ('open-66', 'FORWARD_66')),
+                                      ('open-66', 'FORWARD_66'), ('open-67', 'FORWARD_67')),
             'MIGRATION_CONFIRMATION_REQUIRED')
     marker(secondary, 'open', digest, session)
     try:
@@ -252,7 +271,7 @@ def check_services():
 
 def main(operation, be, web, digest, schema, session, expected, installer):
     import fcntl
-    require(os.geteuid() == 0 and operation in ('plan', 'open', 'open-v026', 'open-65', 'open-66',
+    require(os.geteuid() == 0 and operation in ('plan', 'open', 'open-v026', 'open-65', 'open-66', 'open-67',
                                                    'close', 'audit')
             and all(re.fullmatch('[a-f0-9]{40}', s) for s in (be, web)), 'INVALID_REQUEST')
     for path in [Path('/etc'), CONTROL, CONTROL / 'approved', CONTROL / 'migrations',
@@ -302,6 +321,9 @@ def main(operation, be, web, digest, schema, session, expected, installer):
     elif active['migration'] == 'FORWARD_66':
         require(active['config'] == {'unknown': 0, 'deprecated': 0}, 'CONFIG_AUDIT_BLOCKED')
         check_forward(FORWARD_66_CHECKS)
+    elif active['migration'] == 'FORWARD_67':
+        require(active['config'] == {'unknown': 0, 'deprecated': 0}, 'CONFIG_AUDIT_BLOCKED')
+        check_forward(FORWARD_67_CHECKS)
     active['services'] = check_services()
     approvals(operation, digest, session, active['migration'])
     return active

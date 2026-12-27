@@ -145,10 +145,42 @@ const forwardValidators = {
   ],
 };
 
+// Identity V004 ships with the scoped push worker and MinIO metrics. Only these
+// exact Automation configuration changes are expected relative to the DSS pair.
+// The host window independently requires the installed 66 release digest.
+const identityUpgradeValidators = {
+  backend: [
+    [
+      'apps/automation-service/.env.example',
+      'c633294bf0d71c419c5a425ddd1230d535cde74c',
+      'dbaeaeaf7f30469a53a4d71ab25f74d636e87f42',
+    ],
+    [
+      'scripts/config.mjs',
+      'ba821f9dfe409416806702c90f3417a8bf7cf797',
+      '29e281ca55850570f72815f4145d890891784920',
+    ],
+    [
+      'scripts/trial.mjs',
+      '25099bf27c3e85dbc0d3dc48c109553b6237d89b',
+      'dd1d5b20a0fd0938740b2e3f6c7d21ef97207191',
+    ],
+    [
+      'packages/common/src/production.ts',
+      '5319e598df5ee97969d17593c02a762b3830cac0',
+      '53ba434030bbf3ac6d4d97edcf2be47dae3a3d60',
+    ],
+  ],
+  web: [],
+};
+
 export function forwardContract(active, key, before, target, files) {
-  const pins = forwardValidators[key];
+  const pins = active.migration === 'FORWARD_67'
+    ? identityUpgradeValidators[key]
+    : forwardValidators[key];
   return (
-    active.migration === 'FORWARD_65' &&
+    ['FORWARD_65', 'FORWARD_67'].includes(active.migration) &&
+    Array.isArray(pins) &&
     active.config?.unknown === 0 &&
     active.config?.deprecated === 0 &&
     files.length === pins.length &&
@@ -177,9 +209,12 @@ export function reviewConfig(active, candidate, log, api = github, requireCurren
     const forward = forwardContract(active, key, before, target, files);
     if (active.migration === 'FORWARD_65')
       check(forward, 'Unreviewed 59 to 65 configuration change.');
+    if (active.migration === 'FORWARD_67')
+      check(forward, 'Unreviewed 66 to 67 configuration change.');
     for (const file of files) {
       if (forward) {
-        log('59 to 65 configuration pin matched: ' + key + '/' + file);
+        const step = active.migration === 'FORWARD_67' ? '66 to 67' : '59 to 65';
+        log(step + ' configuration pin matched: ' + key + '/' + file);
       } else if (
         key === 'web' &&
         file === 'src/lib/config.ts' &&

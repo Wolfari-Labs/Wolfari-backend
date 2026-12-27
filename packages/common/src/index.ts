@@ -2,6 +2,7 @@ export { DSS_SCOPE } from '@wolfari/dss-core';
 export { bootstrapApp } from './bootstrap';
 export { CorrelationMiddleware, currentCorrelationId, normalizeCorrelationId } from './correlation';
 export { validateAppEnvironment } from './environment';
+export { readPushScope, isMinioMetricsEndpoint, type PushScope } from './production';
 export { InfrastructureModule, type AppName } from './infrastructure.module';
 export { StructuredLogger } from './structured-logger';
 export {
@@ -11,6 +12,10 @@ export {
   AdminError,
   AdminErrors,
   AdminOperator,
+  ADMIN_AUDIT_ACTIONS,
+  ADMIN_JOB_RETRIED,
+  adminAction,
+  adminCursor,
   adminData,
   adminFields,
   adminGuard,

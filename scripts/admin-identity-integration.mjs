@@ -111,7 +111,14 @@ export async function runAdminIdentityTests({
     (row) => row.id,
   );
   assert.deepEqual(seen, all);
+  const admins = (await get('users?role=ADMIN')).body.data.items.map((user) => user.id);
+  assert.deepEqual([...admins].sort(), [operator.id, second.id].sort());
+  assert.deepEqual(await search('gia bao', '&role=ADMIN'), []);
+  assert.deepEqual(await search('gia bao', '&role=USER&verified=true'), [member.id]);
+  assert.deepEqual(await search('gia bao', '&verified=false'), []);
   for (const bad of [
+    'role=OWNER',
+    'verified=1',
     'limit=0',
     'limit=101',
     'limit=1e1',

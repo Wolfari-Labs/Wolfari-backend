@@ -134,6 +134,7 @@ export class FinanceNotificationRepository {
           event.version,
           JSON.stringify({
             event_hash: event.fingerprint,
+            occurred_at_ms: event.occurredAtMs,
             ...(terminal ? { closure_id: event.closureId, outcome: 'TERMINAL', count: 0 } : {}),
           }),
         ],
@@ -238,6 +239,7 @@ export class FinanceNotificationRepository {
           event.eventId,
           JSON.stringify({
             event_hash: event.fingerprint,
+            occurred_at_ms: event.occurredAtMs,
             terminal_suppressed: terminalSuppressed,
             ...(closure
               ? { closure_id: sourceId, cooldown_suppressed: recipients.length - count }

@@ -866,21 +866,18 @@ export async function runInvitationTests(ctx) {
       async () =>
         (await channel.checkQueue('wolfari.automation.invitations.v1')).messageCount === 0,
     );
-    assert.equal(
-      (
-        await query(
-          'automation',
-          "SELECT 1 FROM inbox_events WHERE consumer_name='AutomationInvitations' AND event_id=$1",
-          [event.event_id],
-        )
-      ).length,
-      1,
+    const consumed = await query(
+      'automation',
+      "SELECT result FROM inbox_events WHERE consumer_name='AutomationInvitations' AND event_id=$1",
+      [event.event_id],
     );
+    assert.equal(consumed.length, 1);
+    assert.equal(consumed[0].result.occurred_at_ms, row.occurred_at.getTime());
   } finally {
     await channel.close();
     await connection.close();
   }
-  pass('caller capability restrictions, duplicate event dedupe and unknown-contract DLQ');
+  pass('caller capabilities, original invitation timestamp across replay, dedupe and unknown-contract DLQ');
 
   const privateData = JSON.stringify(
     await query('automation', 'SELECT private_context FROM notification_deliveries'),

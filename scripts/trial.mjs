@@ -9,7 +9,7 @@ import { apps, root, initEnvironment, readEnv, appEnvironment, services } from '
 import { databaseTargets, migrateAll, migrationFiles } from './migrations.mjs';
 
 const require = createRequire(import.meta.url);
-const { validateAppEnvironment, PRODUCTION_PROFILE, TRIAL_PROFILE, payosReturnToken, payosReturnTarget } =
+const { validateAppEnvironment, PRODUCTION_PROFILE, TRIAL_PROFILE, payosReturnToken, payosReturnTarget, readPushScope, isMinioMetricsEndpoint } =
   require('../packages/common/dist/index.js');
 export const trialProject = 'wolfari-trial';
 export const productionProject = 'wolfari-production';
@@ -246,6 +246,17 @@ export async function checkTrial(directory) {
   if (marker.profile === PRODUCTION_PROFILE) {
     const finance = configs.get('finance-service');
     const automation = configs.get('automation-service');
+    if (automation.PUSH_DELIVERY_ENABLED === 'true' &&
+        !readPushScope(automation.PUSH_DELIVERY_MODE, automation.PUSH_TRIAL_USER_ID,
+          automation.PUSH_TRIAL_STARTED_AT, automation.PUSH_DELIVERY_STARTED_AT))
+      throw new Error('INVALID_PUSH_DELIVERY_SCOPE');
+    const metricsUrl = automation.ADMIN_MINIO_METRICS_URL;
+    const metricsToken = automation.ADMIN_MINIO_METRICS_TOKEN;
+    if ((metricsUrl || metricsToken) &&
+        (!isMinioMetricsEndpoint(metricsUrl) || new URL(metricsUrl).port !== infra.MINIO_API_PORT ||
+          !metricsToken || !/^[A-Za-z0-9._~+/-]+=*$/.test(metricsToken) ||
+          metricsToken === infra.MINIO_ROOT_PASSWORD || metricsToken === infra.MINIO_ROOT_USER))
+      throw new Error('INVALID_ADMIN_MINIO_METRICS');
     if (finance.FINANCE_OUTBOX_ENABLED !== automation.AUTOMATION_FINANCE_NOTIFICATION_ENABLED)
       throw new Error('FINANCE_OUTBOX_PAIR_MISMATCH');
     if ((finance.PAYOS_MODE === 'live' || gateway.BANK_WEBHOOK_SEPAY_SECRET || gateway.BANK_WEBHOOK_SEPAY_API_KEY)

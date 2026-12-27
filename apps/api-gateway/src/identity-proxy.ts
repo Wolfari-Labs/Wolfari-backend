@@ -282,6 +282,7 @@ export class IdentityProxy {
       'x-service-secret': this.secret,
       'x-correlation-id': currentCorrelationId() ?? '',
       'x-client-type': String(clientType),
+      'x-device-label': deviceLabel(request.headers['user-agent'] ?? '', String(clientType)),
     };
     if (bearer) headers.authorization = bearer;
     headers['content-type'] =
@@ -321,4 +322,31 @@ export class IdentityProxy {
   close() {
     this.client.close();
   }
+}
+
+function deviceLabel(agent: string, client: string) {
+  const os = /Android/i.test(agent)
+    ? 'Android'
+    : /iPhone|iPad/i.test(agent)
+      ? 'iOS'
+      : /Windows/i.test(agent)
+        ? 'Windows'
+        : /Macintosh/i.test(agent)
+          ? 'macOS'
+          : /Linux/i.test(agent)
+            ? 'Linux'
+            : '';
+  const app =
+    client === 'mobile'
+      ? 'Mobile'
+      : /Edg\//.test(agent)
+        ? 'Edge'
+        : /Chrome|CriOS/.test(agent)
+          ? 'Chrome'
+          : /Firefox|FxiOS/.test(agent)
+            ? 'Firefox'
+            : /Safari/.test(agent)
+              ? 'Safari'
+              : 'Web';
+  return [app, os].filter(Boolean).join(' / ');
 }

@@ -90,7 +90,7 @@ export class DresscodeNotificationRepository {
           event.eventId,
           event.tripId,
           event.version,
-          JSON.stringify({ event_hash: event.fingerprint }),
+          JSON.stringify({ event_hash: event.fingerprint, occurred_at_ms: event.occurredAtMs }),
         ],
       );
       return 'APPLIED' as const;

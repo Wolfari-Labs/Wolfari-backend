@@ -14,6 +14,18 @@ spec.loader.exec_module(window)
 
 
 class WindowTest(unittest.TestCase):
+    def test_only_the_verified_installed_dss_package_can_upgrade_identity(self):
+        digest = '7a5ad2c808d52b4ce3705e35bd9b37cdbb16d10d5b80667ff0c4d1a30b57d19b'
+        active = dict(schema=window.SCHEMA_66, digest=digest)
+        self.assertEqual(window.migration_plan(active, window.SCHEMA_67), 'FORWARD_67')
+        self.assertIsNone(window.migration_plan(active, window.SCHEMA_66))
+        for other in (window.RELEASE_65, '0'*64, digest[:-1] + '0',
+                      '9a580b25b511cda48b8befa27ecb62e3fb3f7ed1d4ab32e76eff8130b5c22026'):
+            with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                window.migration_plan(dict(active, digest=other), window.SCHEMA_67)
+        with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+            window.migration_plan(dict(active, schema=window.SCHEMA_65), window.SCHEMA_67)
+
     def test_only_the_reviewed_one_way_schema_delta_is_supported(self):
         root = Path(__file__).resolve().parents[1]
         files = sorted(['Wolfari-backend/' + path.relative_to(root).as_posix(),
@@ -21,6 +33,23 @@ class WindowTest(unittest.TestCase):
                        for path in root.glob('apps/*/migrations/V[0-9]*.sql'))
         def fingerprint(items):
             return window.hashlib.sha256(json.dumps(items, separators=(',', ':')).encode()).hexdigest()
+        # Identity V004 is staged for a separate, later maintenance window.
+        pending = ['Wolfari-backend/apps/identity-service/migrations/V004.sql',
+                   '5044ffdd02a50da7116606c24621daa58d6fb1f5e3466376f419b3a534540621']
+        self.assertIn(pending, files)
+        self.assertEqual(fingerprint(files), window.SCHEMA_67)
+        installed = dict(schema=window.SCHEMA_66, digest='1'*64)
+        for pin in (None, '', '1'*63, '2'*64):
+            with patch.object(window, 'RELEASE_66', pin), self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                window.migration_plan(installed, window.SCHEMA_67)
+        with patch.object(window, 'RELEASE_66', installed['digest']):
+            self.assertEqual(window.migration_plan(installed, window.SCHEMA_67), 'FORWARD_67')
+            for candidate in (window.SCHEMA_65, '0'*64):
+                with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                    window.migration_plan(installed, candidate)
+        with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+            window.migration_plan(dict(schema=window.SCHEMA_65, digest=window.RELEASE_65), fingerprint(files))
+        files = [row for row in files if row != pending]
         # Pin every added path and each complete inventory.
         planning = 'Wolfari-backend/apps/travel-intelligence-service/migrations/V014.sql'
         self.assertIn(planning, [row[0] for row in files])
@@ -68,6 +97,9 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(run.call_count, 4)
             window.check_forward(window.FORWARD_66_CHECKS)
             self.assertEqual(run.call_count, 5)
+            window.check_forward(window.FORWARD_67_CHECKS)
+            self.assertEqual(run.call_count, 6)
+            self.assertIn(b'device_label', run.call_args.kwargs['input'])
             for call in run.call_args_list:
                 sql = call.kwargs['input']
                 self.assertTrue(sql.startswith(b'BEGIN TRANSACTION READ ONLY;'))
@@ -88,6 +120,13 @@ class WindowTest(unittest.TestCase):
                     window.approvals(op, self.digest, self.token, migration)
             window.approvals('open-66', self.digest, self.token, 'FORWARD_66')
             self.assertEqual(marker.call_count, 4)
+            for op in ('open', 'open-65', 'open-66', 'open-v026'):
+                with self.assertRaisesRegex(ValueError, 'MIGRATION_CONFIRMATION_REQUIRED'):
+                    window.approvals(op, self.digest, self.token, 'FORWARD_67')
+            with self.assertRaisesRegex(ValueError, 'MIGRATION_CONFIRMATION_REQUIRED'):
+                window.approvals('open-67', self.digest, self.token, 'FORWARD_66')
+            window.approvals('open-67', self.digest, self.token, 'FORWARD_67')
+            self.assertEqual(marker.call_count, 6)
 
     def test_live_trip_check_is_read_only_and_rejects_drift(self):
         with patch.object(window.subprocess, 'run') as run:

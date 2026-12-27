@@ -42,6 +42,15 @@ Chỉ thêm Travel V014 (bảng `poi_planning`, người duyệt release và ngu
 2. Chạy `python -I deployment/test-forward-66.py`, `python3 -I deployment/test-release-window.py` (Linux) và `node --test scripts/release-ops.test.mjs`.
 3. Readiness của Travel yêu cầu V014 nên migration phải xong trước khi mở lưu lượng. Dữ liệu địa điểm được dựng và bật riêng sau đó, xem [tuyển chọn điểm du lịch](../docs/architecture/poi-curation.md#phát-hành-lên-production).
 
+### Nâng bộ 66 migration lên 67
+
+Đợt này chỉ thêm Identity V004. Cột `refresh_sessions.device_label` cho phép NULL để giữ nguyên phiên cũ. Không có đường nâng trực tiếp từ 65 lên 67.
+
+1. Đối chiếu SHA, digest gói đã cài, receipt và các checksum bằng `wolfari version`, `wolfari migrations` và hồ sơ phát hành 66. `RELEASE_66` ghim SHA-256 của tar từ [lần phát hành DSS 52159897567](https://github.com/Wolfari-Labs/Wolfari-backend/actions/runs/52159897567) đã cài ngày 28/12/2026. Nếu bản đang chạy khác, dừng và rà soát lại toàn bộ cặp trước khi cập nhật pin. Không dùng digest ZIP hoặc gói đích để xác nhận nguồn.
+2. Dùng PostgreSQL 17 cách ly và chạy `python -I deployment/test-forward-67.py`, `python3 -I deployment/test-release-window.py` trên Linux và `node --test scripts/release-ops.test.mjs`. Cập nhật launcher từ commit đã duyệt. Đối chiếu bản dự kiến bằng `wolfari plan`.
+3. Xác nhận bản sao lưu đồng bộ và khả năng phục hồi trên môi trường cách ly. Chỉ trong cửa sổ bảo trì đã duyệt, xác nhận riêng `MIGRATE 66 TO 67`, `PUBLISH` và duyệt đúng phiên production trên GitHub. Giữ push tắt.
+4. Kiểm tra 67 receipt (4 Identity, 27 Trip, 14 Travel, 10 Finance, 12 Automation), health, Web và Admin cũ, đăng nhập, xoay refresh token và thu hồi đúng một phiên thử. Sau đó mới cập nhật Admin độc lập. Nếu lỗi sau khi ghi, giữ dịch vụ ghi dừng và áp dụng quy trình phục hồi đồng bộ ở trên.
+
 ### Riêng lần nâng Trip V025 lên V026
 
 Sau khi merge bản sửa CLI, chờ CI và gói mới cho đúng hai đầu main. [Cập nhật launcher](#cập-nhật-và-gỡ) từ clone sạch của commit đã review. Chạy `wolfari plan` và kiểm tra dòng `Trip V025 -> V026 (selected_locations.position)`. Lệnh này chỉ đọc. `SCHEMA_CHANGED` vẫn chặn mọi thay đổi schema ngoài các đợt đã ghim. `TRIP_SCHEMA_DRIFT` yêu cầu kiểm tra lịch sử và cấu trúc bảng thực tế.

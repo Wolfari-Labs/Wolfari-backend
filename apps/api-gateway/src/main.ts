@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import {measureRequest} from './health-metrics';
 import { bootstrapApp } from '@wolfari/common';
 import { AppModule } from './app.module';
 import { GatewayRouter } from './gateway-router';
@@ -12,6 +13,7 @@ void bootstrapApp(AppModule, 'api-gateway', (app) => {
       request: import('node:http').IncomingMessage,
       response: import('node:http').ServerResponse,
     ) => {
+      measureRequest(response);
       void router.handle(request, response);
     },
   );

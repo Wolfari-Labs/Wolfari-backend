@@ -26,6 +26,7 @@ export function notificationEnabled(config: { get(key: string): unknown }): bool
 }
 export interface DresscodeNotificationEvent {
   eventId: string;
+  occurredAtMs: number;
   tripId: string;
   version: number;
   correlationId: string;
@@ -80,6 +81,7 @@ export function dresscodeNotificationEvent(value: unknown): DresscodeNotificatio
     };
     return {
       ...projection,
+      occurredAtMs: Date.parse(event.occurred_at),
       fingerprint: createHash('sha256')
         .update(
           JSON.stringify([

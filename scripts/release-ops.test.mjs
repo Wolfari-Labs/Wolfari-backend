@@ -167,7 +167,7 @@ test('Trip V026 requires separate consent tied to this tar and preserves human r
   assert.deepEqual(events, ['dispatch', 'open-v026', 'review', 'close', 'clear']);
 });
 
-for (const [from, to] of [[59, 65], [65, 66]]) test(`${from} to ${to} only opens its own migration window after both confirmations`, async () => {
+for (const [from, to] of [[59, 65], [65, 66], [66, 67]]) test(`${from} to ${to} only opens its own migration window after both confirmations`, async () => {
   const { io, state, events } = fixture();
   state.migration = `FORWARD_${to}`;
   state.digest = '3'.repeat(64);
@@ -373,4 +373,36 @@ test('59 to 65 configuration review rejects other releases, host drift and extra
   current.set('src/features/auth/google-oauth.ts', '26510c5799bd74f4c74cd04cb7926742697702f9');
   current.set('vite.config.ts', '0'.repeat(40));
   assert.equal(matches(host), false);
+});
+
+test('66 to 67 permits only the scoped Automation delta, clean host and unchanged Web validators', () => {
+  const host = { migration: 'FORWARD_67', config: { unknown: 0, deprecated: 0 } };
+  const old = new Map([
+    ['apps/automation-service/.env.example', 'c633294bf0d71c419c5a425ddd1230d535cde74c'],
+    ['scripts/config.mjs', 'ba821f9dfe409416806702c90f3417a8bf7cf797'],
+    ['scripts/trial.mjs', '25099bf27c3e85dbc0d3dc48c109553b6237d89b'],
+    ['packages/common/src/production.ts', '5319e598df5ee97969d17593c02a762b3830cac0'],
+  ]);
+  const next = new Map([
+    ['apps/automation-service/.env.example', 'dbaeaeaf7f30469a53a4d71ab25f74d636e87f42'],
+    ['scripts/config.mjs', '29e281ca55850570f72815f4145d890891784920'],
+    ['scripts/trial.mjs', 'dd1d5b20a0fd0938740b2e3f6c7d21ef97207191'],
+    ['packages/common/src/production.ts', '53ba434030bbf3ac6d4d97edcf2be47dae3a3d60'],
+  ]);
+  const files = [...old.keys()];
+  const matches = (active, from = old, to = next, changes = files) =>
+    forwardContract(active, 'backend', from, to, changes);
+  assert.equal(matches(host), true);
+  for (const migration of [null, 'FORWARD_65', 'FORWARD_66', 'FORWARD_68'])
+    assert.equal(matches({ ...host, migration }), false);
+  for (const config of [undefined, { unknown: 1, deprecated: 0 }, { unknown: 0, deprecated: 1 }])
+    assert.equal(matches({ ...host, config }), false);
+  for (const file of files) {
+    assert.equal(matches(host, new Map(old).set(file, 'a'.repeat(40))), false);
+    assert.equal(matches(host, old, new Map(next).set(file, 'b'.repeat(40))), false);
+    assert.equal(matches(host, old, next, files.filter((path) => path !== file)), false);
+  }
+  assert.equal(matches(host, old, next, [...files, 'extra']), false);
+  assert.equal(forwardContract(host, 'web', old, next, []), true);
+  assert.equal(forwardContract(host, 'web', old, next, ['vite.config.ts']), false);
 });
