@@ -53,6 +53,7 @@ Mỗi vùng một tệp `data/poi/curation/planning/<mã tỉnh>.csv`, một dò
 | `duration_min` | Thời gian ghé thật, tính cả đi bộ trong khu |
 | `hours` | Cú pháp như `hours.csv` (`Mo-Su 08:00-17:00`, `Tu-Su 08:00-11:30,13:30-17:00`, `24/7`). Ngày không liệt kê là đóng cửa |
 | `preferred` | `HH:mm-HH:mm` cách nhau bằng `;`, có thể kèm ngày: `Fr-Su 20:30-21:30` |
+| `season` | Cột tùy chọn: các tháng nên đi, ví dụ `3-9` hoặc `10-12;1-3`. Trống là quanh năm |
 | `meals` | `BREAKFAST`, `LUNCH`, `DINNER`, `SNACK`, cách nhau bằng `|` |
 | `indoor` | `true`, `false` hoặc trống |
 | `latitude`, `longitude` | Điểm xe tới được (cổng, bãi xe, bến). Trống là giữ ghim cũ |
@@ -63,7 +64,7 @@ Mỗi vùng một tệp `data/poi/curation/planning/<mã tỉnh>.csv`, một dò
 
 Pipeline `scripts/poi/curation` đọc các tệp này vào bảng `poi_planning` (migration Travel `V014`) cùng release. Khi có trong hồ sơ, `hours` và tọa độ ở đây thắng `hours.csv` và `coordinates.csv`, nguồn giờ là `team`. Release ghi `approval` do chủ dự án xác nhận; địa điểm thuộc release đã duyệt không còn mang ghi chú "chưa xác minh".
 
-`GET /api/v1/trips/{tripId}/places/highlights?province_code=48&limit=12` trả các điểm nổi bật của vùng theo `priority`, cùng dạng phần tử với `places/search` (có `selection_token`), thêm `tip`, `area`, `priority`, `typical_duration_min`. Web dùng để gợi ý thêm điểm khi người dùng mới lưu ít nơi.
+`GET /api/v1/trips/{tripId}/places/highlights?province_code=48&limit=12` trả các điểm nổi bật của vùng theo `priority`, cùng dạng phần tử với `places/search` (có `selection_token`), thêm `tip`, `area`, `priority`, `typical_duration_min`. Thêm `from`, `to` để bỏ nơi trái mùa, `exclude` để bỏ điểm đã lưu, `category` để lấy một nhóm. Web dùng để gợi ý thêm điểm khi người dùng mới lưu ít nơi.
 
 ## Phân quyền tệp
 

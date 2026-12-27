@@ -1,8 +1,13 @@
 import { Worker } from 'node:worker_threads';
-import { DSS_POLICY, type EngineDay } from '@wolfari/dss-core';
-import type { solveDays } from './search-worker';
+import {
+  DSS_POLICY,
+  type AssignInput,
+  type AssignOutput,
+  type EngineDay,
+  type SearchResult,
+} from '@wolfari/dss-core';
+import type { SearchReply } from './search-worker';
 
-type Results = ReturnType<typeof solveDays>;
 interface Waiter {
   start(): void;
   cancel(): void;
@@ -14,7 +19,8 @@ export class SearchPool {
   private closed = false;
   private worker?: Worker;
 
-  // Admit before catalog/matrix IO, so provider calls cannot accumulate ahead of a saturated worker.
+  // Held only while the worker searches. Waiting for the catalogue or the router is not a reason
+  // to turn other groups away.
   async run<T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> {
     if (this.closed || signal.aborted) throw Error('CANCELLED');
     if (this.busy) {
@@ -53,7 +59,21 @@ export class SearchPool {
       else this.busy = false;
     }
   }
-  async search(days: EngineDay[], deadlineMs: number, signal: AbortSignal): Promise<Results> {
+  async search(
+    days: EngineDay[],
+    deadlineMs: number,
+    signal: AbortSignal,
+  ): Promise<SearchResult[]> {
+    const reply = await this.dispatch({ days, deadlineMs }, signal);
+    if (!('results' in reply)) throw Error('DSS_SEARCH_FAILED');
+    return reply.results;
+  }
+  async assign(trip: AssignInput, deadlineMs: number, signal: AbortSignal): Promise<AssignOutput> {
+    const reply = await this.dispatch({ trip, deadlineMs }, signal);
+    if (!('assigned' in reply)) throw Error('DSS_SEARCH_FAILED');
+    return reply.assigned;
+  }
+  private async dispatch(job: object, signal: AbortSignal): Promise<SearchReply> {
     if (signal.aborted || this.closed) throw Error('CANCELLED');
     const path = require.resolve('./search-worker');
     const worker = (this.worker ??= new Worker(
@@ -77,15 +97,15 @@ export class SearchPool {
         reject(e);
       };
       const exited = () => failed(Error('DSS_WORKER_EXIT'));
-      const received = (reply: { results?: Results; error?: string }) => {
+      const received = (reply: SearchReply | { error: string }) => {
         dispose();
-        if (reply.results) resolve(reply.results);
-        else reject(Error('DSS_SEARCH_FAILED'));
+        if ('error' in reply) reject(Error('DSS_SEARCH_FAILED'));
+        else resolve(reply);
       };
       worker.once('error', failed);
       worker.once('exit', exited);
       worker.once('message', received);
-      worker.postMessage({ days, deadlineMs, flag: flag.buffer });
+      worker.postMessage({ ...job, flag: flag.buffer });
     });
   }
   async close() {

@@ -1,4 +1,5 @@
 import type { Assessment, RouteOrderRequest, SourceEvidence, TravelMode, duration } from './index';
+import type { PlannedBreak, PlanQuality, VisitExplanation } from './planner-contract';
 
 export interface DecisionVersions {
   algorithm: string;
@@ -50,7 +51,7 @@ export interface VisitTiming {
   duration_policy_version: string | null;
 }
 export type VisitOutcome = VisitIdentity & (
-  | { status: 'SCHEDULED_CHECKED' | 'SCHEDULED_CONDITIONAL' | 'RETAINED_FIXED'; timing: VisitTiming }
+  | { status: 'SCHEDULED_CHECKED' | 'SCHEDULED_CONDITIONAL' | 'RETAINED_FIXED'; timing: VisitTiming; explanation?: VisitExplanation }
   | { status: 'UNPLACED'; reason: string; timing?: never }
 );
 export interface DayResult {
@@ -58,6 +59,10 @@ export interface DayResult {
   scope_of_check: { requested_ids: readonly string[]; context_ids: readonly string[] };
   outcomes: readonly VisitOutcome[];
   ordered_occurrence_ids: readonly string[];
+  /** Time kept free for a meal that no visit covers. Absent in proposals of older releases. */
+  breaks?: readonly PlannedBreak[];
+  /** Every leg of the day, including the way from and back to the base. */
+  travel?: { minutes: number; km: number };
   counts: RequestedCounts;
   proposal_assessment: Assessment;
   resulting_plan_assessment: Assessment;
@@ -83,6 +88,8 @@ export interface PreviewReceipt {
   day_results: readonly DayResult[];
   applicable: boolean;
   search_stop_reason: string;
+  /** Quality of the whole proposal, measured like `PlanSummary.before`. */
+  quality?: PlanQuality;
   provider_evidence: readonly DecisionEvidence[];
   apply_groups: readonly ApplyGroup[];
   proposal_assessment: Assessment;

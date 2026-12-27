@@ -1131,7 +1131,17 @@ export interface IgnoreRecommendationRequest {
   recommendation_id?: string | undefined;
 }
 
-/** Each RPC has its own response (buf STANDARD lint); all three carry the same projection. */
+/** Takes one applied route order back, only while nobody has changed the Plan since. */
+export interface UndoRecommendationRequest {
+  actor_user_id?: string | undefined;
+  recommendation_id?:
+    | string
+    | undefined;
+  /** Idempotency-Key: a repeated undo returns the first result. */
+  undo_request_id?: string | undefined;
+}
+
+/** Each RPC has its own response (buf STANDARD lint); all four carry the same projection. */
 export interface PreviewRecommendationResponse {
   /** Public projection, built and allowlisted by Trip. */
   recommendation_json?: string | undefined;
@@ -1143,6 +1153,11 @@ export interface ApplyRecommendationResponse {
 }
 
 export interface IgnoreRecommendationResponse {
+  /** Public projection, built and allowlisted by Trip. */
+  recommendation_json?: string | undefined;
+}
+
+export interface UndoRecommendationResponse {
   /** Public projection, built and allowlisted by Trip. */
   recommendation_json?: string | undefined;
 }
@@ -1447,6 +1462,8 @@ export interface TripServiceClient {
     metadata?: Metadata,
   ): Observable<IgnoreRecommendationResponse>;
 
+  undoRecommendation(request: UndoRecommendationRequest, metadata?: Metadata): Observable<UndoRecommendationResponse>;
+
   createActivity(request: CreateActivityRequest, metadata?: Metadata): Observable<CreateActivityResponse>;
 
   updateActivity(request: UpdateActivityRequest, metadata?: Metadata): Observable<UpdateActivityResponse>;
@@ -1730,6 +1747,11 @@ export interface TripServiceController {
     metadata?: Metadata,
   ): Promise<IgnoreRecommendationResponse> | Observable<IgnoreRecommendationResponse> | IgnoreRecommendationResponse;
 
+  undoRecommendation(
+    request: UndoRecommendationRequest,
+    metadata?: Metadata,
+  ): Promise<UndoRecommendationResponse> | Observable<UndoRecommendationResponse> | UndoRecommendationResponse;
+
   createActivity(
     request: CreateActivityRequest,
     metadata?: Metadata,
@@ -1852,6 +1874,7 @@ export function TripServiceControllerMethods() {
       "previewRecommendation",
       "applyRecommendation",
       "ignoreRecommendation",
+      "undoRecommendation",
       "createActivity",
       "updateActivity",
       "deleteActivity",

@@ -313,6 +313,50 @@ export interface GetPlaceResponse {
   meta?: ProviderMetadata | undefined;
 }
 
+export interface GetPlaceHighlightsRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  province_code?:
+    | string
+    | undefined;
+  /** 1-30, default 12. */
+  limit?:
+    | number
+    | undefined;
+  /** One search group. Omitted: every profiled place, with at most two to eat. */
+  category?:
+    | string
+    | undefined;
+  /** Catalogue keys already saved, left out before the limit. */
+  exclude_ids?:
+    | string[]
+    | undefined;
+  /** Trip dates, YYYY-MM-DD, both or none: places out of season in all of those months are left out. */
+  from_date?: string | undefined;
+  to_date?: string | undefined;
+}
+
+export interface PlaceHighlight {
+  place?:
+    | Place
+    | undefined;
+  /** Part of the province used to group days, e.g. "Sơn Trà". May be empty. */
+  area?:
+    | string
+    | undefined;
+  /** 5 is a must-see, 2 is the lowest one shown. */
+  priority?:
+    | number
+    | undefined;
+  /** One short sentence for the visitor. May be empty. */
+  tip?: string | undefined;
+}
+
+export interface GetPlaceHighlightsResponse {
+  data?: PlaceHighlight[] | undefined;
+  meta?: ProviderMetadata | undefined;
+}
+
 /** Trip supplies at most 40 distinct directed legs from an authorized snapshot, most urgent first. */
 export interface TransferLeg {
   from?: Coordinate | undefined;
@@ -484,6 +528,10 @@ export interface TravelServiceClient {
 
   getPlace(request: GetPlaceRequest, metadata?: Metadata): Observable<GetPlaceResponse>;
 
+  /** POI-PLANNING: the places of a province most worth visiting, varied by kind and area. */
+
+  getPlaceHighlights(request: GetPlaceHighlightsRequest, metadata?: Metadata): Observable<GetPlaceHighlightsResponse>;
+
   getRoute(request: GetRouteRequest, metadata?: Metadata): Observable<GetRouteResponse>;
 
   getTransferDurations(
@@ -540,6 +588,13 @@ export interface TravelServiceController {
     metadata?: Metadata,
   ): Promise<GetPlaceResponse> | Observable<GetPlaceResponse> | GetPlaceResponse;
 
+  /** POI-PLANNING: the places of a province most worth visiting, varied by kind and area. */
+
+  getPlaceHighlights(
+    request: GetPlaceHighlightsRequest,
+    metadata?: Metadata,
+  ): Promise<GetPlaceHighlightsResponse> | Observable<GetPlaceHighlightsResponse> | GetPlaceHighlightsResponse;
+
   getRoute(
     request: GetRouteRequest,
     metadata?: Metadata,
@@ -577,6 +632,7 @@ export function TravelServiceControllerMethods() {
       "evaluateClothingNotices",
       "searchPlaces",
       "getPlace",
+      "getPlaceHighlights",
       "getRoute",
       "getTransferDurations",
       "getWeather",

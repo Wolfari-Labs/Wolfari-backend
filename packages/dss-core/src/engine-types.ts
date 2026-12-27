@@ -1,4 +1,4 @@
-import type { DayResult, Field, Hours, VisitIdentity } from './index';
+import type { DayResult, Field, Hours, PlanningProfile, PlanQuality, VisitIdentity } from './index';
 
 export interface TimeRange {
   startMs: number;
@@ -6,6 +6,7 @@ export interface TimeRange {
 }
 export interface EngineLeg {
   durationMs: number | null;
+  distanceM?: number | null;
   reason?: string;
   stale?: boolean;
   isMock?: boolean;
@@ -26,6 +27,12 @@ export interface EngineVisit {
   /** One deadline per normalized access window, in chronological order. */
   lastAdmissionMs?: readonly number[];
   unavailableReason?: string;
+  /** Reviewed travel knowledge. Defaults of the category apply without it. */
+  profile?: PlanningProfile | null;
+  /** Confirmed by the team, so missing verification is not worth a note. */
+  approved?: boolean;
+  /** A saved activity that is itself a meal, wherever it takes place. */
+  isMeal?: boolean;
   conditionalReasons?: readonly string[];
 }
 export interface EngineDay {
@@ -36,6 +43,8 @@ export interface EngineDay {
   startAnchor?: number;
   endAnchor?: number;
   applyMode: 'ORDER_ONLY' | 'ORDER_AND_TIME';
+  /** Default true. ORDER_ONLY never reserves time for a meal. */
+  mealBreaks?: boolean;
 }
 export interface SearchBudget {
   maxEvaluations?: number;
@@ -48,6 +57,10 @@ export interface SearchResult {
   evaluations: number;
   travelMs: number;
   waitingMs: number;
+  /** The day would gain a conflict that the saved plan does not have. */
+  newConflict: boolean;
+  /** The proposed day, measured like any other timed day. */
+  quality: PlanQuality;
 }
 export function occurrenceId(visit: EngineVisit): string {
   return visit.identity.activity_id ?? visit.identity.candidate_visit_id;

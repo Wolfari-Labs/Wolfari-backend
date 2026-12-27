@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { DatabaseProvider } from '@wolfari/database';
 import {
   DSS_POLICY,
+  type AssignDaysRequest,
   type DayScope,
   type Field,
   type PlanningFacts,
@@ -13,7 +14,7 @@ import type { RouteNode, RouteRequest, TableEvidence } from '../dss-route';
 import { DssService } from './dss.service';
 import type { Activity, Snapshot } from './preview-input';
 import { SearchPool } from './search-pool';
-import { solveDays } from './search-worker';
+import { assignTrip, solveDays } from './search-worker';
 
 const adapter = vi.hoisted(() => ({ matrix: vi.fn(), legs: vi.fn() }));
 vi.mock('../dss-route-config', () => ({ createDssRouteAdapter: () => adapter }));
@@ -161,6 +162,9 @@ describe('Travel orchestration with pinned synthetic evidence', () => {
         return solveDays({ days, deadlineMs, flag: flag.buffer });
       },
     );
+    vi.spyOn(SearchPool.prototype, 'assign').mockImplementation(async (trip, deadlineMs) =>
+      assignTrip({ trip, deadlineMs, flag: new SharedArrayBuffer(4) }),
+    );
   });
   afterEach(async () => {
     await svc.onApplicationShutdown();
@@ -209,6 +213,24 @@ describe('Travel orchestration with pinned synthetic evidence', () => {
     expect((await svc.preview(s, req, limit, cancel)).decision_evidence_hash).not.toBe(
       response.decision_evidence_hash,
     );
+  });
+  it('waits for roads and catalogue without holding the search slot', async () => {
+    const s = snapshot(),
+      req = request(s);
+    let release!: () => void;
+    const slowRoads = new Promise<void>((resolve) => (release = resolve));
+    const fast = adapter.matrix.getMockImplementation()!;
+    adapter.matrix.mockImplementationOnce(async (nodes: RouteNode[]) => {
+      await slowRoads;
+      return fast(nodes);
+    });
+    const slow = svc.preview(s, req, Date.now() + 5000, signal());
+    await vi.waitFor(() => expect(adapter.matrix).toHaveBeenCalledTimes(1));
+    // The router still thinks about the first group; the second one is served meanwhile.
+    const other = await svc.preview(s, req, Date.now() + 5000, signal());
+    expect(other.counts.unplaced).toBe(0);
+    release();
+    expect((await slow).counts.unplaced).toBe(0);
   });
   it('keeps unresolved scope and a cross-date immutable boundary in the accounted result', async () => {
     const s = snapshot(),
@@ -329,6 +351,174 @@ describe('Travel orchestration with pinned synthetic evidence', () => {
     const within = await svc.preview(s, req, Date.now() + 2000, signal());
     expect(within.counts.requested).toBe(3);
     expect(adapter.matrix.mock.calls.map(([nodes]) => nodes.length)).toEqual([67, 67, 66]);
+  });
+  describe('day assignment', () => {
+    const profile = { priority: 5, area: 'Hoi An', duration_min: 45, preferred: [], meals: [] };
+    /** Saved places 11-14 from the catalogue, approved by the team; nothing scheduled yet. */
+    function trip() {
+      const s = snapshot();
+      s.activities = [];
+      s.selected_locations.forEach((l) => {
+        l.planning_facts.canonical_key = 'key-' + l.id;
+        l.planning_facts.coordinates.value!.quality = 'PROVIDER_REPORTED';
+        l.planning_facts.hours.value = {
+          ...l.planning_facts.hours.value!,
+          windows: [1, 2].map((weekday) => ({ weekday, start_minute: 480, end_minute: 1200 })),
+        };
+      });
+      query.mockImplementation(async (sql: string) => ({
+        rows: /JOIN pois/.test(sql)
+          ? s.selected_locations.map((l) => ({
+              ...profile,
+              wolfari_key: l.planning_facts.canonical_key,
+              category: 'museum',
+              planning_facts: null,
+              province_code: '48',
+              approved_on: '2026-12-27',
+            }))
+          : [{ id: 'catalog-7' }],
+      }));
+      return s;
+    }
+    const assign = (s: Snapshot, over: Partial<AssignDaysRequest> = {}): AssignDaysRequest => ({
+      kind: 'ASSIGN_DAYS',
+      expected_plan_version: 8,
+      travel_mode: 'DRIVING',
+      pace: 'BALANCED',
+      meal_breaks: false,
+      base_location_id: null,
+      baseline: { kind: 'SAVED_ORDER' },
+      days: dates.map((date) => ({
+        date,
+        window: { starts_at: date + 'T08:00:00+07:00', ends_at: date + 'T14:00:00+07:00' },
+      })),
+      pool: s.selected_locations.map((l) => ({
+        selected_location_id: l.id,
+        occurrence_key: 'auto:' + l.id,
+      })),
+      fixed_day: [],
+      ...over,
+    });
+    const run = (s: Snapshot, request: AssignDaysRequest) =>
+      svc.assignDays(s, request, Date.now() + 4000, signal());
+
+    it('returns an ordinary request that previews to the same checked plan', async () => {
+      const s = trip();
+      const { scope, unassigned, before, areas } = await run(s, assign(s));
+      expect(unassigned).toEqual([]);
+      expect(scope).toMatchObject({
+        expected_plan_version: 8,
+        travel_mode: 'DRIVING',
+        apply_mode: 'ORDER_AND_TIME',
+        meal_breaks: false,
+      });
+      expect(areas).toEqual(dates.map((date) => ({ date, areas: ['Hoi An'] })));
+      expect(before.overlaps).toBe(0);
+      s.candidates = scope.days.flatMap((day) =>
+        day.requested.flatMap((ref) =>
+          'occurrence_key' in ref
+            ? [
+                {
+                  ...ref,
+                  candidate_visit_id: 'c-' + ref.occurrence_key,
+                  scheduled_date: day.scheduled_date,
+                },
+              ]
+            : [],
+        ),
+      );
+      const preview = await svc.preview(s, scope, Date.now() + 4000, signal());
+      expect(preview.counts).toMatchObject({ requested: 4, unplaced: 0 });
+      expect(preview.day_results.map((d) => d.ordered_occurrence_ids)).toEqual(
+        scope.days.map((d) =>
+          d.requested.map((ref) => 'c-' + ('occurrence_key' in ref ? ref.occurrence_key : '')),
+        ),
+      );
+      // The team approved these places, so nothing about them is left to verify.
+      const notes = preview.day_results.flatMap((d) =>
+        d.unchecked_constraints.map((n) => n.reason),
+      );
+      expect(new Set(notes)).toEqual(new Set(['MOCK_ROUTE_EVIDENCE']));
+      expect(preview.quality).toMatchObject({ closed_visits: 0, overlaps: 0, tight_transfers: 0 });
+      expect(preview.day_results[0]).toMatchObject({ breaks: [], travel: { minutes: 0, km: 0 } });
+      expect(preview.day_results[0].outcomes[0]).toHaveProperty('explanation.reasons');
+    });
+    it('keeps activities on their day, moves only what may move, and starts from the base', async () => {
+      const s = trip();
+      const [dated, locked, loose] = [
+        activity(1, dates[1]),
+        activity(2, dates[0]),
+        activity(3, dates[0]),
+      ];
+      for (const a of [dated, locked]) {
+        a.starts_at = a.effective_date + 'T09:00:00+07:00';
+        a.ends_at = a.effective_date + 'T09:30:00+07:00';
+      }
+      Object.assign(loose, { scheduled_date: null, effective_date: null });
+      s.activities = [dated, locked, loose];
+      const { scope } = await run(
+        s,
+        assign(s, {
+          base_location_id: id(14),
+          pool: [{ activity_id: loose.id }],
+          fixed_day: [
+            { activity_id: dated.id, date: dates[1], movable: true },
+            { activity_id: locked.id, date: dates[0], movable: false },
+          ],
+        }),
+      );
+      const refs = new Map(scope.days.map((d) => [d.scheduled_date, d]));
+      expect(refs.get(dates[1])!.requested).toContainEqual({ activity_id: dated.id });
+      expect(refs.get(dates[1])!.movable_activity_ids).toEqual([dated.id]);
+      expect(refs.get(dates[0])!.requested).toContainEqual({ activity_id: locked.id });
+      expect(refs.get(dates[0])!.movable_activity_ids).toEqual([]);
+      expect(scope.days.flatMap((d) => d.requested)).toContainEqual({ activity_id: loose.id });
+      for (const day of scope.days)
+        expect(day).toMatchObject({
+          start_anchor: { selected_location_id: id(14) },
+          end_anchor: { selected_location_id: id(14) },
+        });
+    });
+    it('gives every place it leaves out a true reason', async () => {
+      const s = trip();
+      const facts = s.selected_locations.map((l) => l.planning_facts);
+      facts.forEach((f) => (f.canonical_key = null));
+      facts[0].coordinates = field<NonNullable<PlanningFacts['coordinates']['value']>>(null);
+      facts[1].region = field({ code: '56', boundary_revision: DSS_BOUNDARY_V1.revision });
+      facts[2].hours.value = {
+        ...facts[2].hours.value!,
+        windows: [{ weekday: 5, start_minute: 480, end_minute: 600 }],
+      };
+      const { scope, unassigned } = await run(s, assign(s));
+      expect(unassigned).toEqual([
+        { selected_location_id: id(11), reason: 'NEEDS_LOCATION' },
+        { selected_location_id: id(12), reason: 'OUTSIDE_SUPPORTED_REGION' },
+        { selected_location_id: id(13), reason: 'CLOSED_ON_THESE_DAYS' },
+      ]);
+      expect(scope.days.flatMap((d) => d.requested)).toHaveLength(1);
+      const nothing = await run(s, assign(s, { pool: assign(s).pool.slice(0, 3) }));
+      expect(nothing.scope.days).toEqual([]);
+      expect(nothing.unassigned).toHaveLength(3);
+    });
+    it('plans a place without a known visit length for an hour, and says so in the request', async () => {
+      const s = trip();
+      const [place] = s.selected_locations;
+      place.planning_facts.canonical_key = null;
+      place.planning_facts.duration_minutes = field<number>(null);
+      const { scope } = await run(s, assign(s, { pool: assign(s).pool.slice(0, 1) }));
+      expect(scope.days[0]?.duration_overrides ?? scope.days[1]?.duration_overrides).toEqual([
+        expect.objectContaining({ minutes: 60 }),
+      ]);
+    });
+    it('refuses more places than one matrix can hold before asking for roads', async () => {
+      const s = trip();
+      const pool = Array.from({ length: 101 }, () => ({
+        selected_location_id: id(11),
+        occurrence_key: 'x',
+      }));
+      await expect(run(s, assign(s, { pool }))).rejects.toMatchObject({ actual: 101, limit: 100 });
+      expect(adapter.matrix).not.toHaveBeenCalled();
+    });
   });
   it('fetches only directed checkable DS04 adjacencies; no mode performs zero route IO', async () => {
     const s = snapshot();

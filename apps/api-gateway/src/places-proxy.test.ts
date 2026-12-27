@@ -221,6 +221,38 @@ describe('authorized scoped place search', () => {
     for (const path of ['/places/a%2Fb', '/places/%E0%A4', '/places/'])
       expect((await setup('', undefined, path).run()).status).toBe(404);
   });
+  it('lists the highlights of a province for a trip member', async () => {
+    const { run, tripCall, travel, search } = setup(
+      'province_code=48&limit=6&category=cafe&exclude=dn-cho-han,ov-1&from=2027-01-02&to=2027-01-04', undefined, '/places/highlights?');
+    travel.mockResolvedValueOnce({
+      data: [{ place: { id: 'dn-my-khe', name: 'Bãi biển Mỹ Khê', provider: 'WOLFARI', category: 'beach', selection_token: 't', typical_duration_min: 90 },
+        area: 'Biển Mỹ Khê', priority: 5, tip: 'Ra sớm' }, { place: { id: 'ov-2', provider: 'WOLFARI' }, priority: 4 }],
+      meta: { snapshot_id: 'v1', curation_release: 'r1' },
+    });
+    const result = await run();
+    expect(tripCall).toHaveBeenCalledWith('GetTrip', { actor_user_id: actor, trip_id: trip }, expect.any(String), expect.any(AbortSignal));
+    expect(travel.mock.calls[0]!.slice(0, 2)).toEqual(['GetPlaceHighlights', { actor_user_id: actor, trip_id: trip, province_code: '48', limit: 6,
+      category: 'cafe', exclude_ids: ['dn-cho-han', 'ov-1'], from_date: '2027-01-02', to_date: '2027-01-04' }]);
+    expect(search).not.toHaveBeenCalled();
+    expect(result.status).toBe(200);
+    expect(result.body.data[0]).toMatchObject({ id: 'dn-my-khe', selection_token: 't', typical_duration_min: 90, area: 'Biển Mỹ Khê', priority: 5, tip: 'Ra sớm' });
+    expect(result.body.data[1]).toMatchObject({ id: 'ov-2', area: null, priority: 4, tip: null });
+    expect(result.body.meta).toEqual({ warnings: [], snapshot_id: 'v1', curation_release: 'r1' });
+  });
+  it.each(['', 'province_code=', 'province_code=99', 'province_code=48&limit=0', 'province_code=48&limit=31', 'province_code=48&limit=x',
+    'province_code=48&category=all', 'province_code=48&category=bank', 'province_code=48&exclude=', 'province_code=48&q=ho',
+    'province_code=48&from=2027-01-02', 'province_code=48&from=2027-1-2&to=2027-01-04',
+  ])('rejects highlights for "%s" without invoking Travel', async (params) => {
+    const { run, travel } = setup(params, undefined, '/places/highlights?');
+    expect((await run()).status).toBe(400);
+    expect(travel).not.toHaveBeenCalled();
+  });
+  it('hides highlights from people outside the trip', async () => {
+    const { run, tripCall, travel } = setup('province_code=48', undefined, '/places/highlights?');
+    tripCall.mockRejectedValueOnce({ code: status.NOT_FOUND });
+    expect((await run()).status).toBe(404);
+    expect(travel).not.toHaveBeenCalled();
+  });
 });
 
 describe('publicSearchMeta', () => {

@@ -1,28 +1,46 @@
 import { parentPort } from 'node:worker_threads';
-import { DSS_POLICY, solveRouteDay, type EngineDay } from '@wolfari/dss-core';
+import {
+  assignDays,
+  DSS_POLICY,
+  solveRouteDay,
+  type AssignInput,
+  type AssignOutput,
+  type EngineDay,
+  type SearchResult,
+} from '@wolfari/dss-core';
 
-export interface SearchJob {
-  days: EngineDay[];
+interface Limits {
   deadlineMs: number;
   flag: SharedArrayBuffer;
 }
-export function solveDays(job: SearchJob) {
-  const deadlineMs = Math.min(job.deadlineMs, Date.now() + DSS_POLICY.searchMs);
-  const flag = new Int32Array(job.flag);
+export type SearchJob = Limits & ({ days: EngineDay[] } | { trip: AssignInput });
+export type SearchReply = { results: SearchResult[] } | { assigned: AssignOutput };
+
+const cancelled = (flag: SharedArrayBuffer) => {
+  const view = new Int32Array(flag);
+  return () => Atomics.load(view, 0) !== 0;
+};
+export function solveDays({ days, deadlineMs, flag }: Limits & { days: EngineDay[] }) {
   let remaining: number = DSS_POLICY.evaluations;
-  return job.days.map((day) => {
+  return days.map((day, d) => {
     const answer = solveRouteDay(day, {
       deadlineMs,
-      maxEvaluations: remaining,
-      cancelled: () => Atomics.load(flag, 0) !== 0,
+      // An overfull first day must not use up the search of the days after it.
+      maxEvaluations: Math.floor(remaining / (days.length - d)),
+      cancelled: cancelled(flag),
     });
-    remaining = Math.max(0, remaining - answer.evaluations);
+    remaining -= answer.evaluations;
     return answer;
   });
 }
+export function assignTrip({ trip, deadlineMs, flag }: Limits & { trip: AssignInput }) {
+  return assignDays(trip, { deadlineMs, cancelled: cancelled(flag) });
+}
 parentPort?.on('message', (job: SearchJob) => {
   try {
-    parentPort!.postMessage({ results: solveDays(job) });
+    const reply: SearchReply =
+      'trip' in job ? { assigned: assignTrip(job) } : { results: solveDays(job) };
+    parentPort!.postMessage(reply);
   } catch {
     parentPort!.postMessage({ error: 'DSS_SEARCH_FAILED' });
   }

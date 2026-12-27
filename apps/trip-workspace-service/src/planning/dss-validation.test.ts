@@ -14,6 +14,7 @@ const place = randomUUID();
 const activity = (id: string, position: number) => ({
   id,
   position,
+  title: 'Activity',
   activity_type: 'OTHER',
   selected_location_id: place,
   scheduled_date: date,

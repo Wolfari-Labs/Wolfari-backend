@@ -1,5 +1,6 @@
 // db:test check for place search on real SQL: names with punctuation and areas, an entity name only
-// curation knows, browse rules, saved places before the limit, paging and one-place refresh.
+// curation knows, browse rules, saved places before the limit, paging, one-place refresh, highlights
+// from place profiles, and the profile that the trip planner reads.
 // Everything runs in one transaction that is rolled back.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -7,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { PlacesService } = require('../apps/travel-intelligence-service/dist/places.service.js');
+const { pinDssCatalog } = require('../apps/travel-intelligence-service/dist/dss-catalog.js');
 
 const RELEASE = 'integration-curation';
 const POIS = [
@@ -88,6 +90,43 @@ export async function checkPlaceSearch(client) {
     assert.equal(fresh.data.entity_id, 'e-lake');
     assert.ok(fresh.data.selection_token);
     assert.equal(await service.place({ ...caller, place_id: 'it-missing' }), null);
+
+    // A name typed without a group also finds a cafe; a chosen group does not change.
+    await client.query("UPDATE pois SET category = 'cafe', name_vi = 'Cộng Cà Phê', search_text = 'cong ca phe' WHERE snapshot_id = $1 AND wolfari_key = 'it-lake-shop'", [snapshot]);
+    assert.deepEqual(ids(await search({ query: 'cộng cà phê', category: '' })), ['it-lake-shop']);
+    assert.deepEqual(ids(await search({ query: 'cộng cà phê' })), []);
+
+    // Profiles: the lake speaks for its copy, one sight is out of season, a hotel-like detour is never offered.
+    const profile = (key, main, province, priority, extra = {}) => client.query(
+      `INSERT INTO poi_planning(release_id, wolfari_key, main_key, province_code, priority, area, duration_min, preferred, season, tip, source, decided_by)
+       VALUES ($1, $2, $3, $4, $5, 'Trung tâm', 75, '[{"start_minute":300,"end_minute":450}]', $6, 'Đi sớm', 'test', 'team:2026-12-27')`,
+      [RELEASE, key, main, province, priority, extra.season ?? null]);
+    await profile('it-lake-copy', 'it-lake', '01', 5);
+    await profile('it-lake', null, '01', 5);
+    await profile('it-sight-00', null, '48', 5, { season: [3, 4, 5] });
+    await profile('it-sight-01', null, '48', 4);
+    await profile('it-sight-02', null, '48', 1);
+    await client.query('SET CONSTRAINTS ALL IMMEDIATE');
+    const highlights = async (input) => (await service.highlights({ ...caller, ...input })).data;
+    const [lakeCard, ...rest] = await highlights({ province_code: '01' });
+    assert.deepEqual([lakeCard.place.id, lakeCard.place.typical_duration_min, lakeCard.tip, rest.length], ['it-lake', 75, 'Đi sớm', 0]);
+    assert.deepEqual(await highlights({ province_code: '01', exclude_ids: ['it-lake-copy'] }), [], 'a saved copy counts as the place');
+    const sights = async (dates) => (await highlights({ province_code: '48', ...dates })).map((item) => item.place.id);
+    assert.deepEqual(await sights({}), ['it-sight-00', 'it-sight-01']);
+    assert.deepEqual(await sights({ from_date: '2027-01-02', to_date: '2027-01-04' }), ['it-sight-01']);
+    assert.deepEqual(await sights({ from_date: '2027-02-27', to_date: '2027-03-01' }), ['it-sight-00', 'it-sight-01']);
+
+    // The planner gets the corrected pin, the province of the record and the profile, also for the copy.
+    await client.query(`UPDATE poi_curation SET evidence = '{"location":{"latitude":21.03,"longitude":105.86,"province_code":"01","access":true}}'
+      WHERE release_id = $1 AND wolfari_key = 'it-lake'`, [RELEASE]);
+    await client.query("UPDATE poi_curation_releases SET approved_by = 'test', approved_on = '2026-12-27' WHERE id = $1", [RELEASE]);
+    const saved = (canonical_key) => ({ version: 'dss-facts-v1', canonical_key, catalog_revision: null, ...Object.fromEntries(
+      ['coordinates', 'region', 'hours', 'duration_minutes'].map((name) => [name, { value: null, origin: 'PROVIDER', status: 'UNKNOWN', evidence: null, stale: null }])) });
+    const pinned = await pinDssCatalog({ query: client.query.bind(client) }, { revision: 'r', has: () => true, byPoint: () => null });
+    const [main, copy] = await pinned.resolve(['it-lake', 'it-lake-copy'].map((key) => ({ occurrenceId: key, facts: saved(key) })));
+    assert.equal(main.facts.coordinates.value.longitude, 105.86);
+    for (const item of [main, copy])
+      assert.deepEqual([item.resolvedRegion.code, item.facts.duration_minutes.value, item.profile.priority, item.profile.season, item.approved], ['01', 75, 5, null, true]);
   } finally {
     globalThis.fetch = fetcher;
     await client.query('ROLLBACK');

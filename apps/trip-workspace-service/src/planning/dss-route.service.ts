@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
-import type { ApplyGroup } from '@wolfari/dss-core';
+import type { ApplyGroup, RouteOrderRequest } from '@wolfari/dss-core';
 import {
   captureDresscodeContext,
   syncTypedDresscodeContext,
@@ -9,7 +9,6 @@ import {
 import {
   fail,
   insertReceipt,
-  iso,
   lockOperation,
   MAX_INT32,
   positiveRevision,
@@ -20,42 +19,34 @@ import {
 } from '../trip-common';
 import { isPlanEditor } from './plan.service';
 import { insertPlanUpdated, type PlanChange } from './plan.events';
-import { canonicalHash, invalid, parseJson, parseRoute, parseValidation } from './dss-input';
+import { activityTypeFor } from './dss-activity-type';
+import { assignDays } from './dss-assign-days';
+import { isAutoRequest, parseAutoRoute } from './dss-auto-input';
 import { assertDssBounds } from './dss-bounds';
-import { dssAccess, readDssSnapshot, replaceOrder } from './dss-snapshot';
+import { canonicalHash, invalid, parseJson, parseRoute, parseValidation } from './dss-input';
 import {
   hasNewConflict,
   mergeDependencies,
   projectGroups,
   validateDecision,
   visitId,
+  type Decision,
   type ProjectedRoute,
   type StoredRoute,
 } from './dss-proposal';
+import {
+  publicRoute,
+  ROUTE_COLUMNS,
+  selectedGroups,
+  type Applied,
+  type RouteRow,
+} from './dss-receipt';
+import { dssAccess, readDssSnapshot, replaceOrder, type DssSnapshot } from './dss-snapshot';
+import { autoSummary, type AutoSummary } from './dss-summary';
+import { undoRoute, type UndoInput } from './dss-undo';
 import { validateTripSchedule } from './dss-validation';
 import { TravelClient } from './travel.client';
 
-interface RouteRow {
-  id: string;
-  trip_id: string;
-  recommendation_type: string;
-  proposal: StoredRoute;
-  input_hash: string;
-  evidence_hash: string;
-  proposal_schema_version: string;
-  status: string;
-  created_at: Date | string;
-  expires_at: Date | string;
-  expired: boolean;
-  base_plan_version: number;
-  applied_plan_version: number | null;
-  apply_outcome: Applied | null;
-}
-type Applied = {
-  outcome: 'APPLIED' | 'NO_CHANGE';
-  item_ids: readonly string[];
-  created: { candidate_visit_id: string; activity_id: string }[];
-};
 type ApplyInput = {
   actor_user_id?: unknown;
   recommendation_id?: unknown;
@@ -64,31 +55,6 @@ type ApplyInput = {
   expected_plan_version?: unknown;
 };
 type Request = { actor_user_id?: unknown; trip_id?: unknown; request_json?: unknown };
-function publicRoute(row: RouteRow, editor: boolean) {
-  const { decision, scope } = row.proposal;
-  const expired = row.status === 'PREVIEWED' && row.expired;
-  return {
-    ...decision,
-    recommendation_id: row.id,
-    id: row.id,
-    trip_id: row.trip_id,
-    type: 'ROUTE_ORDER',
-    status: expired ? 'EXPIRED' : row.status,
-    input_plan_version: row.base_plan_version,
-    base_plan_version: row.base_plan_version,
-    input_hash: row.input_hash,
-    evidence_hash: row.evidence_hash,
-    generated_at: iso(row.created_at),
-    expires_at: iso(row.expires_at),
-    scope,
-    applicable: decision.apply_groups.length > 0,
-    can_apply: editor && row.status === 'PREVIEWED' && !expired && decision.apply_groups.length > 0,
-    applied_plan_version: row.applied_plan_version,
-    ...(row.apply_outcome ? { applied: row.apply_outcome } : {}),
-  };
-}
-const routeColumns =
-  'id,trip_id,recommendation_type,proposal,input_hash,evidence_hash,proposal_schema_version,status,created_at,expires_at,base_plan_version,applied_plan_version,apply_outcome,(expires_at <= clock_timestamp()) AS expired';
 function precondition(row: RouteRow, scopeVersion = row.base_plan_version) {
   if (row.status !== 'PREVIEWED') fail('STATE_CONFLICT', 409, { reason: row.status });
   if (row.expired) fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
@@ -111,7 +77,7 @@ export async function ignoreRouteIfPresent(
   const row =
     (
       await client.query<RouteRow & { requested_by_user_id: string }>(
-        `SELECT ${routeColumns},requested_by_user_id FROM recommendation_receipts
+        `SELECT ${ROUTE_COLUMNS},requested_by_user_id FROM recommendation_receipts
          WHERE id=$1 AND trip_id=$2 AND recommendation_type='ROUTE_ORDER' FOR UPDATE`,
         [recommendation, target.trip_id],
       )
@@ -126,32 +92,11 @@ export async function ignoreRouteIfPresent(
     (
       await client.query<RouteRow>(
         `UPDATE recommendation_receipts SET status='REJECTED'
-         WHERE id=$1 AND expires_at > clock_timestamp() RETURNING ${routeColumns}`,
+         WHERE id=$1 AND expires_at > clock_timestamp() RETURNING ${ROUTE_COLUMNS}`,
         [recommendation],
       )
     ).rows[0] ?? fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
   return publicRoute(rejected, false);
-}
-function selected(row: RouteRow, ids: readonly string[]) {
-  const { decision, scope, snapshot, integrity } = row.proposal;
-  if (
-    row.proposal_schema_version !== 'dss-route-v1' ||
-    integrity !== canonicalHash({ decision, scope, snapshot }) ||
-    row.input_hash !== canonicalHash({ scope, snapshot, versions: decision.versions }) ||
-    row.evidence_hash !==
-      canonicalHash({
-        versions: decision.versions,
-        evidence: decision.provider_evidence,
-        decision_evidence_hash: decision.decision_evidence_hash ?? null,
-      })
-  )
-    return fail('STATE_CONFLICT', 409, { reason: 'NEW_PREVIEW_REQUIRED' });
-  const groups = decision.apply_groups.filter((g) => ids.includes(g.item_id));
-  if (groups.length !== ids.length) return invalid('PARTIAL_DEPENDENCY_GROUP');
-  const projected = projectGroups(snapshot, groups);
-  if (scope.apply_mode === 'ORDER_AND_TIME' && hasNewConflict(snapshot, projected))
-    return fail('STATE_CONFLICT', 409, { reason: 'NEW_PREVIEW_REQUIRED' });
-  return { groups, projected };
 }
 async function mutate(
   client: QueryClient,
@@ -177,8 +122,9 @@ async function mutate(
   let order = current.map((a) => a.id);
   for (const g of groups) order = replaceOrder(order, g.before_order, g.resulting_order);
   const changes: PlanChange[] = [];
+  const previousOrder = current.map((a) => a.id);
   if (!p.timed.size && !p.created.size && order.every((id, i) => id === current[i]?.id))
-    return changes;
+    return { changes, previousOrder };
   const outcomes = new Map(
     decision.day_results.flatMap((day) => day.outcomes.map((o) => [visitId(o), o] as const)),
   );
@@ -191,8 +137,8 @@ async function mutate(
         return fail('STATE_CONFLICT', 409, { reason: 'NEW_PREVIEW_REQUIRED' });
       await client.query(
         `INSERT INTO activities(id,trip_id,selected_location_id,title,position,starts_at,ends_at,scheduled_date,
-        source,created_by_user_id,duration_minutes,duration_origin,duration_policy_version)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,'DSS',$9,$10,$11,$12)`,
+        source,created_by_user_id,duration_minutes,duration_origin,duration_policy_version,activity_type)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,'DSS',$9,$10,$11,$12,$13)`,
         [
           id,
           row.trip_id,
@@ -206,6 +152,7 @@ async function mutate(
           o.timing.duration_minutes,
           o.timing.duration_origin,
           o.timing.duration_policy_version,
+          activityTypeFor(location),
         ],
       );
     } else if (p.timed.has(id)) {
@@ -222,7 +169,7 @@ async function mutate(
     } else continue;
     changes.push({ type: 'ACTIVITY', id, action: 'UPSERT' });
   }
-  return changes;
+  return { changes, previousOrder };
 }
 @Injectable()
 export class DssRouteService {
@@ -233,7 +180,36 @@ export class DssRouteService {
   async preview(input: Request, correlation: string, deadline: number, signal?: AbortSignal) {
     const actor = uuid(input.actor_user_id),
       trip = uuid(input.trip_id),
-      scope = parseRoute(parseJson(input.request_json));
+      request = parseJson(input.request_json);
+    if (!isAutoRequest(request))
+      return this.propose(actor, trip, parseRoute(request), correlation, deadline, signal);
+    const auto = await assignDays(
+      this.db,
+      this.travel,
+      { actor, trip, route: parseAutoRoute(request) },
+      correlation,
+      deadline,
+      signal,
+    );
+    return this.propose(
+      actor,
+      trip,
+      auto.assignment.scope,
+      correlation,
+      deadline,
+      signal,
+      (snapshot, decision) => autoSummary(auto.request, auto.assignment, snapshot, decision),
+    );
+  }
+  private async propose(
+    actor: string,
+    trip: string,
+    scope: RouteOrderRequest,
+    correlation: string,
+    deadline: number,
+    signal?: AbortSignal,
+    summarize?: (snapshot: DssSnapshot, decision: Decision) => AutoSummary,
+  ) {
     const snapshot = await this.db.withTransaction(async (client) => {
       await client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
       const a = await dssAccess(client, trip, actor, scope.expected_plan_version);
@@ -259,7 +235,8 @@ export class DssRouteService {
         scope.apply_mode !== 'ORDER_AND_TIME' ||
         !hasNewConflict(snapshot, projectGroups(snapshot, [g])),
     );
-    const decision = { ...d, apply_groups };
+    const decision: Decision = { ...d, apply_groups };
+    if (summarize) decision.summary = summarize(snapshot, decision);
     const inputHash = canonicalHash({ scope, snapshot, versions: d.versions });
     const evidenceHash = canonicalHash({
       versions: d.versions,
@@ -287,7 +264,7 @@ export class DssRouteService {
       const result = await client.query<RouteRow>(
         `INSERT INTO recommendation_receipts(
         trip_id,requested_by_user_id,base_plan_version,proposal,status,rule_version,input_hash,evidence_hash,proposal_schema_version,recommendation_type,expires_at)
-        VALUES($1,$2,$3,$4::jsonb,'PREVIEWED',$5,$6,$7,'dss-route-v1','ROUTE_ORDER',now()+interval '30 minutes') RETURNING ${routeColumns}`,
+        VALUES($1,$2,$3,$4::jsonb,'PREVIEWED',$5,$6,$7,'dss-route-v1','ROUTE_ORDER',now()+interval '30 minutes') RETURNING ${ROUTE_COLUMNS}`,
         [
           trip,
           actor,
@@ -326,7 +303,7 @@ export class DssRouteService {
     const initial = await this.db.withTransaction(async (client) => {
       const row = (
         await client.query<RouteRow>(
-          `SELECT ${routeColumns} FROM recommendation_receipts WHERE id=$1 AND recommendation_type='ROUTE_ORDER'`,
+          `SELECT ${ROUTE_COLUMNS} FROM recommendation_receipts WHERE id=$1 AND recommendation_type='ROUTE_ORDER'`,
           [recommendation],
         )
       ).rows[0];
@@ -350,11 +327,11 @@ export class DssRouteService {
     const type = 'APPLY_RECOMMENDATION',
       hash = canonicalHash({ actor, operationType: type, recommendation, expected, itemIds });
     // Project outside the write transaction. A racing successful key always takes precedence over this check.
-    let prepared: ReturnType<typeof selected> | undefined;
+    let prepared: ReturnType<typeof selectedGroups> | undefined;
     let projectionError: unknown;
     if (initial.status === 'PREVIEWED') {
       try {
-        prepared = selected(initial, itemIds);
+        prepared = selectedGroups(initial, itemIds);
       } catch (e) {
         projectionError = e;
       }
@@ -378,7 +355,7 @@ export class DssRouteService {
       const row =
         (
           await client.query<RouteRow>(
-            `SELECT ${routeColumns} FROM recommendation_receipts WHERE id=$1 FOR UPDATE`,
+            `SELECT ${ROUTE_COLUMNS} FROM recommendation_receipts WHERE id=$1 FOR UPDATE`,
             [recommendation],
           )
         ).rows[0] ?? fail('RESOURCE_NOT_FOUND', 404);
@@ -413,7 +390,13 @@ export class DssRouteService {
       if (canonicalHash(lockedSnapshot) !== canonicalHash(row.proposal.snapshot))
         return fail('STATE_CONFLICT', 409, { reason: 'NEW_PREVIEW_REQUIRED' });
       const beforeDresscode = await captureDresscodeContext(client, row.trip_id);
-      const changes = await mutate(client, row, actor, prepared.groups, prepared.projected);
+      const { changes, previousOrder } = await mutate(
+        client,
+        row,
+        actor,
+        prepared.groups,
+        prepared.projected,
+      );
       let version = access.plan_version;
       if (changes.length) {
         if (version >= MAX_INT32 || access.export_revision >= MAX_INT32)
@@ -470,17 +453,18 @@ export class DssRouteService {
           candidate_visit_id: id,
           activity_id: id,
         })),
+        ...(changes.length ? { previous_order: previousOrder } : {}),
       };
       const saved =
         (
           await client.query<RouteRow>(
             `UPDATE recommendation_receipts SET status='APPLIED',apply_request_id=$2,apply_fingerprint=$3,
         applied_plan_version=$4,applied_at=clock_timestamp(),apply_outcome=$5::jsonb
-        WHERE id=$1 AND expires_at > clock_timestamp() RETURNING ${routeColumns}`,
+        WHERE id=$1 AND expires_at > clock_timestamp() RETURNING ${ROUTE_COLUMNS}`,
             [recommendation, operation, hash, version, JSON.stringify(applied)],
           )
         ).rows[0] ?? fail('STATE_CONFLICT', 409, { reason: 'EXPIRED' });
-      const result = publicRoute(saved, false);
+      const result = publicRoute(saved, true);
       await insertReceipt(client, {
         operationId: operation,
         actorUserId: actor,
@@ -493,5 +477,8 @@ export class DssRouteService {
       });
       return result;
     });
+  }
+  undo(input: UndoInput, correlation: string) {
+    return undoRoute(this.db, input, correlation);
   }
 }
