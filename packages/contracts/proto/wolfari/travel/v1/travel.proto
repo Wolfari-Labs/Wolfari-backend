@@ -203,6 +203,15 @@ message Weather {
   double rain_probability = 3;
   optional double uv_index = 4;
   optional double temperature_min_c = 5; // Lowest of the day; temperature_c is the highest.
+  repeated HourlyWeather hours = 6; // By hour, earliest first; empty for past days.
+}
+// One hour of a forecast day.
+message HourlyWeather {
+  uint32 hour = 1; // 0..23, Vietnam time.
+  double temperature_c = 2;
+  double rain_probability = 3; // 0..1
+  optional uint32 weather_code = 4; // WMO weather interpretation code.
+  optional bool is_day = 5; // False between sunset and sunrise.
 }
 message GetWeatherResponse {
   Weather data = 1;
