@@ -1,5 +1,6 @@
 // POI-CURATION: combines rule decisions with the hand decisions of data/poi/curation (pure, no I/O).
 import { createHash } from 'node:crypto';
+import { closedPreferredTimes, decideProfiles, mergeProfiledEntities, planningRows, readProfiles } from './planning.mjs';
 import { compileRules, decide } from './rules.mjs';
 import { entitySearchText } from './text.mjs';
 
@@ -24,9 +25,11 @@ export function currentReviews(rows, reviewed) {
 }
 
 /**
- * Builds a release. `files` holds the parsed decision files: rules, entities, members, pairs, roles, reviewed, coordinates.
- * Precedence for one record: hand role, then its entity's canonical record, then a read-and-left-out
- * row of reviewed.csv, then the rules. A stale reviewed row is ignored, so the rules decide again.
+ * Builds a release. `files` holds the parsed decision files: rules, entities, members, pairs, roles, reviewed,
+ * coordinates, planning (with the province `bounds`) and approval.
+ * Precedence for one record: place profile, then hand role, then its entity's canonical record, then a
+ * read-and-left-out row of reviewed.csv, then the rules. A stale reviewed row is ignored, so the rules
+ * decide again. An approval then turns every record still in REVIEW into an offered one.
  */
 export function buildRelease(rows, files) {
   const byKey = new Map(rows.map((row) => [row.key, row]));
@@ -115,13 +118,19 @@ export function buildRelease(rows, files) {
       decided_by: member.decided_by, decided_at: reviewedOn(member, 'members.csv'),
     });
   }
+
+  const profiles = readProfiles(files.planning ?? [], byKey, files.bounds);
+  mergeProfiledEntities(profiles, entities, members, byKey);
+  decideProfiles(profiles, decisions, byKey);
+  const profiled = new Set(profiles.flatMap((profile) => [profile.key, ...(profile.duplicates ?? []).map((row) => row.key)]));
+
   for (const pair of files.pairs) {
     known(pair.key_a, pair.name_a, 'pairs.csv');
     known(pair.key_b, pair.name_b, 'pairs.csv');
     if (!['KEEP_SEPARATE', 'UNSURE'].includes(pair.decision) || !pair.reason) throw new Error(`pairs.csv: ${pair.key_a} thiếu kết luận hoặc lý do.`);
     const [a, b] = [members.get(pair.key_a), members.get(pair.key_b)];
     if (a?.relation === 'SAME' && b?.relation === 'SAME' && a.entity_id === b.entity_id)
-      throw new Error(`pairs.csv: ${pair.key_a} và ${pair.key_b} được giữ riêng nhưng members.csv lại gộp.`);
+      throw new Error(`pairs.csv: ${pair.key_a} và ${pair.key_b} được giữ riêng nhưng members.csv hoặc planning lại gộp.`);
   }
 
   for (const entity of entities.values()) {
@@ -134,7 +143,8 @@ export function buildRelease(rows, files) {
     entity.search_text = entitySearchText([entity.name_vi, entity.name_en, ...entity.aliases,
       ...entity.same.flatMap((member) => [member.name_vi, member.name_en, ...member.aliases])]);
     // The reader filters each record by its own status, so every record of one card needs the same one.
-    if (entity.same.length < 2) continue;
+    // The other records of a profiled place are left out on purpose: its main record always speaks.
+    if (entity.same.length < 2 || profiled.has(entity.canonical_key)) continue;
     const rank = (member) => ({ ELIGIBLE: 0, REVIEW: 2, EXCLUDED: 3 })[decisions.get(member.key)?.explore_status] ?? 1;
     const lead = hand.has(row.key) ? row : [row, ...entity.same].reduce((best, member) => (rank(member) < rank(best) ? member : best));
     const shared = decisions.get(lead.key);
@@ -148,13 +158,29 @@ export function buildRelease(rows, files) {
     }
   }
 
+  if (files.approval) approveReview(decisions, files.approval);
+
   const release = {
     curation: [...decisions].map(([wolfari_key, decision]) => ({ wolfari_key, ...decision })).sort((a, b) => byText(a.wolfari_key, b.wolfari_key)),
     entities: [...entities.values()].map(({ entity_id, canonical_key, name_vi, name_en, aliases, search_text }) =>
       ({ entity_id, canonical_key, name_vi, name_en: name_en || null, aliases, search_text })).sort((a, b) => byText(a.entity_id, b.entity_id)),
     members: [...members.values()].sort((a, b) => byText(a.wolfari_key, b.wolfari_key)),
+    planning: planningRows(profiles),
+    ...(files.approval ? { approval: files.approval } : {}),
   };
   return release;
+}
+
+/** The approval covers the queue as it stands. It never claims a survey and leaves EXCLUDED alone. */
+function approveReview(decisions, { approved_by, approved_on, scope, basis }) {
+  if (!approved_by || !/^\d{4}-\d{2}-\d{2}$/.test(approved_on) || !scope || !basis)
+    throw new Error('approval.json: cần approved_by, approved_on (YYYY-MM-DD), scope và basis.');
+  for (const decision of decisions.values())
+    if (decision.explore_status === 'REVIEW')
+      Object.assign(decision, {
+        explore_status: 'ELIGIBLE', evidence: { ...decision.evidence, approved_from: 'REVIEW' },
+        decided_by: `person:${approved_on}`, decided_at: `${approved_on}T00:00:00.000Z`,
+      });
 }
 
 /** Corrected locations, copied to the manifest because the reader needs the short list on every request. */
@@ -167,8 +193,10 @@ export function contentHash(release) {
     : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, stable(value[key])])) : value;
   return createHash('sha256')
     .update(JSON.stringify(stable({ curation: release.curation, entities: release.entities, members: release.members,
-      // Releases built before hours existed keep their hash.
-      ...(release.hours?.length ? { hours: release.hours } : {}) }))).digest('hex');
+      // Releases built before these parts existed keep their hash.
+      ...(release.hours?.length ? { hours: release.hours } : {}),
+      ...(release.planning?.length ? { planning: release.planning } : {}),
+      ...(release.approval ? { approval: release.approval } : {}) }))).digest('hex');
 }
 
 export function releaseCounts(release) {
@@ -177,6 +205,9 @@ export function releaseCounts(release) {
     curation: release.curation.length, status: tally(release.curation, 'explore_status'), method: tally(release.curation, 'method'),
     entities: release.entities.length, members: release.members.length, relation: tally(release.members, 'relation'),
     hours: tally(release.hours ?? [], 'source'),
+    planning: tally((release.planning ?? []).filter((row) => row.main_key === null), 'province_code'),
+    planning_duplicates: (release.planning ?? []).filter((row) => row.main_key !== null).length,
+    approved_from_review: release.curation.filter((item) => item.evidence.approved_from).length,
   };
 }
 
@@ -186,6 +217,7 @@ export function releaseProblems(release, rows) {
   const members = new Map(release.members.map((member) => [member.wolfari_key, member]));
   const status = new Map(release.curation.map((decision) => [decision.wolfari_key, decision]));
   const entities = new Map(release.entities.map((entity) => [entity.entity_id, entity]));
+  const planning = new Map((release.planning ?? []).map((row) => [row.wolfari_key, row]));
   const problems = [];
   for (const { wolfari_key, explore_status, method } of release.curation) {
     const row = byKey.get(wolfari_key);
@@ -198,7 +230,8 @@ export function releaseProblems(release, rows) {
     if (!byKey.has(member.wolfari_key)) problems.push(`${member.wolfari_key}: thành viên không có trong snapshot`);
     const entity = entities.get(member.entity_id);
     if (!entity) { problems.push(`${member.wolfari_key}: thực thể ${member.entity_id} không tồn tại`); continue; }
-    if (member.relation === 'SAME' && status.get(member.wolfari_key)?.explore_status !== status.get(entity.canonical_key)?.explore_status)
+    const main = planning.get(member.wolfari_key)?.main_key;
+    if (main ? entity.canonical_key !== main : member.relation === 'SAME' && status.get(member.wolfari_key)?.explore_status !== status.get(entity.canonical_key)?.explore_status)
       problems.push(`${member.wolfari_key}: trạng thái khác mã chính ${entity.canonical_key}`);
   }
   for (const entity of release.entities) {
@@ -208,5 +241,13 @@ export function releaseProblems(release, rows) {
     if (!entity.search_text || /[^\p{L}\p{N} |]/u.test(entity.search_text) || entity.search_text !== entity.search_text.toLowerCase())
       problems.push(`${entity.entity_id}: search_text chưa chuẩn hóa`);
   }
+  for (const { wolfari_key, main_key } of planning.values()) {
+    const offered = status.get(wolfari_key)?.explore_status === 'ELIGIBLE';
+    if (main_key === null ? !offered : planning.get(main_key)?.main_key !== null)
+      problems.push(`${wolfari_key}: hồ sơ địa điểm không có mã chính đang hiện`);
+    if (main_key !== null && offered && byKey.get(wolfari_key)?.tier > 3) problems.push(`${wolfari_key}: mã trùng của ${main_key} vẫn hiện`);
+  }
+  if (release.approval && release.curation.some((item) => item.explore_status === 'REVIEW')) problems.push('release đã duyệt vẫn còn mã REVIEW');
+  problems.push(...closedPreferredTimes(release.planning ?? [], release.hours ?? []));
   return problems;
 }

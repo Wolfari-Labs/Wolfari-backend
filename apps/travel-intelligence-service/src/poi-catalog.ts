@@ -53,7 +53,7 @@ export type CatalogPoi = {
   merged_count?: number;
   curation_role?: string | null;
 };
-type Queryable = Pick<DatabaseProvider, 'query'> & Partial<Pick<DatabaseProvider, 'withTransaction'>>;
+export type Queryable = Pick<DatabaseProvider, 'query'> & Partial<Pick<DatabaseProvider, 'withTransaction'>>;
 
 /**
  * pg's pool.query has no AbortSignal. Lease only this read's connection so that an abandoned
@@ -139,7 +139,7 @@ export async function activeSnapshot(db: Queryable): Promise<ActiveSnapshot | nu
 }
 
 /** Positional parameters in the order they are bound. */
-class Params {
+export class Params {
   readonly values: unknown[] = [];
   add(value: unknown) {
     return `$${this.values.push(value)}`;
@@ -169,6 +169,8 @@ type Filters = {
   snapshot: string;
   release: string | null;
   codes: readonly string[];
+  /** Also take sights that the catalogue files under another kind, told by their profile. */
+  profiled?: boolean;
   regions?: readonly string[];
   frame?: Frame;
   /** Coordinate pile-ups stay off the map. */
@@ -176,6 +178,9 @@ type Filters = {
   /** Records whose source pin is wrong, with the location the active release gives them. */
   moved?: readonly MovedPlace[];
 };
+/** Kinds that stay what they are, however well known the place: food, drinks and lodging. */
+const EVERYDAY: string[] = [...POI_SEARCH_CATEGORIES.restaurant, ...POI_SEARCH_CATEGORIES.cafe,
+  ...POI_SEARCH_CATEGORIES.accommodation, ...POI_SEARCH_CATEGORIES.nightlife];
 const inFrame = (frame: Frame, at: { latitude: number; longitude: number }) =>
   at.longitude >= frame[0] && at.longitude <= frame[2] && at.latitude >= frame[1] && at.latitude <= frame[3];
 function filterSql(params: Params, f: Filters) {
@@ -197,8 +202,13 @@ function filterSql(params: Params, f: Filters) {
     : '';
   const pileups = !f.mapOnly ? '' : `\n    AND (NOT p.coord_pileup OR p.tier IN (1, 2, 3)${
     moved.length ? ` OR p.wolfari_key = ANY(${params.add(moved.map((m) => m.wolfari_key))}::text[])` : ''})`;
-  return `p.discoverable AND p.snapshot_id = ${params.add(f.snapshot)}
-    AND p.category = ANY(${params.add([...f.codes])}::text[])${inRegions}${framed}${pileups}`;
+  const snapshot = params.add(f.snapshot);
+  const kind = `p.category = ANY(${params.add([...f.codes])}::text[])`;
+  const sights = f.profiled && f.release
+    ? ` OR (p.category <> ALL(${params.add(EVERYDAY)}::text[]) AND p.wolfari_key IN (SELECT wolfari_key FROM poi_planning
+      WHERE release_id = ${params.add(f.release)} AND main_key IS NULL AND priority >= 2))` : '';
+  return `p.discoverable AND p.snapshot_id = ${snapshot}
+    AND ${sights ? `(${kind}${sights})` : kind}${inRegions}${framed}${pileups}`;
 }
 /** Location of a record in SQL: the corrected one when the release has it, else the source pin. */
 function locationSql(params: Params, moved: readonly MovedPlace[] = []) {
@@ -215,11 +225,11 @@ function locationSql(params: Params, moved: readonly MovedPlace[] = []) {
   };
 }
 /** Decisions of the active release for the rows of `row`; a canonical record always has its entity. */
-function curationSql(params: Params, release: string | null, row: string) {
+export function curationSql(params: Params, release: string | null, row: string) {
   if (!release)
     return {
       columns: `NULL::text AS explore_status, NULL::text AS role, NULL::text AS relation, NULL::text AS parent_id,
-    NULL::text AS entity_id, false AS canonical`,
+    NULL::text AS entity_id, false AS canonical, NULL::int AS priority`,
       joins: '',
       entity: 'NULL::text',
     };
@@ -227,16 +237,17 @@ function curationSql(params: Params, release: string | null, row: string) {
   const entity = `CASE WHEN m.relation = 'SAME' THEN m.entity_id ELSE own.entity_id END`;
   return {
     columns: `c.explore_status, c.role, m.relation, CASE WHEN m.relation = 'COMPONENT' THEN m.entity_id END AS parent_id,
-    ${entity} AS entity_id, own.entity_id IS NOT NULL AS canonical`,
+    ${entity} AS entity_id, own.entity_id IS NOT NULL AS canonical, pl.priority`,
     joins: `LEFT JOIN poi_curation c ON c.release_id = ${id} AND c.wolfari_key = ${row}.wolfari_key
   LEFT JOIN poi_entity_members m ON m.release_id = ${id} AND m.wolfari_key = ${row}.wolfari_key
-  LEFT JOIN poi_entities own ON own.release_id = ${id} AND own.canonical_key = ${row}.wolfari_key`,
+  LEFT JOIN poi_entities own ON own.release_id = ${id} AND own.canonical_key = ${row}.wolfari_key
+  LEFT JOIN poi_planning pl ON pl.release_id = ${id} AND pl.wolfari_key = ${row}.wolfari_key AND pl.main_key IS NULL`,
     entity,
   };
 }
 
 /** One ranked record before the page is cut; wide columns are read only for the page. */
-type Candidate = {
+export type Candidate = {
   id: string;
   wolfari_key: string;
   tier: number;
@@ -251,6 +262,8 @@ type Candidate = {
   parent_id: string | null;
   entity_id: string | null;
   canonical: boolean;
+  /** Importance in the planning profile of the place, 5 is a must-see; null without a profile. */
+  priority: number | null;
 };
 type NameCandidate = Candidate & {
   name_vi: string;
@@ -372,10 +385,14 @@ const curationRank = (p: Candidate) =>
   p.explore_status === 'ELIGIBLE' ? 0 : p.explore_status === null ? 1 : 2;
 const LANDMARK = new Set<string>(POI_LANDMARK_CATEGORIES);
 const golden = (p: Candidate) => (p.tier <= 3 ? 0 : 1);
+/** A place people travel for: golden, or one that the team's profile marks as a main sight. */
+const wellKnown = (p: Candidate) => p.tier <= 3 || (p.priority ?? 0) >= 4;
+/** A post office or a market hall that people visit, filed as a service or a shop. */
+const profiledSight = (p: Candidate) => (p.priority ?? 0) >= 2 && !EVERYDAY.includes(p.category);
 
 /**
  * Bands of a name search, best first:
- * 0 the place itself: exact name and a fitting kind, or a fitting golden place whose name holds the query;
+ * 0 the place itself: exact name and a fitting kind, or a fitting well-known place whose name holds the query;
  * 1 exact name of another kind, or a fitting place whose name is mostly the query;
  * 2 fitting places that only mention the name; 3 other businesses that mention it;
  * 4 the last word is still being typed; 5 the address answers, not the name; 6 similar spelling.
@@ -388,7 +405,7 @@ function band(q: PlaceQuery, p: NameCandidate, m: LabelMatch, fit: number): numb
     return fit === 2 ? (q.area ? 1 : 0) : fit === 1 ? 2 : 3;
   if (m.accents) {
     if (m.match <= NAME_MATCH.EXACT_IN_AREA) return fit ? 0 : 1;
-    if (fit && p.tier <= 3 && (m.match === NAME_MATCH.PHRASE || m.match === NAME_MATCH.AREA_PHRASE)) return 0;
+    if (fit && wellKnown(p) && (m.match === NAME_MATCH.PHRASE || m.match === NAME_MATCH.AREA_PHRASE)) return 0;
   }
   if (!fit) return 3;
   return m.coverage >= 0.4 && m.accents && !(q.generic && m.match >= NAME_MATCH.AREA_PHRASE) ? 1 : 2;
@@ -440,24 +457,27 @@ function rankNames(q: PlaceQuery, rows: readonly NameCandidate[], namesOnly: boo
   });
   const kinds = q.types ?? chainKind(matched);
   const hits = matched.flatMap(({ row, best }): NameHit[] => {
-    const fit = notASight(row) && LANDMARK.has(row.category) ? 0 : categoryFit(kinds, row.category, row.name_vi);
+    const fit = notASight(row) && LANDMARK.has(row.category) ? 0
+      : Math.max(categoryFit(kinds, row.category, row.name_vi), profiledSight(row) ? 1 : 0);
     // "Sân bay Đà Nẵng" also lists other airports there, but not a sight that has the word.
     if (q.generic && (best.match === NAME_MATCH.AREA_PHRASE || best.match === NAME_MATCH.AREA_WORDS) && fit < 2) return [];
     return [{ ...row, ...best, fit, band: band(q, row, best, fit) }];
   });
   const exact = (p: NameHit) => (q.generic ? 0 : Math.min(p.match, NAME_MATCH.PHRASE));
-  // Band 1: a fitting place that starts with the name ("Văn Miếu Quốc Tử Giám"), then the exact
-  // name of another business, then fitting places that carry the name further on.
+  // Band 1: a profiled place first, since it may carry the name only through its duplicates ("Sân bay
+  // Đà Nẵng"); then a fitting place that starts with the name ("Văn Miếu Quốc Tử Giám"), then the
+  // exact name of another business, then fitting places that carry the name further on.
   const second = (p: NameHit) => (p.fit && p.leads ? 0 : p.match <= NAME_MATCH.EXACT_IN_AREA ? 1 : 2);
   const phrase = (p: NameHit) => (q.generic ? 0 : p.match);
   const share = (p: NameHit) => (q.generic ? 0 : p.coverage >= 0.75 ? 0 : p.coverage >= 0.4 ? 1 : 2);
   return quietWorship(q, hits.sort((a, b) =>
     a.band - b.band ||
-    (a.band === 1 ? second(a) - second(b) : 0) ||
+    (a.band === 1 ? Number(b.priority !== null) - Number(a.priority !== null) || second(a) - second(b) : 0) ||
     exact(a) - exact(b) ||
     b.fit - a.fit ||
     curationRank(a) - curationRank(b) ||
     golden(a) - golden(b) ||
+    (b.priority ?? 0) - (a.priority ?? 0) ||
     Number(b.local_hit) - Number(a.local_hit) ||
     Number(b.leads) - Number(a.leads) ||
     phrase(a) - phrase(b) ||
@@ -554,6 +574,11 @@ export interface CatalogQuery {
   radius: number;
   /** Taxonomy codes to search (already resolved from the public category groups). */
   codes: readonly string[];
+  /**
+   * The caller chose no group: codes that a name may turn to when it says so ("Cộng cà phê"), or
+   * when `codes` do not hold the place it names ("Bánh mì Phượng"). Browsing never uses them.
+   */
+  otherCodes?: readonly string[];
   dssRegions?: readonly string[];
   limit?: number;
   /** Map frame [minLon, minLat, maxLon, maxLat]. Only explicit viewport keeps the text. */
@@ -616,7 +641,7 @@ export type MovedPlace = {
 };
 type ActiveRelease = { id: string | null; moved: readonly MovedPlace[] };
 /** Decisions are optional: before V011, or with no active release, search works without them. */
-async function activeRelease(db: Queryable, snapshot: string): Promise<ActiveRelease> {
+export async function activeRelease(db: Queryable, snapshot: string): Promise<ActiveRelease> {
   try {
     const { rows } = await db.query<{ id: string; moved: MovedPlace[] | null }>(
       `SELECT id, manifest->'moved' AS moved FROM poi_curation_releases
@@ -658,15 +683,24 @@ async function run(
   const centre = !input.scope && !input.bbox && input.latitude !== undefined && input.longitude !== undefined
     ? { latitude: input.latitude, longitude: input.longitude } : null;
   const tag = createHash('sha256').update(JSON.stringify([snapshot.id, release, input.scope, text, centre,
-    input.radius, input.codes, input.dssRegions, input.bbox])).digest('base64url').slice(0, 12);
+    input.radius, input.codes, input.otherCodes, input.dssRegions, input.bbox])).digest('base64url').slice(0, 12);
   const offset = input.cursor === undefined ? 0 : readCursor(input.cursor, tag);
-  const filters: Filters = {
-    snapshot: snapshot.id, release, codes: input.codes, regions: input.dssRegions, frame: input.bbox, mapOnly: !!input.bbox, moved,
-  };
   const byName = Boolean(text && (input.scope || !input.bbox));
-  const found = byName
-    ? await findNames(db, parsePlaceQuery(text), filters, centre, Boolean(input.scope), signal)
-    : await browse(db, input, filters, signal);
+  const filters: Filters = {
+    snapshot: snapshot.id, release, codes: input.codes, profiled: byName && Boolean(input.otherCodes),
+    regions: input.dssRegions, frame: input.bbox, mapOnly: !!input.bbox, moved,
+  };
+  const query = parsePlaceQuery(text);
+  const byGroup = () => findNames(db, query, filters, centre, Boolean(input.scope), signal);
+  const otherKind = query.types !== null && !query.types.some((code) => input.codes.includes(code));
+  let found = !byName ? await browse(db, input, filters, signal) : otherKind && input.otherCodes ? null : await byGroup();
+  // Two letters name nothing yet, and reading every kind of business for them is slow.
+  if (!found || (byName && input.otherCodes && !found.named && query.core.join('').length > 2)) {
+    signal?.throwIfAborted();
+    // The kind named by the query is searched even outside the default groups (a mall, a spa).
+    filters.codes = [...new Set([...input.codes, ...input.otherCodes!, ...(query.types ?? [])])];
+    found = await byGroup();
+  }
   signal?.throwIfAborted();
 
   // Saved places leave the list before the limit. The cursor counts positions in the full list, so
@@ -691,7 +725,7 @@ async function run(
     ? await readPage(db, found.cards.filter(isSaved), filters, snapshot, within) : [];
   signal?.throwIfAborted();
   const suggestions = byName && !found.cards.length
-    ? await suggest(db, parsePlaceQuery(text), filters, signal) : [];
+    ? await suggest(db, query, filters, signal) : [];
   return {
     snapshot, release, rows, saved: savedRows,
     truncated: Boolean(input.bbox) && (more || found.capped),
@@ -707,8 +741,9 @@ async function run(
  * ("phở", "ca") names no place in particular, so the nearby answer stands.
  */
 const isThePlace = (q: PlaceQuery, hit: NameHit) =>
-  hit.band === 0 || (hit.band === 1 && q.core.length === 1) || (hit.band === 1 && hit.fit > 0 && (hit.tier <= 3 || hit.role === 'DESTINATION'));
-type Found = { cards: Card<Candidate>[]; area: SearchedArea; capped: boolean };
+  hit.band === 0 || (hit.band === 1 && q.core.length === 1) || (hit.band === 1 && hit.fit > 0 && (wellKnown(hit) || hit.role === 'DESTINATION'));
+/** `named`: the first card is the place that the query names. */
+type Found = { cards: Card<Candidate>[]; area: SearchedArea; capped: boolean; named?: boolean };
 async function findNames(
   db: Queryable, q: PlaceQuery, filters: Filters, centre: Centre | null, namesOnly: boolean, signal?: AbortSignal,
 ): Promise<Found> {
@@ -735,7 +770,7 @@ async function findNames(
   } else await add('words', filters);
   if (!named().length && q.core.join(' ').length >= 3) await add('inside', filters);
   if (!namesOnly && !hits.length) await add('fuzzy', filters);
-  return { cards: mergeEntities(hits), area, capped: rows.size >= TEXT_POOL };
+  return { cards: mergeEntities(hits), area, capped: rows.size >= TEXT_POOL, named: hits.length > 0 && isThePlace(q, hits[0]!) };
 }
 /** Fuzzy fallback threshold: 0.6 (default) pulls ~100k GIN candidates for short common words. */
 export const FUZZY_WORD_SIMILARITY = 0.7;
@@ -776,7 +811,7 @@ function readCursor(cursor: string, tag: string): number {
   if (match[1] !== tag) throw new StaleCursorError();
   return Number(match[2]);
 }
-async function excludedKeys(db: Queryable, exclude: readonly string[] | undefined, release: string | null) {
+export async function excludedKeys(db: Queryable, exclude: readonly string[] | undefined, release: string | null) {
   const keys = new Set(exclude), entities = new Set<string>();
   if (keys.size && release) {
     const { rows } = await db.query<{ entity_id: string }>(
@@ -794,7 +829,7 @@ export const THIN_ANSWER = 3;
  * Wide columns of the page. A merged card shows its canonical record when that passes the filters
  * and, when browsing around a point, lies within the radius.
  */
-async function readPage(
+export async function readPage(
   db: Queryable, page: readonly Card<Candidate>[], filters: Filters, snapshot: ActiveSnapshot,
   within?: Centre & { radius: number },
 ): Promise<CatalogPoi[]> {
@@ -847,7 +882,7 @@ async function readPage(
   });
 }
 
-const ALL_CODES = Object.values(POI_SEARCH_CATEGORIES).flat() as string[];
+export const ALL_CODES = Object.values(POI_SEARCH_CATEGORIES).flat() as string[];
 const SUGGESTIONS = 3;
 /** Runs only for an empty name search; the reader decides whether to follow a suggestion. */
 async function suggest(db: Queryable, q: PlaceQuery, filters: Filters, signal?: AbortSignal): Promise<SearchSuggestion[]> {

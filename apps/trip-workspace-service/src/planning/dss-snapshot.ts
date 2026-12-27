@@ -1,7 +1,9 @@
+import { savedPlaceCategory } from '@wolfari/common';
 import type { PlanningFacts, ProposedOperation, RouteOrderRequest } from '@wolfari/dss-core';
 import { DSS_POLICY } from '@wolfari/dss-core';
 import { fail, iso, type QueryClient } from '../trip-common';
 import { ACCESS_SQL, type AccessRow, type LocationRow } from './plan.projection';
+import { plannedType } from './dss-activity-type';
 import { savedPlanningFacts } from './dss-selection';
 import { canonicalHash, cap, invalid } from './dss-input';
 
@@ -27,7 +29,12 @@ export type DssSnapshot = {
   plan_version: number;
   timezone: string;
   activities: DssActivity[];
-  selected_locations: { id: string; name: string; planning_facts: PlanningFacts }[];
+  selected_locations: {
+    id: string;
+    name: string;
+    category?: string;
+    planning_facts: PlanningFacts;
+  }[];
   candidates: DssCandidate[];
 };
 export async function dssAccess(
@@ -72,19 +79,28 @@ export function localDay(value: string, zone: string) {
   }
   return formatter.format(new Date(value));
 }
+export function crossesMidnight(a: Pick<DssActivity, 'starts_at' | 'ends_at'>, zone: string) {
+  if (!a.starts_at || !a.ends_at) return false;
+  const last = new Date(Date.parse(a.ends_at) - 1).toISOString();
+  return localDay(a.starts_at, zone) !== localDay(last, zone);
+}
 export function activityDay(a: DssActivity, zone: string) {
   return a.scheduled_date ?? (a.starts_at ? localDay(a.starts_at, zone) : null);
 }
+/** Undated visits and the base, which neither the dates nor a route request names yet. */
+export type SnapshotExtras = { activities: readonly string[]; locations: readonly string[] };
+const LODGING = new Set(['STAY', 'HOTEL', 'ACCOMMODATION']);
 export async function readDssSnapshot(
   client: QueryClient,
   access: AccessRow,
   dates: readonly string[],
   route?: RouteOrderRequest,
   draft: readonly ProposedOperation[] = [],
+  extras?: SnapshotExtras,
 ) {
   const candidates: DssCandidate[] = [];
-  const references: string[] = [];
-  const locationIds = new Set<string>();
+  const references: string[] = [...(extras?.activities ?? [])];
+  const locationIds = new Set<string>(extras?.locations);
   for (const day of route?.days ?? []) {
     for (const ref of day.requested) {
       if ('activity_id' in ref) references.push(ref.activity_id);
@@ -116,7 +132,7 @@ export async function readDssSnapshot(
   // right edge only as far as that interval, excluding times replaced by the draft.
   // Use local midnights (including on DST changes) and half-open time ranges.
   const draftIntervals = draft.filter((o) => o.type === 'SET_TIME');
-  const rows = await client.query<DssActivity & { inspected: number }>(
+  const rows = await client.query<DssActivity & { title: string; inspected: number }>(
     `WITH days AS MATERIALIZED (
        SELECT d::timestamp AT TIME ZONE $3 AS lo, (d+1)::timestamp AT TIME ZONE $3 AS hi
        FROM unnest($2::date[]) AS scope(d)
@@ -131,7 +147,7 @@ export async function readDssSnapshot(
        GROUP BY d.hi
      )
      SELECT id,to_char(scheduled_date,'YYYY-MM-DD') AS scheduled_date,position, starts_at,ends_at,selected_location_id,
-       activity_type,duration_minutes::float8,count(*) OVER()::int AS inspected
+       title,activity_type,duration_minutes::float8,count(*) OVER()::int AS inspected
      FROM activities a WHERE trip_id=$1 AND
        (COALESCE(scheduled_date,(starts_at AT TIME ZONE $3)::date)=ANY($2::date[]) OR id=ANY($4::uuid[])
         OR EXISTS(SELECT 1 FROM intervals i WHERE a.starts_at < i.hi AND a.ends_at > i.lo))
@@ -143,7 +159,7 @@ export async function readDssSnapshot(
       references,
       draftIntervals.map((o) => o.starts_at),
       draftIntervals.map((o) => o.ends_at),
-      !route,
+      !route && !extras,
       draftIntervals.map((o) => o.activity_id),
     ],
   );
@@ -154,11 +170,11 @@ export async function readDssSnapshot(
     route ? DSS_POLICY.inspectedOccurrences : DSS_POLICY.validationActivities,
     'dates',
   );
-  const activities: DssActivity[] = rows.rows.map((a) => ({
+  let activities: DssActivity[] = rows.rows.map((a) => ({
     id: a.id,
     scheduled_date: a.scheduled_date,
     position: a.position,
-    activity_type: a.activity_type,
+    activity_type: plannedType(a.title, a.activity_type),
     selected_location_id: a.selected_location_id,
     duration_minutes: a.duration_minutes,
     starts_at: a.starts_at ? iso(a.starts_at) : null,
@@ -194,16 +210,31 @@ export async function readDssSnapshot(
      FROM selected_locations WHERE trip_id=$1 AND id=ANY($2::uuid[]) ORDER BY id`,
     [access.id, [...locationIds]],
   );
-  const selected_locations = locations.rows.map((l) => ({
-    id: l.id,
-    name: l.name,
-    planning_facts: savedPlanningFacts(l),
-    ...(Array.isArray(l.categories) && typeof l.categories[0] === 'string'
-      ? { category: l.categories[0] }
-      : {}),
-  }));
+  const selected_locations = locations.rows.map((l) => {
+    const raw = Array.isArray(l.categories) ? (l.categories as unknown[])[0] : undefined;
+    const category = savedPlaceCategory(l.categories) ?? raw;
+    return {
+      id: l.id,
+      name: l.name,
+      planning_facts: savedPlanningFacts(l),
+      ...(typeof category === 'string' ? { category } : {}),
+    };
+  });
   if (requestedSelections.some((id) => !selected_locations.some((l) => l.id === id)))
     invalid('INVALID_SELECTED_LOCATION');
+  // A hotel stay that lasts overnight is where the group sleeps, not time spent at one stop.
+  // Left in, it would cover the whole day and leave no room for any visit.
+  if (route || extras) {
+    const requested = new Set(references);
+    const lodging = new Set<string | null>(
+      selected_locations.filter((l) => l.category === 'accommodation').map((l) => l.id),
+    );
+    const lodges = (a: DssActivity) =>
+      LODGING.has(a.activity_type.trim().toUpperCase()) || lodging.has(a.selected_location_id);
+    activities = activities.filter(
+      (a) => requested.has(a.id) || !lodges(a) || !crossesMidnight(a, access.timezone),
+    );
+  }
   const scoped = activities.map((a) => ({
     ...a,
     effective_date:

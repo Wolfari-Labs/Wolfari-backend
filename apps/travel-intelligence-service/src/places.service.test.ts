@@ -424,6 +424,12 @@ describe('POI-OVERTURE search request', () => {
     expect(q.codes).not.toContain('restaurant');
     expect(q.geoapify).toBe('tourism');
   });
+  it('lets a name without a group reach cafes and restaurants, but not browsing, an address or a chosen group', () => {
+    const named = { ...request, query: 'Cộng cà phê' };
+    expect(normalizePlaceSearch({ ...named, category: '' }).otherCodes).toEqual(expect.arrayContaining(['beach', 'restaurant', 'cafe', 'accommodation']));
+    for (const other of [{ category: '', query: '' }, { category: 'tourism' }, { category: '', geocode: true }])
+      expect(normalizePlaceSearch({ ...named, ...other })).not.toHaveProperty('otherCodes');
+  });
   it('accepts every documented group and all', () => {
     expect(normalizePlaceSearch({ ...request, category: 'services' }).codes).toEqual(['traveler_service']);
     expect(normalizePlaceSearch({ ...request, category: 'other' }).geoapify).toBe('');

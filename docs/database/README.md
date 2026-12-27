@@ -56,11 +56,11 @@ Lặp lại với dịch vụ bị lệch còn lại nếu có, rồi chạy `db
 | --- | --- | --- | ---: |
 | identity_db | identity_app | V003 | 8 |
 | trip_db | trip_app | V027 | 38 |
-| travel_db | travel_app | V013 | 27 |
+| travel_db | travel_app | V014 | 28 |
 | finance_db | finance_app | V010 | 20 |
 | automation_db | automation_app | V012 | 18 |
 
-Có 106 bảng mô hình, 5 bảng lịch sử và 108 FK trong cùng database. Mỗi role chỉ kết nối DB sở hữu. Khi triển khai, chạy một job migrate trước khi đưa replica mới vào phục vụ. Job kiểm tra trước tất cả các DB được chọn, sau đó kiểm tra lại từng DB dưới advisory lock. Readiness chỉ truy vấn các phiên bản bắt buộc. Không chạy doctor hoặc migrate trên đường xử lý API.
+Có 107 bảng mô hình, 5 bảng lịch sử và 110 FK trong cùng database. Mỗi role chỉ kết nối DB sở hữu. Khi triển khai, chạy một job migrate trước khi đưa replica mới vào phục vụ. Job kiểm tra trước tất cả các DB được chọn, sau đó kiểm tra lại từng DB dưới advisory lock. Readiness chỉ truy vấn các phiên bản bắt buộc. Không chạy doctor hoặc migrate trên đường xử lý API.
 
 ## Hợp đồng runner
 
@@ -90,6 +90,8 @@ Migration lỗi rollback tại DB sở hữu. Schema đã có dữ liệu cần 
 Script `infrastructure/postgres/bootstrap-databases.sql` dành cho DBA cài thủ công ngoài Docker; không chạy trên instance Compose đã bootstrap. inspect-schema.sql được runner dùng kiểm tra bảng/constraint/index. Test constraint SQL Identity/Trip/Finance kết thúc ROLLBACK và được chạy trên DB thử riêng.
 
 Travel V013 thêm `admin_audit_logs` và ba dòng mặc định trong `provider_configs`. Automation V012 thêm `provider_configs`, `admin_audit_logs` và công tắc giá vé. Cả hai chỉ thêm, không đổi bảng cũ; xem [trang quản trị](../architecture/admin-console.md).
+
+Travel V014 thêm `poi_planning` (hồ sơ địa điểm cho trình lập lịch), hai cột `approved_by`, `approved_on` của `poi_curation_releases` và nguồn giờ `team` của `poi_hours`. Không đổi dòng nào đang có; xem [tuyển chọn điểm du lịch](../architecture/poi-curation.md).
 
 ## Nguồn và giới hạn
 

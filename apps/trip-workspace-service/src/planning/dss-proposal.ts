@@ -9,7 +9,10 @@ import type {
 } from '@wolfari/dss-core';
 import { DURATION_POLICY_VERSIONS, parseDssInstant } from '@wolfari/dss-core';
 import { fail } from '../trip-common';
+import { check, isList, nonempty } from './dss-check';
 import { canonicalHash } from './dss-input';
+import { checkQuality, plannerDay } from './dss-planner-fields';
+import type { AutoSummary } from './dss-summary';
 import {
   activityDay,
   localDay,
@@ -24,22 +27,22 @@ export type Decision = Pick<
   | 'counts'
   | 'day_results'
   | 'search_stop_reason'
+  | 'quality'
   | 'provider_evidence'
   | 'apply_groups'
   | 'proposal_assessment'
   | 'resulting_plan_assessment'
-> & { decision_evidence_hash?: string };
+> & {
+  decision_evidence_hash?: string;
+  /** Only for a plan built from an `auto` request; stored so that later reads say the same. */
+  summary?: AutoSummary;
+};
 export interface StoredRoute {
   scope: RouteOrderRequest;
   snapshot: DssSnapshot;
   decision: Decision;
   integrity: string;
 }
-const isList = (value: unknown): boolean => Array.isArray(value);
-function check(condition: unknown): asserts condition {
-  if (!condition) throw Error('Invalid Travel route-order proposal');
-}
-const nonempty = (v: unknown) => typeof v === 'string' && Boolean(v.trim());
 const eq = (a: unknown, b: unknown) => canonicalHash(a) === canonicalHash(b);
 const sameSet = (a: readonly string[], b: readonly string[]) =>
   eq([...a].sort(), [...b].sort()) && new Set(a).size === a.length;
@@ -374,7 +377,8 @@ export function validateDecision(
       check(eq(g.before_order.filter(protectedId), g.resulting_order.filter(protectedId)));
     }
     return {
-      day_results: d.day_results,
+      day_results: d.day_results.map((day) => plannerDay(day, base.timezone)),
+      ...(d.quality === undefined ? {} : { quality: checkQuality(d.quality) }),
       counts: d.counts,
       apply_groups: d.apply_groups,
       versions: d.versions,

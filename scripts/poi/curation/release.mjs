@@ -9,10 +9,13 @@ const TABLES = {
   members: ['poi_entity_members', `entity_id text, wolfari_key text, relation text, method text, evidence jsonb,
     decided_by text, decided_at timestamptz`],
   hours: ['poi_hours', 'wolfari_key text, hours text, windows jsonb, source text, reference text, collected_on date'],
+  planning: ['poi_planning', `wolfari_key text, main_key text, province_code text, priority smallint, area text, duration_min integer,
+    hours text, windows jsonb, preferred jsonb, season smallint[], meals text[], indoor boolean, ticket_vnd_min bigint, ticket_vnd_max bigint,
+    tip text, source text, decided_by text`],
 };
 export const PARTS = Object.keys(TABLES);
 const columnsOf = (definition) => definition.split(/,(?![^(]*\))/).map((part) => part.trim().split(/\s+/)[0]).join(', ');
-const ORDER = { curation: 'wolfari_key', entities: 'entity_id', members: 'wolfari_key', hours: 'wolfari_key' };
+const ORDER = { curation: 'wolfari_key', entities: 'entity_id', members: 'wolfari_key', hours: 'wolfari_key', planning: 'wolfari_key' };
 const BATCH = 5000;
 
 async function transaction(client, work) {
@@ -28,7 +31,7 @@ async function transaction(client, work) {
 }
 
 export async function findRelease(client, id) {
-  return (await client.query('SELECT id, snapshot_id, manifest, is_active, activated_at FROM poi_curation_releases WHERE id = $1', [id])).rows[0];
+  return (await client.query('SELECT id, snapshot_id, manifest, is_active, activated_at, approved_by, approved_on::text AS approved_on FROM poi_curation_releases WHERE id = $1', [id])).rows[0];
 }
 
 /** The manifest names the snapshot it was built for; any other active snapshot is refused. */
@@ -43,8 +46,8 @@ export async function loadRelease(client, manifest, release) {
   await assertSnapshot(client, manifest);
   return transaction(client, async () => {
     const created = await client.query(
-      'INSERT INTO poi_curation_releases(id, snapshot_id, manifest) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING',
-      [manifest.release, manifest.snapshot.id, manifest]);
+      'INSERT INTO poi_curation_releases(id, snapshot_id, manifest, approved_by, approved_on) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING',
+      [manifest.release, manifest.snapshot.id, manifest, manifest.approval?.approved_by ?? null, manifest.approval?.approved_on ?? null]);
     if (!created.rowCount) {
       const existing = await findRelease(client, manifest.release);
       if (existing.manifest.content_sha256 !== manifest.content_sha256)
@@ -70,8 +73,14 @@ export async function readRelease(client, id) {
     const [table, definition] = TABLES[part];
     const { rows } = await client.query(
       `SELECT ${columnsOf(definition).replace('collected_on', 'collected_on::text AS collected_on')} FROM ${table} WHERE release_id = $1 ORDER BY ${ORDER[part]} COLLATE "C"`, [id]);
-    release[part] = rows.map((row) => (row.decided_at ? { ...row, decided_at: row.decided_at.toISOString() } : row));
+    release[part] = rows.map((row) => ({
+      ...row, ...(row.decided_at ? { decided_at: row.decided_at.toISOString() } : {}),
+      // The driver returns bigint as text.
+      ...(row.ticket_vnd_min ? { ticket_vnd_min: Number(row.ticket_vnd_min), ticket_vnd_max: Number(row.ticket_vnd_max) } : {}),
+    }));
   }
+  const { approval } = (await findRelease(client, id)).manifest;
+  if (approval) release.approval = approval;
   return release;
 }
 
@@ -81,6 +90,8 @@ export async function storedProblems(client, manifest) {
   if (!stored) return [`Release ${manifest.release} chưa được nạp.`];
   const problems = [];
   if (stored.snapshot_id !== manifest.snapshot.id) problems.push('snapshot trong DB khác manifest');
+  if (stored.approved_by !== (manifest.approval?.approved_by ?? null) || stored.approved_on !== (manifest.approval?.approved_on ?? null))
+    problems.push('người duyệt hoặc ngày duyệt trong DB khác manifest');
   const content = await readRelease(client, manifest.release);
   if (contentHash(content) !== manifest.content_sha256) problems.push('nội dung trong DB khác tệp đã dựng');
   // jsonb does not keep key order, so the values are compared.
@@ -92,7 +103,8 @@ export async function storedProblems(client, manifest) {
        SELECT wolfari_key FROM poi_curation WHERE release_id = $1
        UNION SELECT wolfari_key FROM poi_entity_members WHERE release_id = $1
        UNION SELECT canonical_key FROM poi_entities WHERE release_id = $1
-       UNION SELECT wolfari_key FROM poi_hours WHERE release_id = $1) k
+       UNION SELECT wolfari_key FROM poi_hours WHERE release_id = $1
+       UNION SELECT wolfari_key FROM poi_planning WHERE release_id = $1) k
      WHERE NOT EXISTS (SELECT 1 FROM pois p WHERE p.snapshot_id = $2 AND p.wolfari_key = k.wolfari_key)`,
     [manifest.release, manifest.snapshot.id]);
   if (orphans.rows[0].n) problems.push(`${orphans.rows[0].n} mã không có trong snapshot`);
@@ -114,7 +126,7 @@ export async function switchRelease(client, snapshotId, id) {
     }
     return current;
   });
-  for (const table of ['poi_curation_releases', 'poi_curation', 'poi_entities', 'poi_entity_members', 'poi_hours'])
+  for (const table of ['poi_curation_releases', 'poi_curation', 'poi_entities', 'poi_entity_members', 'poi_hours', 'poi_planning'])
     await client.query(`ANALYZE ${table}`);
   return previous;
 }

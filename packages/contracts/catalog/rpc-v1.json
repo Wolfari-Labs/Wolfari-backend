@@ -554,6 +554,16 @@
   {
     "package": "wolfari.travel.v1",
     "service": "TravelService",
+    "method": "GetPlaceHighlights",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 3000,
+    "source": "POI-PLANNING - places of a province worth suggesting"
+  },
+  {
+    "package": "wolfari.travel.v1",
+    "service": "TravelService",
     "method": "GetRoute",
     "callers": [
       "Trip",
@@ -1542,6 +1552,16 @@
     ],
     "deadline_ms": 2000,
     "source": "FR-DS01: mark a preview as rejected"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "UndoRecommendation",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 5000,
+    "source": "FR-DS02: take back an applied route order while the Plan is unchanged"
   },
   {
     "package": "wolfari.trip.v1",

@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { parseAssignDaysRequest } from './assign-request';
 import { parseDssInstant, parseRouteOrderRequest } from './request';
 const id = '12345678-1234-4123-8123-123456789abc';
 const day = {
@@ -55,4 +56,37 @@ it('checks scope, original occurrence counts, duplicate references, override ide
       ],
     }),
   ).toThrow('INVALID_DURATION_OVERRIDE');
+});
+it('keeps the choice about meal breaks and refuses anything but a yes or no', () => {
+  expect(parseRouteOrderRequest(request).meal_breaks).toBeUndefined();
+  expect(parseRouteOrderRequest({ ...request, meal_breaks: false }).meal_breaks).toBe(false);
+  expect(() => parseRouteOrderRequest({ ...request, meal_breaks: 'no' })).toThrow(
+    'INVALID_MEAL_BREAKS',
+  );
+});
+it('accepts a complete day assignment and refuses a malformed one', () => {
+  const window = { starts_at: '2027-01-08T01:00:00Z', ends_at: '2027-01-08T15:00:00Z' };
+  const assign = {
+    kind: 'ASSIGN_DAYS',
+    expected_plan_version: 1,
+    travel_mode: 'DRIVING',
+    pace: 'BALANCED',
+    meal_breaks: true,
+    base_location_id: null,
+    baseline: { kind: 'SAVED_ORDER' },
+    days: [{ date: '2027-01-08', window }],
+    pool: [{ selected_location_id: id, occurrence_key: 'auto:1' }, { activity_id: id }],
+    fixed_day: [{ activity_id: 'a', date: '2027-01-08', movable: true }],
+  };
+  expect(parseAssignDaysRequest(assign)).toEqual(assign);
+  for (const wrong of [
+    { pace: 'FAST' },
+    { days: [] },
+    { days: [assign.days[0], assign.days[0]] },
+    { days: [{ date: '2027-01-08', window: { ...window, ends_at: window.starts_at } }] },
+    { pool: [{ selected_location_id: id }] },
+    { fixed_day: [{ activity_id: 'a', date: '2027-01-08' }] },
+    { baseline: {} },
+  ])
+    expect(() => parseAssignDaysRequest({ ...assign, ...wrong })).toThrow();
 });

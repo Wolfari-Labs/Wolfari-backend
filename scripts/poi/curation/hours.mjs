@@ -65,23 +65,33 @@ export function implausible(hours, category) {
 }
 
 const fold = (value) => value.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-/** Sources from the most to the least reliable. The first two cite a record of the place itself. */
-export const HOURS_SOURCES = ['website', 'openstreetmap', 'guide', 'knowledge'];
-/** Release rows from hours.csv. Every record of one place takes the hours of its best-sourced record. */
-export function hoursRows(list, members) {
+/** Sources from the most to the least reliable: the team's own decision, then records of the place itself. */
+export const HOURS_SOURCES = ['team', 'website', 'openstreetmap', 'guide', 'knowledge'];
+/** Hours a plan must respect; the other sources are only preferences. */
+export const HARD_HOURS = new Set(['team', 'website', 'openstreetmap']);
+/** Daily windows of parsed weekly hours; a period past midnight becomes two touching windows. */
+export function weeklyWindows(week) {
+  return week.flatMap(({ day, opens, closes, end_day_offset }) => (end_day_offset && closes > 0
+    ? [{ weekday: day, start_minute: opens, end_minute: 1440 }, { weekday: (day % 7) + 1, start_minute: 0, end_minute: closes }]
+    : [{ weekday: day, start_minute: opens, end_minute: end_day_offset ? 1440 : closes }]))
+    .sort((a, b) => a.weekday - b.weekday || a.start_minute - b.start_minute);
+}
+/**
+ * Release rows from hours.csv and the place profiles, which win. Every record of one place takes the
+ * hours of its best-sourced record.
+ */
+export function hoursRows(list, members, planning = []) {
   const rows = new Map();
   const rank = (row) => HOURS_SOURCES.indexOf(row.source);
   for (const { wolfari_key, hours, source, reference, collected_on } of list) {
     const parsed = parseAccessHours(hours);
     if (!parsed.weekly?.length) throw new Error(`hours.csv: ${wolfari_key} có giờ không đọc được "${hours}".`);
-    if (!HOURS_SOURCES.includes(source) || !reference || !/^\d{4}-\d{2}-\d{2}$/.test(collected_on)) throw new Error(`hours.csv: ${wolfari_key} thiếu nguồn, tham chiếu hoặc ngày.`);
+    if (source === 'team' || !HOURS_SOURCES.includes(source) || !reference || !/^\d{4}-\d{2}-\d{2}$/.test(collected_on)) throw new Error(`hours.csv: ${wolfari_key} thiếu nguồn, tham chiếu hoặc ngày.`);
     if (rows.has(wolfari_key)) throw new Error(`hours.csv: ${wolfari_key} xuất hiện hai lần.`);
-    const windows = parsed.weekly.flatMap(({ day, opens, closes, end_day_offset }) => (end_day_offset && closes > 0
-      ? [{ weekday: day, start_minute: opens, end_minute: 1440 }, { weekday: (day % 7) + 1, start_minute: 0, end_minute: closes }]
-      : [{ weekday: day, start_minute: opens, end_minute: end_day_offset ? 1440 : closes }]))
-      .sort((a, b) => a.weekday - b.weekday || a.start_minute - b.start_minute);
-    rows.set(wolfari_key, { wolfari_key, hours, windows, source, reference, collected_on });
+    rows.set(wolfari_key, { wolfari_key, hours, windows: weeklyWindows(parsed.weekly), source, reference, collected_on });
   }
+  for (const { wolfari_key, main_key, hours, windows, source, decided_by } of planning)
+    if (hours && main_key === null) rows.set(wolfari_key, { wolfari_key, hours, windows, source: 'team', reference: source, collected_on: decided_by.slice(-10) });
   const places = Map.groupBy(members.filter((member) => member.relation === 'SAME'), (member) => member.entity_id);
   for (const group of places.values()) {
     const best = group.map((member) => rows.get(member.wolfari_key)).filter(Boolean).sort((a, b) => rank(a) - rank(b) || (a.wolfari_key < b.wolfari_key ? -1 : 1))[0];

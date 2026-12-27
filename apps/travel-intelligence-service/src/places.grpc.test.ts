@@ -48,6 +48,18 @@ it('forwards cancellation to Travel work and removes the listener', async () => 
   expect(call.listenerCount('cancelled')).toBe(0);
 });
 
+it('guards highlights and maps a bad province to a client error', async () => {
+  const highlights = vi.fn(async (): Promise<unknown> => { throw new Error('VALIDATION_FAILED'); });
+  const controller = new PlacesController({ highlights } as unknown as PlacesService,
+    new ConfigService({ GATEWAY_TRAVEL_SECRET: 's'.repeat(64) }));
+  await expect(controller.getPlaceHighlights({ province_code: '48' }, new Metadata())).rejects.toThrow();
+  expect(highlights).not.toHaveBeenCalled();
+  const metadata = new Metadata();
+  metadata.set('x-caller-service', 'ApiGateway');
+  metadata.set('x-service-secret', 's'.repeat(64));
+  await expect(controller.getPlaceHighlights({ province_code: 'xx' }, metadata)).rejects.toMatchObject({ error: { code: status.INVALID_ARGUMENT } });
+});
+
 it('guards GetPlace, and maps an unknown place and a stale cursor to client errors', async () => {
   const place = vi.fn(async (): Promise<unknown> => null);
   const search = vi.fn(async () => { throw new StaleCursorError(); });

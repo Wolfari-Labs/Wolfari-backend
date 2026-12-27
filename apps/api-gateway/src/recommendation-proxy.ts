@@ -19,7 +19,9 @@ import {
 const TYPES = new Set(['PACKING', 'DRESS_CODE', 'ALL']);
 const ITEM_ID = /^[0-9a-f]{24}$/;
 
-/** FR-DS01: preview → apply/ignore for rule-based packing and dress-code suggestions. */
+const ACTIONS = { apply: 'APPLY', ignore: 'IGNORE', undo: 'UNDO' } as const;
+
+/** FR-DS01/FR-DS02: preview → apply/ignore, and undo for an applied route order. */
 export function recommendationRoute(method: string, path: string) {
   const dss =
     /^\/api\/v1\/trips\/([^/]+)\/(recommendations\/route-order|schedule-validation)\/?$/.exec(path);
@@ -39,14 +41,11 @@ export function recommendationRoute(method: string, path: string) {
     if (!uuid.test(preview[1]!)) throw new RequestError('Invalid ID');
     return method === 'POST' ? { action: 'PREVIEW' as const, id: preview[1]!.toLowerCase() } : null;
   }
-  const act = /^\/api\/v1\/recommendations\/([^/]+)\/(apply|ignore)\/?$/.exec(path);
+  const act = /^\/api\/v1\/recommendations\/([^/]+)\/(apply|ignore|undo)\/?$/.exec(path);
   if (!act) return null;
   if (!uuid.test(act[1]!)) throw new RequestError('Invalid ID');
   if (method !== 'POST') return null;
-  return {
-    action: act[2] === 'apply' ? ('APPLY' as const) : ('IGNORE' as const),
-    id: act[1]!.toLowerCase(),
-  };
+  return { action: ACTIONS[act[2] as keyof typeof ACTIONS], id: act[1]!.toLowerCase() };
 }
 
 function stringList(value: unknown, pattern: RegExp, max: number) {
@@ -95,7 +94,15 @@ export class RecommendationProxy {
         onlyKeys(
           body,
           preview
-            ? ['expected_plan_version', 'region_codes', 'travel_mode', 'apply_mode', 'days']
+            ? [
+                'expected_plan_version',
+                'region_codes',
+                'travel_mode',
+                'apply_mode',
+                'meal_breaks',
+                'days',
+                'auto',
+              ]
             : [
                 'expected_plan_version',
                 'dates',
@@ -171,6 +178,17 @@ export class RecommendationProxy {
             apply_request_id: idempotencyKey(request, true),
             item_ids: items,
             expected_plan_version: revision,
+          },
+          auth.correlationId,
+        );
+      } else if (route.action === 'UNDO') {
+        onlyKeys(body, []);
+        result = await this.client.call(
+          'UndoRecommendation',
+          {
+            actor_user_id: auth.actorUserId,
+            recommendation_id: route.id,
+            undo_request_id: idempotencyKey(request, true),
           },
           auth.correlationId,
         );

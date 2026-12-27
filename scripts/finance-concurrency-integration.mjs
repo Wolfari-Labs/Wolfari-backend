@@ -562,10 +562,19 @@ function queryBarrier(predicate) {
 async function assertBlockedBy(h, waiting, holding, label) {
   const until = Date.now() + 2500;
   do {
-    const rows = await h.query('finance', 'SELECT pg_blocking_pids($1::int) AS blockers', [
-      waiting,
-    ]);
-    if (rows[0].blockers.includes(holding)) return;
+    // Another worker can queue on the same Fund first. PostgreSQL then reports
+    // that waiter as the direct tuple blocker, not the transaction holding the row.
+    // Require a live wait path to the exact transaction paused by our barrier.
+    const rows = await h.query(
+      'finance',
+      `WITH RECURSIVE blockers(pid) AS (
+         SELECT unnest(pg_blocking_pids($1::int))
+         UNION
+         SELECT unnest(pg_blocking_pids(pid)) FROM blockers
+       ) SELECT EXISTS (SELECT 1 FROM blockers WHERE pid=$2::int) AS blocked`,
+      [waiting, holding],
+    );
+    if (rows[0].blocked) return;
     await new Promise((resolve) => setTimeout(resolve, 15));
   } while (Date.now() < until);
   assert.fail(label + ': backend ' + waiting + ' was not blocked by backend ' + holding);

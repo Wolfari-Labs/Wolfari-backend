@@ -154,6 +154,7 @@ export function parseRouteOrderRequest(v: unknown): RouteOrderRequest {
     'region_codes',
     'travel_mode',
     'apply_mode',
+    'meal_breaks',
     'days',
   ]);
   if (
@@ -167,6 +168,8 @@ export function parseRouteOrderRequest(v: unknown): RouteOrderRequest {
     return invalid('INVALID_TRAVEL_MODE');
   if (r.apply_mode !== 'ORDER_ONLY' && r.apply_mode !== 'ORDER_AND_TIME')
     return invalid('INVALID_APPLY_MODE');
+  if (r.meal_breaks !== undefined && typeof r.meal_breaks !== 'boolean')
+    return invalid('INVALID_MEAL_BREAKS');
   const regions =
     r.region_codes === undefined
       ? undefined
@@ -189,6 +192,7 @@ export function parseRouteOrderRequest(v: unknown): RouteOrderRequest {
     expected_plan_version: r.expected_plan_version,
     travel_mode: r.travel_mode,
     apply_mode: r.apply_mode,
+    ...(r.meal_breaks === undefined ? {} : { meal_breaks: r.meal_breaks }),
     ...(regions === undefined ? {} : { region_codes: regions }),
   };
 }

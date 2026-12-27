@@ -17,7 +17,11 @@ OWNER = 'user.wolfari.session'
 V025 = '65a94080c16d0a22dd204e7c89f180bdbc7222acf890841cc4c59953dab1f33c'
 V026 = 'ff35398a866634a14c194ba076a84840f47fb8a75a386c3c4d5d41b47d93c23d'
 SCHEMA_65 = 'd129d382fafc4d5ca44f180ee44a4437b9732fc4a5261564aa16c20c9b525f59'
+SCHEMA_66 = '626291732e56cecb38adcf01b0f34aee2ecb234087e2e0a6e29f17313643f4e9'
 RELEASE_59 = '87e0637061997ae966b919f104a4559a7600889a8b60c9be0bc940e245134598'
+# The paired release of 24/12/2026. If another release without migrations has been installed since,
+# review and pin the digest that is running before preparing the 65 -> 66 upgrade.
+RELEASE_65 = '5ef8dd0a33a6b384b1548e936ca04e6a85fa15246a58a94cc1d1487a6bee75c8'
 V025_RELEASE = '6ff044d310e539c0bf18850ef18af38689f30d7fdc9a2cbefe715e57d92ffb1b'
 
 
@@ -85,6 +89,8 @@ def migration_plan(active, schema):
         return None
     if (active['schema'], schema, active['digest']) == (V026, SCHEMA_65, RELEASE_59):
         return 'FORWARD_65'
+    if (active['schema'], schema, active['digest']) == (SCHEMA_65, SCHEMA_66, RELEASE_65):
+        return 'FORWARD_66'
     # This exception is one-way and restricted to the reviewed, running release.
     require((active['schema'], schema, active['digest']) == (V025, V026, V025_RELEASE),
             'SCHEMA_CHANGED')
@@ -135,8 +141,18 @@ FORWARD_CHECKS = {
 }
 
 
-def forward_query(service):
-    count, predicate = FORWARD_CHECKS[service]
+FORWARD_66_CHECKS = {
+    'travel': (13, """to_regclass('public.poi_planning') IS NULL
+        AND to_regclass('public.poi_curation_releases') IS NOT NULL
+        AND EXISTS (SELECT FROM pg_constraint WHERE conrelid=to_regclass('public.poi_hours')
+          AND conname='ck_poi_hours_source' AND contype='c' AND convalidated)
+        AND NOT EXISTS (SELECT FROM pg_attribute WHERE attrelid=to_regclass('public.poi_curation_releases')
+          AND attname IN ('approved_by','approved_on') AND NOT attisdropped)"""),
+}
+
+
+def forward_query(service, checks=FORWARD_CHECKS):
+    count, predicate = checks[service]
     return f"""BEGIN TRANSACTION READ ONLY;
 SET LOCAL statement_timeout = '3s';
 SELECT current_database() = '{service}_db' AND current_user = '{service}_app'
@@ -146,11 +162,11 @@ ROLLBACK;
 """.encode()
 
 
-def check_forward():
-    for service in FORWARD_CHECKS:
+def check_forward(checks=FORWARD_CHECKS):
+    for service in checks:
         result = subprocess.run(['/usr/bin/docker', 'exec', '-i', 'wolfari-production-postgres-1',
                                  'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-U', service + '_app',
-                                 '-d', service + '_db'], input=forward_query(service),
+                                 '-d', service + '_db'], input=forward_query(service, checks),
                                 capture_output=True, timeout=10, env={'PATH': '/usr/bin:/bin'})
         require(result.returncode == 0 and result.stdout.strip() == b't', 'FORWARD_SCHEMA_DRIFT')
 
@@ -169,7 +185,8 @@ def approvals(operation, digest, session, migration=None):
         require(operation == 'open', 'CURRENT_CHANGED')
         marker(primary, 'open', digest, session)
         return
-    require((operation, migration) in (('open-v026', 'TRIP_V026'), ('open-65', 'FORWARD_65')),
+    require((operation, migration) in (('open-v026', 'TRIP_V026'), ('open-65', 'FORWARD_65'),
+                                      ('open-66', 'FORWARD_66')),
             'MIGRATION_CONFIRMATION_REQUIRED')
     marker(secondary, 'open', digest, session)
     try:
@@ -235,7 +252,8 @@ def check_services():
 
 def main(operation, be, web, digest, schema, session, expected, installer):
     import fcntl
-    require(os.geteuid() == 0 and operation in ('plan', 'open', 'open-v026', 'open-65', 'close', 'audit')
+    require(os.geteuid() == 0 and operation in ('plan', 'open', 'open-v026', 'open-65', 'open-66',
+                                                   'close', 'audit')
             and all(re.fullmatch('[a-f0-9]{40}', s) for s in (be, web)), 'INVALID_REQUEST')
     for path in [Path('/etc'), CONTROL, CONTROL / 'approved', CONTROL / 'migrations',
                  Path('/srv'), BASE, BASE / 'bin', BASE / 'releases']:
@@ -281,6 +299,9 @@ def main(operation, be, web, digest, schema, session, expected, installer):
     elif active['migration'] == 'FORWARD_65':
         require(active['config'] == {'unknown': 0, 'deprecated': 0}, 'CONFIG_AUDIT_BLOCKED')
         check_forward()
+    elif active['migration'] == 'FORWARD_66':
+        require(active['config'] == {'unknown': 0, 'deprecated': 0}, 'CONFIG_AUDIT_BLOCKED')
+        check_forward(FORWARD_66_CHECKS)
     active['services'] = check_services()
     approvals(operation, digest, session, active['migration'])
     return active

@@ -13,10 +13,18 @@ export function dssRouteProfiles(config: Config) {
   const profiles: Partial<Record<RouteMode, Profile>> = {};
   const used = new Set<string>();
   const builds = new Set<string>();
+  // Production must say which graph it serves. Elsewhere a missing revision is stated as such, so a
+  // development stack with only OSRM_URL still gets real roads instead of none.
+  // A half-filled pair is a mistake and stays disabled.
+  const strict = config.get<string>('NODE_ENV') === 'production';
+  const revision = (mode: RouteMode, kind: 'GRAPH' | 'PROFILE') =>
+    config.get<string>(`OSRM_${mode}_${kind}_REVISION`)?.trim();
   for (const mode of modes) {
     const base = config.get<string>(urls[mode])?.trim();
-    const graphRevision = config.get<string>('OSRM_' + mode + '_GRAPH_REVISION')?.trim();
-    const profileRevision = config.get<string>('OSRM_' + mode + '_PROFILE_REVISION')?.trim();
+    const unpinned = `unpinned-${mode.toLowerCase()}`;
+    const missing = !strict && !revision(mode, 'GRAPH') && !revision(mode, 'PROFILE');
+    const graphRevision = missing ? unpinned : revision(mode, 'GRAPH');
+    const profileRevision = missing ? unpinned : revision(mode, 'PROFILE');
     if (!base || !graphRevision || !profileRevision) continue;
     const url = new URL(base);
     if (

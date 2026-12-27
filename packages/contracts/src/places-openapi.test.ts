@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { loadSync, type MethodDefinition, type ServiceDefinition } from '@grpc/proto-loader';
 import { GRPC_LOADER_OPTIONS, PROTO_PATHS } from './grpc';
 import { afterEach, it, expect, vi } from 'vitest';
-import { PlacesProxy, publicPlace } from '../../../apps/api-gateway/src/places-proxy';
+import { PlacesProxy, publicHighlight, publicPlace } from '../../../apps/api-gateway/src/places-proxy';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 const spec = JSON.parse(readFileSync('docs/api/places.openapi.json', 'utf8'));
 afterEach(() => vi.unstubAllEnvs());
@@ -54,7 +54,20 @@ it('the documented Places routes reach real router auth; no network call', async
   } finally {
     proxy.close();
   }
-  expect(count).toBe(2);
+  expect(count).toBe(3);
+});
+it('a highlight round-trips the Travel wire contract and has every documented field', () => {
+  const service = loadSync(PROTO_PATHS.travel, GRPC_LOADER_OPTIONS)['wolfari.travel.v1.TravelService'] as ServiceDefinition;
+  const rpc = service.GetPlaceHighlights as MethodDefinition<Record<string, unknown>, { data?: unknown[] }>;
+  const request = { province_code: '48', limit: 12, exclude_ids: ['dn-cho-han'], from_date: '2027-01-02', to_date: '2027-01-04' };
+  expect(rpc.requestDeserialize(rpc.requestSerialize(request))).toMatchObject(request);
+  const place = { id: 'dn-my-khe', name: 'Bãi biển Mỹ Khê', provider: 'WOLFARI', coordinates: { latitude: 16.06, longitude: 108.24 }, selection_token: 't', attribution: 'x' };
+  const wire = rpc.responseDeserialize(rpc.responseSerialize({ data: [{ place, priority: 5, area: 'Biển Mỹ Khê' }] }));
+  const highlight = publicHighlight(wire.data![0]);
+  const [card, profile] = spec.components.schemas.PlaceHighlight.allOf;
+  expect(card).toEqual({ $ref: '#/components/schemas/Place' });
+  for (const name of [...spec.components.schemas.Place.required, ...profile.required]) expect(highlight, name).toHaveProperty(name);
+  expect(highlight).toMatchObject({ priority: 5, area: 'Biển Mỹ Khê', tip: null });
 });
 it('MAP-POI Place: gateway fills documented defaults and strips proto-loader virtual keys', () => {
   const schema = spec.components.schemas.Place;
