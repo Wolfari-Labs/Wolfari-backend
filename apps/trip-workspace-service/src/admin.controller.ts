@@ -86,7 +86,15 @@ export class TripAdminController {
   async audit(@Query() query: unknown) {
     return adminData(
       await this.admin.audit(
-        adminFields(query, ['actor_user_id', 'target_id', 'from', 'to', 'limit', 'cursor']),
+        adminFields(query, [
+          'action',
+          'actor_user_id',
+          'target_id',
+          'from',
+          'to',
+          'limit',
+          'cursor',
+        ]),
       ),
     );
   }

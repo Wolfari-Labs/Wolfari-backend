@@ -1,3 +1,4 @@
+import { healthMetrics } from './health-metrics';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   currentCorrelationId,
@@ -14,15 +15,15 @@ const id = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{
 const routes: Array<[string, RegExp]> = [
   [
     'GET',
-    /^\/api\/v1\/admin\/(overview|users|trips|audit-logs|health|events|operations|jobs|providers)$/,
+    /^\/api\/v1\/admin\/(overview|users|trips|audit-logs|health|events|operations|jobs|payments|providers)$/,
   ],
   ['GET', new RegExp(`^/api/v1/admin/(users|trips)/${id}$`, 'i')],
   ['GET', new RegExp(`^/api/v1/admin/users/${id}/impact$`, 'i')],
   ['POST', new RegExp(`^/api/v1/admin/trips/${id}/support-view$`, 'i')],
   ['POST', new RegExp(`^/api/v1/admin/events/${id}/replay$`, 'i')],
-  ['POST', new RegExp(`^/api/v1/admin/operations/${id}/retry$`, 'i')],
+  ['POST', new RegExp(`^/api/v1/admin/(operations|jobs)/${id}/retry$`, 'i')],
   ['PUT', /^\/api\/v1\/admin\/configs\/(travel|automation)\/[A-Z]{1,30}$/],
-  ['POST', new RegExp(`^/api/v1/admin/users/${id}/(lock|unlock|revoke-sessions)$`, 'i')],
+  ['POST', new RegExp(`^/api/v1/admin/users/${id}/(lock|unlock|revoke-sessions?)$`, 'i')],
 ];
 const services = {
   identity: 'IDENTITY_HTTP_URL',
@@ -220,11 +221,17 @@ export class AdminProxy {
     if (path === '/health') return this.health(operator);
     if (path === '/audit-logs' || path === '/events') {
       const query = new URLSearchParams(search);
-      const services = query.getAll('service');
+      const chosen = query.getAll('service');
       query.delete('service');
-      const service = services[0] ?? 'identity';
+      const service = chosen[0] ?? 'identity';
       const known = path === '/events' ? hasEvents(service) : isService(service);
-      if (services.length > 1 || !known) return this.invalid(operator);
+      if (path === '/audit-logs' && chosen.length < 2 && (known || service === 'all'))
+        return this.audit(
+          service === 'all' ? (Object.keys(services) as Service[]) : [service as Service],
+          query,
+          operator,
+        );
+      if (chosen.length > 1 || !known) return this.invalid(operator);
       const answer = await call(service as Service, path + (query.size ? `?${query}` : ''));
       return service === 'identity' ? answer : this.withNames(answer, operator);
     }
@@ -264,6 +271,8 @@ export class AdminProxy {
       return call(service as Service, `/configs/${module}`);
     }
     if (path === '/jobs') return call('automation', path + search);
+    if (path.startsWith('/jobs/')) return call('automation');
+    if (path === '/payments') return this.withNames(await call('finance', path + search), operator);
     if (path === '/operations') return this.withNames(await call('trip', path + search), operator);
     if (path.startsWith('/operations/')) return call('trip');
     if (path === '/trips') return this.withNames(await call('trip', path + search), operator);
@@ -280,6 +289,63 @@ export class AdminProxy {
       return this.withNames(trip, operator);
     }
     return call('identity', path + search);
+  }
+
+  /**
+   * The logs of one or all services, newest first. A cursor is a time and an id, so the same one
+   * holds for every log: each service continues from the last row shown, whoever wrote it. With
+   * several logs, one that does not answer is named in `unavailable` and the rest is still shown.
+   */
+  private async audit(
+    from: Service[],
+    query: URLSearchParams,
+    operator: Operator,
+  ): Promise<Answer> {
+    const path = `/audit-logs${query.size ? `?${query}` : ''}`;
+    const answers = await Promise.all(
+      from.map(async (service) => {
+        const answer = this.call(service, 'GET', path, undefined, operator);
+        return { service, answer: await (from.length > 1 ? answer.catch(() => null) : answer) };
+      }),
+    );
+    // A bad filter is bad everywhere, and so is a lost role; neither is a service that is down.
+    const refused = answers.find(({ answer }) => answer && [400, 401, 403].includes(answer.status));
+    if (refused?.answer) return refused.answer;
+    if (from.length === 1 && answers[0]!.answer!.status !== 200) return answers[0]!.answer!;
+    type Row = Data & { cursor: string };
+    const pages = await Promise.all(
+      answers.map(async ({ service, answer }) => {
+        if (answer?.status !== 200) return null;
+        const named = service === 'identity' ? answer : await this.withNames(answer, operator);
+        const { items, next_cursor } = named.body.data as { items: Row[]; next_cursor: unknown };
+        return { more: next_cursor !== null, items: items.map((row) => ({ ...row, service })) };
+      }),
+    );
+    if (pages.every((page) => !page)) throw new Error('ADMIN_AUDIT_UNAVAILABLE');
+    const place = (row: Row) => {
+      const [at, id] = JSON.parse(
+        Buffer.from(row.cursor, 'base64url').toString('utf8'),
+      ) as string[];
+      return `${at} ${id}`;
+    };
+    const rows = pages
+      .flatMap((page) => page?.items ?? [])
+      .map((row) => ({ row, place: place(row) }))
+      .sort((a, b) => (a.place < b.place ? 1 : a.place > b.place ? -1 : 0));
+    const limit = Number(query.get('limit') ?? 20);
+    const shown = rows.slice(0, limit);
+    const more = rows.length > limit || pages.some((page) => page?.more);
+    return {
+      status: 200,
+      body: {
+        data: {
+          items: shown.map(({ row }) => ({ ...row, cursor: undefined })),
+          next_cursor: more ? (shown.at(-1)?.row.cursor ?? null) : null,
+          unavailable: from.filter((_, index) => !pages[index]),
+        },
+        meta: { correlation_id: operator.correlationId },
+      } as Answer['body'],
+    };
   }
 
   /** Each part answers for itself: null is "could not be read", never "nothing waiting". */
@@ -299,12 +365,19 @@ export class AdminProxy {
         data: {
           checked_at: new Date().toISOString(),
           services: states,
+          metrics: {
+            ...(await healthMetrics()),
+            database: automation?.database ?? null,
+            queued: automation?.queued ?? null,
+            minio: automation?.minio ?? null,
+          },
           events: {
             identity: identity?.events ?? null,
             trip: trip?.events ?? null,
             finance: finance?.events ?? null,
           },
           operations: trip?.operations ?? null,
+          payments: finance?.payments ?? null,
           jobs: automation?.jobs ?? null,
           dead_letters: automation?.dead_letters ?? null,
         },

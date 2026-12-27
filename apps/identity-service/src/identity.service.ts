@@ -137,7 +137,7 @@ export class IdentityService {
     }
   }
 
-  async login(input: Record<string, unknown>) {
+  async login(input: Record<string, unknown>, device?: string) {
     const email = normalizeEmail(input.email);
     if (typeof input.password !== 'string') return fail('UNAUTHENTICATED', 401);
     const { rows } = await this.db.query<User>('SELECT u.*,c.password_hash FROM users u JOIN credentials c ON c.user_id=u.id WHERE lower(u.email)=$1', [email]);
@@ -152,17 +152,17 @@ export class IdentityService {
       const credential = await client.query<{ password_hash: string }>('SELECT password_hash FROM credentials WHERE user_id=$1', [user.id]);
       if (locked.rows[0]?.status !== 'ACTIVE' || credential.rows[0]?.password_hash !== user.password_hash) return fail('UNAUTHENTICATED', 401);
       if (!locked.rows[0].email_verified_at) return fail('EMAIL_VERIFICATION_REQUIRED', 403);
-      return this.startSession(client, locked.rows[0]);
+      return this.startSession(client, locked.rows[0], device);
     });
   }
 
   /** Opens a new 30-day refresh family. The caller holds the user row lock. */
-  private async startSession(client: PoolClient, user: User) {
+  private async startSession(client: PoolClient, user: User, device?: string) {
     const familyId = randomUUID();
     const sessionId = randomUUID();
     const refresh = newSecret();
     const expires = new Date(Date.now() + 30 * 24 * 3600_000);
-    await client.query('INSERT INTO refresh_sessions(id,user_id,family_id,token_hash,expires_at) VALUES($1,$2,$3,$4,$5)', [sessionId, user.id, familyId, digest(refresh), expires]);
+    await client.query('INSERT INTO refresh_sessions(id,user_id,family_id,token_hash,expires_at,device_label) VALUES($1,$2,$3,$4,$5,$6)', [sessionId, user.id, familyId, digest(refresh), expires, device?.slice(0,80) ?? null]);
     return { session_id: sessionId, access_token: this.crypto.access(user.id, familyId, user.system_role), refresh_token: refresh, token_type: 'Bearer', expires_in: 900, profile: this.projection(user) };
   }
 
@@ -174,7 +174,7 @@ export class IdentityService {
     return identity;
   }
 
-  async googleLogin(input: Record<string, unknown>) {
+  async googleLogin(input: Record<string, unknown>, device?: string) {
     // Finish the external exchange before acquiring database locks.
     const identity = await this.exchangeGoogle(input);
     const email = normalizeEmail(identity.email);
@@ -194,13 +194,13 @@ export class IdentityService {
           if (existing?.linked) {
             if (existing.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
             await client.query("UPDATE oauth_accounts SET provider_email=$2,updated_at=now() WHERE provider='google' AND provider_user_id=$1", [identity.sub, email]);
-            return this.startSession(client, { ...existing, google_linked: true });
+            return this.startSession(client, { ...existing, google_linked: true }, device);
           }
           if (existing) return fail('STATE_CONFLICT', 409, undefined, { reason: 'GOOGLE_LINK_REQUIRED' });
           if (this.registrationAllowlist && !this.registrationAllowlist.has(email)) return fail('PERMISSION_DENIED', 403);
           const user = (await client.query<User>('INSERT INTO users(email,full_name,email_verified_at) VALUES($1,$2,now()) RETURNING *', [email, name])).rows[0]!;
           await client.query("INSERT INTO oauth_accounts(user_id,provider,provider_user_id,provider_email) VALUES($1,'google',$2,$3)", [user.id, identity.sub, email]);
-          return this.startSession(client, { ...user, google_linked: true });
+          return this.startSession(client, { ...user, google_linked: true }, device);
         });
       } catch (error) {
         if ((error as { code?: string }).code !== '23505') throw error;

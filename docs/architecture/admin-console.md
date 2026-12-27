@@ -31,7 +31,7 @@ Tài khoản được cấp quyền phải `ACTIVE` và đã xác minh email. L�
 - Danh sách và chi tiết chỉ có metadata, kể cả tên chuyến. Không có nội dung kế hoạch hoặc số tiền.
 - `POST /admin/trips/{id}/support-view` trả đúng một phạm vi `PLAN` hoặc `FINANCE` và cần lý do. Dòng nhật ký `ADMIN_SUPPORT_VIEWED` commit cùng lượt đọc; không ghi được thì không trả dữ liệu.
 - Số tài khoản chỉ còn 4 ký tự cuối. Mô tả, ghi chú, tên chủ tài khoản, hóa đơn và payload của nhà cung cấp không được trả.
-- Nhật ký nằm ở `trip_audit_logs` và `finance_audit_logs`, xem riêng bằng `?service=`. Lịch sử quỹ của thành viên chỉ đọc danh sách action cố định nên không hiện các lượt xem này.
+- Nhật ký nằm ở `trip_audit_logs` và `finance_audit_logs`, xem riêng bằng `?service=` hoặc gộp cả 5 dịch vụ bằng `?service=all`. Khi gộp, dịch vụ không trả lời được nêu trong `unavailable`. Lịch sử quỹ của thành viên chỉ đọc danh sách action cố định nên không hiện các lượt xem này.
 - Tên người dùng do Gateway lấy từ Identity. Identity không trả lời thì tên là `null`.
 
 ## Vận hành
@@ -41,7 +41,10 @@ Tài khoản được cấp quyền phải `ACTIVE` và đã xác minh email. L�
 - **Thử lại thao tác** dùng `retryNeedsReview` sẵn có của Trip, giữ nguyên `operation_id`. Chỉ nhận thao tác `NEEDS_REVIEW` về thành viên hoặc quỹ.
 - Cả hai cần lý do. Nhật ký (`ADMIN_EVENT_REPLAYED`, `ADMIN_OPERATION_RETRIED`) commit cùng thay đổi; không ghi được thì không thực hiện. Sự kiện Finance của chuyến chưa có quỹ không phát lại được vì không có chỗ ghi nhật ký.
 - Payload, người nhận và lỗi dạng văn bản không rời service; lỗi không phải mã hiện là `OTHER`.
-- Tác vụ của Automation chỉ xem; mỗi worker tự thử lại theo lịch của nó.
+- Tác vụ của Automation có trạng thái `SKIPPED` khi worker chủ động không gửi (đã đọc, liên kết hết hạn, tắt thông báo, quá giờ), khi thông báo đẩy lỗi đã quá 24 giờ hoặc khi lượt kiểm tra giá đã có lượt sau thành công. `SKIPPED` không tính là lỗi.
+- **Chạy lại tác vụ** (`POST /admin/jobs/{id}/retry`) chỉ nhận email, thông báo đẩy và lời nhắc `FAILED`. Worker kiểm tra lại người nhận, nguồn và thời điểm trước khi gửi. Thông báo Expo đã nhận thì giữ mã cũ và chỉ đọc lại biên nhận, nên không gửi hai lần. Lượt kiểm tra giá không chạy lại được vì có lịch riêng.
+- `GET /admin/jobs?user_id=` cho biết email và thông báo của một tài khoản đã gửi chưa. Không trả người nhận, tiêu đề hay nội dung.
+- `GET /admin/payments` liệt kê tiền đã nhận nhưng chưa ghi vào quỹ. `WAITING_HOLDER`: người giữ quỹ xử lý trong ứng dụng. `UNCLAIMED`: không ai trong ứng dụng xử lý được (không rõ quỹ, mã chuyển khoản không còn, hoặc quỹ đã đóng), cần đối chiếu với ngân hàng hoặc cổng thanh toán bằng mã giao dịch. Trang chỉ xem. Số tiền chỉ hiện khi không rõ quỹ. Giao dịch không có mã Wolfari là việc riêng của chủ tài khoản nên không liệt kê. `health` chỉ đếm `UNCLAIMED` trong 30 ngày.
 - `dead_letters` đếm tin nhắn trong 5 hàng đợi DLQ của Automation, không đọc nội dung. Broker không trả lời thì là `null`. Xử lý từng tin bằng RabbitMQ Management.
 
 ## Nhà cung cấp
