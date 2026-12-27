@@ -96,7 +96,7 @@ export async function runAdminOperationTests({
     [{}, 401],
     [member.headers, 403],
   ]) {
-    for (const path of ['health', 'events?service=trip', 'operations', 'jobs'])
+    for (const path of ['health', 'events?service=trip', 'operations', 'jobs', 'payments'])
       assert.equal((await get(path, headers)).status, expected, path);
     const body = { service: 'trip', reason: REASON };
     assert.equal((await post(`events/${events.trip}/replay`, body, headers)).status, expected);
@@ -220,6 +220,103 @@ export async function runAdminOperationTests({
   }
   pass('replays and retries are in the audit log of their own service');
 
+  // One log for everything: same rows as the separate logs, in one order.
+  {
+    const rows = [];
+    let cursor;
+    let first;
+    do {
+      const page = (await get(`audit-logs?service=all&limit=2${cursor ? `&cursor=${cursor}` : ''}`))
+        .body.data;
+      first ??= page;
+      rows.push(...page.items);
+      cursor = page.next_cursor;
+    } while (cursor);
+    const separate = [];
+    for (const service of ['identity', 'trip', 'finance', 'travel', 'automation']) {
+      const answer = await get(`audit-logs?service=${service}&limit=100`);
+      assert.equal(first.unavailable.includes(service), answer.status === 503, service);
+      if (answer.status === 200) separate.push(...answer.body.data.items);
+    }
+    assert.equal(new Set(rows.map((item) => item.id)).size, rows.length);
+    assert.deepEqual(rows.map((item) => item.id).sort(), separate.map((item) => item.id).sort());
+    const times = rows.map((item) => item.occurred_at);
+    assert.deepEqual(times, [...times].sort().reverse());
+    const retried = (await get('audit-logs?service=all&action=ADMIN_OPERATION_RETRIED')).body.data;
+    assert.deepEqual(
+      retried.items.map((item) => [item.service, item.detail, item.actor.name]),
+      [['trip', 'CREATE_EXPENSE', admin.name]],
+    );
+    assert.equal((await get('audit-logs?service=all&action=X')).status, 400);
+    pass('the merged audit log has every row once, newest first, and filters by action');
+  }
+
+  // Money that was not credited.
+  {
+    const fund = await one('finance', 'SELECT id FROM funds WHERE trip_id=$1', [trip]);
+    const tag = randomUUID().slice(0, 8);
+    const transfer = (name, status, reason, fundId = null, type = 'IN') =>
+      one(
+        'finance',
+        `INSERT INTO bank_transfer_receipts(provider,provider_transaction_id,transfer_type,amount,content,
+           account_number,reference_code,payload,processing_status,review_reason,fund_id)
+         VALUES('SEPAY',$1,$2,250000,'NOI DUNG RIENG TU','0011223344556',$1,'{}',$3,$4,$5) RETURNING id`,
+        [`${tag}-${name}`, type, status, reason, fundId],
+      );
+    const lost = await transfer('lost', 'UNMATCHED', 'UNKNOWN_REFERENCE');
+    const held = await transfer('held', 'NEEDS_REVIEW', 'AMOUNT_MISMATCH', fund.id);
+    await transfer('private', 'UNMATCHED', 'NO_REFERENCE');
+    await transfer('out', 'IGNORED', 'OUTGOING', null, 'OUT');
+    const gateway = await one(
+      'finance',
+      `INSERT INTO payment_webhook_receipts(provider,environment,dedupe_key,signature_valid,
+         received_amount,payload,processing_status,review_reason)
+       VALUES('PAYOS','LIVE',$1,true,90000,$2::jsonb,'NEEDS_REVIEW','ATTEMPT_NOT_FOUND') RETURNING id`,
+      [tag, JSON.stringify({ reference: `${tag}-gateway` })],
+    );
+    const list = async (query = '') => {
+      const { items } = (await get(`payments?limit=100${query}`)).body.data;
+      assert(!JSON.stringify(items).match(/RIENG TU|0011223344556/));
+      return items.filter((item) => item.reference?.startsWith(tag));
+    };
+    assert.deepEqual(
+      (await list()).map((item) => [item.id, item.source, item.reason, item.amount, item.trip_id]),
+      [
+        [gateway.id, 'GATEWAY', 'ATTEMPT_NOT_FOUND', '90000', null],
+        [lost.id, 'BANK', 'UNKNOWN_REFERENCE', '250000', null],
+      ],
+    );
+    assert.deepEqual(
+      (await list('&state=WAITING_HOLDER')).map((item) => [
+        item.id,
+        item.amount,
+        item.trip_id,
+        item.holder_name,
+      ]),
+      [[held.id, null, trip, member.name]],
+    );
+    const { payments } = (await get('health')).body.data;
+    assert(payments.unclaimed >= 2 && payments.waiting_holder >= 1);
+    await query(
+      'finance',
+      "UPDATE bank_transfer_receipts SET received_at=now()-interval '31 days' WHERE id=$1",
+      [lost.id],
+    );
+    assert.equal(
+      (await get('health')).body.data.payments.unclaimed,
+      payments.unclaimed - 1,
+      'old unclaimed money stops raising the alarm',
+    );
+    assert.equal((await list()).length, 2, 'and stays in the list');
+    for (const bad of ['state=MATCHED', 'fund=1', 'cursor=x'])
+      assert.equal((await get(`payments?${bad}`)).status, 400, bad);
+    await query('finance', 'DELETE FROM bank_transfer_receipts WHERE reference_code LIKE $1', [
+      `${tag}-%`,
+    ]);
+    await query('finance', 'DELETE FROM payment_webhook_receipts WHERE id=$1', [gateway.id]);
+    pass('uncredited money: who can settle it, no private transfers, no amount for a known fund');
+  }
+
   if (automation) {
     const { id } = await one(
       'automation',
@@ -229,15 +326,120 @@ export async function runAdminOperationTests({
     const delivery = await one(
       'automation',
       `INSERT INTO notification_deliveries(notification_id,channel,delivery_key,status,attempt_count,last_error)
-       VALUES($1,'EMAIL',$2,'FAILED',6,'TOKEN_INVALID') RETURNING id`,
+       VALUES($1,'EMAIL',$2,'FAILED',6,'DELIVERY_FAILED') RETURNING id`,
       [id, `admin-test-${randomUUID()}`],
     );
     const { items } = (await get('jobs?kind=EMAIL&limit=100')).body.data;
     const job = items.find((item) => item.id === delivery.id);
-    assert.deepEqual([job.kind, job.state, job.error], ['EMAIL', 'FAILED', 'TOKEN_INVALID']);
+    assert.deepEqual(
+      [job.kind, job.type, job.state, job.error, job.retryable],
+      ['EMAIL', 'TEST', 'FAILED', 'DELIVERY_FAILED', true],
+    );
     assert(!JSON.stringify(items).includes('RIENG TU'));
+    const add = async (channel, status, error, age = '0 hours') => {
+      const notice = await one(
+        'automation',
+        `INSERT INTO notifications(user_id,type,title,body,dedupe_key,created_at)
+         VALUES($1,'TEST','TIEU DE RIENG TU','x',$2,now()-$3::interval) RETURNING id`,
+        [member.id, `admin-test-${randomUUID()}`, age],
+      );
+      return (
+        await one(
+          'automation',
+          `INSERT INTO notification_deliveries(notification_id,channel,delivery_key,status,attempt_count,last_error,provider_reference,sent_at)
+           VALUES($1,$2,$3,$4,5,$5,'ticket',$6) RETURNING id`,
+          [
+            notice.id,
+            channel,
+            `admin-test-${randomUUID()}`,
+            status,
+            error,
+            status === 'SENT' ? new Date() : null,
+          ],
+        )
+      ).id;
+    };
+    const failedBefore = (await get('health')).body.data.jobs;
+    const read = await add('PUSH', 'FAILED', 'SUPPRESSED');
+    const expired = await add('EMAIL', 'FAILED', 'TOKEN_INVALID');
+    const old = await add('PUSH', 'FAILED', 'RETRY_EXHAUSTED', '25 hours');
+    const sent = await add('EMAIL', 'SENT', null);
+    const accepted = await add('PUSH', 'FAILED', 'RETRY_EXHAUSTED');
+    const refused = await add('PUSH', 'FAILED', 'MessageRateExceeded');
+    const failedAfter = (await get('health')).body.data.jobs;
+    assert.equal(failedAfter.EMAIL.failed, failedBefore.EMAIL.failed);
+    assert.equal(failedAfter.PUSH.failed, failedBefore.PUSH.failed + 2);
+    const mine = (await get(`jobs?user_id=${member.id}&limit=100`)).body.data.items;
+    const stateOf = (jobId) => mine.find((item) => item.id === jobId)?.state;
+    assert.deepEqual([read, expired, old, sent, accepted, refused].map(stateOf), [
+      'SKIPPED',
+      'SKIPPED',
+      'SKIPPED',
+      'SENT',
+      'FAILED',
+      'FAILED',
+    ]);
+    assert.equal(mine.find((item) => item.id === refused).error, 'MessageRateExceeded');
+    const others = (await get(`jobs?user_id=${admin.id}&limit=100`)).body.data.items;
+    assert(!others.some((item) => mine.some((own) => own.id === item.id)));
+    pass('what the workers chose not to send is not a failure; one account shows all its mail');
+
+    const rerun = (jobId, body = { reason: REASON }, headers) =>
+      post(`jobs/${jobId}/retry`, body, headers);
+    assert.equal((await rerun(accepted, undefined, member.headers)).status, 403);
+    assert.equal((await rerun(accepted, {})).status, 400);
+    assert.equal((await rerun(randomUUID())).status, 404);
+    for (const jobId of [read, old, sent]) assert.equal((await rerun(jobId)).status, 409);
+    await query(
+      'automation',
+      "ALTER TABLE admin_audit_logs ADD CONSTRAINT test_block CHECK (action<>'ADMIN_JOB_RETRIED') NOT VALID",
+    );
+    assert.equal((await rerun(accepted)).status, 503);
+    await query('automation', 'ALTER TABLE admin_audit_logs DROP CONSTRAINT test_block');
+    const stored = (jobId) =>
+      one(
+        'automation',
+        'SELECT status,attempt_count,provider_reference FROM notification_deliveries WHERE id=$1',
+        [jobId],
+      );
+    assert.equal((await stored(accepted)).status, 'FAILED');
+    const twice = await Promise.all([rerun(accepted), rerun(accepted)]);
+    assert.deepEqual(twice.map((answer) => answer.status).sort(), [200, 409]);
+    assert.equal((await rerun(refused)).status, 200);
+    assert.equal((await stored(accepted)).provider_reference, 'ticket');
+    assert.equal((await stored(refused)).provider_reference, null);
+    const reminder = (
+      await one(
+        'automation',
+        `INSERT INTO reminders(user_id,trip_id,type,source_id,source_revision,occurrence_key,remind_at,status,attempt_count,last_error)
+         VALUES($1,$2,'PACKING',$3,1,'admin-test',now()+interval '1 day','FAILED',5,'CONTEXT_UNAVAILABLE') RETURNING id`,
+        [member.id, trip, randomUUID()],
+      )
+    ).id;
+    assert.equal((await rerun(reminder)).status, 200);
+    const again = await one(
+      'automation',
+      'SELECT status,attempt_count FROM reminders WHERE id=$1',
+      [reminder],
+    );
+    assert.deepEqual([again.status, again.attempt_count], ['PENDING', 0]);
+    const retries = (await get('audit-logs?service=automation&action=ADMIN_JOB_RETRIED')).body.data
+      .items;
+    assert.deepEqual(
+      retries.map((item) => [item.target.type, item.target.id, item.detail]),
+      [
+        ['JOB', reminder, 'PACKING'],
+        ['JOB', refused, 'TEST'],
+        ['JOB', accepted, 'TEST'],
+      ],
+    );
+    assert.equal(
+      (await get(`audit-logs?service=automation&target_id=${refused}`)).body.data.items.length,
+      1,
+    );
+    pass('AD-13 a failed job runs again once, is logged, and an accepted push keeps its ticket');
     assert.equal((await get('jobs?state=RETRYING')).status, 200);
-    for (const bad of ['kind=SMS', 'state=SENT', 'user=1'])
+    for (const bad of ['kind=SMS', 'state=DONE', 'user=1', 'user_id=1'])
       assert.equal((await get(`jobs?${bad}`)).status, 400, bad);
     assert((await get('health')).body.data.jobs.EMAIL.failed >= 1);
     pass('failed background jobs are listed by kind, without recipient or text');

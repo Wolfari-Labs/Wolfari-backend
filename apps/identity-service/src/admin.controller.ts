@@ -49,7 +49,11 @@ export class AdminController {
     @Query() query: unknown,
   ) {
     await this.operator(authorization);
-    return data(await this.admin.users(filters(query, ['q', 'status', 'limit', 'cursor'])));
+    return data(
+      await this.admin.users(
+        filters(query, ['q', 'status', 'role', 'verified', 'limit', 'cursor']),
+      ),
+    );
   }
 
   /** For the Gateway, which puts names next to the ids that Trip and Finance return. */

@@ -143,6 +143,24 @@
             }
           },
           {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["USER", "ADMIN"]
+            }
+          },
+          {
+            "name": "verified",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Whether the email address is verified."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -1260,7 +1278,7 @@
     "/admin/jobs": {
       "get": {
         "tags": ["Admin"],
-        "summary": "Emails, pushes, reminders and price checks that are not done. Read only.",
+        "summary": "Emails, pushes, reminders and price checks: failed ones, or all meant for one account.",
         "operationId": "listAdminJobs",
         "security": [
           {
@@ -1333,9 +1351,213 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["FAILED", "RETRYING", "WAITING"],
-              "default": "FAILED"
+              "enum": ["FAILED", "RETRYING", "WAITING", "SKIPPED", "SENT"]
+            },
+            "description": "Default FAILED; with user_id, every state. SKIPPED: not sent because it is no longer needed. SENT: emails and pushes only."
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only jobs for this account. An invitation to an address without an account has none."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          }
+        ]
+      }
+    },
+    "/admin/jobs/{id}/retry": {
+      "post": {
+        "tags": ["Admin"],
+        "summary": "Give a failed email, push or reminder back to its worker.",
+        "operationId": "retryAdminJob",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["id", "state"],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "state": {
+                          "type": "string",
+                          "const": "WAITING"
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["reason"],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500,
+                    "description": "Why. Stored in the audit log; do not put secrets here."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "The worker checks recipient, source and time again, so a job that is no longer needed ends as SKIPPED. 409: not FAILED any more, or a price check."
+      }
+    },
+    "/admin/payments": {
+      "get": {
+        "tags": ["Admin"],
+        "summary": "Money that arrived and was not credited to a fund. Read only.",
+        "operationId": "listAdminPayments",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["items", "next_cursor"],
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AdminPayment"
+                          }
+                        },
+                        "next_cursor": {
+                          "type": ["string", "null"]
+                        }
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["UNCLAIMED", "WAITING_HOLDER"],
+              "default": "UNCLAIMED"
+            },
+            "description": "UNCLAIMED: nobody in the app can settle it. WAITING_HOLDER: the holder of the fund settles it."
           },
           {
             "name": "limit",
@@ -1545,7 +1767,7 @@
     "/admin/audit-logs": {
       "get": {
         "tags": ["Admin"],
-        "summary": "Admin actions, newest first. One service at a time: each keeps its own log.",
+        "summary": "Admin actions, newest first, from the log of one service or of all.",
         "operationId": "listAdminAuditLogs",
         "security": [
           {
@@ -1565,7 +1787,7 @@
                     "data": {
                       "type": "object",
                       "additionalProperties": false,
-                      "required": ["items", "next_cursor"],
+                      "required": ["items", "next_cursor", "unavailable"],
                       "properties": {
                         "items": {
                           "type": "array",
@@ -1575,6 +1797,14 @@
                         },
                         "next_cursor": {
                           "type": ["string", "null"]
+                        },
+                        "unavailable": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": ["identity", "trip", "finance", "travel", "automation"]
+                          },
+                          "description": "With service=all: the services whose log could not be read."
                         }
                       }
                     },
@@ -1609,7 +1839,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["identity", "trip", "finance", "travel", "automation"],
+              "enum": ["identity", "trip", "finance", "travel", "automation", "all"],
               "default": "identity"
             }
           },
@@ -1625,10 +1855,14 @@
                 "USER_SESSIONS_REVOKED",
                 "ADMIN_GRANTED",
                 "ADMIN_REVOKED",
-                "ADMIN_EVENT_REPLAYED"
+                "ADMIN_SUPPORT_VIEWED",
+                "ADMIN_EVENT_REPLAYED",
+                "ADMIN_OPERATION_RETRIED",
+                "ADMIN_JOB_RETRIED",
+                "ADMIN_PROVIDER_UPDATED"
               ]
             },
-            "description": "Only with service=identity."
+            "description": "A service that never records this action has no rows for it."
           },
           {
             "name": "actor_user_id",
@@ -1644,10 +1878,9 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid"
+              "type": "string"
             },
-            "description": "A user id (identity) or trip id (trip, finance)."
+            "description": "The id of a user (identity), trip (trip, finance) or job (automation), or a provider key such as OPEN_METEO (travel, automation). With service=all, an id."
           },
           {
             "name": "from",
@@ -1858,7 +2091,8 @@
           "reason",
           "correlation_id",
           "occurred_at",
-          "detail"
+          "detail",
+          "service"
         ],
         "properties": {
           "id": {
@@ -1876,6 +2110,7 @@
               "ADMIN_SUPPORT_VIEWED",
               "ADMIN_EVENT_REPLAYED",
               "ADMIN_OPERATION_RETRIED",
+              "ADMIN_JOB_RETRIED",
               "ADMIN_PROVIDER_UPDATED"
             ]
           },
@@ -1927,6 +2162,10 @@
           "detail": {
             "type": ["string", "null"],
             "description": "The event or operation type, or the settings that changed."
+          },
+          "service": {
+            "type": "string",
+            "enum": ["identity", "trip", "finance", "travel", "automation"]
           }
         }
       },
@@ -2514,7 +2753,15 @@
       "AdminHealth": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["checked_at", "services", "events", "operations", "jobs", "dead_letters"],
+        "required": [
+          "checked_at",
+          "services",
+          "events",
+          "operations",
+          "jobs",
+          "dead_letters",
+          "payments"
+        ],
         "properties": {
           "checked_at": {
             "type": "string",
@@ -2631,6 +2878,23 @@
               }
             },
             "description": "Messages Automation gave up on, per consumer. Null: the broker did not answer; a null count: no such queue."
+          },
+          "payments": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["unclaimed", "waiting_holder"],
+            "properties": {
+              "unclaimed": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Received in the last 30 days."
+              },
+              "waiting_holder": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "description": "Null: Finance did not answer."
           }
         }
       },
@@ -2744,7 +3008,18 @@
       "AdminJob": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "kind", "state", "attempt_count", "error", "created_at", "due_at"],
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "attempt_count",
+          "error",
+          "created_at",
+          "due_at",
+          "type",
+          "retryable",
+          "sent_at"
+        ],
         "properties": {
           "id": {
             "type": "string",
@@ -2756,7 +3031,7 @@
           },
           "state": {
             "type": "string",
-            "enum": ["FAILED", "RETRYING", "WAITING"]
+            "enum": ["FAILED", "RETRYING", "WAITING", "SKIPPED", "SENT"]
           },
           "attempt_count": {
             "type": "integer",
@@ -2764,13 +3039,24 @@
           },
           "error": {
             "type": ["string", "null"],
-            "description": "Error code. OTHER: the stored text is not a code and is not shown."
+            "description": "Why it failed or was skipped. OTHER: the stored text is not a code and is not shown."
           },
           "created_at": {
             "type": "string",
             "format": "date-time"
           },
           "due_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "type": {
+            "type": ["string", "null"],
+            "description": "What it is about, such as ACCOUNT_EMAIL or TRIP_INVITATION. Null for price checks."
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "sent_at": {
             "type": ["string", "null"],
             "format": "date-time"
           }
@@ -2882,6 +3168,67 @@
           },
           "last_success_at": {
             "type": ["string", "null"],
+            "format": "date-time"
+          }
+        }
+      },
+      "AdminPayment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "source",
+          "provider",
+          "state",
+          "reason",
+          "reference",
+          "amount",
+          "trip_id",
+          "holder_user_id",
+          "holder_name",
+          "received_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "enum": ["BANK", "GATEWAY"]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["UNCLAIMED", "WAITING_HOLDER"]
+          },
+          "reason": {
+            "type": ["string", "null"],
+            "description": "Why it was not credited."
+          },
+          "reference": {
+            "type": ["string", "null"],
+            "description": "The transaction code of the bank or gateway, to look it up there."
+          },
+          "amount": {
+            "type": ["string", "null"],
+            "description": "Only when no fund is known. With a fund it needs a support view."
+          },
+          "trip_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "holder_user_id": {
+            "type": ["string", "null"],
+            "format": "uuid"
+          },
+          "holder_name": {
+            "type": ["string", "null"]
+          },
+          "received_at": {
+            "type": "string",
             "format": "date-time"
           }
         }

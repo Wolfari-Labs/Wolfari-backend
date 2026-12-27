@@ -29,6 +29,20 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export const ADMIN_SUPPORT_VIEWED = 'ADMIN_SUPPORT_VIEWED';
 export const ADMIN_EVENT_REPLAYED = 'ADMIN_EVENT_REPLAYED';
 export const ADMIN_OPERATION_RETRIED = 'ADMIN_OPERATION_RETRIED';
+export const ADMIN_JOB_RETRIED = 'ADMIN_JOB_RETRIED';
+/** Everything an audit log can hold. A service that never records an action has no rows for it. */
+export const ADMIN_AUDIT_ACTIONS: readonly string[] = [
+  'USER_LOCKED',
+  'USER_UNLOCKED',
+  'USER_SESSIONS_REVOKED',
+  'ADMIN_GRANTED',
+  'ADMIN_REVOKED',
+  ADMIN_SUPPORT_VIEWED,
+  ADMIN_EVENT_REPLAYED,
+  ADMIN_OPERATION_RETRIED,
+  ADMIN_JOB_RETRIED,
+  'ADMIN_PROVIDER_UPDATED',
+];
 
 /**
  * Only the Gateway holds the secret, and it sends the operator id after Identity confirmed the
@@ -103,6 +117,10 @@ export function adminInstant(value: string | undefined): string | null {
   return Number.isNaN(parsed) ? invalid() : new Date(parsed).toISOString();
 }
 
+export function adminAction(value: string | undefined): string | null {
+  return value === undefined ? null : ADMIN_AUDIT_ACTIONS.includes(value) ? value : invalid();
+}
+
 /** Lower case, no accents, đ as d. The column name is code, never input. */
 export const foldedSql = (column: string) =>
   `replace(regexp_replace(normalize(lower(${column}),NFD),'[\\u0300-\\u036f]','','g'),'đ','d')`;
@@ -145,6 +163,9 @@ export function adminPage(rawLimit?: string, cursor?: string): AdminPage {
   }
   return invalid();
 }
+/** The place of one row. The Gateway needs it per row to merge the logs of several services. */
+export const adminCursor = (row: { id: string; cursor_at: string }) =>
+  Buffer.from(JSON.stringify([row.cursor_at, row.id])).toString('base64url');
 /** `rows` holds one row more than the page when there is a next page. */
 export function adminPageOf<R extends { id: string; cursor_at: string }, T>(
   rows: R[],
@@ -155,10 +176,7 @@ export function adminPageOf<R extends { id: string; cursor_at: string }, T>(
   const last = shown.at(-1);
   return {
     items: shown.map(project),
-    next_cursor:
-      rows.length > limit && last
-        ? Buffer.from(JSON.stringify([last.cursor_at, last.id])).toString('base64url')
-        : null,
+    next_cursor: rows.length > limit && last ? adminCursor(last) : null,
   };
 }
 
