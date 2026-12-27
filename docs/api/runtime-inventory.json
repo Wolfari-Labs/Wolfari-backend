@@ -83,6 +83,16 @@
       "document": "admin.openapi.json"
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/{id}/retry",
+      "document": "admin.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/payments",
+      "document": "admin.openapi.json"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/providers",
       "document": "admin.openapi.json"
@@ -1139,7 +1149,7 @@
     }
   ],
   "sources": {
-    "admin-proxy.ts": "0451083e931c325c96d352b149058091237ed9f070a4f722b1b641357d1b9a42",
+    "admin-proxy.ts": "60d10dd476846202b4df1aab71567bd9bcff3eef01e8a1a342421e7d1d803621",
     "bank-directory-http.ts": "434cdaa8647b4cdc8eec07926bbd4d7d189a9b8931f8c9653df2dd9a57e1b75e",
     "bank-webhook-http.ts": "c18c1d9534454c9a63b28e98a8d57050ed36a101cf9eb858c0899d0ab5968b14",
     "closure-http.ts": "6a2ad47bb7cf4c148a488e0329a368727ae6963a2bfb0337a4e6c931a4f236f2",

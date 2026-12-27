@@ -1,4 +1,6 @@
 import {
+  adminAction,
+  adminCursor,
   AdminError,
   adminId,
   adminInstant,
@@ -144,6 +146,7 @@ export class AdminProviders {
   }
 
   async audit(input: {
+    action?: string;
     actor_user_id?: string;
     target_id?: string;
     from?: string;
@@ -152,8 +155,11 @@ export class AdminProviders {
     cursor?: string;
   }) {
     const page = adminPage(input.limit, input.cursor);
-    if (input.target_id !== undefined && !/^[A-Z_]{1,50}$/.test(input.target_id))
-      throw new AdminError('VALIDATION_FAILED', 400);
+    // A provider key, or the id of a job.
+    const target =
+      input.target_id === undefined || /^[A-Z_]{1,50}$/.test(input.target_id)
+        ? (input.target_id ?? null)
+        : adminId(input.target_id, 'filter');
     const { rows } = await this.db.query(
       `SELECT id,action,metadata->>'name' AS detail,target_type,target_id,actor_user_id,reason,correlation_id,occurred_at,
          (occurred_at AT TIME ZONE 'UTC')::text AS cursor_at
@@ -161,15 +167,17 @@ export class AdminProviders {
        WHERE ($1::uuid IS NULL OR actor_user_id=$1) AND ($2::text IS NULL OR target_id=$2)
          AND ($3::timestamptz IS NULL OR occurred_at>=$3) AND ($4::timestamptz IS NULL OR occurred_at<$4)
          AND ($5::text IS NULL OR (occurred_at,id)<(($5::timestamp AT TIME ZONE 'UTC'),$6::uuid))
+         AND ($8::text IS NULL OR action=$8)
        ORDER BY occurred_at DESC,id DESC LIMIT $7`,
       [
         input.actor_user_id === undefined ? null : adminId(input.actor_user_id, 'filter'),
-        input.target_id ?? null,
+        target,
         adminInstant(input.from),
         adminInstant(input.to),
         page.at,
         page.id,
         page.limit + 1,
+        adminAction(input.action),
       ],
     );
     return adminPageOf(
@@ -177,6 +185,7 @@ export class AdminProviders {
       page.limit,
       (row) => ({
         id: row.id,
+        cursor: adminCursor(row),
         action: row.action,
         detail: row.detail,
         target: { type: row.target_type, id: row.target_id, name: null },

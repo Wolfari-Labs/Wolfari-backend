@@ -5,6 +5,8 @@ import {
   ADMIN_SUPPORT_VIEWED,
   AdminError,
   AdminOutbox,
+  adminAction,
+  adminCursor,
   adminId,
   adminInstant,
   adminPage,
@@ -338,6 +340,7 @@ export class TripAdminService {
 
   /** Console actions recorded here. Members' own history of the trip is not the console's business. */
   async audit(input: {
+    action?: string;
     actor_user_id?: string;
     target_id?: string;
     from?: string;
@@ -365,6 +368,7 @@ export class TripAdminService {
          AND ($2::uuid IS NULL OR a.trip_id=$2)
          AND ($3::timestamptz IS NULL OR a.occurred_at>=$3) AND ($4::timestamptz IS NULL OR a.occurred_at<$4)
          AND ($5::text IS NULL OR (a.occurred_at,a.id)<(($5::timestamp AT TIME ZONE 'UTC'),$6::uuid))
+         AND ($8::text IS NULL OR a.action=$8)
        ORDER BY a.occurred_at DESC,a.id DESC LIMIT $7`,
       [
         input.actor_user_id === undefined ? null : adminId(input.actor_user_id, 'filter'),
@@ -374,10 +378,12 @@ export class TripAdminService {
         page.at,
         page.id,
         page.limit + 1,
+        adminAction(input.action),
       ],
     );
     return adminPageOf(rows, page.limit, (row) => ({
       id: row.id,
+      cursor: adminCursor(row),
       action: row.action,
       detail: row.detail,
       target: { type: 'TRIP', id: row.trip_id, name: row.trip_name },

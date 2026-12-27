@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  ADMIN_AUDIT_ACTIONS,
   ADMIN_EVENT_REPLAYED,
   AdminError,
   AdminOutbox,
@@ -203,10 +204,21 @@ export class AdminService {
     return rows[0]!;
   }
 
-  async users(input: { q?: string; status?: string; limit?: string; cursor?: string }) {
+  async users(input: {
+    q?: string;
+    status?: string;
+    role?: string;
+    verified?: string;
+    limit?: string;
+    cursor?: string;
+  }) {
     const limit = pageLimit(input.limit);
     const [at, id] = decodeCursor(input.cursor);
-    if (input.status !== undefined && !STATUSES.includes(input.status))
+    if (
+      (input.status !== undefined && !STATUSES.includes(input.status)) ||
+      (input.role !== undefined && !['USER', 'ADMIN'].includes(input.role)) ||
+      (input.verified !== undefined && !['true', 'false'].includes(input.verified))
+    )
       return fail('VALIDATION_FAILED', 400);
     const q = input.q?.trim() ?? '';
     if (q.length > 100) return fail('VALIDATION_FAILED', 400);
@@ -216,8 +228,18 @@ export class AdminService {
        WHERE ($1::text IS NULL OR status=$1)
          AND ($2::text IS NULL OR ${folded('full_name')} LIKE $2 OR ${folded('email')} LIKE $2)
          AND ($3::text IS NULL OR (created_at,id)<(($3::timestamp AT TIME ZONE 'UTC'),$4::uuid))
+         AND ($6::text IS NULL OR system_role=$6)
+         AND ($7::boolean IS NULL OR (email_verified_at IS NOT NULL)=$7)
        ORDER BY created_at DESC,id DESC LIMIT $5`,
-      [input.status ?? null, pattern, at, id, limit + 1],
+      [
+        input.status ?? null,
+        pattern,
+        at,
+        id,
+        limit + 1,
+        input.role ?? null,
+        input.verified ?? null,
+      ],
     );
     const shown = rows.slice(0, limit);
     const last = shown.at(-1);
@@ -345,8 +367,7 @@ export class AdminService {
     const limit = pageLimit(input.limit);
     const [at, id] = decodeCursor(input.cursor);
     if (
-      (input.action !== undefined &&
-        !(ADMIN_ACTIONS as readonly string[]).includes(input.action)) ||
+      (input.action !== undefined && !ADMIN_AUDIT_ACTIONS.includes(input.action)) ||
       (input.actor_user_id !== undefined && !uuid.test(input.actor_user_id)) ||
       (input.target_id !== undefined && !uuid.test(input.target_id))
     )
@@ -378,6 +399,7 @@ export class AdminService {
     return {
       items: shown.map((row) => ({
         id: row.id,
+        cursor: encodeCursor(row.cursor_at, row.id),
         action: row.action,
         detail: row.detail,
         target: { type: row.target_type, id: row.target_id, name: row.target_name },

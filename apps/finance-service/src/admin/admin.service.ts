@@ -4,6 +4,9 @@ import {
   ADMIN_SUPPORT_VIEWED,
   AdminError,
   AdminOutbox,
+  adminAction,
+  adminCursor,
+  adminErrorCode,
   adminId,
   adminInstant,
   adminPage,
@@ -15,6 +18,35 @@ import { DatabaseProvider } from '@wolfari/database';
 import { randomUUID } from 'node:crypto';
 
 const TRANSACTIONS = 50;
+const PAYMENT_STATES = ['UNCLAIMED', 'WAITING_HOLDER'];
+/** Older unclaimed money stays in the list but no longer raises the alarm: nothing closes it. */
+const UNCLAIMED_DAYS = 30;
+/**
+ * Money that arrived and was not credited. WAITING_HOLDER: the fund's holder settles it in the
+ * app. UNCLAIMED: nobody in the app can, because no fund is known, the reference names no
+ * contribution, or the fund is closed. Transfers without any Wolfari reference are the account
+ * owner's private business and are left out. An amount is shown only when no fund is known; with a
+ * fund it needs a support view.
+ */
+const PAYMENTS = `(
+  SELECT p.id,p.source,p.provider,p.reason,p.reference,p.received_at,f.trip_id,f.holder_user_id,
+    CASE WHEN f.id IS NULL THEN p.amount::text END AS amount,
+    CASE WHEN f.id IS NULL OR f.status='CLOSED' OR p.reason='UNKNOWN_REFERENCE'
+      THEN 'UNCLAIMED' ELSE 'WAITING_HOLDER' END AS state
+  FROM (
+    SELECT id,'BANK' AS source,provider,review_reason AS reason,reference_code AS reference,
+      received_at,amount,fund_id
+    FROM bank_transfer_receipts WHERE transfer_type='IN' AND (processing_status='NEEDS_REVIEW'
+      OR (processing_status='UNMATCHED' AND review_reason='UNKNOWN_REFERENCE'))
+    UNION ALL
+    SELECT w.id,'GATEWAY',w.provider,w.review_reason,
+      COALESCE(w.payload->>'reference',w.payload->>'transaction_id',w.payload->>'order_code'),
+      w.received_at,w.received_amount,c.fund_id
+    FROM payment_webhook_receipts w LEFT JOIN payment_attempts a ON a.id=w.payment_attempt_id
+      LEFT JOIN contributions c ON c.id=a.contribution_id
+    WHERE w.processing_status='NEEDS_REVIEW' AND w.signature_valid AND w.reviewed_at IS NULL
+  ) p LEFT JOIN funds f ON f.id=p.fund_id
+) payments`;
 /** The last four characters, enough to compare with what a user reads out. */
 const masked = (value: string | null) => (value ? `••••${value.slice(-4)}` : null);
 
@@ -27,7 +59,53 @@ export class FinanceAdminService {
   }
 
   async queue() {
-    return { events: await this.outbox.queue() };
+    const [events, payments] = await Promise.all([
+      this.outbox.queue(),
+      this.db.query<{ unclaimed: number; waiting_holder: number }>(
+        `SELECT count(*) FILTER(WHERE state='UNCLAIMED'
+            AND received_at>now()-interval '${UNCLAIMED_DAYS} days')::int AS unclaimed,
+          count(*) FILTER(WHERE state='WAITING_HOLDER')::int AS waiting_holder FROM ${PAYMENTS}`,
+      ),
+    ]);
+    return { events, payments: payments.rows[0]! };
+  }
+
+  /** Read only: money is settled by the holder, or outside Wolfari with the bank or gateway. */
+  async payments(input: { state?: string; limit?: string; cursor?: string }) {
+    const page = adminPage(input.limit, input.cursor);
+    const state = input.state ?? 'UNCLAIMED';
+    if (!PAYMENT_STATES.includes(state)) throw new AdminError('VALIDATION_FAILED', 400);
+    const { rows } = await this.db.query<{
+      id: string;
+      source: string;
+      provider: string;
+      state: string;
+      reason: string | null;
+      reference: string | null;
+      amount: string | null;
+      trip_id: string | null;
+      holder_user_id: string | null;
+      received_at: Date;
+      cursor_at: string;
+    }>(
+      `SELECT *,(received_at AT TIME ZONE 'UTC')::text AS cursor_at FROM ${PAYMENTS}
+       WHERE state=$1
+         AND ($2::text IS NULL OR (received_at,id)<(($2::timestamp AT TIME ZONE 'UTC'),$3::uuid))
+       ORDER BY received_at DESC,id DESC LIMIT $4`,
+      [state, page.at, page.id, page.limit + 1],
+    );
+    return adminPageOf(rows, page.limit, (row) => ({
+      id: row.id,
+      source: row.source,
+      provider: row.provider,
+      state: row.state,
+      reason: adminErrorCode(row.reason),
+      reference: row.reference,
+      amount: row.amount,
+      trip_id: row.trip_id,
+      holder_user_id: row.holder_user_id,
+      received_at: row.received_at.toISOString(),
+    }));
   }
 
   events(input: { status?: string; limit?: string; cursor?: string }) {
@@ -156,6 +234,7 @@ export class FinanceAdminService {
   }
 
   async audit(input: {
+    action?: string;
     actor_user_id?: string;
     target_id?: string;
     from?: string;
@@ -182,6 +261,7 @@ export class FinanceAdminService {
          AND ($2::uuid IS NULL OR f.trip_id=$2)
          AND ($3::timestamptz IS NULL OR a.occurred_at>=$3) AND ($4::timestamptz IS NULL OR a.occurred_at<$4)
          AND ($5::text IS NULL OR (a.occurred_at,a.id)<(($5::timestamp AT TIME ZONE 'UTC'),$6::uuid))
+         AND ($8::text IS NULL OR a.action=$8)
        ORDER BY a.occurred_at DESC,a.id DESC LIMIT $7`,
       [
         input.actor_user_id === undefined ? null : adminId(input.actor_user_id, 'filter'),
@@ -191,10 +271,12 @@ export class FinanceAdminService {
         page.at,
         page.id,
         page.limit + 1,
+        adminAction(input.action),
       ],
     );
     return adminPageOf(rows, page.limit, (row) => ({
       id: row.id,
+      cursor: adminCursor(row),
       action: row.action,
       detail: row.detail,
       // Finance does not keep trip names.

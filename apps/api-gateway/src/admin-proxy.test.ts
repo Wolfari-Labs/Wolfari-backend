@@ -95,6 +95,8 @@ const endpoints: Array<[string, string]> = [
   ['GET', 'admin/events'],
   ['GET', 'admin/operations'],
   ['GET', 'admin/jobs'],
+  ['POST', `admin/jobs/${target}/retry`],
+  ['GET', 'admin/payments'],
   ['POST', `admin/events/${target}/replay`],
   ['POST', `admin/operations/${target}/retry`],
   ['GET', 'admin/providers'],
@@ -245,10 +247,71 @@ describe('AdminProxy', () => {
       data: {
         events: { trip: null, finance: null },
         operations: null,
+        payments: null,
         jobs: null,
         dead_letters: null,
       },
     });
+  });
+
+  it('merges every audit log in order, pages without gaps and names the one that is down', async () => {
+    const row = (at: string, n: number) => {
+      const id = `${n}0000000-0000-4000-8000-000000000000`;
+      return { id, cursor: Buffer.from(JSON.stringify([at, id])).toString('base64url') };
+    };
+    // Equal to the millisecond, so only the full time and the id give the order.
+    const logs: Record<string, Array<ReturnType<typeof row>>> = {
+      identity: [row('2026-12-27 01:00:00.000002', 1), row('2026-12-27 01:00:00', 2)],
+      trip: [row('2026-12-27 01:00:00.000001', 3), row('2026-12-26 01:00:00', 4)],
+      travel: [row('2026-12-27 01:00:00', 5)],
+      automation: [],
+    };
+    for (const [name, rows] of Object.entries(logs)) {
+      const url = await listen(
+        createServer((request, response) => {
+          const query = new URL(request.url!, 'http://x').searchParams;
+          const cursor = query.get('cursor');
+          const limit = Number(query.get('limit') ?? 20);
+          const place = (value: string) =>
+            (JSON.parse(Buffer.from(value, 'base64url').toString()) as string[]).join(' ');
+          const left = rows.filter((entry) => !cursor || place(entry.cursor) < place(cursor));
+          if (query.get('action') === 'NOPE') response.statusCode = 400;
+          response.end(
+            JSON.stringify({
+              data: {
+                items: left.slice(0, limit),
+                next_cursor: left.length > limit ? left[limit - 1]!.cursor : null,
+              },
+            }),
+          );
+        }),
+      );
+      vi.stubEnv(`${name.toUpperCase()}_HTTP_URL`, url);
+      vi.stubEnv(`GATEWAY_${name.toUpperCase()}_SECRET`, 's'.repeat(64));
+    }
+    const { call } = await gateway();
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const query: string = cursor ? `&cursor=${cursor}` : '';
+      const response = await call('GET', `admin/audit-logs?service=all&limit=2${query}`, 'admin');
+      const { data } = (await response.json()) as {
+        data: {
+          items: Array<{ id: string; service: string; cursor?: string }>;
+          next_cursor: string | null;
+          unavailable: string[];
+        };
+      };
+      expect(data.unavailable).toEqual(['finance']);
+      expect(data.items.every((item) => item.cursor === undefined)).toBe(true);
+      seen.push(...data.items.map((item) => `${item.service} ${item.id[0]}`));
+      cursor = data.next_cursor;
+    } while (cursor);
+    expect(seen).toEqual(['identity 1', 'trip 3', 'travel 5', 'identity 2', 'trip 4']);
+    const bad = await call('GET', 'admin/audit-logs?service=all&action=NOPE', 'admin');
+    expect(bad.status).toBe(400);
+    expect((await call('GET', 'admin/audit-logs?service=finance', 'admin')).status).toBe(503);
+    expect((await call('GET', 'admin/events?service=all', 'admin')).status).toBe(400);
   });
 
   it('is absent unless switched on, and limits writes per client', async () => {
