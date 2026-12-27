@@ -593,6 +593,8 @@ export async function runDssScenarios({
   {
     const t = await trip('in-flight snapshot');
     const loc = await place(t, 76);
+    const peer = await trip('independent preview');
+    const other = await place(peer, 77);
     const version = t.plan_version;
     const gate = routing.pauseNext();
     const op = request(
@@ -608,20 +610,9 @@ export async function runDssScenarios({
     );
     try {
       await gate.entered;
-      const saturated = await request(
-        '/api/v1/trips/' + t.id + '/recommendations/route-order',
-        'POST',
-        {
-          expected_plan_version: version,
-          travel_mode: 'DRIVING',
-          apply_mode: 'ORDER_ONLY',
-          days: [scope(firstDate, [createIntent(loc)])],
-        },
-        bearer(owner),
-      );
-      status(saturated, 429);
-      assert.equal(saturated.headers.get('retry-after'), '1');
-      assert.equal(saturated.body.error.details.reason, 'DSS_QUEUE_FULL');
+      // Waiting for routing must not hold the CPU search slot.
+      const concurrent = await preview(peer, [scope(firstDate, [createIntent(other)])]);
+      assert.equal((await seenReceipt(concurrent.recommendation_id)).status, 'PREVIEWED');
       const saved = await request(
         '/api/v1/trips/' + t.id + '/activities',
         'POST',
