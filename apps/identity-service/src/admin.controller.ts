@@ -49,7 +49,11 @@ export class AdminController {
     @Query() query: unknown,
   ) {
     await this.operator(authorization);
-    return data(await this.admin.users(filters(query, ['q', 'status', 'limit', 'cursor'])));
+    return data(
+      await this.admin.users(
+        filters(query, ['q', 'status', 'role', 'verified', 'limit', 'cursor']),
+      ),
+    );
   }
 
   /** For the Gateway, which puts names next to the ids that Trip and Finance return. */
@@ -90,6 +94,23 @@ export class AdminController {
     const actor = await this.operator(authorization);
     const body = strict(input, ['reason', 'expected_version']);
     return data(await this.admin.setStatus(actor, id, 'ACTIVE', body));
+  }
+
+  @Post('users/:id/revoke-session')
+  @HttpCode(200)
+  async revokeSession(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('id') id: string,
+    @Body() input: unknown,
+  ) {
+    const actor = await this.operator(authorization);
+    const body = strict(input, ['reason', 'session_id']);
+    return data(
+      await this.admin.revokeSessions(actor, id, {
+        reason: body.reason,
+        session_id: body.session_id,
+      }),
+    );
   }
 
   @Post('users/:id/revoke-sessions')

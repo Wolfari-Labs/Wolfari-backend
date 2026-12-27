@@ -24,6 +24,7 @@ export function notificationEnabled(value: unknown): boolean {
 
 export interface ContributionNotificationEvent {
   eventId: string;
+  occurredAtMs: number;
   fundId: string;
   tripId: string;
   requestId: string;
@@ -82,6 +83,7 @@ export function financeNotificationEvent(value: unknown): FinanceNotificationEve
       };
       return {
         ...result,
+        occurredAtMs: Date.parse(event.occurred_at),
         fingerprint: createHash('sha256')
           .update(
             JSON.stringify([
@@ -111,6 +113,7 @@ export function financeNotificationEvent(value: unknown): FinanceNotificationEve
       };
       return {
         ...result,
+        occurredAtMs: Date.parse(event.occurred_at),
         fingerprint: createHash('sha256')
           .update(
             JSON.stringify([
@@ -143,6 +146,7 @@ export function financeNotificationEvent(value: unknown): FinanceNotificationEve
       };
       return {
         ...result,
+        occurredAtMs: Date.parse(event.occurred_at),
         fingerprint: createHash('sha256')
           .update(
             JSON.stringify([
@@ -172,6 +176,7 @@ export function financeNotificationEvent(value: unknown): FinanceNotificationEve
     };
     return {
       ...result,
+      occurredAtMs: Date.parse(event.occurred_at),
       fingerprint: createHash('sha256')
         .update(
           JSON.stringify([
@@ -216,6 +221,7 @@ export function contributionNotificationEvent(value: unknown): ContributionNotif
     };
     return {
       ...result,
+      occurredAtMs: Date.parse(event.occurred_at),
       fingerprint: createHash('sha256')
         .update(
           JSON.stringify([
