@@ -167,7 +167,7 @@ test('Trip V026 requires separate consent tied to this tar and preserves human r
   assert.deepEqual(events, ['dispatch', 'open-v026', 'review', 'close', 'clear']);
 });
 
-for (const [from, to] of [[59, 65], [65, 66]]) test(`${from} to ${to} only opens its own migration window after both confirmations`, async () => {
+for (const [from, to] of [[59, 65], [65, 66], [66, 67]]) test(`${from} to ${to} only opens its own migration window after both confirmations`, async () => {
   const { io, state, events } = fixture();
   state.migration = `FORWARD_${to}`;
   state.digest = '3'.repeat(64);
