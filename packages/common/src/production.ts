@@ -5,26 +5,40 @@ import { findVietQrBank } from './vietqr-banks';
 import { isPayosReturnUrl } from './payos-return';
 
 type Values = Record<string, unknown>;
-export type PushScope = { mode: 'all' } | { mode: 'trial'; userId: string; startedAt: string };
+export type PushScope =
+  | { mode: 'all'; startedAt: string }
+  | { mode: 'trial'; userId: string; startedAt: string };
+
+function utcInstant(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    !/^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value) ||
+    !Number.isFinite(Date.parse(value))
+  )
+    return false;
+  const canonical = new Date(value).toISOString();
+  return canonical === value || canonical.replace('.000Z', 'Z') === value;
+}
+
+const empty = (value: unknown) => value === undefined || value === '';
 
 /** No implicit audience. In particular, a typo in a trial must never mean everyone. */
 export function readPushScope(
   mode: unknown,
   userId: unknown,
   startedAt: unknown,
+  deliveryStartedAt?: unknown,
 ): PushScope | undefined {
-  if (mode === 'all' && !userId && !startedAt) return { mode };
+  if (mode === 'all' && empty(userId) && empty(startedAt) && utcInstant(deliveryStartedAt))
+    return { mode, startedAt: deliveryStartedAt };
   if (
     mode !== 'trial' ||
+    !empty(deliveryStartedAt) ||
     typeof userId !== 'string' ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId) ||
-    typeof startedAt !== 'string' ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(startedAt) ||
-    !Number.isFinite(Date.parse(startedAt))
+    !utcInstant(startedAt)
   )
     return undefined;
-  const canonical = new Date(startedAt).toISOString();
-  if (canonical !== startedAt && canonical.replace('.000Z', 'Z') !== startedAt) return undefined;
   return { mode, userId: userId.toLowerCase(), startedAt };
 }
 

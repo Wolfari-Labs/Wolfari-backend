@@ -384,10 +384,10 @@ test('66 to 67 permits only the scoped Automation delta, clean host and unchange
     ['packages/common/src/production.ts', '5319e598df5ee97969d17593c02a762b3830cac0'],
   ]);
   const next = new Map([
-    ['apps/automation-service/.env.example', 'cd03723b308af5ad6d6ef5d8f20d7205aaf9159f'],
-    ['scripts/config.mjs', '56879fd18e21899879ae36bb5ae8e9a16b8330eb'],
-    ['scripts/trial.mjs', '132db2355811269fbb4c738f220ebcea2ab7a456'],
-    ['packages/common/src/production.ts', 'de889aeddf7fd28e39c94bae5865d9685232547c'],
+    ['apps/automation-service/.env.example', 'dbaeaeaf7f30469a53a4d71ab25f74d636e87f42'],
+    ['scripts/config.mjs', '29e281ca55850570f72815f4145d890891784920'],
+    ['scripts/trial.mjs', 'dd1d5b20a0fd0938740b2e3f6c7d21ef97207191'],
+    ['packages/common/src/production.ts', '53ba434030bbf3ac6d4d97edcf2be47dae3a3d60'],
   ]);
   const files = [...old.keys()];
   const matches = (active, from = old, to = next, changes = files) =>

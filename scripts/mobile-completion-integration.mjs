@@ -336,6 +336,7 @@ export async function runMobileCompletion({
   const {
     NotificationRepository,
   } = require('../apps/automation-service/dist/notification/notification.repository.js');
+  const { AutomationAdminService } = require('../apps/automation-service/dist/admin.controller.js');
   const pool = new pg.Pool({ connectionString: databaseUrl(infra, 'automation') });
   const db = {
     query: (sql, args) => pool.query(sql, args),
@@ -361,12 +362,14 @@ export async function runMobileCompletion({
     AUTOMATION_IDENTITY_SECRET: secrets.AUTOMATION_IDENTITY_SECRET,
     PUSH_DELIVERY_ENABLED: 'true',
     PUSH_DELIVERY_MODE: 'all',
+    PUSH_DELIVERY_STARTED_AT: new Date(0).toISOString(),
     EXPO_PUSH_ACCESS_TOKEN: 'test-only-not-a-credential',
   });
   const access = new PriceWatchAccessService(config),
     context = new DeliveryContextClient(config, access),
     repository = new NotificationRepository(db),
     worker = new PushDeliveryService(db, context, repository, config);
+  await worker.initializeScope();
   const device = await request(
     '/api/v1/me/devices',
     'POST',
@@ -411,16 +414,47 @@ export async function runMobileCompletion({
             EXPO_PUSH_ACCESS_TOKEN: 'test-only-not-a-credential',
           }),
         ),
+      allFor: (testDb, startedAt, eligible = async () => true) => {
+        const rollout = new ConfigService({
+          PUSH_DELIVERY_ENABLED: 'true',
+          PUSH_DELIVERY_MODE: 'all',
+          PUSH_DELIVERY_STARTED_AT: startedAt,
+          EXPO_PUSH_ACCESS_TOKEN: 'test-only-not-a-credential',
+        });
+        return {
+          worker: new PushDeliveryService(
+            testDb,
+            { eligible },
+            new NotificationRepository(testDb),
+            rollout,
+            { sourceAllowed: async () => true },
+          ),
+          admin: new AutomationAdminService(testDb, rollout),
+        };
+      },
       sends: () => sends,
     });
     pass('Scoped push trial rejects old, replayed, wrong-account and pending jobs (PostgreSQL and Expo HTTP fixture)');
-    // A generic current-access notification exercises delivery independently of a completed reminder.
-    const notice = randomUUID();
-    await query(
-      'automation',
-      "INSERT INTO notifications(id,user_id,trip_id,type,title,body,status,dedupe_key) VALUES($1::uuid,$2,$3,'PLAN_UPDATED','Private title','Private body','AVAILABLE',$1::text)",
-      [notice, owner.id, tripId],
-    );
+    pass('All-user activation ignores trial backlog, unproven events, queued jobs and manual retries before its own cutoff');
+    // Exercise the membership check with a real notification type and its matching event.
+    async function joinedNotice() {
+      const id = randomUUID();
+      await query(
+        'automation',
+        `WITH event AS (
+           INSERT INTO inbox_events(consumer_name,event_id,event_type,aggregate_id,aggregate_version,result)
+           VALUES('AutomationInvitations',gen_random_uuid(),'MemberJoined',gen_random_uuid(),1,
+             jsonb_build_object('occurred_at_ms',floor(extract(epoch FROM now())*1000)))
+           RETURNING event_id,aggregate_id
+         )
+         INSERT INTO notifications(id,user_id,trip_id,type,title,body,source_id,event_id,status,dedupe_key)
+         SELECT $1::uuid,$2,$3,'MEMBER_JOINED','Private title','Private body',
+                aggregate_id::text,event_id,'AVAILABLE',$1::text FROM event`,
+        [id, owner.id, tripId],
+      );
+      return id;
+    }
+    const notice = await joinedNotice();
     await worker.runOnce();
     const delivery = (
       await query('automation', 'SELECT * FROM notification_deliveries WHERE notification_id=$1', [
@@ -460,12 +494,7 @@ export async function runMobileCompletion({
       bearer(owner),
     );
     assert.equal(muted.status, 200);
-    const mutedNotice = randomUUID();
-    await query(
-      'automation',
-      "INSERT INTO notifications(id,user_id,trip_id,type,title,body,status,dedupe_key) VALUES($1::uuid,$2,$3,'PLAN_UPDATED','Private','Private','AVAILABLE',$1::text)",
-      [mutedNotice, owner.id, tripId],
-    );
+    const mutedNotice = await joinedNotice();
     const beforeMuted = sends;
     await worker.runOnce();
     assert.equal(sends, beforeMuted);
@@ -491,12 +520,7 @@ export async function runMobileCompletion({
       bearer(owner),
     );
     assert.equal(unmuted.status, 200);
-    const revokedNotice = randomUUID();
-    await query(
-      'automation',
-      "INSERT INTO notifications(id,user_id,trip_id,type,title,body,status,dedupe_key) VALUES($1::uuid,$2,$3,'PLAN_UPDATED','Private','Private','AVAILABLE',$1::text)",
-      [revokedNotice, owner.id, tripId],
-    );
+    const revokedNotice = await joinedNotice();
     await query('identity', "UPDATE users SET status='LOCKED' WHERE id=$1", [owner.id]);
     await worker.runOnce();
     assert.equal(sends, beforeMuted);
@@ -514,8 +538,7 @@ export async function runMobileCompletion({
     // A valid account with a revoked device session must not receive pushes.
     const sessionFamily = (await query('automation', 'SELECT session_family_id FROM device_tokens WHERE id=$1', [device.body.data.id]))[0].session_family_id;
     assert.ok(sessionFamily);
-    const revokedSessionNotice = randomUUID();
-    await query('automation', "INSERT INTO notifications(id,user_id,trip_id,type,title,body,status,dedupe_key) VALUES($1::uuid,$2,$3,'PLAN_UPDATED','Private','Private','AVAILABLE',$1::text)", [revokedSessionNotice, owner.id, tripId]);
+    const revokedSessionNotice = await joinedNotice();
     const liveSessions = await query('identity', 'UPDATE refresh_sessions SET revoked_at=clock_timestamp() WHERE family_id=$1 AND revoked_at IS NULL RETURNING id', [sessionFamily]);
     try {
       await worker.runOnce();
@@ -526,12 +549,7 @@ export async function runMobileCompletion({
       await query('identity', 'UPDATE refresh_sessions SET revoked_at=NULL WHERE id=ANY($1::uuid[])', [liveSessions.map(row => row.id)]);
     }
     invalid = true;
-    const invalidNotice = randomUUID();
-    await query(
-      'automation',
-      "INSERT INTO notifications(id,user_id,trip_id,type,title,body,status,dedupe_key) VALUES($1::uuid,$2,$3,'PLAN_UPDATED','Private','Private','AVAILABLE',$1::text)",
-      [invalidNotice, owner.id, tripId],
-    );
+    const invalidNotice = await joinedNotice();
     await worker.runOnce();
     assert.equal(
       (

@@ -1,10 +1,17 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { readPushScope, type PushScope } from '@wolfari/common';
+import type { PushScope } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { createHash, randomUUID } from 'node:crypto';
 import { NotificationRepository } from '../notification/notification.repository';
 import { DeliveryContextClient } from './delivery-context.client';
+import {
+  configuredPushScope,
+  pushDelivery,
+  pushDeliveryTime,
+  pushNotice,
+  rolloutStart,
+} from './push-scope';
 import { getExpoReceipt, sendExpoPush } from './expo-push.provider';
 import { reminderTooLate, terminalSourceError } from './reminder.service';
 import { DresscodeNotificationClient } from '../dresscode-notification/dresscode-notification.client';
@@ -30,25 +37,6 @@ type Notice = {
 };
 export const tokenHash = (value: string) => createHash('sha256').update(value).digest('hex');
 
-// Both the original Trip event and its Automation notification must be new. Historical
-// inbox rows have no timestamp proof, and a delayed replay has the old occurrence time.
-const trialNotice = `
-  AND n.user_id=$1::uuid AND n.type='TRIP_INVITATION'
-  AND n.created_at >= $2::timestamptz AND n.created_at <= clock_timestamp()
-  AND n.created_at >= clock_timestamp()-interval '24 hours'
-  AND EXISTS (
-    SELECT 1 FROM inbox_events e WHERE e.consumer_name='AutomationInvitations'
-      AND e.event_id=n.event_id AND e.event_type='MemberInvited'
-      AND e.aggregate_id::text=n.source_id
-      AND CASE WHEN jsonb_typeof(e.result->'occurred_at_ms')='number'
-               THEN (e.result->>'occurred_at_ms')::numeric END
-          BETWEEN extract(epoch FROM $2::timestamptz)*1000 AND extract(epoch FROM n.created_at)*1000
-  )`;
-const trialDelivery = `
-  AND notification_deliveries.created_at >= $2::timestamptz
-  AND EXISTS (SELECT 1 FROM notifications n
-              WHERE n.id=notification_deliveries.notification_id ${trialNotice})`;
-
 export function pushGroup(type: string) {
   return type.includes('INVITATION')
     ? 'INVITATION'
@@ -65,7 +53,7 @@ export function pushGroup(type: string) {
 @Injectable()
 export class PushDeliveryService {
   private readonly scope: PushScope | undefined;
-  private readonly trialArgs: string[];
+  private readonly scopeArgs: (string | null)[];
   private readonly token: string;
   private readonly owner = randomUUID();
   private readonly logger = new Logger('PushDelivery');
@@ -81,43 +69,42 @@ export class PushDeliveryService {
     const flag = config.get<string>('PUSH_DELIVERY_ENABLED') ?? 'false';
     if (!['true', 'false'].includes(flag)) throw Error('Invalid push flag');
     this.token = config.get<string>('EXPO_PUSH_ACCESS_TOKEN')?.trim() ?? '';
-    if (flag === 'true' && this.token) {
-      this.scope = readPushScope(
-        config.get('PUSH_DELIVERY_MODE'),
-        config.get('PUSH_TRIAL_USER_ID'),
-        config.get('PUSH_TRIAL_STARTED_AT'),
-      );
-    }
+    if (flag === 'true' && this.token) this.scope = configuredPushScope(config);
     if (flag === 'true' && !this.scope) this.logger.warn('PUSH_DISABLED_INVALID_CONFIGURATION');
-    this.trialArgs = this.scope?.mode === 'trial' ? [this.scope.userId, this.scope.startedAt] : [];
+    this.scopeArgs = this.scope
+      ? [this.scope.mode === 'trial' ? this.scope.userId : null, this.scope.startedAt]
+      : [];
+  }
+  async initializeScope() {
+    if (this.scope?.mode === 'all')
+      this.scopeArgs[1] = await rolloutStart(this.db, this.scope.startedAt);
   }
   async enqueue() {
     if (!this.scope) return;
+    await this.initializeScope();
     // The stable per-device key prevents repeated inbox scans from sending a second delivery.
     await this.db.query(
       `INSERT INTO notification_deliveries(notification_id,channel,delivery_key,private_context)
       SELECT n.id,'PUSH','push:'||n.id::text||':'||d.id::text,
         jsonb_build_object('device_id',d.id::text,'token_hash',encode(sha256(convert_to(d.token,'UTF8')),'hex'))
       FROM (SELECT * FROM notifications n WHERE status='AVAILABLE' AND read_at IS NULL
-        AND user_id IS NOT NULL AND created_at>=clock_timestamp()-interval '24 hours'
-        ${this.scope.mode === 'trial' ? trialNotice : ''}
+        AND user_id IS NOT NULL ${pushNotice}
         ORDER BY created_at DESC,id DESC LIMIT 1000) n
       JOIN device_tokens d ON d.user_id=n.user_id AND d.active AND d.session_family_id IS NOT NULL AND d.platform IN ('IOS','ANDROID')
       ON CONFLICT(delivery_key) DO NOTHING`,
-      this.trialArgs,
+      this.scopeArgs,
     );
   }
   async runOnce() {
     if (!this.scope) return;
-    const filter = this.scope.mode === 'trial' ? trialDelivery : '';
     await this.enqueue();
     const deliveries = await this.db.withTransaction(async (client) => {
       const rows = (
         await client.query<Delivery>(
           `SELECT * FROM notification_deliveries WHERE channel='PUSH' AND status IN ('PENDING','SENDING') AND next_attempt_at<=clock_timestamp()
-        AND (claim_until IS NULL OR claim_until<clock_timestamp()) ${filter}
+        AND (claim_until IS NULL OR claim_until<clock_timestamp()) ${pushDelivery}
         ORDER BY next_attempt_at,id LIMIT 4 FOR UPDATE SKIP LOCKED`,
-          this.trialArgs,
+          this.scopeArgs,
         )
       ).rows;
       for (const row of rows)
@@ -217,7 +204,7 @@ export class PushDeliveryService {
           return;
         }
       }
-      if (this.scope?.mode === 'trial') {
+      {
         // Re-read after preference and session RPCs. A stale claim or device reassignment
         // must not result in a send, even when the job came from a previous worker.
         const current = await this.db.query(
@@ -226,19 +213,32 @@ export class PushDeliveryService {
            JOIN device_tokens d ON d.id=$5::uuid AND d.user_id=n.user_id
            WHERE notification_deliveries.id=$3 AND claim_owner=$4 AND claim_until>clock_timestamp()
              AND channel='PUSH' AND notification_deliveries.status='SENDING'
-             AND notification_deliveries.created_at >= $2::timestamptz
+             ${pushDeliveryTime}
              AND n.status='AVAILABLE' AND n.read_at IS NULL AND n.id=$6
              AND d.active AND d.session_family_id=$7 AND d.platform IN ('IOS','ANDROID')
              AND encode(sha256(convert_to(d.token,'UTF8')),'hex')=$8
-             ${trialNotice}`,
+             AND n.user_id=$9 AND n.type=$10 AND n.trip_id IS NOT DISTINCT FROM $11::uuid
+             AND n.source_id IS NOT DISTINCT FROM $12::varchar
+             AND notification_deliveries.private_context->>'device_id'=d.id::text
+             AND notification_deliveries.private_context->>'token_hash'=$8
+             AND notification_deliveries.provider_reference IS NOT DISTINCT FROM $13::varchar
+             AND NOT EXISTS (SELECT 1 FROM notification_preferences p WHERE p.user_id=n.user_id
+               AND (NOT p.push_enabled OR p.group_overrides->$14::text->'push'='false'::jsonb))
+             ${pushNotice}`,
           [
-            ...this.trialArgs,
+            ...this.scopeArgs,
             row.id,
             this.owner,
             row.private_context.device_id,
             row.notification_id,
             notice.session_family_id,
             row.private_context.token_hash,
+            notice.user_id,
+            notice.type,
+            notice.trip_id,
+            notice.source_id,
+            row.provider_reference,
+            pushGroup(notice.type),
           ],
         );
         if (!current.rows.length) {
@@ -314,6 +314,7 @@ export class PushDeliveryService {
   }
   onModuleInit() {
     if (this.scope) {
+      void this.initializeScope().catch(() => this.logger.warn('PUSH_CLOCK_UNAVAILABLE'));
       this.timer = setInterval(() => {
         if (!this.running)
           this.running = this.runOnce()

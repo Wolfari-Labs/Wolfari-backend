@@ -28,10 +28,10 @@ import {
   adminReason,
   currentCorrelationId,
   isMinioMetricsEndpoint,
-  readPushScope,
 } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { connect } from 'amqplib';
+import { configuredPushScope, pushDelivery, rolloutStart } from './delivery/push-scope';
 import {
   configuredFlightProvider,
   FLIGHT_PRICE_RULE,
@@ -222,18 +222,18 @@ export class AutomationAdminService {
     );
   }
 
-  private retryable(kind: string) {
-    if (kind !== 'PUSH') return kind !== 'PRICE';
-    // While testing, only the scoped worker may retry a delivery. Keep offline queue
-    // maintenance available when the worker is disabled.
-    return (
-      this.config.get('PUSH_DELIVERY_ENABLED') !== 'true' ||
-      readPushScope(
-        this.config.get('PUSH_DELIVERY_MODE'),
-        this.config.get('PUSH_TRIAL_USER_ID'),
-        this.config.get('PUSH_TRIAL_STARTED_AT'),
-      )?.mode === 'all'
+  private async retryablePush(ids: string[], db: Pick<DatabaseProvider, 'query'> = this.db) {
+    // Offline queue maintenance cannot send anything. A subsequent activation
+    // rechecks the original timestamp, even if a stale job has been requeued.
+    if (!ids.length || this.config.get('PUSH_DELIVERY_ENABLED') !== 'true') return new Set(ids);
+    const scope = configuredPushScope(this.config);
+    if (scope?.mode !== 'all') return new Set<string>();
+    const { rows } = await db.query<{ id: string }>(
+      `SELECT id FROM notification_deliveries
+       WHERE channel='PUSH' AND status='FAILED' AND id=ANY($3::uuid[]) ${pushDelivery}`,
+      [null, await rolloutStart(this.db, scope.startedAt, db), ids],
     );
+    return new Set(rows.map((row) => row.id));
   }
 
   /** With `user_id`, everything meant for that account in any state, unless one is named. */
@@ -272,6 +272,9 @@ export class AutomationAdminService {
        ORDER BY created_at DESC,id DESC LIMIT $5`,
       [state, input.kind ?? null, page.at, page.id, page.limit + 1, user],
     );
+    const pushIds = await this.retryablePush(
+      rows.filter((row) => row.kind === 'PUSH' && row.state === 'FAILED').map((row) => row.id),
+    );
     return adminPageOf(rows, page.limit, (row) => ({
       id: row.id,
       kind: row.kind,
@@ -279,7 +282,7 @@ export class AutomationAdminService {
       state: row.state,
       attempt_count: row.attempt_count,
       error: jobError(row.error),
-      retryable: row.state === 'FAILED' && this.retryable(row.kind),
+      retryable: row.state === 'FAILED' && row.kind !== 'PRICE' && (row.kind !== 'PUSH' || pushIds.has(row.id)),
       created_at: row.created_at.toISOString(),
       due_at: ['RETRYING', 'WAITING'].includes(row.state) ? row.due_at.toISOString() : null,
       sent_at: row.sent_at?.toISOString() ?? null,
@@ -304,7 +307,7 @@ export class AutomationAdminService {
         )
       ).rows[0];
       if (!job) throw new AdminError('RESOURCE_NOT_FOUND', 404);
-      if (!this.retryable(job.kind))
+      if (job.kind === 'PRICE' || (job.kind === 'PUSH' && !(await this.retryablePush([id], client)).has(id)))
         throw new AdminError('STATE_CONFLICT', 409, { reason: 'NOT_RETRYABLE' });
       if (job.state !== 'FAILED') throw new AdminError('STATE_CONFLICT', 409, { state: job.state });
       await client.query(

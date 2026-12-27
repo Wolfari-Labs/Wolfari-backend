@@ -301,7 +301,10 @@ describe('PlanUpdated activity reminder cancellation', () => {
       dress,
       event.eventId,
     ]);
-    expect(JSON.parse(String(writes[3]![1]![4]))).toEqual({ event_hash: mixedHash });
+    expect(JSON.parse(String(writes[3]![1]![4]))).toEqual({
+      event_hash: mixedHash,
+      occurred_at_ms: Date.parse(envelope().occurred_at),
+    });
   });
 
   it('cancels an activity even when there is no associated dresscode or eligible recipient', async () => {

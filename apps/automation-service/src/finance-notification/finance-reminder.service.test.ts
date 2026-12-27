@@ -67,6 +67,7 @@ describe('FinanceReminderService', () => {
       'Bạn còn một khoản góp sắp đến hạn. Mở chuyến đi để xem.',
       request,
       `finance-reminder:CONTRIBUTION_DUE_SOON:${request}:${member}:2026-12-09`,
+      Date.parse('2026-12-09T12:00:00Z'),
     ]);
     const next = queries.find((q) => q.sql.includes('sent_count=sent_count+1'));
     expect(next!.params[3]).toEqual(new Date(due.getTime() + 3_600_000));

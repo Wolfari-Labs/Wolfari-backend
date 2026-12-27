@@ -64,6 +64,7 @@ describe('trial configuration tooling', () => {
     const trialScope = {
       PUSH_DELIVERY_ENABLED: 'true',
       PUSH_DELIVERY_MODE: 'trial',
+      PUSH_DELIVERY_STARTED_AT: '',
       PUSH_TRIAL_USER_ID: '44444444-0000-4000-8000-000000000001',
       PUSH_TRIAL_STARTED_AT: '2026-12-28T03:00:00Z',
       EXPO_PUSH_ACCESS_TOKEN: 'fixture-access',
@@ -88,10 +89,30 @@ describe('trial configuration tooling', () => {
     for (const bad of [
       { PUSH_DELIVERY_MODE: '' },
       { PUSH_DELIVERY_MODE: 'all' },
+      { PUSH_DELIVERY_STARTED_AT: '2026-12-28T03:00:00Z' },
       { PUSH_TRIAL_STARTED_AT: 'yesterday' },
       { PUSH_TRIAL_USER_ID: '' },
     ]) {
       await adjust(auto, { ...trialScope, ...bad });
+      await expect(checkTrial(path)).rejects.toThrow('INVALID_PUSH_DELIVERY_SCOPE');
+    }
+    const allScope = {
+      ...trialScope,
+      PUSH_DELIVERY_MODE: 'all',
+      PUSH_TRIAL_USER_ID: '',
+      PUSH_TRIAL_STARTED_AT: '',
+      PUSH_DELIVERY_STARTED_AT: '2026-12-28T04:00:00.001Z',
+    };
+    await adjust(auto, allScope);
+    expect(appEnvironment(automationApp, (await checkTrial(path)).get(auto), {})).toMatchObject(allScope);
+    for (const bad of [
+      { PUSH_DELIVERY_STARTED_AT: '' },
+      { PUSH_DELIVERY_STARTED_AT: '2026-12-28T03:00:00' },
+      { PUSH_DELIVERY_STARTED_AT: '2026-02-30T03:00:00Z' },
+      { PUSH_TRIAL_STARTED_AT: trialScope.PUSH_TRIAL_STARTED_AT },
+      { PUSH_TRIAL_USER_ID: trialScope.PUSH_TRIAL_USER_ID },
+    ]) {
+      await adjust(auto, { ...allScope, ...bad });
       await expect(checkTrial(path)).rejects.toThrow('INVALID_PUSH_DELIVERY_SCOPE');
     }
     await adjust(auto, trialScope);

@@ -227,6 +227,7 @@ export async function runFinanceNotificationTests(h) {
     );
     const original = await createRequest(base);
     await processed(original);
+    assert.equal((await inbox(original))[0].result.occurred_at_ms, Date.parse(original.occurred_at));
     const rows = await notifications(original);
     assert.deepEqual(rows.map((row) => row.user_id).sort(), [owner.id, member.id].sort());
     for (const row of rows) {
@@ -262,6 +263,7 @@ export async function runFinanceNotificationTests(h) {
     });
     await waitFor(async () => (await (await broker()).checkQueue(queue)).messageCount === 0);
     assert.equal((await notifications(original)).length, 2);
+    assert.equal((await inbox(original))[0].result.occurred_at_ms, Date.parse(original.occurred_at));
     assert.deepEqual(await sourceFingerprint(), unchanged);
     pass(
       'concurrent duplicate deliveries and Automation restart preserve one inbox/event and notifications, with no source-service writes',
@@ -580,6 +582,15 @@ export async function runFinanceNotificationTests(h) {
     assert.deepEqual(soon.map((row) => row.user_id), [owner.id, member.id].sort());
     assert.equal(soon[0].body, 'Bạn còn một khoản góp sắp đến hạn. Mở chuyến đi để xem.');
     assert(!JSON.stringify(soon).includes('PRIVATE'));
+    const reminderProof = await query(
+      'automation',
+      `SELECT e.result FROM notifications n JOIN inbox_events e ON e.event_id=n.event_id
+       WHERE n.source_id=$1 AND n.type='CONTRIBUTION_DUE_SOON'
+         AND e.consumer_name='AutomationFinanceReminder' AND e.aggregate_id::text=n.source_id`,
+      [requestId],
+    );
+    assert.equal(reminderProof.length, 2);
+    assert.ok(reminderProof.every(({ result }) => Number.isSafeInteger(result.earliest_at_ms)));
     // Deadline passed: the next look sends one overdue notice per person for today, never two.
     await query(
       'finance',
