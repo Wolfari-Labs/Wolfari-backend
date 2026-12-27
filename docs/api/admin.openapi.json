@@ -1691,6 +1691,93 @@
           }
         ]
       }
+    },
+    "/admin/users/{id}/revoke-session": {
+      "post": {
+        "tags": ["Admin"],
+        "summary": "Revoke one active session family for this user.",
+        "operationId": "revokeAdminUserSession",
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AdminUserDetail"
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["reason", "session_id"],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 500,
+                    "description": "Why. Stored in the audit log; do not put secrets here."
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1844,6 +1931,27 @@
           "last_active_at": {
             "type": ["string", "null"],
             "format": "date-time"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "device", "login_at"],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "device": {
+                  "type": ["string", "null"]
+                },
+                "login_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },
@@ -2631,6 +2739,56 @@
               }
             },
             "description": "Messages Automation gave up on, per consumer. Null: the broker did not answer; a null count: no such queue."
+          },
+          "metrics": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "cpu",
+              "ram",
+              "disk",
+              "minio",
+              "latency_ms",
+              "error_rate",
+              "queued",
+              "database"
+            ],
+            "properties": {
+              "cpu": {
+                "type": ["number", "null"]
+              },
+              "ram": {
+                "type": ["number", "null"]
+              },
+              "disk": {
+                "type": ["number", "null"]
+              },
+              "minio": {
+                "type": ["number", "null"]
+              },
+              "latency_ms": {
+                "type": ["number", "null"]
+              },
+              "error_rate": {
+                "type": ["number", "null"]
+              },
+              "queued": {
+                "type": ["number", "null"]
+              },
+              "database": {
+                "type": ["object", "null"],
+                "additionalProperties": false,
+                "required": ["bytes", "connections"],
+                "properties": {
+                  "bytes": {
+                    "type": ["number", "null"]
+                  },
+                  "connections": {
+                    "type": ["number", "null"]
+                  }
+                }
+              }
+            }
           }
         }
       },

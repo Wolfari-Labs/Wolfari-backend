@@ -72,7 +72,7 @@ export class AutomationAdminService {
   }
 
   /** Message counts only, nothing is consumed. Null: the broker did not answer. */
-  async deadLetters(): Promise<Record<string, number | null> | null> {
+  async deadLetters(ready = false): Promise<Record<string, number | null> | null> {
     const url = this.config.get<string>('RABBITMQ_URL');
     const connection = url && (await connect(url, { timeout: 2000 }).catch(() => null));
     if (!connection) return null;
@@ -84,10 +84,12 @@ export class AutomationAdminService {
             // A missing queue closes its channel, so each count has its own.
             const channel = await connection.createChannel();
             channel.on('error', () => {});
-            const count = await channel.checkQueue(queue).then(
-              (found) => found.messageCount,
-              () => null,
-            );
+            const count = await channel
+              .checkQueue(ready ? queue.replace(/\.dlq$/, '') : queue)
+              .then(
+                (found) => found.messageCount,
+                () => null,
+              );
             return [name, count] as const;
           }),
         ),
@@ -97,6 +99,34 @@ export class AutomationAdminService {
     } finally {
       await connection.close().catch(() => {});
     }
+  }
+
+  async database() {
+    const { rows } = await this.db.query<{ bytes: number; connections: number }>(`
+      SELECT sum(pg_database_size(datname))::float8 AS bytes,
+             sum(numbackends)::int AS connections
+      FROM pg_stat_database WHERE datname IS NOT NULL AND datname NOT IN ('postgres','template0','template1')
+        AND has_database_privilege(datname,'CONNECT')`);
+    return rows[0] ?? null;
+  }
+
+  async minio() {
+    const url = this.config.get<string>('ADMIN_MINIO_METRICS_URL');
+    if (!url) return null;
+    const token = this.config.get<string>('ADMIN_MINIO_METRICS_TOKEN');
+    const result = await fetch(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(1500),
+      headers: token ? { Authorization: 'Bearer ' + token } : {},
+    });
+    if (!result.ok) return null;
+    const line = (await result.text())
+      .split('\n')
+      .find((row) =>
+        /^minio_(cluster_usage_total_bytes|cluster_usage_objects_total_bytes)(?:\{|\s)/.test(row),
+      );
+    const bytes = Number(line?.replace(/^\S+?(?:\{.*\})?\s+/, '').split(/\s/)[0]);
+    return Number.isFinite(bytes) && bytes >= 0 ? bytes : null;
   }
 
   async providers() {
@@ -183,11 +213,19 @@ export class AutomationAdminController {
 
   @Get('queue')
   async queue() {
-    const [jobs, dead_letters] = await Promise.all([
+    const [jobs, dead_letters, ready, database, minio] = await Promise.all([
       this.admin.summary(),
       this.admin.deadLetters(),
+      this.admin.deadLetters(true),
+      this.admin.database().catch(() => null),
+      this.admin.minio().catch(() => null),
     ]);
-    return adminData({ jobs, dead_letters });
+    const counts = Object.values(ready ?? {});
+    const queued =
+      counts.length && counts.every((n) => n !== null)
+        ? counts.reduce<number>((sum, n) => sum + (n ?? 0), 0)
+        : null;
+    return adminData({ jobs, dead_letters, queued, database, minio });
   }
 
   @Get('providers')

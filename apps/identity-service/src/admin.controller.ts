@@ -92,6 +92,23 @@ export class AdminController {
     return data(await this.admin.setStatus(actor, id, 'ACTIVE', body));
   }
 
+  @Post('users/:id/revoke-session')
+  @HttpCode(200)
+  async revokeSession(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('id') id: string,
+    @Body() input: unknown,
+  ) {
+    const actor = await this.operator(authorization);
+    const body = strict(input, ['reason', 'session_id']);
+    return data(
+      await this.admin.revokeSessions(actor, id, {
+        reason: body.reason,
+        session_id: body.session_id,
+      }),
+    );
+  }
+
   @Post('users/:id/revoke-sessions')
   @HttpCode(200)
   async revokeSessions(

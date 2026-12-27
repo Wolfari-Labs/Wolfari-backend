@@ -98,3 +98,11 @@ Each square represents one day. Brighter green means more commits. This snapshot
 [Static chart](docs/readme/assets/activity.png) · [Daily counts](docs/readme/source/activity.csv) · [GitHub activity](https://github.com/Wolfari-Labs/Wolfari-backend/graphs/commit-activity) · [Code frequency](https://github.com/Wolfari-Labs/Wolfari-backend/graphs/code-frequency)
 
 [Contributors](https://github.com/Wolfari-Labs/Wolfari-backend/graphs/contributors) · [MIT license](LICENSE) · [README media](docs/readme/MAINTENANCE.md)
+
+### Admin monitoring and sessions
+
+Apply Identity migration V004 before deploying the updated services. New sign-ins store only a coarse client/OS label on the first refresh row. The session list groups token rotations by family. Older sessions have no label.
+
+Health reports CPU over the last 5 seconds, RAM and the gateway working filesystem as seen by Node. Latency and 5xx rate cover completed requests at that gateway over 60 seconds. PostgreSQL totals cover non-template databases accessible to Automation (excluding postgres). Queue depth counts ready messages across the five Automation queues, excluding dead letters.
+
+For MinIO usage configure ADMIN_MINIO_METRICS_URL in automation-service with the internal MinIO endpoint ending in /minio/metrics/v3/cluster/usage/objects and ADMIN_MINIO_METRICS_TOKEN with a metrics bearer token via the runtime secret store. Missing measurements display as unavailable. See [MinIO metrics](https://docs.min.io/aistor/operations/monitoring/metrics-and-alerts/metrics-v3/).

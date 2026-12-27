@@ -1,3 +1,4 @@
+import { healthMetrics } from './health-metrics';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   currentCorrelationId,
@@ -22,7 +23,7 @@ const routes: Array<[string, RegExp]> = [
   ['POST', new RegExp(`^/api/v1/admin/events/${id}/replay$`, 'i')],
   ['POST', new RegExp(`^/api/v1/admin/operations/${id}/retry$`, 'i')],
   ['PUT', /^\/api\/v1\/admin\/configs\/(travel|automation)\/[A-Z]{1,30}$/],
-  ['POST', new RegExp(`^/api/v1/admin/users/${id}/(lock|unlock|revoke-sessions)$`, 'i')],
+  ['POST', new RegExp(`^/api/v1/admin/users/${id}/(lock|unlock|revoke-sessions?)$`, 'i')],
 ];
 const services = {
   identity: 'IDENTITY_HTTP_URL',
@@ -299,6 +300,12 @@ export class AdminProxy {
         data: {
           checked_at: new Date().toISOString(),
           services: states,
+          metrics: {
+            ...(await healthMetrics()),
+            database: automation?.database ?? null,
+            queued: automation?.queued ?? null,
+            minio: automation?.minio ?? null,
+          },
           events: {
             identity: identity?.events ?? null,
             trip: trip?.events ?? null,

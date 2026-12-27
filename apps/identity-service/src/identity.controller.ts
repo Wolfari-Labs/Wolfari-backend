@@ -47,10 +47,10 @@ export class IdentityController {
   async register(@Body() input: unknown) { await this.identity.register(strict(input, ['email', 'password', 'full_name'])); return accepted(); }
 
   @Post('auth/login') @HttpCode(200)
-  async login(@Body() input: unknown) { return data(await this.identity.login(strict(input, ['email', 'password']))); }
+  async login(@Body() input: unknown, @Headers('x-device-label') device?: string) { return data(await this.identity.login(strict(input, ['email', 'password']), device)); }
 
   @Post('auth/google') @HttpCode(200)
-  async google(@Body() input: unknown) { return data(await this.identity.googleLogin(oneOf(input, [['code', 'code_verifier', 'redirect_uri']]))); }
+  async google(@Body() input: unknown, @Headers('x-device-label') device?: string) { return data(await this.identity.googleLogin(oneOf(input, [['code', 'code_verifier', 'redirect_uri']]), device)); }
 
   @Post('auth/reauthenticate') @HttpCode(200)
   async reauthenticate(@Headers('authorization') authorization: string | undefined, @Body() input: unknown) {

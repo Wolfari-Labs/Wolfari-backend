@@ -85,6 +85,7 @@ const endpoints: Array<[string, string]> = [
   ['POST', `admin/users/${target}/lock`],
   ['POST', `admin/users/${target}/unlock`],
   ['POST', `admin/users/${target}/revoke-sessions`],
+  ['POST', `admin/users/${target}/revoke-session`],
   ['GET', 'admin/audit-logs'],
   ['GET', `admin/users/${target}/impact`],
   ['GET', 'admin/trips'],

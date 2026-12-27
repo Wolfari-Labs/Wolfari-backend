@@ -230,11 +230,18 @@ export class AdminService {
   async user(rawId: unknown) {
     const id = userId(rawId);
     const { rows } = await this.db.query<
-      UserRow & { active_sessions: number; google_linked: boolean; last_active_at: Date | null }
+      UserRow & {
+        sessions: { id: string; device: string | null; login_at: string }[] | null;
+        google_linked: boolean;
+        last_active_at: Date | null;
+      }
     >(
       `SELECT ${userColumns},
-        (SELECT count(DISTINCT family_id)::int FROM refresh_sessions s WHERE s.user_id=users.id
-          AND revoked_at IS NULL AND replaced_by_session_id IS NULL AND expires_at>now()) AS active_sessions,
+        (SELECT json_agg(live ORDER BY login_at DESC) FROM (
+           SELECT family_id AS id, min(created_at) AS login_at, max(device_label) AS device
+           FROM refresh_sessions WHERE user_id=users.id GROUP BY family_id
+           HAVING bool_or(revoked_at IS NULL AND replaced_by_session_id IS NULL AND expires_at>now())
+         ) live) AS sessions,
         (SELECT max(COALESCE(last_used_at,created_at)) FROM refresh_sessions s WHERE s.user_id=users.id) AS last_active_at,
         EXISTS(SELECT 1 FROM oauth_accounts o WHERE o.user_id=users.id AND provider='google') AS google_linked
        FROM users WHERE id=$1`,
@@ -244,7 +251,8 @@ export class AdminService {
     return {
       ...projectUser(row),
       google_linked: row.google_linked,
-      active_sessions: row.active_sessions,
+      active_sessions: row.sessions?.length ?? 0,
+      sessions: row.sessions ?? [],
       last_active_at: row.last_active_at?.toISOString() ?? null,
     };
   }
@@ -292,13 +300,22 @@ export class AdminService {
     const reason = adminReason(input.reason);
     await this.db.withTransaction(async (client) => {
       await this.lockTarget(client, id);
-      const sessions = await this.revokeAll(client, id);
+      let sessions: number;
+      if ('session_id' in input) {
+        const family = userId(input.session_id);
+        const result = await client.query(
+          'UPDATE refresh_sessions SET revoked_at=now() WHERE user_id=$1 AND family_id=$2 AND revoked_at IS NULL AND replaced_by_session_id IS NULL AND expires_at>now()',
+          [id, family],
+        );
+        if (!result.rowCount) return fail('RESOURCE_NOT_FOUND', 404);
+        sessions = 1;
+      } else sessions = await this.revokeAll(client, id);
       await writeAdminAudit(client, {
         actorUserId: actorId,
         action: 'USER_SESSIONS_REVOKED',
         targetId: id,
         reason,
-        metadata: { sessions_revoked: sessions },
+        metadata: { sessions_revoked: sessions, scope: 'session_id' in input ? 'single' : 'all' },
       });
     });
     return this.user(id);
