@@ -141,7 +141,7 @@ function host(operation, state) {
     const parsed = JSON.parse(output);
     if (operation !== 'close') {
       showHost(parsed, () => {});
-      if (['open', 'open-v026', 'open-65', 'open-66'].includes(operation))
+      if (['open', 'open-v026', 'open-65', 'open-66', 'open-67'].includes(operation))
         check(
           parsed.digest === state.base && parsed.migration === state.migration,
           'Current changed',
@@ -342,6 +342,12 @@ function transition(kind) {
       operation: 'open-66',
       label: '65 -> 66 (Travel V014)',
       consent: 'MIGRATE 65 TO 66',
+    };
+  if (kind === 'FORWARD_67')
+    return {
+      operation: 'open-67',
+      label: '66 -> 67 (Identity V004)',
+      consent: 'MIGRATE 66 TO 67',
     };
   check(kind == null, 'Unknown schema transition.');
   return null;

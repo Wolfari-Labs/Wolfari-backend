@@ -25,6 +25,16 @@ class WindowTest(unittest.TestCase):
         pending = ['Wolfari-backend/apps/identity-service/migrations/V004.sql',
                    '5044ffdd02a50da7116606c24621daa58d6fb1f5e3466376f419b3a534540621']
         self.assertIn(pending, files)
+        self.assertEqual(fingerprint(files), window.SCHEMA_67)
+        installed = dict(schema=window.SCHEMA_66, digest='1'*64)
+        for pin in (None, '', '1'*63, '2'*64):
+            with patch.object(window, 'RELEASE_66', pin), self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                window.migration_plan(installed, window.SCHEMA_67)
+        with patch.object(window, 'RELEASE_66', installed['digest']):
+            self.assertEqual(window.migration_plan(installed, window.SCHEMA_67), 'FORWARD_67')
+            for candidate in (window.SCHEMA_65, '0'*64):
+                with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                    window.migration_plan(installed, candidate)
         with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
             window.migration_plan(dict(schema=window.SCHEMA_65, digest=window.RELEASE_65), fingerprint(files))
         files = [row for row in files if row != pending]
@@ -75,6 +85,9 @@ class WindowTest(unittest.TestCase):
             self.assertEqual(run.call_count, 4)
             window.check_forward(window.FORWARD_66_CHECKS)
             self.assertEqual(run.call_count, 5)
+            window.check_forward(window.FORWARD_67_CHECKS)
+            self.assertEqual(run.call_count, 6)
+            self.assertIn(b'device_label', run.call_args.kwargs['input'])
             for call in run.call_args_list:
                 sql = call.kwargs['input']
                 self.assertTrue(sql.startswith(b'BEGIN TRANSACTION READ ONLY;'))
@@ -95,6 +108,13 @@ class WindowTest(unittest.TestCase):
                     window.approvals(op, self.digest, self.token, migration)
             window.approvals('open-66', self.digest, self.token, 'FORWARD_66')
             self.assertEqual(marker.call_count, 4)
+            for op in ('open', 'open-65', 'open-66', 'open-v026'):
+                with self.assertRaisesRegex(ValueError, 'MIGRATION_CONFIRMATION_REQUIRED'):
+                    window.approvals(op, self.digest, self.token, 'FORWARD_67')
+            with self.assertRaisesRegex(ValueError, 'MIGRATION_CONFIRMATION_REQUIRED'):
+                window.approvals('open-67', self.digest, self.token, 'FORWARD_66')
+            window.approvals('open-67', self.digest, self.token, 'FORWARD_67')
+            self.assertEqual(marker.call_count, 6)
 
     def test_live_trip_check_is_read_only_and_rejects_drift(self):
         with patch.object(window.subprocess, 'run') as run:
