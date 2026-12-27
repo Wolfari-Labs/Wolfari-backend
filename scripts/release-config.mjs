@@ -153,22 +153,22 @@ const identityUpgradeValidators = {
     [
       'apps/automation-service/.env.example',
       'c633294bf0d71c419c5a425ddd1230d535cde74c',
-      'cd03723b308af5ad6d6ef5d8f20d7205aaf9159f',
+      'dbaeaeaf7f30469a53a4d71ab25f74d636e87f42',
     ],
     [
       'scripts/config.mjs',
       'ba821f9dfe409416806702c90f3417a8bf7cf797',
-      '56879fd18e21899879ae36bb5ae8e9a16b8330eb',
+      '29e281ca55850570f72815f4145d890891784920',
     ],
     [
       'scripts/trial.mjs',
       '25099bf27c3e85dbc0d3dc48c109553b6237d89b',
-      '132db2355811269fbb4c738f220ebcea2ab7a456',
+      'dd1d5b20a0fd0938740b2e3f6c7d21ef97207191',
     ],
     [
       'packages/common/src/production.ts',
       '5319e598df5ee97969d17593c02a762b3830cac0',
-      'de889aeddf7fd28e39c94bae5865d9685232547c',
+      '53ba434030bbf3ac6d4d97edcf2be47dae3a3d60',
     ],
   ],
   web: [],

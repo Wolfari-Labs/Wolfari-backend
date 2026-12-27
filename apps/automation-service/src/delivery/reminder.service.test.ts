@@ -150,6 +150,8 @@ describe('push of an at-time reminder', () => {
     vi.setSystemTime(now);
     const updates: unknown[][] = [];
     const query = vi.fn(async (sql: string, params: unknown[] = []) => {
+      if (sql.includes('AS started_ms')) return { rows: [{ started_ms: Date.parse(at) - 60_000 }] };
+      if (sql.startsWith('SELECT 1 FROM notification_deliveries')) return { rows: [{}] };
       if (sql.includes('FROM notification_deliveries WHERE'))
         return {
           rows: [
@@ -209,6 +211,7 @@ describe('push of an at-time reminder', () => {
       new ConfigService({
         PUSH_DELIVERY_ENABLED: 'true',
         PUSH_DELIVERY_MODE: 'all',
+        PUSH_DELIVERY_STARTED_AT: new Date(Date.parse(at) - 60_000).toISOString(),
         EXPO_PUSH_ACCESS_TOKEN: 'test',
       }),
     );

@@ -247,7 +247,8 @@ export async function checkTrial(directory) {
     const finance = configs.get('finance-service');
     const automation = configs.get('automation-service');
     if (automation.PUSH_DELIVERY_ENABLED === 'true' &&
-        !readPushScope(automation.PUSH_DELIVERY_MODE, automation.PUSH_TRIAL_USER_ID, automation.PUSH_TRIAL_STARTED_AT))
+        !readPushScope(automation.PUSH_DELIVERY_MODE, automation.PUSH_TRIAL_USER_ID,
+          automation.PUSH_TRIAL_STARTED_AT, automation.PUSH_DELIVERY_STARTED_AT))
       throw new Error('INVALID_PUSH_DELIVERY_SCOPE');
     const metricsUrl = automation.ADMIN_MINIO_METRICS_URL;
     const metricsToken = automation.ADMIN_MINIO_METRICS_TOKEN;

@@ -174,6 +174,7 @@ export function appEnvironment(app, values, inherited = process.env) {
     'REMINDER_WORKER_ENABLED',
     'PUSH_DELIVERY_ENABLED',
     'PUSH_DELIVERY_MODE',
+    'PUSH_DELIVERY_STARTED_AT',
     'PUSH_TRIAL_USER_ID',
     'PUSH_TRIAL_STARTED_AT',
     'EXPO_PUSH_ACCESS_TOKEN',
