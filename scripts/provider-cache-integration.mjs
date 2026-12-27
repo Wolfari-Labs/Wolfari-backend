@@ -63,7 +63,12 @@ export async function checkPoiCatalog(client) {
   assert.equal((await service.search({...input,query:'CẦU RỒNG'})).data[0].id,'dn-cau-rong');
   assert.equal((await service.search({...input,query:'deo hai van'})).data[0].id,'dn-deo-hai-van');
   assert.ok(!(await service.search({...input,query:'quan an'})).data.some(p=>p.id==='dn-quan-an'),'tourism excludes restaurants');
-  assert.ok(!(await service.search({...input,category:'',query:'quan an'})).data.some(p=>p.id==='dn-quan-an'),'no category = tourism until after the demo');
+  const byName=await service.search({...input,category:'',query:'quan an'});
+  assert.ok(byName.data.some(p=>p.id==='dn-quan-an' && p.provider==='WOLFARI' && p.category_group==='restaurant'),
+    'an unfiltered name can find a restaurant in the local catalogue');
+  const unfilteredNearby=await service.search({...input,category:'',query:''});
+  assert.deepEqual(unfilteredNearby.data.map(p=>p.id).sort(),['dn-cau-rong','dn-cho-con','dn-cho-han'],
+    'nearby browsing without a name still defaults to tourism');
   assert.ok((await service.search({...input,category:'all',query:'quan an'})).data.some(p=>p.id==='dn-quan-an'),'category=all includes restaurants');
   const injected=await service.search({...input,query:'%'});assert.ok(!injected.data.some(p=>p.provider==='WOLFARI'),'LIKE wildcard is escaped');
   calls=0;
