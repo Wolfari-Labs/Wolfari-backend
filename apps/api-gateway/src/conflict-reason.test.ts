@@ -4,12 +4,14 @@ import { describe, expect, it } from 'vitest';
 import { grpcFailure } from './trip-http';
 
 function capture() {
-  const result = { statusCode: 0, body: undefined as unknown };
+  const result = { statusCode: 0, body: undefined as unknown, headers: new Map<string, string>() };
   const response = {
     set statusCode(value: number) {
       result.statusCode = value;
     },
-    setHeader() {},
+    setHeader(name: string, value: string) {
+      result.headers.set(name.toLowerCase(), value);
+    },
     end(body: string) {
       result.body = JSON.parse(body);
     },
@@ -57,6 +59,18 @@ describe('409 conflict sub-reason', () => {
 });
 
 describe('429 quota failures', () => {
+  it('includes the retry delay when the DSS search queue is full', () => {
+    const { result, response } = capture();
+    grpcFailure(
+      response,
+      failure('RESOURCE_EXHAUSTED', { reason: 'DSS_QUEUE_FULL' }, status.RESOURCE_EXHAUSTED),
+      false,
+      'dss',
+    );
+    expect(result.statusCode).toBe(429);
+    expect(result.headers.get('retry-after')).toBe('1');
+    expect(result.body).toMatchObject({ error: { details: { reason: 'DSS_QUEUE_FULL' } } });
+  });
   it('maps RESOURCE_EXHAUSTED to 429 with its limit reason', () => {
     const { result, response } = capture();
     grpcFailure(
