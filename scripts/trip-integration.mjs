@@ -335,7 +335,7 @@ async function main() {
     'minio',
     ...(invitationMode || demo1Mode
       ? ['rabbitmq', 'mailpit']
-      : membershipMode || priceWatchMode || notificationMode || financeNotificationMode || dresscodeMode
+      : membershipMode || priceWatchMode || notificationMode || financeNotificationMode || dresscodeMode || allFinance
         ? ['rabbitmq']
         : []),
   ]);
@@ -345,7 +345,7 @@ async function main() {
     ...(dssMode && !acceptanceMode ? ['travel'] : []),
     ...(invitationMode || demo1Mode ? ['automation'] : []),
     ...(priceWatchMode ? ['automation'] : []),
-    ...(notificationMode ? ['automation'] : []),
+    ...(notificationMode || allFinance ? ['automation'] : []),
     ...(financeNotificationMode ? ['automation'] : []),
     ...(dresscodeMode ? ['travel', 'automation'] : []),
     ...(membershipMode || financeReadMode ? ['finance'] : []),
@@ -436,7 +436,8 @@ async function main() {
   let tripProcess = await start('trip-workspace-service', tripValues);
   const automationHttpPort = await port();
   const financeHttpPort = await port();
-  if (priceWatchMode || notificationMode || demo1Mode || financeNotificationMode || dresscodeMode) {
+  // --finance also runs the admin console, whose background jobs belong to Automation.
+  if (priceWatchMode || notificationMode || demo1Mode || financeNotificationMode || dresscodeMode || allFinance) {
     await start('automation-service', {
       AUTOMATION_PORT: String(automationHttpPort),
       REMINDER_WORKER_ENABLED: mobileCompletion ? 'true' : 'false',

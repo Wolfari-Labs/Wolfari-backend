@@ -46,6 +46,11 @@ export class FinanceAdminController {
     return adminData(await this.admin.queue());
   }
 
+  @Get('payments')
+  async payments(@Query() query: unknown) {
+    return adminData(await this.admin.payments(adminFields(query, ['state', 'limit', 'cursor'])));
+  }
+
   @Get('events')
   async events(@Query() query: unknown) {
     return adminData(await this.admin.events(adminFields(query, ['status', 'limit', 'cursor'])));
@@ -61,7 +66,15 @@ export class FinanceAdminController {
   async audit(@Query() query: unknown) {
     return adminData(
       await this.admin.audit(
-        adminFields(query, ['actor_user_id', 'target_id', 'from', 'to', 'limit', 'cursor']),
+        adminFields(query, [
+          'action',
+          'actor_user_id',
+          'target_id',
+          'from',
+          'to',
+          'limit',
+          'cursor',
+        ]),
       ),
     );
   }

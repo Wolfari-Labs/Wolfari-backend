@@ -21,6 +21,13 @@ class WindowTest(unittest.TestCase):
                        for path in root.glob('apps/*/migrations/V[0-9]*.sql'))
         def fingerprint(items):
             return window.hashlib.sha256(json.dumps(items, separators=(',', ':')).encode()).hexdigest()
+        # Identity V004 is staged for a separate, later maintenance window.
+        pending = ['Wolfari-backend/apps/identity-service/migrations/V004.sql',
+                   '5044ffdd02a50da7116606c24621daa58d6fb1f5e3466376f419b3a534540621']
+        self.assertIn(pending, files)
+        with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+            window.migration_plan(dict(schema=window.SCHEMA_65, digest=window.RELEASE_65), fingerprint(files))
+        files = [row for row in files if row != pending]
         # Pin every added path and each complete inventory.
         planning = 'Wolfari-backend/apps/travel-intelligence-service/migrations/V014.sql'
         self.assertIn(planning, [row[0] for row in files])
