@@ -27,6 +27,8 @@ import {
   AdminProviders,
   adminReason,
   currentCorrelationId,
+  isMinioMetricsEndpoint,
+  readPushScope,
 } from '@wolfari/common';
 import { DatabaseProvider } from '@wolfari/database';
 import { connect } from 'amqplib';
@@ -160,12 +162,16 @@ export class AutomationAdminService {
 
   async minio() {
     const url = this.config.get<string>('ADMIN_MINIO_METRICS_URL');
-    if (!url) return null;
+    const container =
+      this.config.get('NODE_ENV') !== 'production' &&
+      this.config.get('WOLFARI_INTERNAL_NETWORK') === 'container';
     const token = this.config.get<string>('ADMIN_MINIO_METRICS_TOKEN');
+    if (!isMinioMetricsEndpoint(url, container) || !token || !/^[A-Za-z0-9._~+/-]+=*$/.test(token))
+      return null;
     const result = await fetch(url, {
       redirect: 'error',
       signal: AbortSignal.timeout(1500),
-      headers: token ? { Authorization: 'Bearer ' + token } : {},
+      headers: { Authorization: 'Bearer ' + token },
     });
     if (!result.ok) return null;
     const line = (await result.text())
@@ -216,6 +222,20 @@ export class AutomationAdminService {
     );
   }
 
+  private retryable(kind: string) {
+    if (kind !== 'PUSH') return kind !== 'PRICE';
+    // While testing, only the scoped worker may retry a delivery. Keep offline queue
+    // maintenance available when the worker is disabled.
+    return (
+      this.config.get('PUSH_DELIVERY_ENABLED') !== 'true' ||
+      readPushScope(
+        this.config.get('PUSH_DELIVERY_MODE'),
+        this.config.get('PUSH_TRIAL_USER_ID'),
+        this.config.get('PUSH_TRIAL_STARTED_AT'),
+      )?.mode === 'all'
+    );
+  }
+
   /** With `user_id`, everything meant for that account in any state, unless one is named. */
   async list(input: {
     kind?: string;
@@ -259,7 +279,7 @@ export class AutomationAdminService {
       state: row.state,
       attempt_count: row.attempt_count,
       error: jobError(row.error),
-      retryable: row.state === 'FAILED' && row.kind !== 'PRICE',
+      retryable: row.state === 'FAILED' && this.retryable(row.kind),
       created_at: row.created_at.toISOString(),
       due_at: ['RETRYING', 'WAITING'].includes(row.state) ? row.due_at.toISOString() : null,
       sent_at: row.sent_at?.toISOString() ?? null,
@@ -284,7 +304,7 @@ export class AutomationAdminService {
         )
       ).rows[0];
       if (!job) throw new AdminError('RESOURCE_NOT_FOUND', 404);
-      if (job.kind === 'PRICE')
+      if (!this.retryable(job.kind))
         throw new AdminError('STATE_CONFLICT', 409, { reason: 'NOT_RETRYABLE' });
       if (job.state !== 'FAILED') throw new AdminError('STATE_CONFLICT', 409, { state: job.state });
       await client.query(
