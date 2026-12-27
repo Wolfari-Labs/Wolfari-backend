@@ -98,6 +98,25 @@ describe('Open-Meteo parsing', () => {
         rain_probability: 0.1,
       },
     ]));
+  it('gives each day its hours, leaving out those without a temperature or a chance of rain', () => {
+    const days = openMeteoDaily({
+      ...body,
+      hourly: {
+        time: ['2026-11-25T00:00', '2026-11-25T15:00', '2026-11-25T16:00', '2026-11-26T18:00'],
+        temperature_2m: [21.34, 27, 26, 23],
+        precipitation_probability: [0, 60, null, 10],
+        weather_code: [0, 63, 63, null],
+        is_day: [0, 1, 1, null],
+      },
+    });
+    expect(days.map((day) => day.hours)).toEqual([
+      [
+        { hour: 0, temperature_c: 21.3, rain_probability: 0, weather_code: 0, is_day: false },
+        { hour: 15, temperature_c: 27, rain_probability: 0.6, weather_code: 63, is_day: true },
+      ],
+      [{ hour: 18, temperature_c: 23, rain_probability: 0.1 }],
+    ]);
+  });
   it('rejects a body without daily data', () =>
     expect(() => openMeteoDaily({ hourly: {} })).toThrow('PROVIDER_RESPONSE_INVALID'));
 });
@@ -129,6 +148,29 @@ describe('WeatherService', () => {
     );
     const [, params] = insert as unknown as [string, unknown[]];
     expect((params[4] as Date).getTime() - (params[3] as Date).getTime()).toBe(WEATHER_TTL_MS);
+  });
+  it('asks for the hours in the same call and returns those of the requested day', async () => {
+    const fetch = ok({
+      ...body,
+      hourly: {
+        time: ['2026-11-25T09:00', '2026-11-26T09:00'],
+        temperature_2m: [24, 22],
+        precipitation_probability: [60, 10],
+        weather_code: [61, 2],
+        is_day: [1, 1],
+      },
+    });
+    vi.stubGlobal('fetch', fetch);
+    const { svc } = service();
+    const res = await svc.weather({ coordinate: daNang, date: '2026-11-26' }, now);
+    expect(res.data?.hours).toEqual([
+      { hour: 9, temperature_c: 22, rain_probability: 0.1, weather_code: 2, is_day: true },
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const url = new URL(String((fetch.mock.calls[0] as unknown[])[0]));
+    expect(url.searchParams.get('hourly')).toBe(
+      'temperature_2m,precipitation_probability,weather_code,is_day',
+    );
   });
   it('serves a fresh cache row without calling the provider', async () => {
     const fetch = ok(body);
@@ -228,6 +270,10 @@ describe('WeatherService', () => {
     expect(a.meta).toMatchObject({ is_mock: true, provider: 'MOCK' });
     expect(a.data?.temperature_c).toBe(
       mockDay({ latitude: 16.05, longitude: 108.2 }, '2026-11-27').temperature_max_c,
+    );
+    expect(a.data?.hours).toHaveLength(24);
+    expect(Math.max(...a.data!.hours!.map((hour) => hour.temperature_c!))).toBe(
+      a.data?.temperature_c,
     );
   });
 });
@@ -337,6 +383,7 @@ describe('past days (Open-Meteo archive)', () => {
       temperature_c: day.temperature_max_c,
       rain_probability: day.rain_probability >= 0.5 ? 1 : 0,
     });
+    expect(res.data?.hours).toBeUndefined();
     expect(res.meta).toMatchObject({ is_mock: true, warnings: ['HISTORICAL_OBSERVATION'] });
   });
 });

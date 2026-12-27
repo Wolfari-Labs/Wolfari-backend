@@ -142,6 +142,18 @@ describe('RecommendationService', () => {
     const second = await a.svc.recommend({ plan, type: 'PACKING' }, now);
     expect(first.input_hash).not.toBe(second.input_hash);
   });
+  it('does not let the hours of a day change the input hash', async () => {
+    const { svc, spy } = make();
+    const daily = await svc.recommend({ plan, type: 'PACKING' }, now);
+    const found = lookup(0.7);
+    for (const [date, day] of found.days)
+      found.days.set(date, {
+        ...day,
+        hours: [{ hour: 9, temperature_c: 24, rain_probability: 0.7 }],
+      });
+    spy.mockResolvedValue(found);
+    expect((await svc.recommend({ plan, type: 'PACKING' }, now)).input_hash).toBe(daily.input_hash);
+  });
   it('applies admin thresholds', async () => {
     const res = await make({ uvMin: 9 }).svc.recommend({ plan, type: 'PACKING' }, now);
     expect(res.proposal?.map((p) => p.packing_item?.name)).not.toContain('Kem chống nắng');

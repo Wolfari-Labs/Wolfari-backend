@@ -164,7 +164,8 @@ export class RecommendationService {
       lookups.push(found);
       for (const date of dates) {
         const day = found.days.get(date);
-        if (day) weather.set(date, day);
+        // The rules read the daily numbers only, so hours must not change their input hash.
+        if (day) weather.set(date, { ...day, hours: undefined });
       }
     }
 
