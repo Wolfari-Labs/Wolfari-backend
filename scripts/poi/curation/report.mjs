@@ -1,9 +1,9 @@
 // POI-CURATION: read-only reports: map lists before and after a release, landmark names, field
 // coverage and seeded samples for reading (pure, no I/O).
 import { createHash } from 'node:crypto';
-import { pairId } from './entities.mjs';
+import { movedPlaces, pairId } from './entities.mjs';
 import { curatedList, currentList, simulate } from './simulate.mjs';
-import { folded } from './text.mjs';
+import { distanceMeters, folded } from './text.mjs';
 
 export function indexRelease(release, rows) {
   const canonical = new Map(release.entities.map((entity) => [entity.entity_id, entity.canonical_key]));
@@ -59,4 +59,26 @@ export function coverage(rows) {
   const count = (list) => ({ records: list.length, ...Object.fromEntries(Object.entries(FIELDS).map(([field, has]) => [field, list.filter(has).length])) });
   const provinces = [...new Set(rows.map((row) => row.province ?? '?'))].sort();
   return { total: count(rows), provinces: Object.fromEntries(provinces.map((code) => [code, count(rows.filter((row) => (row.province ?? '?') === code))])) };
+}
+
+/** Place profiles per province: how many, and what they say. */
+export function profileCoverage(release) {
+  const count = (rows, has) => rows.filter(has).length;
+  const mains = release.planning.filter((row) => row.main_key === null);
+  const moved = new Set(movedPlaces(release).map((place) => place.wolfari_key));
+  return Object.fromEntries([...Map.groupBy(mains, (row) => row.province_code)].sort(([a], [b]) => (a < b ? -1 : 1)).map(([code, rows]) => [code, {
+    places: rows.length, must_see: count(rows, (row) => row.priority === 5), hours: count(rows, (row) => row.hours !== null),
+    best_time: count(rows, (row) => row.preferred.length > 0), season: count(rows, (row) => row.season !== null), meals: count(rows, (row) => row.meals.length > 0), tip: count(rows, (row) => row.tip !== null),
+    moved_pin: count(rows, (row) => moved.has(row.wolfari_key)), duplicates: release.planning.filter((row) => row.main_key !== null && row.province_code === code).length,
+  }]));
+}
+
+/** Profiled places whose pin moves further than `meters`, furthest first. */
+export function farMoves(release, rows, meters) {
+  const byKey = new Map(rows.map((row) => [row.key, row]));
+  const mains = new Set(release.planning.filter((row) => row.main_key === null).map((row) => row.wolfari_key));
+  return movedPlaces(release).filter((place) => mains.has(place.wolfari_key) && byKey.has(place.wolfari_key)).map((place) => {
+    const row = byKey.get(place.wolfari_key);
+    return { wolfari_key: place.wolfari_key, name_vi: row.name_vi, province: place.province_code, km: Math.round(distanceMeters(row, place) / 100) / 10 };
+  }).filter((move) => move.km * 1000 > meters).sort((a, b) => b.km - a.km);
 }

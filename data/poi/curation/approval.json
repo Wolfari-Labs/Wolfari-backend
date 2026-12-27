@@ -1,0 +1,7 @@
+{
+  "approved_by": "project-owner",
+  "approved_on": "2026-12-27",
+  "statement": "Chủ dự án xác nhận cả nhóm đã duyệt các địa điểm và chấp nhận sai sót nếu có.",
+  "scope": "Mọi địa điểm của snapshot mà release không loại (EXCLUDED), gồm cả các mã trước đó ở REVIEW.",
+  "basis": "accepted without on-site survey"
+}

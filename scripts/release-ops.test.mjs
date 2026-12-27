@@ -167,16 +167,16 @@ test('Trip V026 requires separate consent tied to this tar and preserves human r
   assert.deepEqual(events, ['dispatch', 'open-v026', 'review', 'close', 'clear']);
 });
 
-test('59 to 65 only opens its own migration window after both confirmations', async () => {
+for (const [from, to] of [[59, 65], [65, 66]]) test(`${from} to ${to} only opens its own migration window after both confirmations`, async () => {
   const { io, state, events } = fixture();
-  state.migration = 'FORWARD_65';
+  state.migration = `FORWARD_${to}`;
   state.digest = '3'.repeat(64);
   await assert.rejects(
     confirmRelease(state, async () => 'MIGRATE V026'),
     /migration approval/,
   );
   await assert.rejects(publish(state, {}, io), /confirmation required/);
-  const replies = ['MIGRATE 59 TO 65', 'PUBLISH'];
+  const replies = [`MIGRATE ${from} TO ${to}`, 'PUBLISH'];
   await confirmRelease(state, async () => replies.shift());
   await assert.rejects(
     publish({ ...state, digest: '4'.repeat(64) }, {}, io),
@@ -185,7 +185,7 @@ test('59 to 65 only opens its own migration window after both confirmations', as
   assert.deepEqual(events, []);
   io.onReview = () => events.push('review');
   await publish(state, {}, io);
-  assert.deepEqual(events, ['dispatch', 'open-65', 'review', 'close', 'clear']);
+  assert.deepEqual(events, ['dispatch', `open-${to}`, 'review', 'close', 'clear']);
 });
 
 test('normal publication still asks only for PUBLISH', async () => {

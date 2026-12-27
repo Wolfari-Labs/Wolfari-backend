@@ -6,7 +6,7 @@
 //   build       rules + hand decisions → release files and manifest
 //   report      map lists before/after, landmark names, rows pushed out of a top 10
 //   sample      seeded sample of one status to read by hand (--status, --count, --seed)
-//   coverage    duration, hours, alias, photo and verified coordinates per province
+//   coverage    duration, hours, alias, photo, verified coordinates and place profiles per province
 //   load        insert the release, inactive; running it again changes nothing
 //   verify      compare the database with the files and check invariants
 //   activate    make the release active for its snapshot
@@ -25,9 +25,10 @@ import { buildRelease, contentHash, currentReviews, movedPlaces, releaseCounts, 
 import { AUDIT_COUNTS, buildQueues, queueCounts } from './queues.mjs';
 import { compileRules } from './rules.mjs';
 import { hoursRows } from './hours.mjs';
+import { profiledKeys } from './planning.mjs';
 import { PARTS, assertSnapshot, loadRelease, storedProblems, switchRelease } from './release.mjs';
-import { coverage, indexRelease, landmarkReport, mapReport, sample } from './report.mjs';
-import { activeInputs, attachOverture, readBusinesses, readMisfiledWorship, readRows, sha256File } from './source.mjs';
+import { coverage, farMoves, indexRelease, landmarkReport, mapReport, profileCoverage, sample } from './report.mjs';
+import { activeInputs, attachOverture, provinceBounds, readBusinesses, readMisfiledWorship, readRows, sha256File } from './source.mjs';
 
 const { values: args, positionals } = parseArgs({
   allowPositionals: true,
@@ -43,15 +44,22 @@ const { values: args, positionals } = parseArgs({
 });
 const DATA = resolve(root, 'data/poi/curation');
 const WORK = resolve(root, '.local/poi/curation');
-const FILES = ['rules.json', 'businesses.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv', 'coordinates.csv', 'hours.csv'];
+const FILES = ['rules.json', 'businesses.json', 'entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv', 'coordinates.csv', 'hours.csv', 'approval.json'];
 
 const csv = async (name) => parseCsv(await readFile(resolve(DATA, name), 'utf8')).records;
 async function decisionFiles() {
   const [entities, members, pairs, roles, reviewed, coordinates] = await Promise.all(['entities.csv', 'members.csv', 'pairs.csv', 'roles.csv', 'reviewed.csv', 'coordinates.csv'].map(csv));
   const json = async (name) => JSON.parse(await readFile(resolve(DATA, name), 'utf8'));
-  return { rules: await json('rules.json'), businesses: await json('businesses.json'), entities, members, pairs, roles, reviewed, coordinates };
+  const approval = existsSync(resolve(DATA, 'approval.json')) ? await json('approval.json') : undefined;
+  return { rules: await json('rules.json'), businesses: await json('businesses.json'), entities, members, pairs, roles, reviewed, coordinates, approval,
+    planning: await Promise.all((await planningFiles()).map(async (name) => ({ name, ...parseCsv(await readFile(resolve(DATA, 'planning', name), 'utf8')) }))) };
 }
-const inputHashes = async () => Object.fromEntries(await Promise.all(FILES.map(async (name) => [name, await sha256File(resolve(DATA, name))])));
+/** One file per province that has been profiled; a missing folder means none. */
+const planningFiles = async () => (existsSync(resolve(DATA, 'planning')) ? await readdir(resolve(DATA, 'planning')) : []).filter((name) => name.endsWith('.csv')).sort();
+async function inputHashes() {
+  const names = [...FILES, ...(await planningFiles()).map((name) => `planning/${name}`)].filter((name) => existsSync(resolve(DATA, name)));
+  return Object.fromEntries(await Promise.all(names.map(async (name) => [name, await sha256File(resolve(DATA, name))])));
+}
 
 async function writeAll(folder, files) {
   await mkdir(folder, { recursive: true });
@@ -69,8 +77,9 @@ async function builtRelease() {
   if (!existsSync(folder)) throw new Error(`Không có release ${id} trong .local/poi/curation; đã có: ${(await readdir(WORK).catch(() => [])).filter((name) => name !== 'latest').join(', ') || 'chưa có'}.`);
   const manifest = JSON.parse(await readFile(resolve(folder, 'manifest.json'), 'utf8'));
   const release = {};
+  if (manifest.approval) release.approval = manifest.approval;
   for (const part of PARTS)
-    // Releases built before hours existed have no file for them.
+    // Releases built before hours or profiles existed have no file for them.
     release[part] = (existsSync(resolve(folder, `${part}.ndjson`)) ? await readFile(resolve(folder, `${part}.ndjson`), 'utf8') : '').split('\n').filter(Boolean).map((line) => JSON.parse(line));
   if (contentHash(release) !== manifest.content_sha256) throw new Error(`Tệp của release ${id} đã bị sửa sau khi dựng; chạy lại build.`);
   return { folder, manifest, release };
@@ -108,14 +117,24 @@ async function otherGroups(client, inputs, files) {
   return { rows: [...misfiled, ...businesses.left_out], misfiled: misfiled.length, businesses: businesses.read };
 }
 
+/** Every record a release may decide: tourism, what the rules leave out elsewhere, and profiled places of any kind. */
+async function releaseRows(client, inputs, files) {
+  const rows = await readRows(client, inputs);
+  const others = await otherGroups(client, inputs, files);
+  const tourism = new Set(rows.map((row) => row.key));
+  const named = profiledKeys(files.planning).filter((key) => !tourism.has(key));
+  const profiled = named.length ? await readRows(client, inputs, { keys: named }) : [];
+  const read = new Set(profiled.map((row) => row.key));
+  return { rows, others, all: [...rows, ...others.rows.filter((row) => !read.has(row.key)), ...profiled] };
+}
+
 async function build(client) {
   const inputs = await activeInputs(client);
-  const rows = await readRows(client, inputs);
   const files = await decisionFiles();
-  const others = await otherGroups(client, inputs, files);
-  const all = [...rows, ...others.rows];
+  files.bounds = await provinceBounds(client, inputs, files.planning.map(({ name }) => name.slice(0, 2)));
+  const { rows, others, all } = await releaseRows(client, inputs, files);
   const release = buildRelease(all, files);
-  release.hours = hoursRows(await csv('hours.csv'), release.members);
+  release.hours = hoursRows(await csv('hours.csv'), release.members, release.planning);
   const stale = files.reviewed.length - currentReviews(rows, files.reviewed).length;
   const problems = releaseProblems(release, all);
   if (problems.length) throw new Error(`Release không đạt:\n${problems.slice(0, 20).join('\n')}`);
@@ -124,14 +143,16 @@ async function build(client) {
   const id = `cur-${inputs.snapshot.id.slice(0, 8)}-${hash.slice(0, 12)}`;
   const manifest = {
     kind: 'poi-curation-v1', release: id, snapshot: inputs.snapshot, media_batch: inputs.batch,
-    tourism_records: rows.length, misfiled_worship: others.misfiled, business_records: others.businesses, inputs: await inputHashes(), counts: releaseCounts(release), moved: movedPlaces(release), stale_reviews: stale, content_sha256: hash,
+    tourism_records: rows.length, misfiled_worship: others.misfiled, business_records: others.businesses, inputs: await inputHashes(), counts: releaseCounts(release),
+    ...(release.approval ? { approval: release.approval } : {}), moved: movedPlaces(release), stale_reviews: stale, content_sha256: hash,
   };
   await writeAll(resolve(WORK, id), {
     'manifest.json': `${JSON.stringify(manifest, null, 1)}\n`,
     ...Object.fromEntries(PARTS.map((part) => [`${part}.ndjson`, release[part].map((item) => `${JSON.stringify(item)}\n`).join('')])),
   });
   await writeFile(resolve(WORK, 'latest'), `${id}\n`);
-  console.log(JSON.stringify(manifest, null, 1));
+  // The list of corrected pins is long and is in the file.
+  console.log(JSON.stringify({ ...manifest, moved: manifest.moved.length }, null, 1));
 }
 
 async function report(client) {
@@ -145,6 +166,9 @@ async function report(client) {
       { [title]: label, step: 'trước', ...before }, { [title]: label, step: 'sau', ...after }]));
   const landmarks = landmarkReport(rows, result.index, await csv('landmarks.csv'));
   console.table(landmarks);
+  // A pin that moves this far is either a repaired record or a typing mistake.
+  console.log('Ghim của hồ sơ địa điểm bị dời hơn 2 km');
+  console.table(farMoves(release, rows, 2000));
   const displaced = [...result.displaced].map(([key, labels]) => {
     const row = result.index.byKey.get(key);
     const decision = result.index.decisions.get(key);
@@ -183,18 +207,20 @@ async function printCoverage(client) {
   console.table({ ...all.provinces, all: all.total });
   console.log('Mã ELIGIBLE');
   console.table({ ...eligible.provinces, all: eligible.total });
+  console.log('Hồ sơ địa điểm');
+  console.table(profileCoverage(release));
 }
 
 async function verify(client) {
   const { manifest, release } = await builtRelease();
   await assertSnapshot(client, manifest);
   const inputs = await activeInputs(client);
-  const rows = [...await readRows(client, inputs), ...(await otherGroups(client, inputs, await decisionFiles())).rows];
+  const { all: rows } = await releaseRows(client, inputs, await decisionFiles());
   const problems = [...await storedProblems(client, manifest), ...releaseProblems(release, rows)];
   const now = await inputHashes();
-  for (const name of FILES) if (now[name] !== manifest.inputs[name]) problems.push(`${name} đã đổi sau khi dựng; chạy lại build`);
+  for (const name of new Set([...Object.keys(now), ...Object.keys(manifest.inputs)])) if (now[name] !== manifest.inputs[name]) problems.push(`${name} đã đổi sau khi dựng; chạy lại build`);
   if (problems.length) throw new Error(`verify không đạt:\n${problems.slice(0, 20).join('\n')}`);
-  console.log(`verify đạt: ${manifest.release}, ${release.curation.length} quyết định, ${release.entities.length} thực thể, ${release.members.length} thành viên.`);
+  console.log(`verify đạt: ${manifest.release}, ${release.curation.length} quyết định, ${release.entities.length} thực thể, ${release.members.length} thành viên, ${release.planning.length} hồ sơ địa điểm.`);
   return manifest;
 }
 
@@ -209,7 +235,9 @@ const steps = {
   async activate(client) {
     const manifest = await verify(client);
     const previous = await switchRelease(client, manifest.snapshot.id, manifest.release);
-    console.log(`Đang dùng ${manifest.release}. Quay lại: ${command} rollback --to ${previous && previous !== manifest.release ? previous : 'none'}`);
+    // Repeating the step must not suggest a rollback that switches curation off.
+    console.log(previous === manifest.release ? `${manifest.release} đã được bật từ trước, không đổi gì.`
+      : `Đang dùng ${manifest.release}. Quay lại: ${command} rollback --to ${previous ?? 'none'}`);
   },
   async rollback(client) {
     const { snapshot } = await activeInputs(client);
