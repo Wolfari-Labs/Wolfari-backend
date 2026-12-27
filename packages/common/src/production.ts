@@ -5,6 +5,43 @@ import { findVietQrBank } from './vietqr-banks';
 import { isPayosReturnUrl } from './payos-return';
 
 type Values = Record<string, unknown>;
+export type PushScope = { mode: 'all' } | { mode: 'trial'; userId: string; startedAt: string };
+
+/** No implicit audience. In particular, a typo in a trial must never mean everyone. */
+export function readPushScope(
+  mode: unknown,
+  userId: unknown,
+  startedAt: unknown,
+): PushScope | undefined {
+  if (mode === 'all' && !userId && !startedAt) return { mode };
+  if (
+    mode !== 'trial' ||
+    typeof userId !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId) ||
+    typeof startedAt !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(startedAt) ||
+    !Number.isFinite(Date.parse(startedAt))
+  )
+    return undefined;
+  const canonical = new Date(startedAt).toISOString();
+  if (canonical !== startedAt && canonical.replace('.000Z', 'Z') !== startedAt) return undefined;
+  return { mode, userId: userId.toLowerCase(), startedAt };
+}
+
+/** Only the local MinIO metrics endpoint may receive its private monitoring credential. */
+export function isMinioMetricsEndpoint(value: unknown, container = false): value is string {
+  const path = '/minio/metrics/v3/cluster/usage/objects';
+  if (container && value === 'http://minio:9000' + path) return true;
+  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (
+    ['http:', 'https:'].includes(url.protocol) &&
+    url.hostname === '127.0.0.1' &&
+    Number(url.port) >= 1024 &&
+    value === url.origin + path
+  );
+}
+
 const storage = ['MINIO_ENDPOINT', 'MINIO_ACCESS_KEY', 'MINIO_SECRET_KEY'];
 const required: Partial<Record<AppName, string[]>> = {
   'api-gateway': ['TRAVEL_HTTP_URL', 'TRAVEL_GRPC_TARGET', 'GATEWAY_TRAVEL_SECRET'],

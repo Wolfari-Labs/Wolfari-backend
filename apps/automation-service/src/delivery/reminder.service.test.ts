@@ -206,7 +206,11 @@ describe('push of an at-time reminder', () => {
         eligible: async () => true,
       } as unknown as DeliveryContextClient,
       { getPreference: async () => ({ push_enabled: true, group_overrides: {} }) } as never,
-      new ConfigService({ PUSH_DELIVERY_ENABLED: 'true', EXPO_PUSH_ACCESS_TOKEN: 'test' }),
+      new ConfigService({
+        PUSH_DELIVERY_ENABLED: 'true',
+        PUSH_DELIVERY_MODE: 'all',
+        EXPO_PUSH_ACCESS_TOKEN: 'test',
+      }),
     );
     await service.runOnce();
     return { fetched, last: updates.at(-1)! };

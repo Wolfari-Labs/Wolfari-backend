@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import pg from 'pg';
+import { checkPushTrial } from './push-trial-integration.mjs';
 
 const require = createRequire(import.meta.url);
 export async function runMobileCompletion({
@@ -359,6 +360,7 @@ export async function runMobileCompletion({
     IDENTITY_GRPC_TARGET: `127.0.0.1:${ports.identityGrpc}`,
     AUTOMATION_IDENTITY_SECRET: secrets.AUTOMATION_IDENTITY_SECRET,
     PUSH_DELIVERY_ENABLED: 'true',
+    PUSH_DELIVERY_MODE: 'all',
     EXPO_PUSH_ACCESS_TOKEN: 'test-only-not-a-credential',
   });
   const access = new PriceWatchAccessService(config),
@@ -394,6 +396,24 @@ export async function runMobileCompletion({
     return Response.json({ data: { 'fixture-ticket': { status: 'ok' } } });
   };
   try {
+    await checkPushTrial({
+      pool,
+      workerFor: (trialDb, userId, startedAt) =>
+        new PushDeliveryService(
+          trialDb,
+          { eligible: async (id, trip) => id === userId && trip === null },
+          new NotificationRepository(trialDb),
+          new ConfigService({
+            PUSH_DELIVERY_ENABLED: 'true',
+            PUSH_DELIVERY_MODE: 'trial',
+            PUSH_TRIAL_USER_ID: userId,
+            PUSH_TRIAL_STARTED_AT: startedAt,
+            EXPO_PUSH_ACCESS_TOKEN: 'test-only-not-a-credential',
+          }),
+        ),
+      sends: () => sends,
+    });
+    pass('Scoped push trial rejects old, replayed, wrong-account and pending jobs (PostgreSQL and Expo HTTP fixture)');
     // A generic current-access notification exercises delivery independently of a completed reminder.
     const notice = randomUUID();
     await query(

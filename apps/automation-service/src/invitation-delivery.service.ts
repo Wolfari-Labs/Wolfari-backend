@@ -241,9 +241,18 @@ export class InvitationDeliveryService implements OnApplicationBootstrap, OnAppl
       }
       await this.db.withTransaction(async (client) => {
         const inserted = await client.query(
-          `INSERT INTO inbox_events(consumer_name,event_id,event_type,aggregate_id,aggregate_version)
-          VALUES('AutomationInvitations',$1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING event_id`,
-          [event.event_id, event.event_type, event.aggregate_id, event.aggregate_version],
+          // A delayed outbox replay must keep Trip's original timestamp. Never use receipt time
+          // to determine whether an invitation is new enough for the push trial.
+          `INSERT INTO inbox_events(consumer_name,event_id,event_type,aggregate_id,aggregate_version,result)
+          VALUES('AutomationInvitations',$1,$2,$3,$4,jsonb_build_object('occurred_at_ms',$5::bigint))
+          ON CONFLICT DO NOTHING RETURNING event_id`,
+          [
+            event.event_id,
+            event.event_type,
+            event.aggregate_id,
+            event.aggregate_version,
+            Date.parse(event.occurred_at),
+          ],
         );
         if (!inserted.rowCount || (!recipientEmail && !recipientUserId)) return;
         const key =

@@ -60,6 +60,50 @@ describe('trial configuration tooling', () => {
     expect(isolated.EXPO_PUSH_ACCESS_TOKEN).toBeUndefined();
     expect(isolated.NODE_TLS_REJECT_UNAUTHORIZED).toBeUndefined();
     expect(isolated.IDENTITY_REGISTRATION_MODE).toBe('closed');
+    const auto = 'automation-service';
+    const trialScope = {
+      PUSH_DELIVERY_ENABLED: 'true',
+      PUSH_DELIVERY_MODE: 'trial',
+      PUSH_TRIAL_USER_ID: '44444444-0000-4000-8000-000000000001',
+      PUSH_TRIAL_STARTED_AT: '2026-12-28T03:00:00Z',
+      EXPO_PUSH_ACCESS_TOKEN: 'fixture-access',
+    };
+    const metrics = {
+      ADMIN_MINIO_METRICS_URL: 'http://127.0.0.1:9000/minio/metrics/v3/cluster/usage/objects',
+      ADMIN_MINIO_METRICS_TOKEN: 'fixture-monitor',
+    };
+    const privateConfig = { ...trialScope, ...metrics };
+    const automationFile = join(path, 'apps', auto, '.env');
+    const beforeTrial = await readFile(automationFile, 'utf8');
+    await adjust(auto, privateConfig);
+    const configured = (await checkTrial(path)).get(auto);
+    const automationApp = apps.find((a: { name: string }) => a.name === auto);
+    expect(appEnvironment(automationApp, configured, {})).toMatchObject(privateConfig);
+    for (const other of apps.filter((a: { name: string }) => a.name !== auto)) {
+      for (const nodeEnv of ['development', 'production']) {
+        const child = appEnvironment(other, { ...privateConfig, NODE_ENV: nodeEnv }, privateConfig);
+        for (const key of Object.keys(privateConfig)) expect(child[key]).toBeUndefined();
+      }
+    }
+    for (const bad of [
+      { PUSH_DELIVERY_MODE: '' },
+      { PUSH_DELIVERY_MODE: 'all' },
+      { PUSH_TRIAL_STARTED_AT: 'yesterday' },
+      { PUSH_TRIAL_USER_ID: '' },
+    ]) {
+      await adjust(auto, { ...trialScope, ...bad });
+      await expect(checkTrial(path)).rejects.toThrow('INVALID_PUSH_DELIVERY_SCOPE');
+    }
+    await adjust(auto, trialScope);
+    for (const bad of [
+      { ADMIN_MINIO_METRICS_URL: metrics.ADMIN_MINIO_METRICS_URL.replace('9000', '9001') },
+      { ADMIN_MINIO_METRICS_URL: metrics.ADMIN_MINIO_METRICS_URL.replace('127.0.0.1', 'other.invalid') },
+      { ADMIN_MINIO_METRICS_TOKEN: '' },
+    ]) {
+      await adjust(auto, { ...metrics, ...bad });
+      await expect(checkTrial(path)).rejects.toThrow('INVALID_ADMIN_MINIO_METRICS');
+    }
+    await writeFile(automationFile, beforeTrial);
     await adjust('identity-service', { IDENTITY_REGISTRATION_MODE: 'public' });
     await adjust('finance-service', { PAYOS_MODE: 'live' });
     await expect(checkTrial(path)).rejects.toThrow('PAYOS_CLIENT_ID');
