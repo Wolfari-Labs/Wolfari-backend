@@ -21,7 +21,18 @@ class WindowTest(unittest.TestCase):
                        for path in root.glob('apps/*/migrations/V[0-9]*.sql'))
         def fingerprint(items):
             return window.hashlib.sha256(json.dumps(items, separators=(',', ':')).encode()).hexdigest()
-        # Pin all six paths and the complete old and new inventories.
+        # Pin every added path and each complete inventory.
+        planning = 'Wolfari-backend/apps/travel-intelligence-service/migrations/V014.sql'
+        self.assertIn(planning, [row[0] for row in files])
+        self.assertEqual(fingerprint(files), window.SCHEMA_66)
+        current = dict(schema=window.SCHEMA_65, digest=window.RELEASE_65)
+        self.assertEqual(window.migration_plan(current, window.SCHEMA_66), 'FORWARD_66')
+        self.assertIsNone(window.migration_plan(current, window.SCHEMA_65))
+        for source, target in [(dict(current, digest=window.RELEASE_59), window.SCHEMA_66), (current, window.V026),
+                               (dict(schema=window.V026, digest=window.RELEASE_59), window.SCHEMA_66)]:
+            with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                window.migration_plan(source, target)
+        files = [row for row in files if row[0] != planning]
         unreleased = ['Wolfari-backend/apps/automation-service/migrations/V012.sql',
                       'Wolfari-backend/apps/finance-service/migrations/V010.sql',
                       'Wolfari-backend/apps/travel-intelligence-service/migrations/V011.sql',
@@ -55,6 +66,8 @@ class WindowTest(unittest.TestCase):
             run.return_value = window.subprocess.CompletedProcess([], 0, b't')
             window.check_forward()
             self.assertEqual(run.call_count, 4)
+            window.check_forward(window.FORWARD_66_CHECKS)
+            self.assertEqual(run.call_count, 5)
             for call in run.call_args_list:
                 sql = call.kwargs['input']
                 self.assertTrue(sql.startswith(b'BEGIN TRANSACTION READ ONLY;'))
@@ -70,6 +83,11 @@ class WindowTest(unittest.TestCase):
             marker.assert_not_called()
             window.approvals('open-65', self.digest, self.token, 'FORWARD_65')
             self.assertEqual(marker.call_count, 2)
+            for op, migration in [('open-65', 'FORWARD_66'), ('open-66', 'FORWARD_65'), ('open', 'FORWARD_66')]:
+                with self.assertRaisesRegex(ValueError, 'MIGRATION_CONFIRMATION_REQUIRED'):
+                    window.approvals(op, self.digest, self.token, migration)
+            window.approvals('open-66', self.digest, self.token, 'FORWARD_66')
+            self.assertEqual(marker.call_count, 4)
 
     def test_live_trip_check_is_read_only_and_rejects_drift(self):
         with patch.object(window.subprocess, 'run') as run:

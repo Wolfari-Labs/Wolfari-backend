@@ -62,6 +62,14 @@ export async function readRows(client, { snapshot, batch }, { keys } = {}) {
   return [...byKey.values()].sort((a, b) => (a.key < b.key ? -1 : 1));
 }
 
+/** Extent of each province in the catalogue, to catch coordinates typed for another place. */
+export async function provinceBounds(client, { snapshot }, codes) {
+  const { rows } = await client.query(
+    `SELECT province_code, min(latitude)::float8 AS south, max(latitude)::float8 AS north, min(longitude)::float8 AS west, max(longitude)::float8 AS east
+     FROM pois WHERE snapshot_id = $1 AND province_code = ANY($2::text[]) GROUP BY 1`, [snapshot.id, codes]);
+  return new Map(rows.map(({ province_code, ...box }) => [province_code, box]));
+}
+
 /** Worship places filed outside the tourism group, marked `misfiled_worship`. */
 export async function readMisfiledWorship(client, inputs, compiled) {
   const { rows } = await client.query(

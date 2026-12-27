@@ -19,7 +19,7 @@ export type DatabaseServiceName = 'identity' | 'trip' | 'travel' | 'finance' | '
 export const requiredMigrationCounts = {
   identity: 3,
   trip: 27,
-  travel: 13,
+  travel: 14,
   finance: 10,
   automation: 12,
 } as const satisfies Record<DatabaseServiceName, number>;

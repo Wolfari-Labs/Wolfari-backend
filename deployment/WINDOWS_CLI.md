@@ -34,6 +34,14 @@ Chỉ dùng chuỗi migration nối tiếp của nhánh phát hành. Năm file V
 5. Nếu lỗi sau khi bắt đầu ghi, giữ các dịch vụ ghi dừng. Đối chiếu receipt từng DB, link current, bản prepared và nhật ký. Đóng quyền đúng phiên. Không tự chạy lại SQL hay trỏ về binary cũ. Phục hồi đồng bộ từ cùng mốc vào môi trường cách ly, kiểm tra đủ 59 receipt và dữ liệu trước khi chuyển lại theo kế hoạch phục hồi đã duyệt.
 6. Sau thành công, xác minh quyền đã đóng, đúng hai SHA, 65 receipt, health, readiness, outbox, HTTPS và asset. Kiểm tra đọc chuyến, quỹ, địa điểm và cài đặt thông báo trước khi mở lại lưu lượng.
 
+### Nâng bộ 65 migration lên 66
+
+Chỉ thêm Travel V014 (bảng `poi_planning`, người duyệt release và nguồn giờ `team`). Các bước giống bộ 59 lên 65, với câu xác nhận `MIGRATE 65 TO 66` và 66 receipt sau khi xong. V014 không đổi dòng nào đang có. Trước khi chạy:
+
+1. `RELEASE_65` trong `release-window.py` ghim digest của bản phát hành ghép ngày 24/12/2026. Nếu sau đó đã phát hành một bản không đổi schema, đọc digest đang chạy bằng `wolfari plan`, review rồi ghim lại; sai digest thì phiên dừng ở `SCHEMA_CHANGED`.
+2. Chạy `python -I deployment/test-forward-66.py`, `python3 -I deployment/test-release-window.py` (Linux) và `node --test scripts/release-ops.test.mjs`.
+3. Readiness của Travel yêu cầu V014 nên migration phải xong trước khi mở lưu lượng. Dữ liệu địa điểm được dựng và bật riêng sau đó, xem [tuyển chọn điểm du lịch](../docs/architecture/poi-curation.md#phát-hành-lên-production).
+
 ### Riêng lần nâng Trip V025 lên V026
 
 Sau khi merge bản sửa CLI, chờ CI và gói mới cho đúng hai đầu main. [Cập nhật launcher](#cập-nhật-và-gỡ) từ clone sạch của commit đã review. Chạy `wolfari plan` và kiểm tra dòng `Trip V025 -> V026 (selected_locations.position)`. Lệnh này chỉ đọc. `SCHEMA_CHANGED` vẫn chặn mọi thay đổi schema ngoài các đợt đã ghim. `TRIP_SCHEMA_DRIFT` yêu cầu kiểm tra lịch sử và cấu trúc bảng thực tế.
