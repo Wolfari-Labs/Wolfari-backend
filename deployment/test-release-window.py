@@ -14,6 +14,18 @@ spec.loader.exec_module(window)
 
 
 class WindowTest(unittest.TestCase):
+    def test_only_the_verified_installed_dss_package_can_upgrade_identity(self):
+        digest = '7a5ad2c808d52b4ce3705e35bd9b37cdbb16d10d5b80667ff0c4d1a30b57d19b'
+        active = dict(schema=window.SCHEMA_66, digest=digest)
+        self.assertEqual(window.migration_plan(active, window.SCHEMA_67), 'FORWARD_67')
+        self.assertIsNone(window.migration_plan(active, window.SCHEMA_66))
+        for other in (window.RELEASE_65, '0'*64, digest[:-1] + '0',
+                      '9a580b25b511cda48b8befa27ecb62e3fb3f7ed1d4ab32e76eff8130b5c22026'):
+            with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+                window.migration_plan(dict(active, digest=other), window.SCHEMA_67)
+        with self.assertRaisesRegex(ValueError, 'SCHEMA_CHANGED'):
+            window.migration_plan(dict(active, schema=window.SCHEMA_65), window.SCHEMA_67)
+
     def test_only_the_reviewed_one_way_schema_delta_is_supported(self):
         root = Path(__file__).resolve().parents[1]
         files = sorted(['Wolfari-backend/' + path.relative_to(root).as_posix(),
