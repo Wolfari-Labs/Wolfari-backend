@@ -208,6 +208,7 @@ export class TravelProxy {
             temperature_min_c: num(data.temperature_min_c),
             rain_probability: num(data.rain_probability),
             uv_index: num(data.uv_index),
+            hours: forecastHours(data.hours),
           }
         : null,
       meta: {
@@ -227,6 +228,22 @@ export class TravelProxy {
   close() {
     this.travel?.close();
   }
+}
+
+/** Travel's hours → JSON, earliest first; [] when the day has none (a past day). */
+export function forecastHours(value: unknown) {
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return (Array.isArray(value) ? value : []).map((item) => {
+    const hour = responseRecord(item);
+    return {
+      // Protobuf may leave a zero out: 00:00, 0 degrees and no chance of rain are real values.
+      hour: num(hour.hour) ?? 0,
+      temperature_c: num(hour.temperature_c) ?? 0,
+      rain_probability: num(hour.rain_probability) ?? 0,
+      weather_code: num(hour.weather_code),
+      is_day: typeof hour.is_day === 'boolean' ? hour.is_day : null,
+    };
+  });
 }
 
 /** Query string → Travel GetWeatherRequest; Travel re-validates the Vietnam bounds. */

@@ -3,7 +3,7 @@
   "info": {
     "title": "Wolfari Travel Weather (FR-TI01)",
     "version": "1.0.0",
-    "description": "Daily forecast for one point and date via Open-Meteo (free, non-commercial, CC BY 4.0: clients must show the attribution). Up to 16 days ahead. Past dates (1940-01-01 to yesterday) return observed weather from the Open-Meteo historical archive with warnings: HISTORICAL_OBSERVATION; there rain_probability is 1 when at least 1 mm of rain fell and 0 otherwise, and uv_index is null. Forecasts are cached 3 h per point, past months 30 days (6 h while recent); stale cache is served with stale=true when Open-Meteo is down. TRAVEL_WEATHER_MOCK=true returns deterministic mock data with is_mock=true."
+    "description": "Daily forecast for one point and date, with its hours, via Open-Meteo (free, non-commercial, CC BY 4.0: clients must show the attribution). Up to 16 days ahead. Past dates (1940-01-01 to yesterday) return observed weather from the Open-Meteo historical archive with warnings: HISTORICAL_OBSERVATION; there rain_probability is 1 when at least 1 mm of rain fell and 0 otherwise, and uv_index is null. Forecasts are cached 3 h per point, past months 30 days (6 h while recent); stale cache is served with stale=true when Open-Meteo is down. TRAVEL_WEATHER_MOCK=true returns deterministic mock data with is_mock=true."
   },
   "servers": [
     {
@@ -77,6 +77,43 @@
                         },
                         "uv_index": {
                           "type": ["number", "null"]
+                        },
+                        "hours": {
+                          "type": "array",
+                          "description": "The day by the hour, earliest first. Empty for past days; an hour the provider has no numbers for is left out.",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "hour",
+                              "temperature_c",
+                              "rain_probability",
+                              "weather_code",
+                              "is_day"
+                            ],
+                            "properties": {
+                              "hour": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 23,
+                                "description": "Vietnam time"
+                              },
+                              "temperature_c": {
+                                "type": "number"
+                              },
+                              "rain_probability": {
+                                "type": "number",
+                                "description": "0..1"
+                              },
+                              "weather_code": {
+                                "type": ["integer", "null"],
+                                "description": "WMO weather interpretation code"
+                              },
+                              "is_day": {
+                                "type": ["boolean", "null"],
+                                "description": "false between sunset and sunrise"
+                              }
+                            }
+                          }
                         }
                       }
                     },

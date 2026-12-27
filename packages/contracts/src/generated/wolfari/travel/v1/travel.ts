@@ -371,7 +371,30 @@ export interface Weather {
     | number
     | undefined;
   /** Lowest of the day; temperature_c is the highest. */
-  temperature_min_c?: number | undefined;
+  temperature_min_c?:
+    | number
+    | undefined;
+  /** By hour, earliest first; empty for past days. */
+  hours?: HourlyWeather[] | undefined;
+}
+
+/** One hour of a forecast day. */
+export interface HourlyWeather {
+  /** 0..23, Vietnam time. */
+  hour?: number | undefined;
+  temperature_c?:
+    | number
+    | undefined;
+  /** 0..1 */
+  rain_probability?:
+    | number
+    | undefined;
+  /** WMO weather interpretation code. */
+  weather_code?:
+    | number
+    | undefined;
+  /** False between sunset and sunrise. */
+  is_day?: boolean | undefined;
 }
 
 export interface GetWeatherResponse {
