@@ -2,10 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DatabaseProvider } from '@wolfari/database';
 import {
+  DEFAULT_PLACE_SEARCH_CATEGORIES,
   PLACE_SEARCH_CATEGORIES,
   POI_SEARCH_CATEGORIES,
   poiCategoryGroup,
   poiCategoryLabel,
+  isVnProvinceCode,
   signPlaceSelection,
   vnProvinceName,
   type PlaceSearchCategory,
@@ -32,6 +34,12 @@ import {
   type CatalogPoi,
   type CatalogResult,
 } from './poi-catalog';
+import {
+  DEFAULT_HIGHLIGHTS,
+  MAX_HIGHLIGHTS,
+  readHighlights,
+  type HighlightQuery,
+} from './poi-catalog-highlights';
 import { entityHeroImages, heroImages } from './poi-media';
 import { allowedDailyCalls } from './provider-settings';
 import { dssSearchRegions, scopeExternalPlaces } from './dss-search';
@@ -145,6 +153,10 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     category,
     groups,
     codes: groups.flatMap((g) => POI_SEARCH_CATEGORIES[g]),
+    // Nobody chose a group, so a name may be a cafe or a restaurant as well as a sight.
+    ...(!category && query && !request.geocode
+      ? { otherCodes: DEFAULT_PLACE_SEARCH_CATEGORIES.flatMap((g) => POI_SEARCH_CATEGORIES[g]) }
+      : {}),
     geoapify: geoapify.join(','),
     limit,
     bbox,
@@ -152,6 +164,44 @@ export function normalizePlaceSearch(request: TravelV1.SearchPlacesRequest) {
     dssRegions: dssSearchRegions(request.dss_region_codes),
     ...(exclude.length ? { exclude } : {}),
     ...(request.cursor !== undefined ? { cursor: request.cursor } : {}),
+  };
+}
+const calendarDate = (text: string | undefined) => {
+  const time = /^\d{4}-\d{2}-\d{2}$/.test(text ?? '') ? Date.parse(`${text}T00:00:00Z`) : NaN;
+  // Date.parse accepts 31 February and moves it to March.
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== text ? null : new Date(time);
+};
+/** Months from one date to the other, both included. */
+function tripMonths(from: Date, to: Date): number[] {
+  const first = from.getUTCFullYear() * 12 + from.getUTCMonth();
+  const last = to.getUTCFullYear() * 12 + to.getUTCMonth();
+  return Array.from({ length: Math.min(last - first + 1, 12) }, (_, i) => ((first + i) % 12) + 1);
+}
+export function normalizeHighlights(request: TravelV1.GetPlaceHighlightsRequest): HighlightQuery {
+  const limit = request.limit ?? DEFAULT_HIGHLIGHTS;
+  const group = request.category ? placeSearchGroups(request.category) : undefined;
+  const exclude = [...new Set(request.exclude_ids ?? [])];
+  const dated = Boolean(request.from_date || request.to_date);
+  const from = calendarDate(request.from_date), to = calendarDate(request.to_date);
+  if (
+    (dated && (!from || !to || from > to)) ||
+    !uuid.test(request.actor_user_id ?? '') ||
+    !uuid.test(request.trip_id ?? '') ||
+    !isVnProvinceCode(request.province_code) ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > MAX_HIGHLIGHTS ||
+    (group !== undefined && group?.length !== 1) ||
+    exclude.length > MAX_EXCLUDED ||
+    exclude.some((key) => !catalogKey.test(key))
+  )
+    throw new Error('VALIDATION_FAILED');
+  return {
+    province: request.province_code!,
+    limit,
+    ...(group ? { group: group[0]! } : {}),
+    ...(exclude.length ? { exclude } : {}),
+    ...(from && to ? { months: tripMonths(from, to) } : {}),
   };
 }
 export function geoapifyPlaces(payload: unknown, fetchedAt: string): PlaceSnapshot[] {
@@ -436,6 +486,44 @@ export class PlacesService {
         data_release: snapshot.release ?? '',
         bbox_truncated: false,
         ...(release ? { curation_release: release } : {}),
+      },
+    };
+  }
+  /** The places of a province that a visitor should not miss, with their photo and selection token. */
+  async highlights(
+    request: TravelV1.GetPlaceHighlightsRequest, signal?: AbortSignal,
+  ): Promise<TravelV1.GetPlaceHighlightsResponse> {
+    const query = normalizeHighlights(request);
+    const secret = this.config.get<string>('PLACE_SELECTION_SECRET') ?? '';
+    if (secret.length < 32) throw new Error('PROVIDER_NOT_CONFIGURED');
+    const found = await readHighlights(catalogReader(this.database, signal), query, signal);
+    if (!found.snapshot) throw new Error('POI_CATALOG_UNAVAILABLE');
+    const { heroes, warning } = await this.photos(found, signal);
+    const sign = signer(request, secret);
+    return {
+      data: found.rows.map((poi) => {
+        const { priority, area, tip, duration_min } = found.profiles.get(poi.wolfari_key)!;
+        return {
+          place: { ...catalogPlace(poi, sign, heroes.get(poi.poi_id)), typical_duration_min: duration_min },
+          area: area ?? '',
+          priority,
+          tip: tip ?? '',
+        };
+      }),
+      meta: {
+        status: found.rows.length
+          ? TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS
+          : TravelV1.ProviderStatus.PROVIDER_STATUS_NO_RESULT,
+        provider: 'WOLFARI',
+        fetched_at: timestamp(new Date(found.snapshot.created_at)),
+        stale: false,
+        is_mock: false,
+        warnings: warning ? ['POI_IMAGES_UNAVAILABLE'] : [],
+        attribution: sourceAttribution(found.rows.some((poi) => poi.source_dataset === 'overture'), false),
+        snapshot_id: found.snapshot.version,
+        data_release: found.snapshot.release ?? '',
+        bbox_truncated: false,
+        ...(found.release ? { curation_release: found.release } : {}),
       },
     };
   }

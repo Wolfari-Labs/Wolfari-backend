@@ -1,7 +1,7 @@
 import { Client, credentials, Metadata, type ServiceError } from '@grpc/grpc-js';
 import { loadSync, type ServiceDefinition, type MethodDefinition } from '@grpc/proto-loader';
 import { GRPC_CLIENT_OPTIONS, GRPC_LOADER_OPTIONS, PROTO_PATHS } from '@wolfari/contracts/grpc';
-import { DSS_SCOPE, isInternalGrpcTarget, productionTransportBlocked } from '@wolfari/common';
+import { DSS_SCOPE, isInternalGrpcTarget, isVnProvinceCode, productionTransportBlocked } from '@wolfari/common';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TripClient } from './trip-client';
 import { publicPlaceImage } from './poi-image-http';
@@ -47,6 +47,13 @@ export class BboxError extends Error {}
 /** Catalogue key of a WOLFARI place ("dn-…", "ov-…"). */
 const PLACE_ID = /^[A-Za-z0-9][\w.:-]{0,119}$/;
 const MAX_EXCLUDED = 100;
+const MAX_HIGHLIGHTS = 30;
+/** `exclude=ov-1,dn-2`: catalogue keys the trip already has. */
+function excludedIds(url: URL) {
+  const ids = url.searchParams.get('exclude')?.split(',') ?? [];
+  if (ids.length > MAX_EXCLUDED || ids.some((id) => !PLACE_ID.test(id))) throw new RequestError('Invalid exclude');
+  return ids;
+}
 /** `bbox=minLon,minLat,maxLon,maxLat`, at most 2° per side unless a name narrows the search. */
 export function parseBbox(value: string | null, named = false) {
   if (value === null) return undefined;
@@ -171,6 +178,12 @@ export function publicSearchMeta(value: object) {
     curation_release: text(meta.curation_release),
   };
 }
+/** A search card plus what the planning profile says about the place. */
+export function publicHighlight(value: unknown) {
+  const row = responseRecord(value);
+  const text = (item: unknown) => (typeof item === 'string' && item ? item : null);
+  return { ...publicPlace(row.place), area: text(row.area), priority: Number(row.priority), tip: text(row.tip) };
+}
 function decodePlaceId(value: string): string | null {
   try {
     const id = decodeURIComponent(value);
@@ -202,7 +215,7 @@ export class PlacesProxy {
     return this.travelCall('SearchPlaces', input, correlation, signal);
   }
   private travelCall(
-    name: 'SearchPlaces' | 'GetPlace',
+    name: 'SearchPlaces' | 'GetPlace' | 'GetPlaceHighlights',
     input: Record<string, unknown>,
     correlation: string,
     signal: AbortSignal,
@@ -250,8 +263,9 @@ export class PlacesProxy {
       const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
       // Saving a picked place goes through PlanItemsProxy (POST selected-locations + selection_token).
       const match = /^\/api\/v1\/trips\/([^/]+)\/places\/([^/]+)$/.exec(url.pathname);
-      const placeId = match && match[2] !== 'search' ? decodePlaceId(match[2]!) : null;
-      if (!match || !uuid.test(match[1]!) || request.method !== 'GET' || (match[2] !== 'search' && !placeId))
+      const list = match?.[2] === 'search' || match?.[2] === 'highlights' ? match[2] : null;
+      const placeId = match && !list ? decodePlaceId(match[2]!) : null;
+      if (!match || !uuid.test(match[1]!) || request.method !== 'GET' || (!list && !placeId))
         return fail(response, 404, 'RESOURCE_NOT_FOUND');
       const tripId = match[1]!.toLowerCase();
       const auth = await authenticate(request, response, this.validate, false);
@@ -272,6 +286,39 @@ export class PlacesProxy {
           meta: {
             warnings: meta.warnings ?? [],
             snapshot_id: typeof meta.snapshot_id === 'string' && meta.snapshot_id ? meta.snapshot_id : null,
+          },
+        });
+      }
+      if (list === 'highlights') {
+        ensureQuery(url, ['province_code', 'limit', 'category', 'exclude', 'from', 'to']);
+        const province = url.searchParams.get('province_code');
+        const limitText = url.searchParams.get('limit');
+        const category = url.searchParams.get('category');
+        const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+        const exclude = excludedIds(url);
+        if (
+          !isVnProvinceCode(province) ||
+          (from === null) !== (to === null) ||
+          // Travel checks that both are real dates in order.
+          [from, to].some((date) => date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) ||
+          (limitText !== null && (!/^\d{1,2}$/.test(limitText) || +limitText < 1 || +limitText > MAX_HIGHLIGHTS)) ||
+          (category !== null && (category === 'all' || !PLACE_SEARCH_GROUPS.includes(category)))
+        ) throw new RequestError('Invalid highlights');
+        const result = await this.travelCall('GetPlaceHighlights', {
+          actor_user_id: auth.actorUserId, trip_id: tripId, province_code: province,
+          ...(limitText !== null ? { limit: Number(limitText) } : {}),
+          ...(category !== null ? { category } : {}),
+          ...(exclude.length ? { exclude_ids: exclude } : {}),
+          ...(from !== null ? { from_date: from, to_date: to } : {}),
+        }, auth.correlationId, signal);
+        if (signal.aborted) return;
+        const meta = responseRecord(result.meta);
+        return json(response, 200, {
+          data: (Array.isArray(result.data) ? result.data : []).map(publicHighlight),
+          meta: {
+            warnings: meta.warnings ?? [],
+            snapshot_id: typeof meta.snapshot_id === 'string' && meta.snapshot_id ? meta.snapshot_id : null,
+            curation_release: publicSearchMeta(meta).curation_release,
           },
         });
       }
@@ -300,12 +347,8 @@ export class PlacesProxy {
         const term = query?.normalize('NFKC').trim() ?? '';
         const bbox = parseBbox(url.searchParams.get('bbox'), scope === 'viewport' && Boolean(term));
         const cursor = url.searchParams.get('cursor');
-        const exclude = url.searchParams.get('exclude')?.split(',') ?? [];
-        if (
-          (cursor !== null && !/^[\w-]{1,64}$/.test(cursor)) ||
-          exclude.length > MAX_EXCLUDED ||
-          exclude.some((id) => !PLACE_ID.test(id))
-        ) throw new RequestError('Invalid page');
+        const exclude = excludedIds(url);
+        if (cursor !== null && !/^[\w-]{1,64}$/.test(cursor)) throw new RequestError('Invalid page');
         if (
           (scope !== null && scope !== 'viewport' && scope !== 'nationwide') ||
           (scope === 'viewport' && !bbox) ||

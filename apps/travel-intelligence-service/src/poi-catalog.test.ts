@@ -63,13 +63,13 @@ const geo = (name: string, latitude: number, longitude: number) => ({
 });
 const SNAPSHOT = { id: 'snap-1', version: 'v', created_at: new Date(), release: null };
 type Row = CatalogPoi & {
-  id: string; explore_status: string | null; role: string | null; relation: string | null; parent_id: string | null;
+  id: string; priority: number | null; explore_status: string | null; role: string | null; relation: string | null; parent_id: string | null;
   canonical: boolean; local_hit: boolean; entity_names: string[] | null; sim: number | null;
 };
 const row = (key: string, name: string, over: Partial<Row> = {}): Row => ({
   ...overture(key), id: `id-${key}`, poi_id: `id-${key}`, name_vi: name, name_en: null, aliases: [], category: 'restaurant',
   explore_status: null, role: null, relation: null, parent_id: null, entity_id: null, canonical: false,
-  local_hit: false, entity_names: null, sim: null, ...over,
+  local_hit: false, entity_names: null, sim: null, priority: null, ...over,
 });
 type Fake = {
   release?: string | Error;
@@ -114,6 +114,79 @@ function fakeDb({ release, moved, pools = [], extra = [], saved = [] }: Fake = {
 }
 const nationwide = { scope: 'nationwide', radius: 5000, codes: ['restaurant', 'nature_area', 'market', 'attraction', 'cafe'] } as const;
 const keys = (result: { rows: CatalogPoi[] }) => result.rows.map((r) => r.wolfari_key);
+
+describe('well-known places in a name search', () => {
+  const sight = (key: string, name: string, over: Partial<Row> = {}) => row(key, name, { category: 'temple', explore_status: 'ELIGIBLE', role: 'DESTINATION', ...over });
+  it('puts the profiled place above others of the same name, and above longer names that hold the query', async () => {
+    const pool = [sight('ov-village', 'Chùa Linh Ứng'), sight('ov-main', 'Chùa Linh Ứng', { priority: 5 }), sight('ov-minor', 'Chùa Linh Ứng', { priority: 2 })];
+    expect(keys(await searchCatalog(fakeDb({ release: 'r1', pools: [pool] }).db, { ...nationwide, codes: ['temple'], query: 'Chùa Linh Ứng' })))
+      .toEqual(['ov-main', 'ov-minor', 'ov-village']);
+    const longer = [sight('ov-shop', 'Lăng Bác Nhỏ', { category: 'attraction' }), sight('ov-tomb', 'Lăng Bác, Ba Đình, Quảng trường', { category: 'historic', priority: 5 })];
+    expect(keys(await searchCatalog(fakeDb({ release: 'r1', pools: [longer] }).db, { ...nationwide, codes: ['historic', 'attraction'], query: 'Lăng Bác' }))[0]).toBe('ov-tomb');
+  });
+  it('puts a profiled place before one that only carries its area in the name', async () => {
+    const hub = (key: string, name: string, over: Partial<Row>) => row(key, name, { category: 'transport_hub', ...over });
+    const pool = [hub('ov-wrong', 'Sân bay quốc tế Đà Nẵng', { province_code: '79', confidence: 0.99 }),
+      hub('ov-airport', 'Da Nang International Airport', { province_code: '48', entity_id: 'e', canonical: true, explore_status: 'ELIGIBLE', priority: 1,
+        entity_names: ['Da Nang International Airport', 'cang hang khong san bay da nang'] })];
+    expect(keys(await searchCatalog(fakeDb({ release: 'r1', pools: [pool] }).db, { ...nationwide, codes: ['transport_hub'], query: 'Sân bay Đà Nẵng' })))
+      .toEqual(['ov-airport', 'ov-wrong']);
+  });
+  it('shows the main record of a place when a hidden duplicate matches first', async () => {
+    const copy = sight('ov-copy', 'Chùa Linh Ứng', { entity_id: 'e', relation: 'SAME', explore_status: 'EXCLUDED' });
+    const main = sight('dn-main', 'Chùa Linh Ứng (Bãi Bụt Sơn Trà)', { entity_id: 'e', canonical: true, tier: 1, priority: 5, entity_names: ['Chùa Linh Ứng (Bãi Bụt Sơn Trà)', 'chua linh ung'] });
+    const borrowed = sight('ov-borrowed', 'Phủ Chủ Tịch - Chùa Linh Ứng', { explore_status: 'EXCLUDED' });
+    const found = await searchCatalog(fakeDb({ release: 'r1', pools: [[borrowed, copy, main]] }).db, { ...nationwide, codes: ['temple'], query: 'Chùa Linh Ứng' });
+    expect(keys(found)).toEqual(['dn-main', 'ov-borrowed']);
+  });
+});
+
+describe('a name typed without choosing a group', () => {
+  const free: CatalogQuery = { ...nationwide, codes: ['park', 'temple'], otherCodes: ['park', 'temple', 'restaurant', 'cafe', 'accommodation'], query: '' };
+  /** Categories that the statement is limited to; others only affect the order. */
+  const codesOf = (call: { sql: string; params: unknown[] }) =>
+    call.params[Number(/p\.snapshot_id = \$\d+\s+AND \(?p\.category = ANY\(\$(\d+)/.exec(call.sql)![1]) - 1];
+  it('goes straight to the kind of place it says', async () => {
+    const f = fakeDb({ pools: [[row('ov-park', 'Cà phê công viên', { category: 'park' }), row('ov-cong', 'Cộng Cà Phê', { category: 'cafe' })]] });
+    expect(keys(await searchCatalog(f.db, { ...free, query: 'Cộng cà phê' }))[0]).toBe('ov-cong');
+    expect(f.candidates).toHaveLength(1);
+    expect(codesOf(f.candidates[0]!)).toEqual(free.otherCodes);
+    const mall = fakeDb({ pools: [[row('ov-mall', 'Vincom Plaza', { category: 'shopping' })]] });
+    await searchCatalog(mall.db, { ...free, query: 'Vincom Plaza' });
+    expect(codesOf(mall.candidates[0]!)).toContain('shopping');
+  });
+  it('stays with sights when one of them is meant, and looks further otherwise', async () => {
+    const pagoda = fakeDb({ pools: [[row('ov-pagoda', 'Chùa Một Cột', { category: 'temple' })]] });
+    await searchCatalog(pagoda.db, { ...free, query: 'Chùa Một Cột' });
+    expect(pagoda.candidates.map(codesOf)).toEqual([free.codes]);
+    const chain = fakeDb({ pools: [[row('ov-park', 'Khu Highlands Xanh Cũ', { category: 'park' })], [], [row('ov-coffee', 'Highlands Coffee', { category: 'cafe' })]] });
+    const found = await searchCatalog(chain.db, { ...free, query: 'Phượng Highlands' });
+    expect(chain.candidates.some((call) => (codesOf(call) as string[]).includes('cafe'))).toBe(true);
+    expect(found.suggestions).toEqual([]);
+  });
+  it('finds a sight that the catalogue files as a shop or a service, as well as a sight', async () => {
+    const office = row('ov-office', 'Bưu Điện Trung Tâm Sài Gòn', { category: 'traveler_service', priority: 5, explore_status: 'ELIGIBLE', role: 'DESTINATION' });
+    const f = fakeDb({ release: 'r1', pools: [[row('ov-park', 'Bưu Điện Sài Gòn Park', { category: 'park' }), office]] });
+    expect(keys(await searchCatalog(f.db, { ...free, query: 'Bưu điện Sài Gòn' }))[0]).toBe('ov-office');
+    expect(f.candidates[0]!.sql).toMatch(/OR \(p\.category <> ALL[\s\S]*FROM poi_planning/);
+    const chosen = fakeDb({ release: 'r1', pools: [[]] });
+    await searchCatalog(chosen.db, { ...free, otherCodes: undefined, query: 'Bưu điện Sài Gòn' });
+    expect(chosen.candidates[0]!.sql).not.toMatch(/OR \(p\.category <> ALL/);
+  });
+  it('waits for a third letter before reading other groups', async () => {
+    const f = fakeDb({ pools: [[row('ov-park', 'Phú Park', { category: 'park' })]] });
+    await searchCatalog(f.db, { ...free, query: 'ph' });
+    expect(f.candidates.map(codesOf)).toEqual([free.codes]);
+  });
+  it('never widens an explicit group or a map frame', async () => {
+    const f = fakeDb({ pools: [[row('ov-park', 'Vườn Cộng Cà Phê', { category: 'park' })]] });
+    await searchCatalog(f.db, { ...free, otherCodes: undefined, query: 'Cộng cà phê' });
+    expect(f.candidates.map(codesOf)).toEqual([free.codes]);
+    const frame = fakeDb({ pools: [[]] });
+    await searchCatalog(frame.db, { ...free, scope: undefined, bbox: [108.1, 16.0, 108.3, 16.1] });
+    expect(frame.candidates.map(codesOf)).toEqual([free.codes]);
+  });
+});
 
 describe('POI catalogue helpers', () => {
   it('folds Vietnamese accents including đ', () => {

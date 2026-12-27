@@ -14,6 +14,8 @@ service TravelService {
   rpc SearchPlaces(SearchPlacesRequest) returns (SearchPlacesResponse);
   // One catalogue place by its key, with a fresh selection_token for the caller.
   rpc GetPlace(GetPlaceRequest) returns (GetPlaceResponse);
+  // POI-PLANNING: the places of a province most worth visiting, varied by kind and area.
+  rpc GetPlaceHighlights(GetPlaceHighlightsRequest) returns (GetPlaceHighlightsResponse);
   rpc GetRoute(GetRouteRequest) returns (GetRouteResponse);
   rpc GetTransferDurations(GetTransferDurationsRequest) returns (GetTransferDurationsResponse);
   rpc GetWeather(GetWeatherRequest) returns (GetWeatherResponse);
@@ -161,6 +163,27 @@ message GetPlaceRequest {
 }
 message GetPlaceResponse {
   Place data = 1;
+  ProviderMetadata meta = 2;
+}
+message GetPlaceHighlightsRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  string province_code = 3;
+  optional int32 limit = 4; // 1-30, default 12.
+  string category = 5; // One search group. Omitted: every profiled place, with at most two to eat.
+  repeated string exclude_ids = 6; // Catalogue keys already saved, left out before the limit.
+  // Trip dates, YYYY-MM-DD, both or none: places out of season in all of those months are left out.
+  string from_date = 7;
+  string to_date = 8;
+}
+message PlaceHighlight {
+  Place place = 1;
+  string area = 2; // Part of the province used to group days, e.g. "Sơn Trà". May be empty.
+  int32 priority = 3; // 5 is a must-see, 2 is the lowest one shown.
+  string tip = 4; // One short sentence for the visitor. May be empty.
+}
+message GetPlaceHighlightsResponse {
+  repeated PlaceHighlight data = 1;
   ProviderMetadata meta = 2;
 }
 // Trip supplies at most 40 distinct directed legs from an authorized snapshot, most urgent first.

@@ -1,6 +1,6 @@
 # Tìm và duyệt địa điểm
 
-Áp dụng cho `GET /api/v1/trips/{tripId}/places/search`, `GET /api/v1/trips/{tripId}/places/{placeId}` và `GET /api/v1/travel/places`. Mã ở `apps/travel-intelligence-service/src/poi-query.ts` (đọc câu, so tên), `poi-catalog.ts` (SQL, xếp hạng, gộp, phân trang) và `places.service.ts`. Hợp đồng ở `docs/api/places.openapi.json`.
+Áp dụng cho `GET /api/v1/trips/{tripId}/places/search`, `…/places/{placeId}`, `…/places/highlights` và `GET /api/v1/travel/places`. Mã ở `apps/travel-intelligence-service/src/poi-query.ts` (đọc câu, so tên), `poi-catalog.ts` (SQL, xếp hạng, gộp, phân trang) và `places.service.ts`. Hợp đồng ở `docs/api/places.openapi.json`.
 
 ## Phạm vi
 
@@ -16,6 +16,8 @@ Server không tự đặt vị trí. `meta.search_area` nói phạm vi đã dùn
 
 Khung duyệt tối đa 2° mỗi chiều, quá thì trả 400 `BBOX_TOO_LARGE`. Tìm tên với `scope=viewport` nhận khung rộng bất kỳ. Geoapify chỉ được gọi khi có tọa độ, ở trang đầu và khi danh mục trả quá ít.
 
+Không truyền `category` thì tìm trong nhóm tham quan, cộng các điểm tham quan có hồ sơ mà danh mục xếp vào nhóm khác (Bưu điện Sài Gòn, Chợ Đông Ba). Với một tên từ ba chữ cái, server tìm thêm nhà hàng, cà phê, lưu trú khi câu nói rõ loại đó ("Cộng cà phê") hoặc khi chưa thấy chính nơi được gọi tên ("Bánh mì Phượng"). Có `category`, kể cả `tourism`, thì giữ đúng nhóm đó.
+
 ## Đọc câu tìm
 
 1. Bỏ dấu, chữ hoa, gạch nối, dấu câu và khoảng trắng thừa. Nếu cả câu lẫn tên đều có dấu mà khác nhau ("chợ đêm", "Chợ Đệm") thì đó là hai từ khác nhau.
@@ -27,15 +29,15 @@ Khung duyệt tối đa 2° mỗi chiều, quá thì trả 400 `BBOX_TOO_LARGE`.
 
 Các nhóm, từ trên xuống:
 
-1. Chính địa điểm: đúng tên và loại phù hợp, hoặc điểm golden phù hợp có tên chứa cả câu.
-2. Đúng tên nhưng khác loại, hoặc nơi phù hợp mà tên chủ yếu là câu tìm.
+1. Chính địa điểm: đúng tên và loại phù hợp, hoặc điểm golden hay điểm có hồ sơ `priority` từ 4 mà tên chứa cả câu.
+2. Đúng tên nhưng khác loại, hoặc nơi phù hợp mà tên chủ yếu là câu tìm. Nơi có hồ sơ đứng trước.
 3. Nơi phù hợp chỉ nhắc tên.
 4. Cơ sở khác nhắc tên.
 5. Từ cuối còn gõ dở.
 6. Chỉ địa chỉ khớp.
 7. Chính tả gần giống. Chỉ dùng khi chưa có gì và không có `scope`.
 
-"Loại phù hợp" là loại nêu trong câu, sau đó là điểm tham quan và đầu mối giao thông. Tên riêng thuộc phần lớn một loại cơ sở được coi là chuỗi ("Highlands"). Trong một nhóm: mức khớp tên, loại, quyết định tuyển chọn, golden, đúng quận, vị trí của cụm trong tên, khoảng cách, độ tin cậy, mã.
+"Loại phù hợp" là loại nêu trong câu, sau đó là điểm tham quan và đầu mối giao thông. Tên riêng thuộc phần lớn một loại cơ sở được coi là chuỗi ("Highlands"). Trong một nhóm: mức khớp tên, loại, quyết định tuyển chọn, golden, `priority` của hồ sơ, đúng quận, vị trí của cụm trong tên, khoảng cách, độ tin cậy, mã.
 
 Khi không có kết quả, `meta.suggestions` nêu nhóm khác (`OTHER_GROUP`), tỉnh khác (`OTHER_AREA`) hoặc tên gần giống (`SIMILAR_NAME`). Server không tự đổi phạm vi.
 
@@ -46,6 +48,15 @@ Thứ tự: REVIEW ở cuối, rồi tier, ELIGIBLE trước điểm chưa có q
 Khi duyệt khung, trong mười thẻ liền nhau có tối đa ba thẻ cùng loại nếu khung còn loại khác. Quy tắc này chỉ đổi chỗ các thẻ ngang hạng và giữ nguyên thứ tự golden. Đo trước khi có bản tuyển chọn, trên 240 ô lưới bốn cỡ: số loại trong mười thẻ đầu tăng từ 4,1–4,6 lên 5,5–5,6. Không dùng khoảng cách tới tâm khung: thử nghiệm chỉ kéo thẻ gần tâm hơn 5–18%, không tăng số loại và giảm nhẹ độ tin cậy.
 
 Không có bản tuyển chọn, hoặc đọc nó lỗi, thì kết quả giữ cách xếp không tuyển chọn.
+
+## Điểm nổi bật của một tỉnh
+
+`GET …/places/highlights?province_code=48&limit=12` trả thẻ như tìm kiếm, thêm `area`, `priority`, `tip`; `typical_duration_min` là thời gian ghé trong hồ sơ. Nguồn là [hồ sơ địa điểm](poi-curation.md#hồ-sơ-địa-điểm) của release đang bật, nên tỉnh chưa có hồ sơ trả danh sách rỗng.
+
+- Xếp theo `priority`. Trong các nơi ngang nhau, nơi kế tiếp là nơi có loại và khu ít xuất hiện nhất. Mã trùng và `priority` 1 không xuất hiện.
+- Mặc định xét mọi nơi có hồ sơ, với tối đa hai chỗ ăn uống. Có `category` thì chỉ lấy nhóm đó.
+- `exclude` bỏ điểm đã lưu cùng cả thực thể của nó. `from` và `to` (phải có cả hai) bỏ nơi trái mùa trong mọi tháng của chuyến.
+- Mã ở `poi-catalog-highlights.ts`.
 
 ## Điểm đã lưu và trang tiếp
 

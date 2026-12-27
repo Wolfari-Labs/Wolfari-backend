@@ -5,7 +5,7 @@ Snapshot POI giữ nguyên bản ghi nguồn. Lớp tuyển chọn nằm bên ng
 - Mã này có nên xuất hiện khi khám phá không: `ELIGIBLE`, `REVIEW` (xếp cuối) hay `EXCLUDED` (ẩn khỏi khám phá, vẫn tìm được bằng tên; nơi thờ tự có thêm điều kiện ở dưới).
 - Những mã nào cùng chỉ một địa điểm: `SAME`, `COMPONENT` (bộ phận bên trong), `ACCESS_POINT` (cổng, bến).
 
-Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu trữ: migration `V011` và `V012` (giờ mở cửa) của travel-intelligence.
+Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu trữ: migration `V011`, `V012` (giờ mở cửa) và `V014` (hồ sơ địa điểm, người duyệt) của travel-intelligence.
 
 ## Tệp quyết định
 
@@ -21,11 +21,20 @@ Mã không có dòng quyết định giữ hành vi mặc định. Bảng lưu t
 | `hours.csv` | Giờ mở cửa theo mã: giờ trong tuần, nguồn, tham chiếu, ngày thu thập |
 | `entities.csv`, `members.csv` | Thực thể, mã chính, tên thường gọi, quan hệ của từng mã |
 | `pairs.csv` | Cặp đã xem và giữ riêng (`KEEP_SEPARATE`) hoặc chưa kết luận (`UNSURE`) |
+| `planning/<mã tỉnh>.csv` | Hồ sơ địa điểm cho trình lập lịch, xem [mục riêng](#hồ-sơ-địa-điểm) |
+| `approval.json` | Ai duyệt, ngày nào, phạm vi và cơ sở của việc duyệt |
 | `landmarks.csv` | 34 cụm tên của báo cáo kiểm tra §8.2, chỉ dùng để đo |
 
 Kết quả hàng loạt không commit. `build` dựng lại đúng cùng nội dung, và mã release lấy từ hash nội dung.
 
 `decided_by` ghi đúng cách quyết định: `rule:<tên>` hoặc `model-review:<ngày>`. `model-review` nghĩa là mô hình đọc tên, metadata và ảnh; **không phải xác minh thực địa**. Người duyệt thật ghi `person:<ngày>`.
+
+Chủ dự án xác nhận ngày 27/12/2026 rằng cả nhóm đã duyệt các địa điểm và chấp nhận sai sót nếu có. `approval.json` ghi việc này một lần; `build` chép vào `manifest.approval`, `load` ghi thêm vào hai cột `approved_by`, `approved_on` của `poi_curation_releases`. Hệ quả:
+
+- Mọi mã còn ở `REVIEW` thành `ELIGIBLE`. Lý do và cách quyết định ban đầu giữ nguyên, `evidence.approved_from` ghi trạng thái cũ.
+- `EXCLUDED` là một quyết định nên giữ nguyên, trừ khi mã có hồ sơ riêng.
+- `coord_verified` và các cột nguồn không đổi: không ai đi khảo sát thực địa.
+- Xóa tệp thì release sau trở lại chưa duyệt.
 
 ## Nguyên tắc
 
@@ -35,7 +44,7 @@ Kết quả hàng loạt không commit. `build` dựng lại đúng cùng nội 
 - Ngoài nhóm du lịch, bản ghi có tên bắt đầu bằng chùa, đền, nhà thờ, giáo xứ… (đủ dấu) là nơi thờ tự bị nguồn xếp nhầm: `EXCLUDED` (`worship_filed_elsewhere`) theo cùng điều kiện bằng chứng. Chữ "Đình" đứng riêng không tính, vì còn là tên người trên biển hiệu; danh sách từ và ngoại lệ ở `rules.json`.
 - Khi tìm bằng tên, nơi thờ tự `EXCLUDED` chỉ trả lời nếu câu tìm có từ chỉ nơi thờ tự ("chùa Bằng"), trùng đúng tên, hoặc có dưới 3 kết quả khác; trường hợp cuối thì xếp sau cùng (`quietWorship` trong `poi-catalog.ts`).
 - Nhà hàng, cà phê, lưu trú (`businesses.mjs`) chỉ có dòng quyết định khi bị loại. Lý do: tên nói rõ ngành khác, địa chỉ, nhà trọ dài hạn hoặc quảng cáo; bản sao cùng tên trong 150 m; nguồn tự chấm độ tin cậy dưới 0,3, hoặc dưới 0,6 khi tên không có chữ nào về ăn uống, lưu trú. Mã có ảnh hoặc định danh không bị loại.
-- Thứ tự ưu tiên: `roles.csv`, rồi thực thể, rồi `reviewed.csv`, rồi quy tắc. Các mã `SAME` luôn cùng trạng thái.
+- Thứ tự ưu tiên: hồ sơ địa điểm, rồi `roles.csv`, rồi thực thể, rồi `reviewed.csv`, rồi quy tắc. Các mã `SAME` luôn cùng trạng thái, trừ mã trùng của một nơi có hồ sơ: chúng bị ẩn.
 - Không tự gộp theo tên hay khoảng cách. Mỗi thành viên có lý do và bằng chứng riêng.
 - Tên của mã trong CSV phải khớp snapshot; nếu nguồn đổi tên, `build` dừng và yêu cầu duyệt lại dòng đó. Riêng `reviewed.csv`: dòng đã cũ bị bỏ qua, mã đó quay về quy tắc, và số dòng cũ nằm ở `stale_reviews` trong manifest.
 
@@ -53,7 +62,48 @@ corepack pnpm poi:curation activate
 corepack pnpm poi:curation rollback --to <release>|none
 ```
 
-Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs`.
+Sửa quyết định: sửa tệp, `build`, `report`, đọc mẫu, rồi `load`, `verify`, `activate`. Snapshot mới cần `build` lại; `load` và `activate` từ chối release dựng cho snapshot khác. Test: `node --test scripts/poi/curation/curation.test.mjs scripts/poi/curation/planning.test.mjs`.
+
+## Hồ sơ địa điểm
+
+Mỗi dòng của `planning/<mã tỉnh>.csv` là điều một người rành địa phương biết về một nơi: mức quan trọng, thời gian ghé, giờ mở cửa, giờ đẹp, mùa, bữa ăn, vé, lời khuyên. Ý nghĩa từng cột nằm trong [thiết kế trip planner](../implementation/travel-dss/design/TRIP_PLANNER.md#hồ-sơ-địa-điểm). Bảng `poi_planning` giữ hồ sơ theo release, nên bật và quay lại cùng các quyết định khác. Nội dung dựa trên hiểu biết chung và trang của địa điểm (cột `source`), chưa đi khảo sát.
+
+- Nơi có hồ sơ là `ELIGIBLE`, kể cả khi quyết định cũ loại nó. `evidence.replaces_decision` ghi quyết định cũ.
+- Giờ trong hồ sơ thắng `hours.csv`, có nguồn `team` và là ràng buộc cứng. Tọa độ thắng `coordinates.csv` và dời ghim qua `manifest.moved`. Đây là điểm xe tới được nên trình lập lịch coi là lối vào.
+- Mã trong `same_as`, và mã `SAME` có sẵn của nơi đó, thành một thực thể mà mã chính là mã có hồ sơ. Chúng nhận cùng giờ, tọa độ, hồ sơ và bị ẩn khỏi khám phá, gợi ý. Chuyến đã lưu các mã này vẫn dùng được. Mã golden không bị ẩn mà gộp chung thẻ, và phải là mã chính nếu mã kia không phải golden.
+- Vùng của một địa điểm lấy từ `province_code`, không từ đa giác tỉnh: đa giác dừng trước mép nước 90–200 m nên bãi biển và bến tàu nằm ngoài. Đa giác chỉ dùng cho nơi không có mã tỉnh. Ghim do người dùng tự dời không mượn vùng của danh mục.
+- `priority` 1 (khách sạn, sân bay, nhà ga) không xuất hiện trong gợi ý.
+- Vé không cộng dồn: Cầu Vàng nằm trong vé Bà Nà, các nhà cổ Hội An dùng chung một vé.
+- Thẻ hiện tên trong danh mục. Muốn đổi sang tên quen dùng, thêm thực thể vào `entities.csv` và một dòng `SAME` cho mã chính vào `members.csv`; cách này cũng thêm được tên gọi khác để tìm ("Múa rối nước Thăng Long").
+
+`build` dừng và nêu tối đa 30 lỗi kèm số dòng khi: mã không có trong kho, sai tên hoặc tỉnh, mã xuất hiện hai lần (kể cả trong `same_as`), giờ, giờ đẹp hoặc mùa sai cú pháp, giờ đẹp nằm ngoài giờ mở cửa cứng, tọa độ ngoài phạm vi các bản ghi của tỉnh, `tip` quá 90 ký tự.
+
+### Thêm hoặc sửa một vùng
+
+1. Tạo hoặc sửa `data/poi/curation/planning/<mã tỉnh>.csv`. `season` là cột tùy chọn (`3-9`, `10-12;1-3`), các cột khác bắt buộc có trong dòng đầu.
+2. `node --test scripts/poi/curation/planning.test.mjs` kiểm tra cú pháp mà không cần DB.
+3. `build`, rồi `report` (bảng "Ghim của hồ sơ địa điểm bị dời hơn 2 km") và `coverage` (bảng "Hồ sơ địa điểm") để đọc lại.
+4. `load`, `verify`, `activate`. `activate` tự chạy `verify`. Dịch vụ đọc release đang bật ở mỗi yêu cầu, không cần khởi động lại.
+
+```
+node scripts/poi/curation/run.mjs build    --env <tệp .env của Travel>
+node scripts/poi/curation/run.mjs load     --env <tệp .env của Travel>
+node scripts/poi/curation/run.mjs activate --env <tệp .env của Travel>
+node scripts/poi/curation/run.mjs rollback --env <tệp .env của Travel> --to <release>|none
+```
+
+`activate` in sẵn lệnh quay lại bản trước. `rollback` chỉ chuyển cờ, trả lại cả giờ, tọa độ và hồ sơ cũ, không xóa release nào.
+
+### Phát hành lên production
+
+Theo đúng thứ tự, vì bản Travel mới đọc bảng của `V014` và readiness yêu cầu bảng đó:
+
+1. Phát hành mã cùng migration Travel `V014` theo [quy trình 65 lên 66](../../deployment/WINDOWS_CLI.md#nâng-bộ-65-migration-lên-66). Kiểm tra trước digest `RELEASE_65` trong `deployment/release-window.py`.
+2. Dựng lại release cho snapshot production: mã release phụ thuộc snapshot, nên release dựng trên máy dev bị từ chối. Chạy `build`, `report`, `load`, `activate` với env của Travel trên máy chủ. Máy chạy `build` cần `packages/common/dist`.
+3. Ghi lại mã release trước đó mà `activate` in ra. Nếu gợi ý hoặc lịch sai, `rollback --to` mã đó.
+4. Kiểm tra `GET /api/v1/trips/{tripId}/places/highlights?province_code=48` và một lần lập lịch ở chuyến thử.
+
+Bản Travel cũ vẫn chạy với `V014` và release mới, nhưng không biết hồ sơ và coi giờ nguồn `team` là ước lượng.
 
 ## Giờ mở cửa cho DSS (2026-12-23)
 

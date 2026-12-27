@@ -3,7 +3,12 @@ import { normalizeCorrelationId, StructuredLogger } from '@wolfari/common';
 import { ConfigService } from '@nestjs/config';
 import { GrpcMethod, RpcException } from '@nestjs/microservices';
 import { status, type Metadata, type ServerUnaryCall } from '@grpc/grpc-js';
-import { DSS_POLICY, validateRouteOrderRequest, DssInputError } from '@wolfari/dss-core';
+import {
+  DSS_POLICY,
+  DssInputError,
+  parseAssignDaysRequest,
+  validateRouteOrderRequest,
+} from '@wolfari/dss-core';
 import type { TravelV1 } from '@wolfari/contracts/grpc';
 import { assertCaller } from '../gateway-caller';
 import { DssService } from './dss.service';
@@ -57,6 +62,14 @@ export class DssController {
         typeof snapshot.timezone !== 'string'
       )
         throw new SyntaxError('Snapshot');
+      if (preview && request?.kind === 'ASSIGN_DAYS') {
+        const trip = parseAssignDaysRequest(request);
+        const result = await this.service.assignDays(snapshot, trip, deadline, signal);
+        this.logger.log({ ...event, operation: 'DSS_ASSIGN_DAYS', mode: trip.travel_mode, status: 'OK',
+          days: trip.days.length, pool: trip.pool.length, unassigned: result.unassigned.length,
+          latency_ms: Math.round(performance.now() - started) });
+        return { result_json: JSON.stringify(result) };
+      }
       if (preview) {
         validateRouteOrderRequest(request);
         const result = await this.service.preview(snapshot, request, deadline, signal);

@@ -6,9 +6,12 @@ export * from './engine-types';
 export * from './opening-hours';
 export * from './request';
 export * from './solve-day';
+export * from './assign-days';
+export * from './assign-request';
 export * from './temporal';
 export type * from './contracts';
 export * from './planner-contract';
+export * from './plan-quality';
 export const DSS_SCOPE = Object.freeze(['01', '22', '31', '46', '48', '79'] as const);
 export const DSS_ROUTE_POLICY = Object.freeze({
   routeBudgetMs: 4000,
@@ -19,7 +22,7 @@ export const DSS_ROUTE_POLICY = Object.freeze({
   maxInspectedOccurrences: 500,
 });
 export const DSS_POLICY = Object.freeze({
-  version: 'dss-policy-v1',
+  version: 'dss-policy-v2',
   scopeVersion: 'dss-regions-v1',
   timezone: 'Asia/Ho_Chi_Minh',
   requestedPerDay: 50,
@@ -36,12 +39,15 @@ export const DSS_POLICY = Object.freeze({
   hoursRefreshMs: 30 * 86400000,
   gatewayDeadlineMs: 9000,
   travelDeadlineMs: 8000,
-  searchMs: 750,
+  searchMs: 2000,
   evaluations: 20000,
+  /** Choosing days needs a wider search. Its clock only matters on a very slow machine. */
+  tripSearchMs: 4000,
+  tripEvaluations: 40000,
   workers: 1,
   queue: 16,
-  queueWaitMs: 250,
-  transferBufferMs: 0,
+  queueWaitMs: 2000,
+  transferBufferMs: 600000,
   enrichmentRetries: 3,
   perHostConcurrency: 1,
   perHostIntervalMs: 1000,
@@ -105,6 +111,8 @@ export interface RouteOrderRequest {
   region_codes?: readonly (typeof DSS_SCOPE)[number][];
   travel_mode: TravelMode;
   apply_mode: 'ORDER_ONLY' | 'ORDER_AND_TIME';
+  /** Keep time free for lunch and dinner. Default true; ORDER_ONLY never reserves any. */
+  meal_breaks?: boolean;
   days: readonly DayScope[];
 }
 export interface Assessment {

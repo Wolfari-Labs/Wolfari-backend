@@ -4,7 +4,7 @@
  * `auto` asks the server to build the whole route-order request from the plan. The answer is an
  * ordinary route-order proposal, so preview, apply, expiry and permissions stay as they are.
  */
-import type { TravelMode } from './index';
+import type { RouteOrderRequest, TravelMode } from './index';
 
 export const PACES = ['RELAXED', 'BALANCED', 'PACKED'] as const;
 export type Pace = (typeof PACES)[number];
@@ -19,7 +19,7 @@ export interface AutoPlanRequest {
   selected_location_ids?: readonly string[];
   /** Timed activities to keep as they are. Default: transport and accommodation. */
   locked_activity_ids?: readonly string[];
-  /** Local wall clock, HH:mm. Defaults 08:00 and 21:00, cut to the trip's own start and end. */
+  /** Local wall clock, HH:mm. Defaults 08:00 and 22:00, cut to the trip's own start and end. */
   day_start?: string;
   day_end?: string;
   /** Default BALANCED. */
@@ -48,6 +48,8 @@ export interface PlanningProfile {
   priority: 1 | 2 | 3 | 4 | 5;
   area: string | null;
   preferred: readonly PreferredTime[];
+  /** Months 1-12 when the place is worth visiting. Null means all year. */
+  season: readonly number[] | null;
   meals: readonly Meal[];
   indoor: boolean | null;
   ticket_vnd: { min: number; max: number } | null;
@@ -68,6 +70,7 @@ export type VisitReason =
 export type UnassignedReason =
   | 'DAYS_FULL'
   | 'CLOSED_ON_THESE_DAYS'
+  | 'OUT_OF_SEASON'
   | 'NO_ROAD_ACCESS'
   | 'OUTSIDE_SUPPORTED_REGION'
   | 'TOO_FAR'
@@ -112,4 +115,30 @@ export interface PlanSummary {
     travel_km: number;
   }[];
   unassigned: readonly { selected_location_id?: string; activity_id?: string; reason: string }[];
+}
+
+/** A place without a day yet, or an existing activity without one. */
+export type PoolItem =
+  { selected_location_id: string; occurrence_key: string } | { activity_id: string };
+/** RPC RecommendRouteOrder with `kind`: choose a day for every pool item. */
+export interface AssignDaysRequest {
+  kind: 'ASSIGN_DAYS';
+  expected_plan_version: number;
+  travel_mode: TravelMode;
+  pace: Pace;
+  meal_breaks: boolean;
+  base_location_id: string | null;
+  baseline: { kind: PlanSummary['baseline'] };
+  days: readonly { date: string; window: { starts_at: string; ends_at: string } }[];
+  /** In the order the places were added. */
+  pool: readonly PoolItem[];
+  /** Activities that keep their day. Only `movable` ones may get another time. */
+  fixed_day: readonly { activity_id: string; date: string; movable: boolean }[];
+}
+export interface AssignDaysResult {
+  /** An ordinary ORDER_AND_TIME request; `days` is empty when nothing could be assigned. */
+  scope: RouteOrderRequest;
+  unassigned: PlanSummary['unassigned'];
+  before: PlanQuality;
+  areas: readonly { date: string; areas: readonly string[] }[];
 }

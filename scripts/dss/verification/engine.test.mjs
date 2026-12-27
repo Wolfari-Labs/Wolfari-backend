@@ -161,6 +161,8 @@ function minimize(input, fails) {
   }
   return value;
 }
+// Policy v2 also keeps ten minutes between places and starts on round minutes. Both only make a day
+// stricter than this reference, so every witness must still pass it.
 test('64 seeded directed fixtures verify every reported witness and cutoff accounting', () => {
   for (let seed = 1; seed <= 64; seed++) {
     const input = seededCase(seed);
@@ -246,7 +248,9 @@ test('E2-04 known fixed overlap survives missing route data and an intermediate 
     });
     day.visits.unshift(...fixed);
     const { result } = solve(day);
-    assert.equal(result.proposal_assessment.feasibility, 'INFEASIBLE');
+    // Changed on purpose with policy v2: a clash between two saved activities is reported, but it is
+    // the group's to solve and no longer stops the other visits from being scheduled.
+    assert.equal(result.proposal_assessment.feasibility, 'INDETERMINATE');
     assert.equal(result.resulting_plan_assessment.feasibility, 'INFEASIBLE');
     assert.ok(
       result.warnings.some((w) => w.occurrence_ids.includes('A') && w.occurrence_ids.includes('B')),
