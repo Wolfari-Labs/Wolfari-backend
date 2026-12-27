@@ -8,8 +8,9 @@ import { VIETNAM_BBOX } from './route.service';
 
 /**
  * FR-TI01 weather. Open-Meteo's free API (non-commercial, no key, CC BY 4.0 attribution) gives
- * up to 16 days of daily forecast with rain probability and UV, which the DSS rules need.
- * One call fetches every day for a point; the whole series is cached, so a trip's days share it.
+ * up to 16 days of daily forecast with rain probability and UV, which the DSS rules need, and the
+ * same forecast by the hour for people to read. One call fetches every day for a point; the whole
+ * series is cached, so a trip's days share it.
  *
  * Past days (a finished trip's recap) come from Open-Meteo's historical archive instead: observed
  * temperatures and rainfall, one call per point and calendar month. Those answers carry the
@@ -35,12 +36,21 @@ const DEFAULT_ARCHIVE_URL = 'https://archive-api.open-meteo.com/v1/';
 const ATTRIBUTION = [{ text: 'Weather data by Open-Meteo.com', url: 'https://open-meteo.com/' }];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+export type HourlyWeather = {
+  hour: number; // 0..23, Vietnam time
+  temperature_c: number;
+  rain_probability: number; // 0..1
+  weather_code?: number; // WMO code
+  is_day?: boolean;
+};
 export type DailyWeather = {
   date: string;
   temperature_max_c: number;
   temperature_min_c: number;
   rain_probability: number; // 0..1
   uv_index?: number;
+  /** Shown to people only: rules and their input hashes read the daily numbers. */
+  hours?: HourlyWeather[];
 };
 type Point = { latitude: number; longitude: number };
 type Cached = { payload: DailyWeather[] | null; fetched_at: Date; expires_at: Date };
@@ -112,6 +122,7 @@ export function archiveWindow(date: string, now = new Date()) {
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const round1 = (v: number) => Math.round(v * 10) / 10;
+const share = (percent: number) => Math.min(1, Math.max(0, percent / 100));
 
 function dailyColumns(payload: unknown) {
   const daily = (payload as { daily?: Record<string, unknown> } | null)?.daily;
@@ -123,9 +134,43 @@ function dailyColumns(payload: unknown) {
   };
 }
 
+/**
+ * Open-Meteo `hourly` arrays → the hours of each date. Hours without a temperature or a chance of
+ * rain are left out, and so is everything when the answer has no hourly part.
+ */
+function openMeteoHourly(payload: unknown) {
+  const days = new Map<string, HourlyWeather[]>();
+  const hourly = (payload as { hourly?: Record<string, unknown> } | null)?.hourly;
+  if (!hourly || typeof hourly !== 'object' || !Array.isArray(hourly.time)) return days;
+  const column = (name: string) => (Array.isArray(hourly[name]) ? (hourly[name] as unknown[]) : []);
+  const temperature = column('temperature_2m'),
+    rain = column('precipitation_probability'),
+    code = column('weather_code'),
+    day = column('is_day');
+  (hourly.time as unknown[]).forEach((time, i) => {
+    const [, date, hour] = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):00$/.exec(String(time)) ?? [];
+    const degrees = num(temperature.at(i)),
+      pop = num(rain.at(i)),
+      wmo = num(code.at(i)),
+      light = num(day.at(i));
+    if (!date || degrees === undefined || pop === undefined) return;
+    const hours = days.get(date) ?? [];
+    days.set(date, hours);
+    hours.push({
+      hour: Number(hour),
+      temperature_c: round1(degrees),
+      rain_probability: share(pop),
+      ...(wmo === undefined ? {} : { weather_code: wmo }),
+      ...(light === undefined ? {} : { is_day: light === 1 }),
+    });
+  });
+  return days;
+}
+
 /** Open-Meteo `daily` arrays → one record per day. Missing values make that day unusable. */
 export function openMeteoDaily(payload: unknown): DailyWeather[] {
   const { time, column } = dailyColumns(payload);
+  const byHour = openMeteoHourly(payload);
   const max = column('temperature_2m_max'),
     min = column('temperature_2m_min'),
     rain = column('precipitation_probability_max'),
@@ -143,13 +188,15 @@ export function openMeteoDaily(payload: unknown): DailyWeather[] {
     )
       return [];
     const u = num(uv.at(i));
+    const hours = byHour.get(date);
     return [
       {
         date,
         temperature_max_c: round1(hi),
         temperature_min_c: round1(lo),
-        rain_probability: Math.min(1, Math.max(0, pop / 100)),
+        rain_probability: share(pop),
         ...(u === undefined ? {} : { uv_index: round1(u) }),
+        ...(hours ? { hours } : {}),
       },
     ];
   });
@@ -191,12 +238,28 @@ export function openMeteoArchiveDaily(payload: unknown): DailyWeather[] {
 /** Deterministic test data: same point and date always give the same values. */
 export function mockDay(point: Point, date: string): DailyWeather {
   const h = createHash('sha256').update(`${point.latitude},${point.longitude},${date}`).digest();
+  const max = 24 + (h[0] % 10),
+    min = 16 + (h[1] % 8),
+    rain = (h[2] % 101) / 100,
+    wettest = 6 + (h[4] % 14);
   return {
     date,
-    temperature_max_c: 24 + (h[0] % 10),
-    temperature_min_c: 16 + (h[1] % 8),
-    rain_probability: (h[2] % 101) / 100,
+    temperature_max_c: max,
+    temperature_min_c: min,
+    rain_probability: rain,
     uv_index: 3 + (h[3] % 9),
+    // Warmest at 14:00, coolest at 02:00; the chance of rain falls away from its wettest hour.
+    hours: Array.from({ length: 24 }, (_, hour) => {
+      const warmth = (1 + Math.cos(((hour - 14) / 12) * Math.PI)) / 2;
+      const chance = rain * Math.max(0.2, 1 - Math.abs(hour - wettest) / 6);
+      return {
+        hour,
+        temperature_c: round1(min + (max - min) * warmth),
+        rain_probability: Math.round(chance * 100) / 100,
+        weather_code: chance >= 0.6 ? 63 : chance >= 0.3 ? 3 : 1,
+        is_day: hour >= 6 && hour < 18,
+      };
+    }),
   };
 }
 
@@ -235,10 +298,12 @@ export class WeatherService {
       'daily',
       'temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max',
     );
+    url.searchParams.set('hourly', 'temperature_2m,precipitation_probability,weather_code,is_day');
     url.searchParams.set('timezone', 'Asia/Ho_Chi_Minh');
     url.searchParams.set('forecast_days', String(FORECAST_DAYS));
     return this.series(
-      { v: 1, points: [point.latitude, point.longitude] },
+      // v2: days carry their hours.
+      { v: 2, points: [point.latitude, point.longitude] },
       url,
       openMeteoDaily,
       WEATHER_TTL_MS,
@@ -419,6 +484,7 @@ export class WeatherService {
         temperature_min_c: day.temperature_min_c,
         rain_probability: day.rain_probability,
         ...(day.uv_index === undefined ? {} : { uv_index: day.uv_index }),
+        ...(day.hours ? { hours: day.hours } : {}),
       },
       meta: this.meta(found, TravelV1.ProviderStatus.PROVIDER_STATUS_SUCCESS, warnings),
     };
