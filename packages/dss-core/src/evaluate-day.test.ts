@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { baseSequence, evaluate, prepareDay } from './evaluate-day';
+import { evaluate } from './evaluate-day';
+import { baseSequence, prepareDay } from './prepare-day';
 import { solveRouteDay } from './solve-day';
 import type { EngineDay, EngineVisit, Field, Hours } from './index';
 const start = Date.parse('2026-12-07T00:00:00Z');

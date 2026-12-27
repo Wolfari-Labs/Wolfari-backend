@@ -475,6 +475,16 @@ export class TripGrpcController implements TripV1.TripServiceController {
       return { recommendation_json: JSON.stringify(await this.recommendations.ignore(request)) };
     });
   }
+  undoRecommendation(
+    request: TripV1.UndoRecommendationRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.UndoRecommendationResponse> {
+    const correlation = this.authorize('UndoRecommendation', metadata);
+    return this.execute(async () => {
+      if (!this.dss) throw Error('DSS unavailable');
+      return { recommendation_json: JSON.stringify(await this.dss.undo(request, correlation)) };
+    });
+  }
 
   manageTrip(request: TripV1.ManageTripRequest, metadata?: Metadata) {
     const correlation = this.authorize('ManageTrip', metadata);

@@ -106,7 +106,8 @@ function routeFixture(changeTimes: boolean) {
           };
         if (sql.includes('FROM trip_operations')) return { rows: receipt ? [receipt] : [] };
         if (sql.includes('FROM recommendation_receipts')) return { rows: [row] };
-        if (sql.includes('FROM activities')) return { rows: activities };
+        if (sql.includes('FROM activities'))
+          return { rows: activities.map((row) => ({ ...row, title: 'Activity' })) };
         if (sql.startsWith('UPDATE recommendation_receipts'))
           return {
             rows: [

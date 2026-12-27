@@ -2,7 +2,11 @@
 
 ## Tổng sau đợt nâng cấp — 23/12/2026
 
-Catalog có **174 RPC**, REST inventory có 227 mục. Yêu cầu Trip V027, Travel V013, Finance V010, Automation V012. Payload `ContributionUpdated` có thêm `replaces_contribution_id` tùy chọn, chỉ có trên sự kiện phát hành khoản góp thay thế; consumer cũ bỏ qua được. Finance nhận thêm source type `CONTRIBUTION_REISSUED` và phải chạy bản mới trước Automation. Lý do xung đột mới: `INSTRUCTION_STILL_VALID`.
+Catalog có **176 RPC**, REST inventory có 229 mục. Yêu cầu Trip V027, Travel V014, Finance V010, Automation V012. Payload `ContributionUpdated` có thêm `replaces_contribution_id` tùy chọn, chỉ có trên sự kiện phát hành khoản góp thay thế; consumer cũ bỏ qua được. Finance nhận thêm source type `CONTRIBUTION_REISSUED` và phải chạy bản mới trước Automation. Lý do xung đột mới: `INSTRUCTION_STILL_VALID`.
+
+## Điểm nổi bật — 27/12/2026
+
+`GetPlaceHighlights` (ApiGateway→Travel) trả `PlaceHighlight`: một `Place` kèm `area`, `priority`, `tip` từ hồ sơ địa điểm của release đang bật. Message riêng nên `Place` và `SearchPlaces` không đổi. Yêu cầu Travel V014. Xem [tìm và duyệt địa điểm](poi-search.md#điểm-nổi-bật-của-một-tỉnh).
 
 ## Tìm địa điểm — 23/12/2026
 

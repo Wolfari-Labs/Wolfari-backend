@@ -12,11 +12,13 @@ export function dayGroup(
   snapshot: Snapshot,
   scope: RouteOrderRequest,
   result: DayResult,
+  /** The change itself would clash with times that stay as they are. */
+  newConflict: boolean,
 ): ApplyGroup | null {
   const date = result.scheduled_date;
   if (
+    newConflict ||
     result.proposal_assessment.feasibility === 'INFEASIBLE' ||
-    result.resulting_plan_assessment.feasibility === 'INFEASIBLE' ||
     (!result.counts.scheduled_checked && !result.counts.scheduled_conditional)
   )
     return null;

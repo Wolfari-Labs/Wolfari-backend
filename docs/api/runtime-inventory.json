@@ -779,6 +779,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/trips/{id}/places/highlights",
+      "document": "places.openapi.json"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/trips/{id}/places/{id}",
       "document": "places.openapi.json"
     },
@@ -979,6 +984,11 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/recommendations/{id}/undo",
+      "document": "recommendations.openapi.json"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/trips/{id}/recommendations/route-order",
       "document": "travel-dss.openapi.json"
     },
@@ -1161,14 +1171,14 @@
     "payment-http.ts": "587526c8ce7871d10f368ba00ba46fae2d93783a8007ad9c782e5dda27856ba6",
     "payment-instruction-http.ts": "36967543d80a976ccf537b1e70088247622c36dc8a234a3af0a269e501ca9542",
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
-    "places-proxy.ts": "2dd62ea67e0f48a9ada6845882b8951259e223381e6ffd123d7b786dee702f34",
+    "places-proxy.ts": "16a17e228378e795ddb0772ad0477f57ec2b81e3d4c600921088ec5f3bb95d1e",
     "plan-items-proxy.ts": "f82717b665f43eb49ee69b776dd8a274a5945a9f61135d28958ed22b625c9814",
     "plan-proxy.ts": "ddb410e9dcc785fc7748604970eeb27221e81f4b6319c6dc2c404e6cc766ae0b",
     "poi-image-http.ts": "a59a28fb096b78a53526d75f0be280bc1a0cd3437733d7a3f0f52f8c076ddb39",
     "price-watch-proxy.ts": "adea80ca24b22b9d8f1a7d2e45351dce1917f8dd61f4874e001c8c53b248ff69",
     "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",
     "readiness.controller.ts": "3e8d5e202780aa70edf95bc204bdba1f006bf9cf2ec73bbb9397d398efa35f4f",
-    "recommendation-proxy.ts": "e52dfbb67e36f82a9a0f971d80c975e9a89ec42660325f0c8fb6036bbfae9162",
+    "recommendation-proxy.ts": "6d55eda300339016f849d9a8d1609fce8017be64611556ac51cc26c1dab54e4f",
     "refund-http.ts": "05b8f8a5e01b84a2653413cc99cec11248993b58838e4bee7f8cde7b54ba6d44",
     "travel-places-proxy.ts": "f5b296c394b2d67aebd03ecb4e6f3cf323e4fe5079d21d3c254ab25039707678",
     "travel-proxy.ts": "4d8d05ae7d848a4f9562525b61a5b75b0649d35a25cccbb1b286f97dca6509a1",

@@ -162,8 +162,8 @@ async function health(app, endpoint, status = 200) {
     signal: AbortSignal.timeout(3500),
     headers: { 'x-correlation-id': 'ab814514-965c-443b-ae80-257a6776d89d' },
   });
-  assert.equal(response.status, status);
   const body = await response.json();
+  assert.equal(response.status, status, `${app.name} ${endpoint}: ${response.status} (expected ${status}), migrations=${body.checks?.migrations}`);
   assert.equal(body.service, app.name);
   if (endpoint === 'ready') {
     assert.equal(body.correlation_id, 'ab814514-965c-443b-ae80-257a6776d89d');
@@ -489,7 +489,7 @@ async function main() {
   }
   pass('cài mới và chạy lại cả 5 migration');
   stage = 'schema-and-constraints';
-  const counts = [8, 38, 27, 20, 18];
+  const counts = [8, 38, 28, 20, 18];
   let fks = 0;
   for (const [index, service] of services.entries())
     await db(service, async (client) => {
@@ -508,8 +508,8 @@ async function main() {
         files[service].map((file) => file.version),
       );
     });
-  assert.equal(fks, 108);
-  pass('106 bảng mô hình + 5 lịch sử, 108 FK');
+  assert.equal(fks, 110);
+  pass('107 bảng mô hình + 5 lịch sử, 110 FK');
   await db('finance', async (client) => {
     await client.query(
       await readFile(
@@ -606,8 +606,11 @@ async function main() {
   );
   stage = 'price-alert-repository';
   await db('automation', checkPriceAlertRepository);
+  stage = 'places-cache';
   await db('travel', checkPlacesCache);
+  stage = 'poi-catalog';
   await db('travel', checkPoiCatalog);
+  stage = 'cached-price-alerts';
   await db('automation', checkCachedPriceAlerts);
   pass(
     'provider adapters: real cache DB TTL/stale + cached VND stale suppression, fresh alert and observation dedup (HTTP mock only)',

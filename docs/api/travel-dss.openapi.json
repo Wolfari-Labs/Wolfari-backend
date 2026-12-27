@@ -18,7 +18,7 @@
     "/api/v1/trips/{trip_id}/recommendations/route-order": {
       "post": {
         "operationId": "previewRouteOrder",
-        "description": "Preview requested visits using explicit time windows and travel mode. Groups expire after 30 minutes. Apply selected group item_ids through the existing recommendation Apply endpoint.",
+        "description": "Preview a schedule. Send `auto` to have the whole trip planned from its saved places, or `days` to order chosen visits inside explicit time windows. Groups expire after 30 minutes. Apply selected group item_ids through the existing recommendation Apply endpoint.",
         "parameters": [
           {
             "name": "trip_id",
@@ -35,7 +35,14 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PreviewRequest"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PreviewRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AutoRequest"
+                  }
+                ]
               }
             }
           }
@@ -98,7 +105,7 @@
             }
           },
           "422": {
-            "description": "UNSUPPORTED_DSS_SCOPE or DSS_SCOPE_TOO_LARGE. Size errors include actual, limit and split_by.",
+            "description": "DSS_SCOPE_TOO_LARGE with actual, limit and split_by, or UNSUPPORTED_DSS_SCOPE. For `auto`, details.reason says why there is no plan: TRIP_OVER, NO_TIME_LEFT, NOTHING_TO_SCHEDULE, NO_PLACE_FITS, or the one reason shared by every place that was left out, such as OUTSIDE_SUPPORTED_REGION.",
             "content": {
               "application/json": {
                 "schema": {
@@ -406,9 +413,94 @@
               "enum": ["01", "22", "31", "46", "48", "79"]
             },
             "uniqueItems": true
+          },
+          "meal_breaks": {
+            "type": "boolean",
+            "default": true,
+            "description": "Keep time free for lunch and dinner. Ignored by ORDER_ONLY."
           }
         },
         "required": ["expected_plan_version", "travel_mode", "apply_mode", "days"],
+        "additionalProperties": false
+      },
+      "AutoRequest": {
+        "type": "object",
+        "properties": {
+          "expected_plan_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "travel_mode": {
+            "enum": ["DRIVING", "WALKING", "CYCLING"],
+            "default": "DRIVING"
+          },
+          "auto": {
+            "$ref": "#/components/schemas/AutoPlan"
+          }
+        },
+        "required": ["expected_plan_version", "auto"],
+        "additionalProperties": false,
+        "description": "Plan the whole trip. An empty `auto` object is a complete request."
+      },
+      "AutoPlan": {
+        "type": "object",
+        "properties": {
+          "dates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "minItems": 1,
+            "maxItems": 31,
+            "uniqueItems": true,
+            "description": "Default: every day of the trip that is not over."
+          },
+          "selected_location_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "description": "Saved places to schedule. Default: every saved place that no activity uses, except lodging, stations and airports."
+          },
+          "locked_activity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "description": "More activities to leave as they are. Transport, accommodation, completed activities, activities outside the planned hours and timed activities without a location never move, listed or not."
+          },
+          "day_start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "default": "08:00",
+            "description": "Local time. Cut to the start of the trip and, today, to the time that is left."
+          },
+          "day_end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "default": "22:00",
+            "description": "Local time. Cut to the end of the trip."
+          },
+          "pace": {
+            "enum": ["RELAXED", "BALANCED", "PACKED"],
+            "default": "BALANCED"
+          },
+          "meal_breaks": {
+            "type": "boolean",
+            "default": true
+          },
+          "base_location_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Saved place where every day starts and ends. Default: the saved accommodation, when there is exactly one. Null means none."
+          }
+        },
+        "required": [],
         "additionalProperties": false
       },
       "Operation": {
@@ -637,6 +729,96 @@
         ],
         "additionalProperties": false
       },
+      "Travel": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": "number",
+            "minimum": 0
+          },
+          "km": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": ["minutes", "km"],
+        "additionalProperties": false
+      },
+      "VisitExplanation": {
+        "type": "object",
+        "properties": {
+          "reasons": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "FIXED",
+                "OPENS_LATE",
+                "CLOSES_EARLY",
+                "BEST_TIME",
+                "MEAL_TIME",
+                "WHOLE_DAY",
+                "SAME_AREA",
+                "NEAR_PREVIOUS"
+              ]
+            },
+            "description": "Most important first. Show at most two."
+          },
+          "travel_from_previous": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Travel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "open": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                  },
+                  "end": {
+                    "type": "string",
+                    "pattern": "^(([01]\\d|2[0-3]):[0-5]\\d|24:00)$"
+                  }
+                },
+                "required": ["start", "end"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opening interval used that day, in local time. Null when open all day or unknown."
+          }
+        },
+        "required": ["reasons", "travel_from_previous", "open"],
+        "additionalProperties": false
+      },
+      "PlannedBreak": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["LUNCH", "DINNER"]
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["kind", "starts_at", "ends_at"],
+        "additionalProperties": false
+      },
       "Outcome": {
         "oneOf": [
           {
@@ -651,6 +833,9 @@
               },
               "timing": {
                 "$ref": "#/components/schemas/Timing"
+              },
+              "explanation": {
+                "$ref": "#/components/schemas/VisitExplanation"
               }
             },
             "required": ["activity_id", "status", "timing"],
@@ -692,6 +877,9 @@
               },
               "timing": {
                 "$ref": "#/components/schemas/Timing"
+              },
+              "explanation": {
+                "$ref": "#/components/schemas/VisitExplanation"
               }
             },
             "required": [
@@ -802,6 +990,15 @@
             "items": {
               "$ref": "#/components/schemas/Note"
             }
+          },
+          "breaks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedBreak"
+            }
+          },
+          "travel": {
+            "$ref": "#/components/schemas/Travel"
           }
         },
         "required": [
@@ -860,6 +1057,144 @@
           "is_mock"
         ]
       },
+      "PlanQuality": {
+        "type": "object",
+        "properties": {
+          "travel_minutes": {
+            "type": "number",
+            "minimum": 0
+          },
+          "travel_km": {
+            "type": "number",
+            "minimum": 0
+          },
+          "closed_visits": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Visits outside opening hours."
+          },
+          "tight_transfers": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Pairs of activities with too little time to get from one to the next."
+          },
+          "overlaps": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": ["travel_minutes", "travel_km", "closed_visits", "tight_transfers", "overlaps"],
+        "additionalProperties": false
+      },
+      "PlanSummary": {
+        "type": "object",
+        "properties": {
+          "baseline": {
+            "enum": ["CURRENT_PLAN", "SAVED_ORDER"],
+            "description": "CURRENT_PLAN: the times saved now. SAVED_ORDER: the same places, visited in the order they were added."
+          },
+          "before": {
+            "$ref": "#/components/schemas/PlanQuality"
+          },
+          "after": {
+            "$ref": "#/components/schemas/PlanQuality"
+          },
+          "comparable": {
+            "type": "boolean",
+            "description": "True when before and after count the same visits. Do not present the difference as a saving otherwise."
+          },
+          "scheduled": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requested": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "visits": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "areas": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "starts_at": {
+                  "type": ["string", "null"],
+                  "format": "date-time"
+                },
+                "ends_at": {
+                  "type": ["string", "null"],
+                  "format": "date-time"
+                },
+                "travel_minutes": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "travel_km": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "date",
+                "visits",
+                "areas",
+                "starts_at",
+                "ends_at",
+                "travel_minutes",
+                "travel_km"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "unassigned": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "selected_location_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "activity_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["reason"],
+              "additionalProperties": false
+            },
+            "description": "Visits without a place in the plan, each with exactly one ID. Reasons of the planner: DAYS_FULL, CLOSED_ON_THESE_DAYS, OUT_OF_SEASON, NO_ROAD_ACCESS, OUTSIDE_SUPPORTED_REGION, TOO_FAR, NEEDS_LOCATION and CONFLICTS_WITH_PLAN. A schedule may add its own UNPLACED reasons, so clients need a fallback text."
+          }
+        },
+        "required": [
+          "baseline",
+          "before",
+          "after",
+          "comparable",
+          "scheduled",
+          "requested",
+          "days",
+          "unassigned"
+        ],
+        "additionalProperties": false,
+        "description": "Only for a preview requested with `auto`."
+      },
       "Preview": {
         "type": "object",
         "properties": {
@@ -871,12 +1206,7 @@
             "const": "ROUTE_ORDER"
           },
           "status": {
-            "enum": [
-              "PREVIEWED",
-              "APPLIED",
-              "REJECTED",
-              "EXPIRED"
-            ]
+            "enum": ["PREVIEWED", "APPLIED", "REJECTED", "EXPIRED"]
           },
           "can_apply": {
             "type": "boolean"
@@ -885,10 +1215,7 @@
             "type": "object",
             "properties": {
               "outcome": {
-                "enum": [
-                  "NO_CHANGE",
-                  "APPLIED"
-                ]
+                "enum": ["NO_CHANGE", "APPLIED"]
               },
               "item_ids": {
                 "type": "array",
@@ -900,10 +1227,7 @@
                 "type": "array",
                 "items": {
                   "type": "object",
-                  "required": [
-                    "candidate_visit_id",
-                    "activity_id"
-                  ],
+                  "required": ["candidate_visit_id", "activity_id"],
                   "properties": {
                     "activity_id": {
                       "type": "string",
@@ -915,13 +1239,14 @@
                     }
                   }
                 }
+              },
+              "undone_plan_version": {
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "description": "Plan version that Undo produced; null while the plan is still applied."
               }
             },
-            "required": [
-              "outcome",
-              "item_ids",
-              "created"
-            ]
+            "required": ["outcome", "item_ids", "created", "undone_plan_version"]
           },
           "trip_id": {
             "type": "string",
@@ -932,10 +1257,7 @@
             "minimum": 1
           },
           "applied_plan_version": {
-            "type": [
-              "integer",
-              "null"
-            ],
+            "type": ["integer", "null"],
             "minimum": 1
           },
           "recommendation_id": {
@@ -1035,6 +1357,16 @@
           },
           "resulting_plan_assessment": {
             "$ref": "#/components/schemas/Assessment"
+          },
+          "can_undo": {
+            "type": "boolean",
+            "description": "True for an editor right after Apply. Undo itself checks that nobody has changed the Plan since."
+          },
+          "quality": {
+            "$ref": "#/components/schemas/PlanQuality"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/PlanSummary"
           }
         },
         "required": [
@@ -1042,6 +1374,7 @@
           "type",
           "status",
           "can_apply",
+          "can_undo",
           "trip_id",
           "base_plan_version",
           "applied_plan_version",

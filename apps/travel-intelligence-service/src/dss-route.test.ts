@@ -171,6 +171,19 @@ describe('DSS OSRM adapter (TEST_FIXTURE)', () => {
     delete entries.OSRM_WALKING_GRAPH_REVISION;
     expect(dssRouteProfiles(config).WALKING).toBeUndefined();
   });
+  it('routes with an explicit unpinned revision outside production only', () => {
+    const entries: Record<string, string> = { OSRM_URL: 'http://car:5000' };
+    const config = { get: <T>(key: string) => entries[key] as T };
+    expect(dssRouteProfiles(config)).toEqual({
+      DRIVING: {
+        url: 'http://car:5000/',
+        graphRevision: 'unpinned-driving',
+        profileRevision: 'unpinned-driving',
+      },
+    });
+    entries.NODE_ENV = 'production';
+    expect(dssRouteProfiles(config)).toEqual({});
+  });
   it('uses same-namespace stale evidence through day 30 after outage, preserving original time', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { adapter, send, make } = harness(false); // Synthetic test of a production cache entry.

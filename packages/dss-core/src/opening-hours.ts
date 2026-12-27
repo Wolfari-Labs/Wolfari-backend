@@ -97,7 +97,15 @@ function periodsFor(hours: Hours, bounds: readonly TimeRange[]): TimeRange[] | n
   return merged;
 }
 
+/** What is known about access in these hours. The team's approval settles what was unverified. */
 export function accessPeriods(visit: EngineVisit, bounds: readonly TimeRange[]): Availability {
+  const access = recordedAccess(visit, bounds);
+  return visit.approved
+    ? { ...access, reasons: access.reasons.filter((r) => !APPROVAL_SETTLES.has(r)) }
+    : access;
+}
+const APPROVAL_SETTLES = new Set(['OPENING_HOURS_UNVERIFIED', 'STALE_OPENING_HOURS']);
+function recordedAccess(visit: EngineVisit, bounds: readonly TimeRange[]): Availability {
   const unknown = { periods: null, reasons: ['OPENING_HOURS_UNVERIFIED'] };
   const field = visit.hours;
   if (

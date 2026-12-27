@@ -19,19 +19,19 @@ export function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid();
   return value as Record<string, unknown>;
 }
-function shape(value: unknown, keys: string[]) {
+export function shape(value: unknown, keys: string[]) {
   const r = record(value);
   if (Object.keys(r).some((k) => !keys.includes(k))) invalid();
   return r;
 }
-function array(v: unknown): unknown[] {
+export function array(v: unknown): unknown[] {
   return Array.isArray(v) ? v : invalid();
 }
 export function unique<T>(values: readonly T[]) {
   if (new Set(values).size !== values.length) invalid('DUPLICATE_REFERENCE');
 }
-const date = (v: unknown) => (typeof v === 'string' && isCalendarDate(v) ? v : invalid());
-function mode(v: unknown): TravelMode {
+export const date = (v: unknown) => (typeof v === 'string' && isCalendarDate(v) ? v : invalid());
+export function mode(v: unknown): TravelMode {
   if (v !== 'WALKING' && v !== 'DRIVING' && v !== 'CYCLING') return invalid();
   return v;
 }

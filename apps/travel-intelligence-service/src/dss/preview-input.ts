@@ -7,6 +7,7 @@ import {
   type EngineVisit,
   type OccurrenceRef,
   type PlanningFacts,
+  type PlanningProfile,
   type RouteOrderRequest,
   type VisitIdentity,
 } from '@wolfari/dss-core';
@@ -48,6 +49,9 @@ export interface LocationFact {
   region: string | null;
   taxonomy: string;
   name?: string;
+  /** Reviewed travel knowledge and the team's approval, when the active release has them. */
+  profile?: PlanningProfile | null;
+  approved?: boolean;
 }
 
 export function hash(value: unknown): string {
@@ -80,91 +84,123 @@ export function routeNode(location?: LocationFact): RouteNode {
   };
 }
 
+/** Activity types that are a meal wherever they take place. */
+const MEAL_TYPES = new Set(['FOOD', 'MEAL', 'RESTAURANT']);
 function identityKey(ref: OccurrenceRef | VisitIdentity) {
   return 'occurrence_key' in ref ? 'create:' + ref.occurrence_key : 'activity:' + ref.activity_id;
 }
 
+/** Distinct places a route can start or end at, numbered for the travel matrix. */
+export class RouteNodes {
+  readonly list: RouteNode[] = [];
+  private readonly indexes = new Map<string, number>();
+  constructor(private readonly locations: ReadonlyMap<string, LocationFact>) {}
+  location(id: string | null) {
+    return this.locations.get(id ?? '');
+  }
+  index(id: string | null): number | null {
+    const node = routeNode(this.location(id));
+    if (node.quality === 'INVALID' || node.quality === 'SUSPECT') return null;
+    const key = JSON.stringify(node);
+    const existing = this.indexes.get(key);
+    if (existing !== undefined) return existing;
+    this.indexes.set(key, this.list.length);
+    this.list.push(node);
+    return this.list.length - 1;
+  }
+}
+export interface VisitOptions {
+  requested: boolean;
+  movable?: boolean;
+  overrideMinutes?: number;
+  regions?: RouteOrderRequest['region_codes'];
+}
+/** One place to visit, with everything known about it. */
+export function engineVisit(
+  nodes: RouteNodes,
+  identity: VisitIdentity,
+  selectedId: string | null,
+  activity: Activity | undefined,
+  { requested, movable = false, overrideMinutes, regions = DSS_SCOPE }: VisitOptions,
+): EngineVisit {
+  const location = nodes.location(selectedId);
+  const facts = location?.facts;
+  const node = nodes.index(selectedId);
+  const conditionalReasons: string[] = [];
+  const approved = location?.approved === true;
+  if (!approved && facts?.coordinates.value?.quality !== 'ENTRANCE' && node !== null)
+    conditionalReasons.push('ENTRANCE_UNVERIFIED');
+  const region = location?.region;
+  const unavailableReason = !region
+    ? 'ADMIN_SCOPE_UNVERIFIED'
+    : !regions.some((code) => code === region)
+      ? 'OUTSIDE_SUPPORTED_REGION'
+      : node === null
+        ? facts?.coordinates.value
+          ? 'SUSPECT_COORDINATE'
+          : 'MISSING_COORDINATE'
+        : undefined;
+  let hours = facts?.hours;
+  if (
+    hours &&
+    hours.evidence?.fetched_at &&
+    Date.now() - Date.parse(hours.evidence.fetched_at) > DSS_POLICY.hoursRefreshMs
+  )
+    hours = { ...hours, stale: true };
+  return {
+    identity,
+    requested,
+    movable: requested && movable,
+    node,
+    ...(activity?.starts_at && activity.ends_at
+      ? {
+          interval: {
+            startMs: Date.parse(activity.starts_at),
+            endMs: Date.parse(activity.ends_at),
+          },
+        }
+      : {}),
+    taxonomy: location?.taxonomy ?? '',
+    name: location?.name,
+    overrideMinutes,
+    savedMinutes: activity?.duration_minutes,
+    poiMinutes: facts?.duration_minutes.value,
+    hours,
+    profile: location?.profile ?? null,
+    approved,
+    isMeal: activity !== undefined && MEAL_TYPES.has(activity.activity_type.toUpperCase()),
+    unavailableReason: requested ? unavailableReason : undefined,
+    conditionalReasons,
+  };
+}
+
+/** Days of one trip can share their nodes; by default a day gets its own. */
 export function prepareDay(
   snapshot: Snapshot,
-  request: RouteOrderRequest,
+  request: Pick<RouteOrderRequest, 'apply_mode' | 'meal_breaks' | 'region_codes'>,
   scope: DayScope,
   locations: ReadonlyMap<string, LocationFact>,
+  nodes = new RouteNodes(locations),
 ) {
   const requested = new Set(scope.requested.map(identityKey));
   const movable = new Set(scope.movable_activity_ids);
   const overrides = new Map(
     scope.duration_overrides?.map((o) => [identityKey(o.occurrence), o.minutes]),
   );
-  const nodes: RouteNode[] = [];
-  const indexes = new Map<string, number>();
   const windows = scope.available_windows.map((w) => ({
     startMs: Date.parse(w.starts_at),
     endMs: Date.parse(w.ends_at),
   }));
-  function nodeIndex(location?: LocationFact) {
-    const node = routeNode(location);
-    if (node.quality === 'INVALID' || node.quality === 'SUSPECT') return null;
-    const key = JSON.stringify(node);
-    const existing = indexes.get(key);
-    if (existing !== undefined) return existing;
-    indexes.set(key, nodes.length);
-    nodes.push(node);
-    return nodes.length - 1;
-  }
-  function visit(
-    identity: VisitIdentity,
-    selectedId: string | null,
-    activity?: Activity,
-  ): EngineVisit {
+  const visit = (identity: VisitIdentity, selectedId: string | null, activity?: Activity) => {
     const key = identityKey(identity);
-    const location = locations.get(selectedId ?? '');
-    const facts = location?.facts;
-    const node = nodeIndex(location);
-    const conditionalReasons: string[] = [];
-    if (facts?.coordinates.value?.quality !== 'ENTRANCE' && node !== null)
-      conditionalReasons.push('ENTRANCE_UNVERIFIED');
-    const region = location?.region;
-    const unavailableReason = !region
-      ? 'ADMIN_SCOPE_UNVERIFIED'
-      : !(request.region_codes ?? DSS_SCOPE).some((code) => code === region)
-        ? 'OUTSIDE_SUPPORTED_REGION'
-        : node === null
-          ? facts?.coordinates.value
-            ? 'SUSPECT_COORDINATE'
-            : 'MISSING_COORDINATE'
-          : undefined;
-    const isRequested =
-      requested.has(key) && (!activity || activity.effective_date === scope.scheduled_date);
-    let hours = facts?.hours;
-    if (
-      hours &&
-      hours.evidence?.fetched_at &&
-      Date.now() - Date.parse(hours.evidence.fetched_at) > DSS_POLICY.hoursRefreshMs
-    )
-      hours = { ...hours, stale: true };
-    return {
-      identity,
-      requested: isRequested,
-      movable: isRequested && !!activity && movable.has(activity.id),
-      node,
-      ...(activity?.starts_at && activity.ends_at
-        ? {
-            interval: {
-              startMs: Date.parse(activity.starts_at),
-              endMs: Date.parse(activity.ends_at),
-            },
-          }
-        : {}),
-      taxonomy: location?.taxonomy ?? '',
-      name: location?.name,
+    return engineVisit(nodes, identity, selectedId, activity, {
+      requested:
+        requested.has(key) && (!activity || activity.effective_date === scope.scheduled_date),
+      movable: !!activity && movable.has(activity.id),
       overrideMinutes: overrides.get(key),
-      savedMinutes: activity?.duration_minutes,
-      poiMinutes: facts?.duration_minutes.value,
-      hours,
-      unavailableReason: isRequested ? unavailableReason : undefined,
-      conditionalReasons,
-    };
-  }
+      regions: request.region_codes,
+    });
+  };
   const localDate = new Intl.DateTimeFormat('en-CA', {
     timeZone: snapshot.timezone,
     year: 'numeric',
@@ -193,7 +229,7 @@ export function prepareDay(
     );
   }
   const anchor = (a: DayScope['start_anchor']) =>
-    a ? (nodeIndex(locations.get(a.selected_location_id)) ?? -1) : undefined;
+    a ? (nodes.index(a.selected_location_id) ?? -1) : undefined;
   const day: Omit<EngineDay, 'matrix'> = {
     date: scope.scheduled_date,
     windows,
@@ -201,7 +237,8 @@ export function prepareDay(
     startAnchor: anchor(scope.start_anchor),
     endAnchor: anchor(scope.end_anchor),
     applyMode: request.apply_mode,
+    mealBreaks: request.meal_breaks ?? true,
   };
-  checkLimit(nodes.length, DSS_POLICY.nodesPerDay);
-  return { nodes, day };
+  checkLimit(nodes.list.length, DSS_POLICY.nodesPerDay);
+  return { nodes: nodes.list, day };
 }

@@ -25,6 +25,10 @@ export class PlacesController {
     if (!place) throw new RpcException({ code: status.NOT_FOUND, message: 'Place not found' });
     return place;
   }
+  @GrpcMethod('TravelService', 'GetPlaceHighlights')
+  async getPlaceHighlights(request: TravelV1.GetPlaceHighlightsRequest, metadata: Metadata, call?: Call) {
+    return this.read(metadata, call, (signal) => this.places.highlights(request, signal));
+  }
   private async read<T>(metadata: Metadata, call: Call | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     assertGatewayCaller(this.config, metadata);
     const abort = new AbortController();
