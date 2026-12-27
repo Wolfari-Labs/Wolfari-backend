@@ -19,9 +19,9 @@ V026 = 'ff35398a866634a14c194ba076a84840f47fb8a75a386c3c4d5d41b47d93c23d'
 SCHEMA_65 = 'd129d382fafc4d5ca44f180ee44a4437b9732fc4a5261564aa16c20c9b525f59'
 SCHEMA_66 = '626291732e56cecb38adcf01b0f34aee2ecb234087e2e0a6e29f17313643f4e9'
 SCHEMA_67 = 'ea5bc03d23dd01449e6223e956bbe2ad3c84079829bc5b4a7116617075b01074'
-# Set only in a reviewed follow-up after the paired 66 release is installed.
-# Never infer this from a candidate, the server, or a caller-supplied argument.
-RELEASE_66 = None
+# Installed DSS pair ca14d48 / a66dcf1. Promotion 52159897567, 28 Dec 2026.
+# Require the reviewed tar digest even if another release has the same schema.
+RELEASE_66 = '7a5ad2c808d52b4ce3705e35bd9b37cdbb16d10d5b80667ff0c4d1a30b57d19b'
 RELEASE_59 = '87e0637061997ae966b919f104a4559a7600889a8b60c9be0bc940e245134598'
 # The paired release of 24/12/2026. If another release without migrations has been installed since,
 # review and pin the digest that is running before preparing the 65 -> 66 upgrade.
