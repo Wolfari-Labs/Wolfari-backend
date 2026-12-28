@@ -30,6 +30,10 @@ export function passwordPolicy(password: unknown): asserts password is string {
 
 export const hashPassword = (password: string) => argon2.hash(password, { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 });
 export const verifyPassword = (hash: string, password: string) => argon2.verify(hash, password);
+/** Checked when an email has no password, so that answer takes as long as a wrong password. */
+const decoy = hashPassword(randomBytes(32).toString('base64url'));
+export const verifyPasswordOrDecoy = async (hash: string | null | undefined, password: string) =>
+  (await verifyPassword(hash ?? (await decoy), password)) && Boolean(hash);
 
 export class IdentityCrypto {
   private readonly privateKey;

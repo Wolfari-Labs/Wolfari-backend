@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { hashPassword, IdentityCrypto, passwordPolicy, verifyPassword } from './identity-crypto.js';
+import { hashPassword, IdentityCrypto, passwordPolicy, verifyPassword, verifyPasswordOrDecoy } from './identity-crypto.js';
 
 describe('session token purposes', () => {
   it('binds reauthentication to the user and family for exactly five minutes, separate from access', () => {
@@ -46,5 +46,18 @@ describe('password policy', () => {
       expect(await verifyPassword(hash, password + 'x')).toBe(false);
       if (password.startsWith(' ')) expect(await verifyPassword(hash, password.trim())).toBe(false);
     }
+  });
+  it('spends the same work on an unknown email as on a wrong password, and never lets it in', async () => {
+    const known = await hashPassword('Correct-horse1');
+    expect(await verifyPasswordOrDecoy(known, 'Correct-horse1')).toBe(true);
+    expect(await verifyPasswordOrDecoy(known, 'wrong')).toBe(false);
+    for (const missing of [undefined, null]) expect(await verifyPasswordOrDecoy(missing, 'wrong')).toBe(false);
+    const time = async (hash: string | undefined) => {
+      const from = performance.now();
+      for (let run = 0; run < 8; run++) await verifyPasswordOrDecoy(hash, 'wrong');
+      return performance.now() - from;
+    };
+    const ratio = (await time(undefined)) / (await time(known));
+    expect(ratio).toBeGreaterThan(0.4);
   });
 });
