@@ -1004,6 +1004,47 @@ describe('typed Dresscode workflow on a disposable PostgreSQL database', () => {
     },
   );
 
+  it('resolves saved Hue and Geoapify places through the outfit library', async () => {
+    const work = await workspace();
+    const locationId = randomUUID();
+    await pool.query(
+      `INSERT INTO selected_locations(id,trip_id,provider,provider_place_id,name,metadata,created_by_user_id)
+       VALUES($1,$2,'WOLFARI','ov-386b0ff9-3b48-46fd-83f7-9fd71832901d','Đại Nội Huế',
+         '{"categories":["historic"]}'::jsonb,$3)`,
+      [locationId, work.tripId, work.owner.userId],
+    );
+    await pool.query(
+      "UPDATE activities SET selected_location_id=$1,activity_type='SIGHTSEEING' WHERE id=$2",
+      [locationId, work.activityId],
+    );
+    const preview = async () => {
+      const result = await execute(
+        work,
+        'OUTFIT_LIBRARY',
+        { scope_type: 'ACTIVITY', target_id: work.activityId },
+        work.member,
+      );
+      expect(result.reason).toBe('READY');
+      return (result.top_scored_outfits as { id: string }[]).map((item) => item.id);
+    };
+    const hue = await preview();
+    expect(hue).toHaveLength(3);
+    expect(hue).toEqual(expect.arrayContaining(['ao_nhat_binh', 'ao_tac_tay_thung']));
+    expect(hue).not.toContain('ao_ngu_than');
+    expect(hue).not.toContain('ao_dai');
+    await pool.query(
+      `UPDATE selected_locations SET provider='GEOAPIFY',provider_place_id='external-museum',name='Museum', metadata='{"categories":["entertainment","entertainment.museum"]}'::jsonb WHERE id=$1`,
+      [locationId],
+    );
+    const external = await preview();
+    expect(external).toHaveLength(3);
+    await pool.query(
+      `UPDATE selected_locations SET provider='WOLFARI',provider_place_id='dn-bao-tang-cham',metadata='{"categories":["museum"]}'::jsonb WHERE id=$1`,
+      [locationId],
+    );
+    expect(await preview()).toEqual(external);
+  });
+
   it('reads contextual outfits from exact scopes/subsets and manual sessions without a receipt or Trip mutation', async () => {
     const work = await workspace();
     const locationId = randomUUID();

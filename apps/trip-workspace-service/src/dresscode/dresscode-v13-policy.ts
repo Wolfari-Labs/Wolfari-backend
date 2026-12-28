@@ -7,9 +7,9 @@ import {
   DRESSCODE_V13_DESTINATION_BY_ID,
   type DresscodeV13Mapping,
 } from './dresscode-v13-catalog';
-import { DRESSCODE_V13_DESTINATION_BINDINGS } from './dresscode-v13-destinations';
+import { v13DestinationIdForPlace } from './dresscode-v13-destinations';
 
-export const DRESSCODE_V13_POLICY_VERSION = 'three-factors-editorial-v1';
+export const DRESSCODE_V13_POLICY_VERSION = 'three-factors-editorial-v6';
 export const DRESSCODE_V13_PLACE_TYPE_LABELS_VI: Readonly<Record<string, string>> = Object.freeze({
   ...CONCEPT_CATALOG_DATA.place_type_labels_vi,
   ...Object.fromEntries(
@@ -36,6 +36,71 @@ const record = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
+// Geoapify Places taxonomy: https://apidocs.geoapify.com/docs/places/
+// Match full path segments, most specific rules first, regardless of provider array order.
+const GEOAPIFY_CATEGORIES: readonly [string, string][] = [
+  ['religion.place_of_worship', 'temple'],
+  ['tourism.sights.place_of_worship', 'temple'],
+  ['tourism.sights.monastery', 'temple'],
+  ['tourism.sights.archaeological_site', 'historic'],
+  ['tourism.sights.battlefield', 'historic'],
+  ['tourism.sights.castle', 'historic'],
+  ['tourism.sights.city_gate', 'historic'],
+  ['tourism.sights.fort', 'historic'],
+  ['tourism.sights.memorial', 'historic'],
+  ['tourism.sights.ruines', 'historic'],
+  ['tourism.sights.bridge', 'bridge'],
+  ['tourism.attraction.viewpoint', 'viewpoint'],
+  ['entertainment.museum', 'museum'],
+  ['entertainment.zoo', 'zoo'],
+  ['entertainment.aquarium', 'zoo'],
+  ['entertainment.theme_park', 'theme_park'],
+  ['entertainment.water_park', 'water_park'],
+  ['leisure.playground', 'playground'],
+  ['leisure.park.nature_reserve', 'nature_area'],
+  ['leisure.park', 'park'],
+  ['leisure.picnic', 'park'],
+  ['leisure.spa', 'wellness'],
+  ['natural.mountain.cave_entrance', 'cave'],
+  ['national_park', 'nature_area'],
+  ['camping.camp_site', 'campground'],
+  ['beach', 'beach'],
+  ['catering.cafe', 'cafe'],
+  ['catering.restaurant', 'restaurant'],
+  ['catering.fast_food', 'restaurant'],
+  ['catering.bar', 'bar_nightlife'],
+  ['catering.pub', 'bar_nightlife'],
+  ['accommodation', 'accommodation'],
+  ['airport', 'transport_hub'],
+  ['public_transport', 'transport_hub'],
+  ['sport', 'sports_recreation'],
+  ['commercial', 'shopping'],
+  ['entertainment', 'entertainment'],
+  ['natural', 'nature_area'],
+  ['tourism.attraction', 'attraction'],
+  ['tourism.sights', 'attraction'],
+];
+
+export function geoapifyDresscodeCategory(
+  activity: Pick<OutfitActivityContext, 'metadata'> & { provider?: string | null },
+): string | undefined {
+  if (activity.provider !== 'GEOAPIFY') return;
+  const metadata = activity.metadata ?? {};
+  const primary = metadata.category;
+  if (
+    typeof primary === 'string' &&
+    primary !== 'other' &&
+    DRESSCODE_V13_CATEGORY_BY_ID.has(primary)
+  )
+    return primary;
+  const paths = [primary, ...(Array.isArray(metadata.categories) ? metadata.categories : [])]
+    .filter((value): value is string => typeof value === 'string')
+    .map((value) => value.trim().toLowerCase());
+  return GEOAPIFY_CATEGORIES.find(([prefix]) =>
+    paths.some((path) => path === prefix || path.startsWith(prefix + '.')),
+  )?.[1];
+}
+
 export function v13Categories(activity: OutfitActivityContext): string[] {
   if (
     typeof activity.verified_category === 'string' &&
@@ -43,6 +108,8 @@ export function v13Categories(activity: OutfitActivityContext): string[] {
   )
     return activity.verified_category === 'other' ? [] : [activity.verified_category];
   const metadata = activity.metadata ?? {};
+  const mapped = geoapifyDresscodeCategory(activity);
+  if (mapped && DRESSCODE_V13_CATEGORY_BY_ID.has(mapped)) return [mapped];
   const context = record(metadata.dresscode_context);
   const raw = [
     metadata.category,
@@ -70,13 +137,13 @@ export function v13Categories(activity: OutfitActivityContext): string[] {
 }
 
 export function v13DestinationId(activity: OutfitActivityContext): string | null {
-  const binding = DRESSCODE_V13_DESTINATION_BINDINGS.find(
-    (row) =>
-      row.provider === activity.provider && row.provider_place_id === activity.provider_place_id,
+  const id = v13DestinationIdForPlace(
+    activity.provider,
+    activity.provider_place_id,
+    activity.name,
+    activity.address,
   );
-  return binding && DRESSCODE_V13_DESTINATION_BY_ID.has(binding.destination_id)
-    ? binding.destination_id
-    : null;
+  return id && DRESSCODE_V13_DESTINATION_BY_ID.has(id) ? id : null;
 }
 
 const PHOTO_TYPES = new Set(['PHOTO', 'PHOTOGRAPHY', 'PHOTO_SHOOT']);
@@ -179,14 +246,7 @@ export function v13Gate(
         'Lựa chọn trải nghiệm văn hóa là tự nguyện; xác nhận điều kiện địa phương trước khi chọn.',
       );
     if (destination.concept.length && !destination.culture.length && !photo) return deny();
-    if (
-      ['co_phuc_chau_au_ba_na', 'ao_nhat_binh', 'ao_tac_tay_thung', 'western_cowboy'].includes(
-        id,
-      ) &&
-      !photo
-    )
-      return deny();
-    if (id === 'coquette_lang_man' && !photo) return deny();
+    if (['co_phuc_chau_au_ba_na', 'western_cowboy'].includes(id) && !photo) return deny();
   }
   if (categories.includes('temple'))
     warnings.push(

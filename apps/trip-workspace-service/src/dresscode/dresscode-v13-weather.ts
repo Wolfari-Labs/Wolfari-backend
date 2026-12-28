@@ -1,3 +1,4 @@
+import { geoapifyDresscodeCategory } from './dresscode-v13-policy';
 import { POI_CATEGORIES } from '@wolfari/common';
 import type { TravelClient } from '../planning/travel.client';
 import type { OutfitActivityContext, RecommendationScopeType } from './concept-recommendation';
@@ -40,7 +41,7 @@ export function v13WeatherRequest(
     activities: activities
       .filter((activity) => activity.id)
       .map((activity) => {
-        const category = activity.metadata?.category;
+        const category = geoapifyDresscodeCategory(activity) ?? activity.metadata?.category;
         const environment = activity.metadata?.environment;
         const latitude = activity.latitude == null ? NaN : Number(activity.latitude);
         const longitude = activity.longitude == null ? NaN : Number(activity.longitude);
