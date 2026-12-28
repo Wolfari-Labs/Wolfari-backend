@@ -1,6 +1,6 @@
 import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { internalNetworkModeFor, isInternalGrpcTarget } from '@wolfari/common';
+import { internalNetworkModeFor, isInternalGrpcTarget, Turns } from '@wolfari/common';
 import { IdentityClient } from '@wolfari/contracts/identity-client';
 import { DatabaseProvider } from '@wolfari/database';
 import type { TripV1 } from '@wolfari/contracts/grpc';
@@ -316,7 +316,8 @@ export async function renderPlanPdf(snapshot: {
 
 @Injectable()
 export class PlanPdfService implements OnApplicationShutdown {
-  private active = 0;
+  // Drawing a PDF holds the CPU; the wait leaves time to finish within the Gateway's 15 seconds.
+  private readonly turns = new Turns({ size: 2, waiting: 8, waitMs: 8000 });
   private readonly identity: IdentityClient;
   private readonly logger = new Logger('PlanPdf');
   constructor(
@@ -359,8 +360,8 @@ export class PlanPdfService implements OnApplicationShutdown {
     );
   }
   async export(raw: TripV1.ExportPlanPdfRequest, correlation: string) {
-    if (this.active >= 2) return fail('SERVICE_UNAVAILABLE', 503);
-    this.active++;
+    const end = await this.turns.take();
+    if (!end) return fail('SERVICE_UNAVAILABLE', 503);
     try {
       const tripId = uuid(raw.trip_id),
         actor = uuid(raw.actor_user_id);
@@ -408,7 +409,7 @@ export class PlanPdfService implements OnApplicationShutdown {
         plan_version: snapshot.trip.plan_version,
       };
     } finally {
-      this.active--;
+      end();
     }
   }
 }
