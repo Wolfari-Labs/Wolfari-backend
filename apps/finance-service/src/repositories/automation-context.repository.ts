@@ -9,10 +9,11 @@ export type AutomationSourceType =
   | 'CONTRIBUTION_CONFIRMED'
   | 'CONTRIBUTION_REISSUED'
   | 'HOLDER_HANDOVER'
+  | 'HOLDER_HANDOVER_UPDATED'
   | 'CLOSURE';
 export interface AutomationCandidate {
   userId: string;
-  /** Source time in epoch microseconds; null means the current Holder has no historical cutoff. */
+  /** Source time in epoch microseconds; null means a current Holder or handover party: no historical cutoff. */
   cutoffMicros: string | null;
 }
 export interface AutomationContextSnapshot {
@@ -101,6 +102,15 @@ const handoverSql = `SELECT ${fundColumns},
     (EXTRACT(EPOCH FROM h.created_at)*1000000)::bigint::text)) AS candidates
   FROM funds f JOIN fund_holder_handovers h ON h.fund_id=f.id
   WHERE f.id=$1 AND h.id=$2`;
+/** Both sides of a handover in progress or finished; the service adds the current Owner from Trip. */
+const handoverUpdatedSql = `SELECT ${fundColumns},
+  h.id AS source_id,h.status AS source_status,h.version AS source_version,
+  NULL::text AS request_status,NULL::integer AS request_version,NULL::timestamptz AS due_at,
+  true AS source_consistent,
+  jsonb_build_array(jsonb_build_object('user_id',h.old_holder_user_id,'cutoff_micros',NULL::text),
+    jsonb_build_object('user_id',h.new_holder_user_id,'cutoff_micros',NULL::text)) AS candidates
+  FROM funds f JOIN fund_holder_handovers h ON h.fund_id=f.id
+  WHERE f.id=$1 AND h.id=$2`;
 const queries: Record<AutomationSourceType, string> = {
   CONTRIBUTION_REQUEST: requestSql,
   CONTRIBUTION_DUE: contributionSql(false),
@@ -108,6 +118,7 @@ const queries: Record<AutomationSourceType, string> = {
   CONTRIBUTION_CONFIRMED: confirmedSql,
   CONTRIBUTION_REISSUED: reissuedSql,
   HOLDER_HANDOVER: handoverSql,
+  HOLDER_HANDOVER_UPDATED: handoverUpdatedSql,
   CLOSURE: closureSql,
 };
 function unavailable(): never {
@@ -132,7 +143,8 @@ function project(row: SnapshotRow, type: AutomationSourceType): AutomationContex
   )
     return unavailable();
   const closure = type === 'CLOSURE';
-  const handover = type === 'HOLDER_HANDOVER';
+  const handoverUpdated = type === 'HOLDER_HANDOVER_UPDATED';
+  const handover = type === 'HOLDER_HANDOVER' || handoverUpdated;
   const request = type === 'CONTRIBUTION_REQUEST';
   const statuses = handover
     ? ['NOMINATED', 'ACCEPTED', 'CANCELLED', 'COMPLETED']
@@ -153,26 +165,29 @@ function project(row: SnapshotRow, type: AutomationSourceType): AutomationContex
   if (due && !Number.isFinite(due.getTime())) return unavailable();
   const confirmed = type === 'CONTRIBUTION_CONFIRMED';
   // A confirmation may close its request, so only the Fund has to stay OPEN for the notice.
-  const eligible = handover
-    ? row.fund_status === 'OPEN' &&
-      row.source_status === 'NOMINATED' &&
-      row.source_consistent === true
-    : closure
-      ? row.fund_status === 'CLOSING' && row.source_status === 'PENDING_CONFIRMATIONS'
-      : confirmed
-        ? row.fund_status === 'OPEN' && row.source_status === 'CONFIRMED'
-        : row.fund_status === 'OPEN' &&
-          row.request_status === 'OPEN' &&
-          (request ||
-            row.source_status ===
-              (type === 'CONTRIBUTION_REVIEW' ? 'TRANSFER_REPORTED' : 'PENDING'));
+  // A handover may end just before a closure starts; its outcome is still worth telling.
+  const eligible = handoverUpdated
+    ? row.fund_status !== 'CLOSED' && row.source_status !== 'NOMINATED'
+    : handover
+      ? row.fund_status === 'OPEN' &&
+        row.source_status === 'NOMINATED' &&
+        row.source_consistent === true
+      : closure
+        ? row.fund_status === 'CLOSING' && row.source_status === 'PENDING_CONFIRMATIONS'
+        : confirmed
+          ? row.fund_status === 'OPEN' && row.source_status === 'CONFIRMED'
+          : row.fund_status === 'OPEN' &&
+            row.request_status === 'OPEN' &&
+            (request ||
+              row.source_status ===
+                (type === 'CONTRIBUTION_REVIEW' ? 'TRANSFER_REPORTED' : 'PENDING'));
   const candidates = row.candidates
     .map((candidate) => {
       if (!candidate || typeof candidate !== 'object') return unavailable();
       const cutoff = candidate.cutoff_micros;
       const timed = typeof cutoff === 'string' && /^-?\d{1,20}$/.test(cutoff);
       if (
-        type === 'CONTRIBUTION_REVIEW'
+        type === 'CONTRIBUTION_REVIEW' || handoverUpdated
           ? cutoff !== null
           : confirmed
             ? cutoff !== null && !timed

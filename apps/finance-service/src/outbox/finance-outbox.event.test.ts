@@ -56,13 +56,15 @@ describe('Finance outbox envelope validation', () => {
     'ContributionRequested',
     'ContributionUpdated',
     'HolderHandoverRequested',
+    'HolderHandoverUpdated',
     'ClosureRequested',
     'ClosureCancelled',
     'FinanceClosed',
   ])('accepts existing Finance type %s', (eventType) => {
     const original = row();
     original.event_type = eventType;
-    original.schema_version = eventType === 'HolderHandoverRequested' ? 2 : 1;
+    original.schema_version =
+      eventType === 'HolderHandoverUpdated' ? 3 : eventType === 'HolderHandoverRequested' ? 2 : 1;
     if (eventType === 'ContributionRequested')
       original.payload = {
         fund_id: id,
@@ -71,11 +73,12 @@ describe('Finance outbox envelope validation', () => {
         contribution_ids: [id],
         finance_version: 7,
       };
-    else if (eventType === 'HolderHandoverRequested')
+    else if (eventType.startsWith('HolderHandover'))
       original.payload = {
         fund_id: id,
         trip_id: id,
         handover_id: id,
+        ...(eventType === 'HolderHandoverUpdated' ? { handover_version: 2, step: 'ACCEPTED' } : {}),
         finance_version: 7,
       };
     else if (eventType.startsWith('Closure') || eventType === 'FinanceClosed')

@@ -70,7 +70,11 @@ export class FinanceNotificationClient implements OnApplicationShutdown {
           ...('closureId' in event
             ? { source_type: 'CLOSURE', source_id: event.closureId }
             : 'handoverId' in event
-              ? { source_type: 'HOLDER_HANDOVER', source_id: event.handoverId }
+              ? {
+                  source_type:
+                    'handoverStep' in event ? 'HOLDER_HANDOVER_UPDATED' : 'HOLDER_HANDOVER',
+                  source_id: event.handoverId,
+                }
               : 'contributionId' in event
                 ? {
                     // A confirmed contribution tells the payer (and an unaware Holder) money arrived.

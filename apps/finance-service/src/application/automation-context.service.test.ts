@@ -82,6 +82,73 @@ describe('Finance Automation current audience', () => {
     });
   });
 
+  describe('handover progress', () => {
+    const ownerId = '40000000-0000-4000-8000-000000000003';
+    function progress(owner: string | undefined = ownerId) {
+      const s = setup();
+      Object.assign(s.current, {
+        sourceType: 'HOLDER_HANDOVER_UPDATED',
+        sourceStatus: 'COMPLETED',
+        sourceVersion: 4,
+        requestStatus: null,
+        requestVersion: null,
+        dueAt: null,
+        candidates: [
+          { userId, cutoffMicros: null },
+          { userId: otherUser, cutoffMicros: null },
+        ],
+      });
+      const departed = new Set<string>();
+      s.trip.getAccessContext.mockImplementation(async ({ user_id }) => {
+        const response = access(user_id);
+        if (departed.has(user_id))
+          response.context!.membership!.left_at = { seconds: '1792886401', nanos: 0 };
+        return { ...response, owner_user_id: owner };
+      });
+      const get = () =>
+        s.service.get(
+          { ...input, source_type: 'HOLDER_HANDOVER_UPDATED' },
+          correlation,
+          deadline(),
+        );
+      return { ...s, departed, get };
+    }
+
+    it('adds the current Owner from Trip to both parties and returns the handover version', async () => {
+      const s = progress();
+      expect(await s.get()).toMatchObject({
+        source_revision: 4,
+        authorized_recipients: [{ user_id: userId }, { user_id: otherUser }, { user_id: ownerId }],
+        due_at: undefined,
+      });
+    });
+
+    it('returns an Owner who is also a party once', async () => {
+      const s = progress(otherUser);
+      expect((await s.get()).authorized_recipients).toEqual([
+        { user_id: userId },
+        { user_id: otherUser },
+      ]);
+      expect(s.trip.getAccessContext).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves out anyone who is no longer an active member', async () => {
+      const s = progress();
+      s.departed.add(userId);
+      expect((await s.get()).authorized_recipients).toEqual([
+        { user_id: otherUser },
+        { user_id: ownerId },
+      ]);
+      s.departed.add(ownerId);
+      expect((await s.get()).authorized_recipients).toEqual([{ user_id: otherUser }]);
+    });
+
+    it('fails rather than silently dropping an Owner Trip did not name', async () => {
+      const s = progress('');
+      await expect(s.get()).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
+    });
+  });
+
   it('returns only the existing minimal response after current access and a matching reread', async () => {
     const s = setup();
     const until = deadline();

@@ -64,6 +64,7 @@ export class HandoverService {
       REFRESH_HOLDER_HANDOVER: 'refresh',
       CONFIRM_HOLDER_HANDOVER: 'confirm',
       CANCEL_HOLDER_HANDOVER: 'cancel',
+      DISPUTE_HOLDER_HANDOVER: 'dispute',
     } as const;
     return this.run(
       {

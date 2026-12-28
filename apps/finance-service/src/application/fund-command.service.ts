@@ -134,6 +134,7 @@ function tripError(error: unknown): FinanceReadError {
   try {
     const value = JSON.parse((error as { details: string }).details) as {
       code: FinanceReadErrorCode;
+      details?: { reason?: unknown } | null;
     };
     if (
       [
@@ -145,7 +146,12 @@ function tripError(error: unknown): FinanceReadError {
         'IDEMPOTENCY_CONFLICT',
       ].includes(value.code)
     )
-      return new FinanceReadError(value.code);
+      return new FinanceReadError(
+        value.code,
+        value.code === 'STATE_CONFLICT' && isFinanceConflictReason(value.details?.reason)
+          ? value.details.reason
+          : undefined,
+      );
   } catch {
     /* Raw transport/auth failures are not trusted user denials. */
   }

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseProvider } from '@wolfari/database';
 import type { PaymentInstructionRow } from '../domain/payment-instruction';
+import { issuedBeforeHandoverSql } from './handover-guards';
 
 @Injectable()
 export class PaymentInstructionRepository {
@@ -21,7 +22,8 @@ export class PaymentInstructionRepository {
        c.status,f.status AS fund_status,r.status AS request_status,c.destination_version,c.destination_snapshot,
        (EXISTS(SELECT 1 FROM payment_attempts p WHERE p.contribution_id=c.id AND
           (p.needs_reconciliation OR p.status IN ('CREATED','PENDING','SUCCEEDED'))) OR
-        EXISTS(SELECT 1 FROM fund_transactions t WHERE t.contribution_id=c.id AND t.transaction_type='CONTRIBUTION')) AS blocked_payment
+        EXISTS(SELECT 1 FROM fund_transactions t WHERE t.contribution_id=c.id AND t.transaction_type='CONTRIBUTION')) AS blocked_payment,
+       ${issuedBeforeHandoverSql('c')} AS issued_before_handover
        FROM contributions c JOIN funds f ON f.id=c.fund_id
        JOIN contribution_requests r ON r.id=c.request_id AND r.fund_id=c.fund_id
        WHERE c.id=$1 AND c.member_user_id=$2 AND c.fund_id=$3`,

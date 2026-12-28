@@ -1,4 +1,4 @@
-import { FinanceReadError } from '../finance.errors';
+import { FinanceReadError, type FinanceConflictReason } from '../finance.errors';
 import type { FundSetupContext } from './fund-setup';
 import type { HandoverCreate, HandoverAction } from '../inputs/handover.input';
 
@@ -8,6 +8,7 @@ export const handoverScopes = [
   'REFRESH_HOLDER_HANDOVER',
   'CONFIRM_HOLDER_HANDOVER',
   'CANCEL_HOLDER_HANDOVER',
+  'DISPUTE_HOLDER_HANDOVER',
 ] as const;
 export type HandoverScope = (typeof handoverScopes)[number];
 export type HandoverState = {
@@ -18,6 +19,8 @@ export type HandoverState = {
   snapshotFinanceVersion: number | null;
   oldConfirmed: boolean;
   newConfirmed: boolean;
+  /** Someone confirmed since the last dispute. Unlike the two flags above, a refresh keeps it. */
+  confirmationOutstanding: boolean;
 };
 export type HandoverContext = FundSetupContext & {
   holderUserId: string;
@@ -25,8 +28,11 @@ export type HandoverContext = FundSetupContext & {
   financeVersion: number;
   closureLockId?: string;
 };
-function deny(code: 'PERMISSION_DENIED' | 'STATE_CONFLICT' | 'VERSION_CONFLICT'): never {
-  throw new FinanceReadError(code);
+function deny(
+  code: 'PERMISSION_DENIED' | 'STATE_CONFLICT' | 'VERSION_CONFLICT',
+  reason?: FinanceConflictReason,
+): never {
+  throw new FinanceReadError(code, reason);
 }
 function base(expected: number, context: HandoverContext) {
   if (!context.activeMemberUserIds.has(context.actorUserId)) deny('PERMISSION_DENIED');
@@ -68,6 +74,13 @@ export function planHandoverAction(
     next = context.actorUserId === state.newHolderUserId;
   if (scope === 'CANCEL_HOLDER_HANDOVER') {
     if (!owner && !old && !next) deny('PERMISSION_DENIED');
+    // The money may already have moved, so nobody can drop the handover on their own any more.
+    if (state.confirmationOutstanding) deny('STATE_CONFLICT', 'HANDOVER_CONFIRMED');
+    return { complete: false };
+  }
+  if (scope === 'DISPUTE_HOLDER_HANDOVER') {
+    if (!old && !next) deny('PERMISSION_DENIED');
+    if (state.status !== 'ACCEPTED' || !state.confirmationOutstanding) deny('STATE_CONFLICT');
     return { complete: false };
   }
   if (

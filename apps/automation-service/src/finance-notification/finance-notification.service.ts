@@ -43,26 +43,40 @@ function context(value: FinanceV1.GetAutomationContextResponse, event: FinanceNo
   const closure = 'closureId' in event;
   const review = 'contributionId' in event;
   const handover = 'handoverId' in event;
+  const update = 'handoverStep' in event ? event : undefined;
   // A confirmation notice may reach the member and the Holder; a review notice only the Holder.
   const limit = review ? (event.contributionStatus === 'CONFIRMED' ? 2 : 1) : 0;
   const raw = value.authorized_recipients === undefined ? [] : value.authorized_recipients;
   if (
     !Array.isArray(raw) ||
-    (!closure && raw.length > (handover ? 1 : review ? limit : event.contributionCount))
+    (!closure &&
+      raw.length > (update ? 3 : handover ? 1 : review ? limit : event.contributionCount))
   )
     return unavailable();
-  const users = raw.map((item) => recipientUuid(item?.user_id)).sort();
-  if (new Set(users).size !== users.length || (value.status !== (closure ? 2 : 1) && users.length))
+  let users = raw.map((item) => recipientUuid(item?.user_id)).sort();
+  if (
+    new Set(users).size !== users.length ||
+    (users.length &&
+      (update ? ![1, 2].includes(value.status!) : value.status !== (closure ? 2 : 1)))
+  )
     return unavailable();
   const due = value.due_at;
   if ((closure || review || handover) && due !== undefined) return unavailable();
   if (
-    review &&
+    (review || update) &&
     (!Number.isInteger(value.source_revision) ||
       value.source_revision! < 1 ||
       value.source_revision! > 2147483647)
   )
     return unavailable();
+  if (update) {
+    if (value.source_revision! < update.handoverVersion) return unavailable();
+    // A step the handover has already moved past would tell people to do the wrong thing.
+    const obsolete =
+      value.source_revision !== update.handoverVersion &&
+      !['COMPLETED', 'CANCELLED'].includes(update.handoverStep);
+    users = obsolete ? [] : users.filter((user) => user !== update.actorUserId);
+  }
   if (
     due !== undefined &&
     (typeof due.seconds !== 'string' ||
@@ -79,7 +93,7 @@ function context(value: FinanceV1.GetAutomationContextResponse, event: FinanceNo
     status: value.status,
     users,
     due: due ? [due.seconds, due.nanos ?? 0] : null,
-    ...(review ? { sourceRevision: value.source_revision } : {}),
+    ...(review || update ? { sourceRevision: value.source_revision } : {}),
   };
 }
 function eligible(

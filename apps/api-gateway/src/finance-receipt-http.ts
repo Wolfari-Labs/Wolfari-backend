@@ -17,10 +17,19 @@ const LIMIT = 10 * 1024 * 1024;
 const MIMES = ['image/jpeg', 'image/png', 'application/pdf'];
 const KEY = /^funds\/[0-9a-f-]{36}\/receipts\/[0-9a-f-]{36}-[0-9a-f]{64}\.(jpg|png|pdf)$/;
 export type ReceiptRoute =
-  { kind: 'upload' | 'download'; fundId: string } | { kind: 'expense'; expenseId: string };
+  | { kind: 'upload' | 'download'; fundId: string }
+  | { kind: 'expense'; expenseId: string }
+  | { kind: 'evidence'; contributionId: string };
+/** Files read through the record they belong to, so the storage key is never exposed. */
+const attached = {
+  expense: { method: 'DownloadExpenseReceipt', key: 'expense_id' },
+  evidence: { method: 'DownloadContributionEvidence', key: 'contribution_id' },
+} as const;
 export function receiptRoute(path: string): ReceiptRoute | undefined {
   const expense = /^\/api\/v1\/expenses\/([^/]+)\/receipt$/.exec(path);
   if (expense) return { kind: 'expense', expenseId: expense[1]! };
+  const evidence = /^\/api\/v1\/contributions\/([^/]+)\/evidence$/.exec(path);
+  if (evidence) return { kind: 'evidence', contributionId: evidence[1]! };
   const fund = /^\/api\/v1\/funds\/([^/]+)\/receipts(\/download)?$/.exec(path);
   if (fund) return { kind: fund[2] ? 'download' : 'upload', fundId: fund[1]! };
 }
@@ -42,7 +51,8 @@ export class FinanceReceiptHttp {
   ) {}
   async handle(request: IncomingMessage, response: ServerResponse, url: URL, route: ReceiptRoute) {
     const upload = route.kind === 'upload';
-    const expense = route.kind === 'expense';
+    const record =
+      route.kind === 'expense' || route.kind === 'evidence' ? attached[route.kind] : undefined;
     if (request.method !== (upload ? 'POST' : 'GET'))
       return fail(response, 404, 'RESOURCE_NOT_FOUND');
     let end: (() => void) | null = null;
@@ -56,7 +66,12 @@ export class FinanceReceiptHttp {
       end = await (upload ? this.uploads : this.reads).take(cancellation.signal);
       if (cancellation.signal.aborted) return;
       if (!end) return fail(response, 503, 'SERVICE_UNAVAILABLE', { retryable: true });
-      const rawId = expense ? route.expenseId : route.fundId;
+      const rawId =
+        route.kind === 'expense'
+          ? route.expenseId
+          : route.kind === 'evidence'
+            ? route.contributionId
+            : route.fundId;
       if (!uuid.test(rawId)) throw new RequestError('Invalid receipt scope');
       const id = rawId.toLowerCase();
       ensureQuery(url, route.kind === 'download' ? ['object_key'] : []);
@@ -71,22 +86,18 @@ export class FinanceReceiptHttp {
         throw new RequestError('Invalid download');
       const body = upload
         ? await receiptMultipart(request, cancellation.signal)
-        : expense
-          ? { expense_id: id }
+        : record
+          ? { [record.key]: id }
           : { object_key: key };
       const result = await this.client.callFile(
-        upload
-          ? 'UploadFinanceReceipt'
-          : expense
-            ? 'DownloadExpenseReceipt'
-            : 'DownloadFinanceReceipt',
-        { ...body, ...(!expense ? { fund_id: id } : {}), actor_user_id: auth.actorUserId },
+        upload ? 'UploadFinanceReceipt' : (record?.method ?? 'DownloadFinanceReceipt'),
+        { ...body, ...(!record ? { fund_id: id } : {}), actor_user_id: auth.actorUserId },
         auth.correlationId,
         cancellation.signal,
       );
       if (
-        (expense
-          ? result.expense_id !== id ||
+        (record
+          ? result[record.key] !== id ||
             typeof result.fund_id !== 'string' ||
             !uuid.test(result.fund_id)
           : typeof result.object_key !== 'string' ||
@@ -108,7 +119,7 @@ export class FinanceReceiptHttp {
           meta: { correlation_id: auth.correlationId },
         });
       if (
-        (!expense && result.object_key !== key) ||
+        (!record && result.object_key !== key) ||
         !Buffer.isBuffer(result.content) ||
         result.content.length !== result.size_bytes
       )

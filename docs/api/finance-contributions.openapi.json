@@ -15,7 +15,7 @@
       "post": {
         "operationId": "createContributionRequest",
         "summary": "API078 Create a contribution request",
-        "description": "Owner only, active Trip and OPEN Fund, durable Trip guard. Allocations, finance version increment, audit, receipt and ContributionRequested outbox entry commit atomically. Balance/ledger unchanged. Repeat with the same Idempotency-Key and identical normalized payload. Current membership is rechecked on replay. 202 means poll GET /api/v1/operations/{operation_id}, then retry the original POST with the original key; do not issue a new key after an uncertain result.",
+        "description": "Owner only, active Trip and OPEN Fund, durable Trip guard. Allocations, finance version increment, audit, receipt and ContributionRequested outbox entry commit atomically. Balance/ledger unchanged. Repeat with the same Idempotency-Key and identical normalized payload. Current membership is rechecked on replay. 202 means poll GET /api/v1/operations/{operation_id}, then retry the original POST with the original key; do not issue a new key after an uncertain result. While a Holder handover is ACCEPTED: 409 STATE_CONFLICT, details.reason HANDOVER_IN_PROGRESS.",
         "parameters": [
           {
             "name": "fund_id",
@@ -2010,6 +2010,89 @@
           }
         }
       }
+    },
+    "/api/v1/contributions/{contribution_id}/evidence": {
+      "get": {
+        "operationId": "downloadContributionEvidence",
+        "summary": "Download the current transfer evidence",
+        "description": "The contribution's own member and the current Holder only, both as active members. After a handover the former Holder loses access. Returns private, no-store binary data and never a storage object key. JPEG, PNG or PDF up to 10 MiB. Missing evidence and refused callers are both hidden as 404.",
+        "parameters": [
+          {
+            "name": "contribution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Evidence bytes with Content-Disposition: attachment, X-Content-Type-Options: nosniff and Cache-Control: private, no-store.",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "VALIDATION_FAILED: invalid ID or unexpected query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UNAUTHENTICATED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RESOURCE_NOT_FOUND: no evidence, or the caller may not read it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2145,7 +2228,7 @@
           },
           "instruction_valid": {
             "type": "boolean",
-            "description": "Whether payment instructions can be issued for this contribution now."
+            "description": "Whether payment instructions can be issued for this contribution now. False with DESTINATION_HOLDER_CHANGED once any handover of the Fund completed after it was issued, even if the same person holds the Fund again."
           },
           "instruction_invalid_reason": {
             "type": "string",
@@ -2167,6 +2250,10 @@
             "format": "uuid",
             "nullable": true,
             "description": "The contribution issued instead of this cancelled one."
+          },
+          "transfer_evidence_available": {
+            "type": "boolean",
+            "description": "A private proof of transfer is attached. Only the contributing member and the current Holder can open it with GET /api/v1/contributions/{contribution_id}/evidence. Absent from responses saved before this field existed."
           },
           "available_actions": {
             "type": "array",
@@ -2238,7 +2325,9 @@
                       "TRIP_ARCHIVED",
                       "INSUFFICIENT_AVAILABLE_BALANCE",
                       "HANDOVER_IN_PROGRESS",
-                      "INVALID_TRANSITION"
+                      "INVALID_TRANSITION",
+                      "OPERATION_IN_PROGRESS",
+                      "OPERATION_NEEDS_REVIEW"
                     ],
                     "description": "Optional sub-reason for 409 STATE_CONFLICT; the HTTP status and code are unchanged. Clients must treat an absent or unrecognized reason as a generic conflict."
                   }

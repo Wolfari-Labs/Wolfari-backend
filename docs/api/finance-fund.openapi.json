@@ -1290,7 +1290,7 @@
                 "properties": {
                   "reason": {
                     "type": "string",
-                    "enum": ["FUND_NOT_OPEN", "CLOSURE_PENDING", "FUND_ALREADY_EXISTS", "HOLDER_NOT_ACTIVE", "MEMBER_NOT_ACTIVE", "TRIP_ARCHIVED", "INSUFFICIENT_AVAILABLE_BALANCE", "HANDOVER_IN_PROGRESS", "INVALID_TRANSITION"],
+                    "enum": ["FUND_NOT_OPEN", "CLOSURE_PENDING", "FUND_ALREADY_EXISTS", "HOLDER_NOT_ACTIVE", "MEMBER_NOT_ACTIVE", "TRIP_ARCHIVED", "INSUFFICIENT_AVAILABLE_BALANCE", "HANDOVER_IN_PROGRESS", "INVALID_TRANSITION", "OPERATION_IN_PROGRESS", "OPERATION_NEEDS_REVIEW"],
                     "description": "Optional sub-reason for 409 STATE_CONFLICT; the HTTP status and code are unchanged. Clients must treat an absent or unrecognized reason as a generic conflict."
                   }
                 },

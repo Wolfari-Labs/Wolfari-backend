@@ -78,26 +78,29 @@ async function compareGenerated(expectedRoot) {
 }
 
 async function validateCatalogs() {
-  const [rpc, eventsV1, eventsV2, topology, schemaV1, schemaV2] = await Promise.all([
-    readJson('catalog/rpc-v1.json'),
-    readJson('catalog/events-v1.json'),
-    readJson('catalog/events-v2.json'),
-    readJson('catalog/topology-v1.json'),
-    readJson('schemas/events-v1.schema.json'),
-    readJson('schemas/events-v2.schema.json'),
-  ]);
-  const events = [...eventsV1, ...eventsV2];
+  const [rpc, eventsV1, eventsV2, eventsV3, topology, schemaV1, schemaV2, schemaV3] =
+    await Promise.all([
+      readJson('catalog/rpc-v1.json'),
+      readJson('catalog/events-v1.json'),
+      readJson('catalog/events-v2.json'),
+      readJson('catalog/events-v3.json'),
+      readJson('catalog/topology-v1.json'),
+      readJson('schemas/events-v1.schema.json'),
+      readJson('schemas/events-v2.schema.json'),
+      readJson('schemas/events-v3.schema.json'),
+    ]);
+  const events = [...eventsV1, ...eventsV2, ...eventsV3];
   const catalogRpcKeys = rpc.map((item) => `${item.package}.${item.service}/${item.method}`).sort();
-  if (rpc.length !== 179 || new Set(catalogRpcKeys).size !== 179) {
-    throw new Error('RPC_CATALOG_INVALID: expected 179 unique RPCs');
+  if (rpc.length !== 181 || new Set(catalogRpcKeys).size !== 181) {
+    throw new Error('RPC_CATALOG_INVALID: expected 181 unique RPCs');
   }
-  if (events.length !== 20 || new Set(events.map((item) => item.event_type)).size !== 20) {
-    throw new Error('EVENT_CATALOG_INVALID: expected 20 unique events');
+  if (events.length !== 21 || new Set(events.map((item) => item.event_type)).size !== 21) {
+    throw new Error('EVENT_CATALOG_INVALID: expected 21 unique events');
   }
   const bindings = topology.queues.flatMap((queue) => queue.bindings);
   if (
-    bindings.length !== 20 ||
-    new Set(bindings).size !== 20 ||
+    bindings.length !== 21 ||
+    new Set(bindings).size !== 21 ||
     events.some((item) => !bindings.includes(item.event_type))
   ) {
     throw new Error('TOPOLOGY_INVALID: every event must have exactly one consumer binding');
@@ -105,6 +108,7 @@ async function validateCatalogs() {
   for (const [version, catalog, schema, expectedCount] of [
     [1, eventsV1, schemaV1, 19],
     [2, eventsV2, schemaV2, 1],
+    [3, eventsV3, schemaV3, 1],
   ]) {
     const variants =
       schema.allOf.find(

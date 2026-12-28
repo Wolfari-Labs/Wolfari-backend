@@ -19,14 +19,14 @@ import {
   type SessionValidator,
 } from './trip-http';
 type Request = IncomingMessage & { originalUrl?: string; body?: unknown };
-type Action = 'accept' | 'refresh-snapshot' | 'confirm' | 'cancel';
+type Action = 'accept' | 'refresh-snapshot' | 'confirm' | 'cancel' | 'dispute';
 export type HandoverRoute =
   { kind: 'collection'; fundId: string } | { kind: 'item'; handoverId: string; action?: Action };
 export function handoverRoute(path: string): HandoverRoute | undefined {
   const collection = /^\/api\/v1\/funds\/([^/]+)\/holder-handovers$/.exec(path);
   if (collection) return { kind: 'collection', fundId: collection[1]! };
   const item =
-    /^\/api\/v1\/holder-handovers\/([^/]+)(?:\/(accept|refresh-snapshot|confirm|cancel))?$/.exec(
+    /^\/api\/v1\/holder-handovers\/([^/]+)(?:\/(accept|refresh-snapshot|confirm|cancel|dispute))?$/.exec(
       path,
     );
   return item
@@ -50,6 +50,9 @@ const money = (value: unknown) => {
     throw new Error('Invalid handover amount');
   return s;
 };
+/** Null on a snapshot captured before the field existed; clients must not guess the amount. */
+const optionalMoney = (value: unknown) =>
+  value === undefined || value === null ? null : money(value);
 export function projectHandover(value: unknown) {
   const row = responseRecord(value);
   if (
@@ -75,6 +78,9 @@ export function projectHandover(value: unknown) {
       reserved_refund: money(s.reserved_refund),
       available_balance: money(s.available_balance),
       ledger_sequence: money(s.ledger_sequence),
+      cash_to_hand_over: optionalMoney(s.cash_to_hand_over),
+      reported_refund_amount: optionalMoney(s.reported_refund_amount),
+      reported_contribution_amount: optionalMoney(s.reported_contribution_amount),
       fingerprint: s.fingerprint,
     };
     for (const key of arrays) {
@@ -98,6 +104,9 @@ export function projectHandover(value: unknown) {
         : requiredInteger(row.snapshot_finance_version),
     snapshot,
     snapshot_stale: row.snapshot_stale,
+    ...(typeof row.confirmation_outstanding === 'boolean'
+      ? { confirmation_outstanding: row.confirmation_outstanding }
+      : {}),
     accepted_at: time(row.accepted_at),
     old_holder_confirmed_at: time(row.old_holder_confirmed_at),
     new_holder_confirmed_at: time(row.new_holder_confirmed_at),
@@ -165,28 +174,30 @@ export async function handleHandover(
       method = 'CreateHolderHandover';
     } else {
       const kind = (route as Extract<HandoverRoute, { kind: 'item' }>).action!;
+      const reasoned = kind === 'cancel' || kind === 'dispute';
       onlyKeys(body, [
         'expected_version',
         'expected_finance_version',
         ...(kind === 'confirm' ? ['expected_snapshot_finance_version'] : []),
-        ...(kind === 'cancel' ? ['reason'] : []),
+        ...(reasoned ? ['reason'] : []),
       ]);
       inputVersion(body.expected_version);
       inputVersion(body.expected_finance_version);
       if (kind === 'confirm') inputVersion(body.expected_snapshot_finance_version);
       if (
-        kind === 'cancel' &&
+        reasoned &&
         (typeof body.reason !== 'string' ||
           !body.reason.trim() ||
           body.reason.includes('\u0000') ||
           [...body.reason.trim()].length > 1024)
       )
-        throw new RequestError('Invalid cancellation reason');
+        throw new RequestError('Invalid handover reason');
       method = {
         accept: 'AcceptHolderHandover',
         'refresh-snapshot': 'RefreshHolderHandover',
         confirm: 'ConfirmHolderHandover',
         cancel: 'CancelHolderHandover',
+        dispute: 'DisputeHolderHandover',
       }[kind] as Parameters<FinanceClient['call']>[0];
     }
     const result = await client.call(

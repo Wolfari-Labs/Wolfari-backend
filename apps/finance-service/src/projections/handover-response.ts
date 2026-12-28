@@ -18,6 +18,7 @@ export type HandoverRow = {
   created_at: Date | string;
   updated_at: Date | string;
   snapshot_stale_override?: boolean;
+  confirmation_outstanding?: boolean;
 };
 function timestamp(value: Date | string | null) {
   if (value === null) return undefined;
@@ -45,6 +46,7 @@ export function handoverResponse(
     snapshot_finance_version: row.snapshot_finance_version ?? undefined,
     snapshot: row.snapshot ?? undefined,
     snapshot_stale: stale,
+    confirmation_outstanding: row.status === 'ACCEPTED' && row.confirmation_outstanding === true,
     accepted_at: timestamp(row.accepted_at),
     old_holder_confirmed_at: stale ? undefined : timestamp(row.old_holder_confirmed_at),
     new_holder_confirmed_at: stale ? undefined : timestamp(row.new_holder_confirmed_at),

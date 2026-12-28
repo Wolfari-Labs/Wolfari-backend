@@ -11,6 +11,9 @@ describe('Holder handover HTTP contract', () => {
       handoverId: 'h',
       action: 'refresh-snapshot',
     });
+    expect(handoverRoute('/api/v1/holder-handovers/h/dispute')).toMatchObject({
+      action: 'dispute',
+    });
     expect(handoverRoute('/api/v1/holder-handovers/h/transfer')).toBeUndefined();
   });
   it('fails closed for invalid response state', () =>

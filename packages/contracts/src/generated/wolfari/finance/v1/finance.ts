@@ -127,7 +127,22 @@ export interface HolderHandoverSnapshot {
   pending_payment_ids?: string[] | undefined;
   payment_destination_ids?: string[] | undefined;
   fingerprint?: string | undefined;
-  pending_payment_exception_ids?: string[] | undefined;
+  pending_payment_exception_ids?:
+    | string[]
+    | undefined;
+  /**
+   * Digit strings. Absent on snapshots captured before these fields existed.
+   * Money the old Holder still has: current_balance - reported_refund_amount.
+   */
+  cash_to_hand_over?:
+    | string
+    | undefined;
+  /** Refunds the Holder already paid out that the ledger has not deducted yet. */
+  reported_refund_amount?:
+    | string
+    | undefined;
+  /** Transfers members reported but nobody confirmed; not part of cash_to_hand_over. */
+  reported_contribution_amount?: string | undefined;
 }
 
 export interface HolderHandoverView {
@@ -149,7 +164,14 @@ export interface HolderHandoverView {
   cancelled_at?: Timestamp | undefined;
   cancellation_reason?: string | undefined;
   created_at?: Timestamp | undefined;
-  updated_at?: Timestamp | undefined;
+  updated_at?:
+    | Timestamp
+    | undefined;
+  /**
+   * A party confirmed since the last dispute: nobody may cancel, even if the snapshot went stale
+   * or was refreshed and the *_confirmed_at fields are empty again. False unless ACCEPTED.
+   */
+  confirmation_outstanding?: boolean | undefined;
 }
 
 export interface ListHolderHandoversRequest {
@@ -227,6 +249,15 @@ export interface CancelHolderHandoverRequest {
   reason?: string | undefined;
 }
 
+export interface DisputeHolderHandoverRequest {
+  actor_user_id?: string | undefined;
+  operation_id?: string | undefined;
+  handover_id?: string | undefined;
+  expected_version?: number | undefined;
+  expected_finance_version?: number | undefined;
+  reason?: string | undefined;
+}
+
 export interface CreateHolderHandoverResponse {
   handover?: HolderHandoverView | undefined;
   operation?: Operation | undefined;
@@ -248,6 +279,11 @@ export interface ConfirmHolderHandoverResponse {
 }
 
 export interface CancelHolderHandoverResponse {
+  handover?: HolderHandoverView | undefined;
+  operation?: Operation | undefined;
+}
+
+export interface DisputeHolderHandoverResponse {
   handover?: HolderHandoverView | undefined;
   operation?: Operation | undefined;
 }
@@ -1005,7 +1041,11 @@ export interface ContributionView {
   previous_holder_confirmation_required?: boolean | undefined;
   replaces_contribution_id?: string | undefined;
   replaced_by_contribution_id?: string | undefined;
-  available_actions?: AvailableActions | undefined;
+  available_actions?:
+    | AvailableActions
+    | undefined;
+  /** A private proof of transfer is attached; read it with DownloadContributionEvidence. */
+  transfer_evidence_available?: boolean | undefined;
 }
 
 export interface ListContributionRequestsRequest {
@@ -1308,7 +1348,10 @@ export interface GetAutomationContextResponse {
   due_at?:
     | Timestamp
     | undefined;
-  /** Present for CONTRIBUTION_REVIEW, _CONFIRMED and _REISSUED: current contribution version, not Fund version. */
+  /**
+   * Present for CONTRIBUTION_REVIEW, _CONFIRMED and _REISSUED: current contribution version, not Fund version.
+   * Present for HOLDER_HANDOVER_UPDATED: current handover version.
+   */
   source_revision?:
     | number
     | undefined;
@@ -1499,6 +1542,19 @@ export interface DownloadExpenseReceiptRequest {
 
 export interface DownloadExpenseReceiptResponse {
   expense_id?: string | undefined;
+  fund_id?: string | undefined;
+  mime_type?: string | undefined;
+  size_bytes?: number | undefined;
+  content?: Uint8Array | undefined;
+}
+
+export interface DownloadContributionEvidenceRequest {
+  contribution_id?: string | undefined;
+  actor_user_id?: string | undefined;
+}
+
+export interface DownloadContributionEvidenceResponse {
+  contribution_id?: string | undefined;
   fund_id?: string | undefined;
   mime_type?: string | undefined;
   size_bytes?: number | undefined;
@@ -1865,6 +1921,11 @@ export interface FinanceServiceClient {
     metadata?: Metadata,
   ): Observable<DownloadExpenseReceiptResponse>;
 
+  downloadContributionEvidence(
+    request: DownloadContributionEvidenceRequest,
+    metadata?: Metadata,
+  ): Observable<DownloadContributionEvidenceResponse>;
+
   updateContributionRequest(
     request: UpdateContributionRequestRequest,
     metadata?: Metadata,
@@ -1979,6 +2040,11 @@ export interface FinanceServiceClient {
     request: CancelHolderHandoverRequest,
     metadata?: Metadata,
   ): Observable<CancelHolderHandoverResponse>;
+
+  disputeHolderHandover(
+    request: DisputeHolderHandoverRequest,
+    metadata?: Metadata,
+  ): Observable<DisputeHolderHandoverResponse>;
 
   receiveBankTransfer(
     request: ReceiveBankTransferRequest,
@@ -2278,6 +2344,14 @@ export interface FinanceServiceController {
     | Observable<DownloadExpenseReceiptResponse>
     | DownloadExpenseReceiptResponse;
 
+  downloadContributionEvidence(
+    request: DownloadContributionEvidenceRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DownloadContributionEvidenceResponse>
+    | Observable<DownloadContributionEvidenceResponse>
+    | DownloadContributionEvidenceResponse;
+
   updateContributionRequest(
     request: UpdateContributionRequestRequest,
     metadata?: Metadata,
@@ -2447,6 +2521,11 @@ export interface FinanceServiceController {
     metadata?: Metadata,
   ): Promise<CancelHolderHandoverResponse> | Observable<CancelHolderHandoverResponse> | CancelHolderHandoverResponse;
 
+  disputeHolderHandover(
+    request: DisputeHolderHandoverRequest,
+    metadata?: Metadata,
+  ): Promise<DisputeHolderHandoverResponse> | Observable<DisputeHolderHandoverResponse> | DisputeHolderHandoverResponse;
+
   receiveBankTransfer(
     request: ReceiveBankTransferRequest,
     metadata?: Metadata,
@@ -2516,6 +2595,7 @@ export function FinanceServiceControllerMethods() {
       "uploadFinanceReceipt",
       "downloadFinanceReceipt",
       "downloadExpenseReceipt",
+      "downloadContributionEvidence",
       "updateContributionRequest",
       "updateContributionAmount",
       "waiveContribution",
@@ -2544,6 +2624,7 @@ export function FinanceServiceControllerMethods() {
       "refreshHolderHandover",
       "confirmHolderHandover",
       "cancelHolderHandover",
+      "disputeHolderHandover",
       "receiveBankTransfer",
       "listBankTransfers",
       "resolveBankTransfer",

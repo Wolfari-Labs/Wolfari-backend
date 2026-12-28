@@ -106,6 +106,9 @@ export function projectContribution(value: unknown) {
     ...(['VIETQR', 'MOMO_SANDBOX'].includes(String(row.destination_type))
       ? { destination_type: String(row.destination_type) }
       : {}),
+    ...(typeof row.transfer_evidence_available === 'boolean'
+      ? { transfer_evidence_available: row.transfer_evidence_available }
+      : {}),
     ...(typeof row.instruction_valid === 'boolean'
       ? {
           recipient_holder_user_id: optionalId(row.recipient_holder_user_id),

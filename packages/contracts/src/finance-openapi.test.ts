@@ -68,7 +68,7 @@ describe('Finance API078â€“084 OpenAPI', () => {
     };
     walk(spec);
     expect(spec.openapi).toBe('3.0.3');
-    expect(Object.keys(spec.paths)).toHaveLength(12);
+    expect(Object.keys(spec.paths)).toHaveLength(13);
     for (const path of Object.values(spec.paths) as {
       get?: {
         parameters: { name: string }[];
@@ -99,6 +99,16 @@ describe('Finance API078â€“084 OpenAPI', () => {
       for (const method of Object.values(path))
         for (const response of Object.values(method.responses)) {
           const content = response.content['application/json'];
+          if (!content) {
+            // Only the evidence download answers with a file instead of JSON.
+            expect(path).toBe(spec.paths['/api/v1/contributions/{contribution_id}/evidence']);
+            expect(Object.keys(response.content)).toEqual([
+              'image/jpeg',
+              'image/png',
+              'application/pdf',
+            ]);
+            continue;
+          }
           const validate = ajv.compile({ ...content.schema, components: spec.components });
           if (content.example)
             expect(validate(content.example), JSON.stringify(validate.errors)).toBe(true);
