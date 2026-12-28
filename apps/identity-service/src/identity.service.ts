@@ -490,10 +490,17 @@ export class IdentityService {
     });
   }
 
-  async profiles(userIds: unknown) {
+  async profiles(userIds: unknown, includeAvatarVersion = false) {
     if (!Array.isArray(userIds) || userIds.length > 100 || userIds.some(id => typeof id !== 'string' || !uuid.test(id))) return fail('VALIDATION_FAILED', 400);
-    const { rows } = await this.db.query<User>('SELECT id,full_name FROM users WHERE id=ANY($1::uuid[]) AND status<>\'ANONYMIZED\'', [userIds]);
-    return { profiles: rows.map(user => ({ id: user.id, display_name: user.full_name })) };
+    const { rows } = await this.db.query<{ id: string; full_name: string; avatar_version: number | null }>(
+      `SELECT id, full_name, CASE WHEN $2 AND status='ACTIVE' AND avatar_object_key IS NOT NULL
+        THEN version END AS avatar_version FROM users WHERE id=ANY($1::uuid[]) AND status<>'ANONYMIZED'`,
+      [userIds, includeAvatarVersion],
+    );
+    return { profiles: rows.map(user => ({
+      id: user.id, display_name: user.full_name,
+      ...(user.avatar_version ? { avatar_version: user.avatar_version } : {}),
+    })) };
   }
   async invitationIdentity(input: { user_id?: string; email?: string }) {
     if ((input.user_id !== undefined) === (input.email !== undefined)) throw new IdentityError('VALIDATION_FAILED', 400);

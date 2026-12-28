@@ -203,6 +203,31 @@ export async function runInvitationTests(ctx) {
   assert.equal((await inviteRow(id)).status, 'PENDING');
   pass('one-time create projection, immutable replay and non-consuming recipient preview');
 
+  const ticket = (invitationId, user = owner) => request(`${path}/${invitationId}/ticket`, 'GET', undefined, bearer(user));
+  const initial = await ticket(id);
+  assert.equal(initial.status, 200);
+  assert.equal(initial.headers.get('cache-control'), 'no-store');
+  assert.equal(initial.body.data.invitation.can_view_ticket, true);
+  assert.equal(initial.body.data.join_code, created.body.data.join_code);
+  assert.equal(initial.body.data.share_link, created.body.data.share_link);
+  assert.equal(initial.body.data.one_time_link, undefined);
+  assert.deepEqual((await ticket(id)).body.data, initial.body.data);
+  assert.equal((await inviteRow(id)).use_count, 0);
+  assert.equal((await inviteRow(id)).version, 1);
+  assert.equal((await ticket(id, outsider)).status, 404);
+  assert.equal((await ticket(id, admin)).status, 404);
+  assert.equal((await request(`${path}/${id}/ticket`)).status, 401);
+  assert.equal((await request(`${path}/${id}/ticket?extra=1`, 'GET', undefined, bearer(owner))).status, 400);
+  assert.equal((await write(`${path}/${id}/ticket`, owner, {})).status, 404);
+  assert.equal(replay.body.data.join_code, undefined);
+  const listJson = JSON.stringify((await request(path, 'GET', undefined, bearer(owner))).body);
+  const code = initial.body.data.join_code;
+  tokens.push(code, code.replace('-', ''));
+  assert(!listJson.includes(code) && !listJson.includes('ciphertext') && !listJson.includes('share_link'));
+  const encrypted = (await inviteRow(id)).delivery_token_ciphertext;
+  assert(encrypted && !encrypted.includes(code.replace('-', '')));
+  pass('Owner reopens the same QR ticket privately without consuming uses or writing a secret receipt');
+
   const acceptKey = randomUUID();
   const races = await Promise.all([
     use('accept', recipient, link, acceptKey),
@@ -210,6 +235,8 @@ export async function runInvitationTests(ctx) {
   ]);
   for (const result of races) assert.equal(result.status, 200);
   assert.deepEqual(races[0].body.data, races[1].body.data);
+  assert.equal((await ticket(id)).status, 404);
+  assert.equal((await inviteRow(id)).delivery_token_ciphertext, null);
   const member = races[0].body.data.membership;
   assert.equal((await inviteRow(id)).accepted_member_id, member.id);
   assert.deepEqual(races[0].body.data.revisions, {
@@ -357,7 +384,9 @@ export async function runInvitationTests(ctx) {
     "UPDATE invitations SET created_at=clock_timestamp()-interval '2 days',expires_at=clock_timestamp()-interval '1 day' WHERE id=$1",
     [expiring.body.data.invitation.id],
   );
+  assert.equal((await ticket(expiring.body.data.invitation.id)).status, 404);
   await closed(use('preview', outsider, expiryToken), 'INVITATION_EXPIRED');
+  assert.equal((await inviteRow(expiring.body.data.invitation.id)).delivery_token_ciphertext, null);
   assert.equal((await inviteRow(expiring.body.data.invitation.id)).status, 'EXPIRED');
   assert.equal(
     (
@@ -384,7 +413,47 @@ export async function runInvitationTests(ctx) {
   pass('plan editors cannot create or list invitations; only the Owner sees can_invite');
 
   // Group link: one code admits up to max_uses people; declining only dismisses it.
-  assert.equal((await create('LINK', undefined, { max_uses: 51 })).status, 400);
+  assert.equal((await create('LINK', undefined, { max_uses: 21 })).status, 400);
+  const prior = await create('LINK', undefined, { max_uses: 20 });
+  const priorId = prior.body.data.invitation.id;
+  const replace = { max_uses: 20, replaces_invitation_id: priorId, expected_invitation_version: 1 };
+  assert.equal((await create('LINK', undefined, { ...replace, expected_invitation_version: 2 })).status, 409);
+  assert.equal((await ticket(priorId)).status, 200);
+  assert.equal((await ticket(priorId, recipient)).status, 403);
+  assert.equal((await create('LINK', undefined, { replaces_invitation_id: priorId })).status, 400);
+  await query('trip', `CREATE FUNCTION fail_link_replacement() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN RAISE EXCEPTION 'simulated insert failure'; END; $$;
+    CREATE TRIGGER fail_link_replacement BEFORE INSERT ON invitations FOR EACH ROW EXECUTE FUNCTION fail_link_replacement()`);
+  try {
+    const failed = await create('LINK', undefined, replace);
+    assert(failed.status >= 500);
+  } finally {
+    await query('trip', 'DROP TRIGGER fail_link_replacement ON invitations; DROP FUNCTION fail_link_replacement()');
+  }
+  assert.equal((await ticket(priorId)).body.data.join_code, prior.body.data.join_code);
+  assert.equal((await inviteRow(priorId)).version, 1);
+  pass('A failed replacement insert restores the previous ticket and its version');
+  const rotateKey = randomUUID();
+  const renewed = await create('LINK', undefined, replace, rotateKey);
+  assert.equal(renewed.status, 201);
+  const renewedId = renewed.body.data.invitation.id;
+  assert.notEqual(renewedId, priorId);
+  assert.equal((await ticket(priorId)).status, 404);
+  assert.equal((await inviteRow(priorId)).status, 'REVOKED');
+  assert.equal((await inviteRow(priorId)).delivery_token_ciphertext, null);
+  assert.equal((await ticket(renewedId)).body.data.join_code, renewed.body.data.join_code);
+  const repeated = await create('LINK', undefined, replace, rotateKey);
+  assert.equal(repeated.body.data.invitation.id, renewedId);
+  assert.equal(repeated.body.data.join_code, undefined);
+  await closed(use('preview', outsider, token(prior)), 'INVITATION_REVOKED');
+  const legacy = await create();
+  const legacyId = legacy.body.data.invitation.id;
+  await query('trip', 'UPDATE invitations SET delivery_token_ciphertext=NULL,delivery_token_expires_at=NULL WHERE id=$1', [legacyId]);
+  assert.equal((await ticket(legacyId)).status, 404);
+  assert.equal((await use('preview', outsider, token(legacy))).status, 200);
+  assert.equal((await create('LINK', undefined, { ...replace, replaces_invitation_id: legacyId, max_uses: 1 })).status, 201);
+  assert.equal((await ticket(renewedId)).status, 200);
+  pass('Rotation revokes only the selected code, supports legacy links, rejects stale writes and replays safely');
   assert.equal((await create('EMAIL', 'nobody@example.test', { max_uses: 2 })).status, 400);
   const group = await create('LINK', undefined, { max_uses: 3 });
   assert.equal(group.status, 201);
@@ -406,10 +475,17 @@ export async function runInvitationTests(ctx) {
     assert.equal(joined.status, 200);
     assert.equal(joined.body.data.membership.user_id, guest.id);
     admitted.push(joined.body.data);
+    if (admitted.length < 3) {
+      const current = (await ticket(groupId)).body.data;
+      assert.equal(current.join_code, groupCode);
+      assert.equal(current.invitation.use_count, admitted.length);
+    }
   }
   const used = await inviteRow(groupId);
   assert.equal(used.status, 'ACCEPTED');
   assert.equal(used.use_count, 3);
+  assert.equal((await ticket(groupId)).status, 404);
+  assert.equal(used.delivery_token_ciphertext, null);
   assert.equal(
     (await query('trip', 'SELECT 1 FROM invitation_acceptances WHERE invitation_id=$1', [groupId])).length,
     3,
@@ -441,6 +517,7 @@ export async function runInvitationTests(ctx) {
   await setEmailVerified(invitee, false);
   const addressed = await create('EMAIL', invitee.email);
   assert.equal(addressed.status, 201);
+  assert.equal((await ticket(addressed.body.data.invitation.id)).status, 404);
   const mine = (user) => request('/api/v1/me/invitations', 'GET', undefined, bearer(user));
   assert.deepEqual((await mine(invitee)).body.data, { items: [] });
   await setEmailVerified(invitee, true);
@@ -677,6 +754,8 @@ export async function runInvitationTests(ctx) {
     200,
   );
   await closed(use('preview', guests[3], withdrawnToken), 'INVITATION_REVOKED');
+  assert.equal((await ticket(withdrawn.body.data.invitation.id)).status, 404);
+  assert.equal((await inviteRow(withdrawn.body.data.invitation.id)).delivery_token_ciphertext, null);
   // Closed answers spend the same guessing budget: 2 above, 8 more, then the code route is shut.
   for (let attempt = 0; attempt < 8; attempt++)
     await closed(byCode('preview', guests[3]), 'INVITATION_USED_UP');
@@ -699,6 +778,7 @@ export async function runInvitationTests(ctx) {
   await query('trip', 'UPDATE trips SET archived_at=clock_timestamp() WHERE id=$1', [trip.id]);
   assert.equal((await request(path, 'GET', undefined, bearer(owner))).status, 200);
   assert.equal((await create()).status, 409);
+  assert.equal((await ticket(renewedId)).status, 404);
   await query('trip', 'UPDATE trips SET archived_at=NULL WHERE id=$1', [trip.id]);
   pass('accept/revoke race has one winner, stable pagination and archived management is read-only');
 
@@ -901,5 +981,6 @@ export async function runInvitationTests(ctx) {
   await query('trip', 'UPDATE trips SET deleted_at=clock_timestamp() WHERE id=$1', [trip.id]);
   assert.equal((await request(path, 'GET', undefined, bearer(owner))).status, 404);
   assert.equal((await write(path, owner, body, key)).status, 404);
+  assert.equal((await ticket(renewedId)).status, 404);
   pass('safe diagnostics, secret-free persistence/logging and deleted-trip masking');
 }

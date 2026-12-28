@@ -257,9 +257,25 @@ export class PlanItemsService {
     } catch {
       return fail('VALIDATION_FAILED', 400);
     }
+    // Extra carriers are a command argument, never a column on the original item.
+    let extra: string[] = [];
+    if (
+      kind === 'PACKING_ITEM' &&
+      (action === 'UPDATE' || action === 'CREATE') &&
+      decoded && typeof decoded === 'object' && 'additional_member_ids' in decoded
+    ) {
+      const { additional_member_ids: ids, ...rest } = decoded;
+      if (!Array.isArray(ids) || !ids.length) return fail('VALIDATION_FAILED', 400);
+      extra = ids.map(uuid);
+      decoded = rest;
+    }
     const fields = normalizeItemFields(kind, action, decoded);
+    if (extra.length && (!fields.assigned_member_id ||
+        new Set([fields.assigned_member_id, ...extra]).size !== extra.length + 1))
+      return fail('VALIDATION_FAILED', 400);
+    const copies = extra.length ? { additional_member_ids: extra } : {};
     const operationType = `${action}_${kind}`;
-    const requestHash = digest({ operationType, actor, tripId, itemId, expected, fields });
+    const requestHash = digest({ operationType, actor, tripId, itemId, expected, fields, ...copies });
     const table =
       kind === 'DRESS_CODE'
         ? 'dress_codes'
@@ -355,18 +371,14 @@ export class PlanItemsService {
         )
           return fail('VALIDATION_FAILED', 400);
       }
-      if (
-        kind === 'PACKING_ITEM' &&
-        action !== 'DELETE' &&
-        merged.assigned_member_id &&
-        !(
-          await client.query(
-            'SELECT id FROM trip_members WHERE id=$1 AND trip_id=$2 AND left_at IS NULL',
-            [merged.assigned_member_id, tripId],
-          )
-        ).rowCount
-      )
-        return fail('VALIDATION_FAILED', 400);
+      if (kind === 'PACKING_ITEM' && action !== 'DELETE' && merged.assigned_member_id) {
+        const ids = [merged.assigned_member_id, ...extra];
+        const active = await client.query(
+          'SELECT id FROM trip_members WHERE trip_id=$1 AND left_at IS NULL AND id=ANY($2::uuid[])',
+          [tripId, ids],
+        );
+        if (active.rowCount !== ids.length) return fail('VALIDATION_FAILED', 400);
+      }
       if (access.plan_version >= MAX_INT32 || access.export_revision >= MAX_INT32)
         return fail('STATE_CONFLICT', 409);
       const reopened =
@@ -399,6 +411,22 @@ export class PlanItemsService {
           `UPDATE ${table} SET ${assignments.join(',')},updated_at=now() WHERE id=$1 AND trip_id=$2`,
           [id, tripId, ...Object.values(fields)],
         );
+      }
+      // Keep the original id and its reminders. Each copy starts unchecked, even if
+      // the original carrier has already packed theirs. All writes share one revision.
+      const copyIds: string[] = [];
+      if (extra.length) {
+        const inserted = await client.query<{ id: string }>(
+          `INSERT INTO packing_items(trip_id,created_by_user_id,name,quantity,unit,note,category,
+             assigned_member_id,due_at,created_at)
+           SELECT p.trip_id,$2,p.name,p.quantity,p.unit,p.note,p.category,m.id,p.due_at,
+             now()+m.ord*interval '1 microsecond'
+           FROM packing_items p CROSS JOIN unnest($3::uuid[]) WITH ORDINALITY AS m(id,ord)
+           WHERE p.id=$1 AND p.trip_id=$4 ORDER BY m.ord RETURNING id`,
+          [id, actor, extra, tripId],
+        );
+        if (inserted.rows.length !== extra.length) throw new Error('Packing assignment mismatch');
+        copyIds.push(...inserted.rows.map((row) => row.id));
       }
       const version = (
         await client.query<PlanVersion>(
@@ -436,6 +464,7 @@ export class PlanItemsService {
           version.plan_version,
           JSON.stringify({
             changed_fields: [...Object.keys(fields), ...(reopened ? ['status'] : [])],
+            ...(copyIds.length ? { created_item_ids: copyIds } : {}),
             ...(reopened
               ? {
                   reopened: {
@@ -454,7 +483,9 @@ export class PlanItemsService {
         operationId: operation,
         correlationId,
         planVersion: version.plan_version,
-        changes: [{ type: kind, id: id!, action: action === 'DELETE' ? 'DELETE' : 'UPSERT' }],
+        changes: [id!, ...copyIds].map((entryId) => ({
+          type: kind, id: entryId, action: action === 'DELETE' ? 'DELETE' : 'UPSERT',
+        })),
       });
       const outcome = {
         version,
@@ -469,7 +500,7 @@ export class PlanItemsService {
         requestHash,
         contextRevision: version.plan_version,
         outcome,
-        commandPayload: { itemId, fields, expected },
+        commandPayload: { itemId, fields, expected, ...copies },
       });
       return outcome;
     });

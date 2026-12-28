@@ -25,6 +25,8 @@ describe('place query', () => {
   });
   it.each(['Đà Nẵng', 'nguyen hue', 'Cầu Rồng'])('finds no area to remove from %s', (text) =>
     expect(parsePlaceQuery(text)).toMatchObject({ area: null, core: foldName(text).split(' ') }));
+  it.each(['Huệ', 'Nguyễn Huệ', 'nguyen hue', 'Đại Nội Huế'])('does not treat %s as a stand-alone province', (text) =>
+    expect(parsePlaceQuery(text).preferredProvince).toBeUndefined());
   it('knows a kind of place without a proper name', () => {
     expect(parsePlaceQuery('sân bay Đà Nẵng')).toMatchObject({ generic: true });
     expect(parsePlaceQuery('Hồ Tây')).toMatchObject({ generic: false });

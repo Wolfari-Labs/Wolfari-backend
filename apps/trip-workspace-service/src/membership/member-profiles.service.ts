@@ -46,6 +46,7 @@ export class MemberProfilesService implements OnApplicationShutdown {
     const items = page.items ?? [];
     const ids = [...new Set(items.map((member) => uuid(member.user_id)))];
     const names = new Map<string, string>();
+    const avatars = new Map<string, number>();
     if (ids.length) {
       try {
         const result = await this.identity.getProfiles(
@@ -59,8 +60,10 @@ export class MemberProfilesService implements OnApplicationShutdown {
             ids.includes(profile.id) &&
             typeof profile.display_name === 'string' &&
             profile.display_name.trim()
-          )
+          ) {
             names.set(profile.id, profile.display_name);
+            if (profile.avatar_version) avatars.set(profile.id, profile.avatar_version);
+          }
         }
       } catch {
         this.logger.warn({
@@ -78,8 +81,32 @@ export class MemberProfilesService implements OnApplicationShutdown {
     if (!access.rowCount) return fail('RESOURCE_NOT_FOUND', 404);
     return {
       ...page,
-      items: items.map((member) => ({ ...member, display_name: names.get(uuid(member.user_id)) })),
+      items: items.map((member) => ({
+        ...member,
+        display_name: names.get(uuid(member.user_id)),
+        avatar_version: member.left_at ? undefined : avatars.get(uuid(member.user_id)),
+      })),
     };
+  }
+
+  async avatar(input: TripV1.GetMemberAvatarRequest, correlation: string, deadline: number) {
+    const ids = [uuid(input.trip_id), uuid(input.actor_user_id), uuid(input.member_id)];
+    const activeTarget = async () => {
+      const { rows } = await this.database.query<{ user_id: string }>(
+        `SELECT target.user_id FROM trips t
+         JOIN trip_members viewer ON viewer.trip_id=t.id AND viewer.user_id=$2 AND viewer.left_at IS NULL
+         JOIN trip_members target ON target.trip_id=t.id AND target.id=$3 AND target.left_at IS NULL
+         WHERE t.id=$1 AND t.deleted_at IS NULL`,
+        ids,
+      );
+      return rows[0]?.user_id;
+    };
+    const userId = await activeTarget();
+    if (!userId) return fail('RESOURCE_NOT_FOUND', 404);
+    const { content } = await this.identity.getAvatarThumbnail({ user_id: userId }, correlation, deadline);
+    // Membership can be revoked while Identity reads and resizes the private object.
+    if (!content?.length || (await activeTarget()) !== userId) return fail('RESOURCE_NOT_FOUND', 404);
+    return { content };
   }
 
   onApplicationShutdown() {

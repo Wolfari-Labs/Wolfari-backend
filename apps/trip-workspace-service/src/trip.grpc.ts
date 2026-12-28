@@ -635,6 +635,15 @@ export class TripGrpcController implements TripV1.TripServiceController {
     }));
   }
 
+  getMemberAvatar(
+    request: TripV1.GetMemberAvatarRequest,
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ): Promise<TripV1.GetMemberAvatarResponse> {
+    const correlation = this.authorize('GetMemberAvatar', metadata);
+    return this.execute(() => this.memberProfiles.avatar(request, correlation, tripRequestDeadline(call)));
+  }
+
   listMembers(
     request: TripV1.ListMembersRequest,
     metadata?: Metadata,
@@ -722,6 +731,13 @@ export class TripGrpcController implements TripV1.TripServiceController {
     return this.execute(() =>
       this.invitations.create(request, correlation, tripRequestDeadline(call)),
     );
+  }
+  getInvitationTicket(
+    request: TripV1.GetInvitationTicketRequest,
+    metadata?: Metadata,
+  ): Promise<TripV1.GetInvitationTicketResponse> {
+    this.authorize('GetInvitationTicket', metadata);
+    return this.execute(() => this.invitations.ticket(request));
   }
   listInvitations(
     request: TripV1.ListInvitationsRequest,

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Wolfari Trip Invitations",
-    "version": "1.2.0",
-    "description": "Chỉ Owner đang hoạt động quản lý lời mời (SRS FR-TR03). Recipient phải đăng nhập nhưng không cần membership. EMAIL yêu cầu email Identity đã xác minh và trùng sau chuẩn hóa; người nhận đó còn xem/trả lời được từ danh sách GET /me/invitations bằng invitation_id. LINK mặc định dùng một lần (max_uses=1); Owner có thể tạo link nhóm (max_uses tối đa 50) — mỗi tài khoản vào một lần, từ chối link nhóm chỉ là bỏ qua. Xem trip-invitations.md về concurrency, replay và email at-least-once."
+    "version": "1.3.0",
+    "description": "Chỉ Owner đang hoạt động quản lý lời mời (SRS FR-TR03). Recipient phải đăng nhập nhưng không cần membership. EMAIL yêu cầu email Identity đã xác minh và trùng sau chuẩn hóa; người nhận đó còn xem/trả lời được từ danh sách GET /me/invitations bằng invitation_id. LINK mặc định dùng một lần (max_uses=1); Owner có thể tạo link nhóm (max_uses tối đa 20) — mỗi tài khoản vào một lần, từ chối link nhóm chỉ là bỏ qua. Xem trip-invitations.md về concurrency, replay và email at-least-once."
   },
   "servers": [
     {
@@ -19,7 +19,7 @@
     "/trips/{trip_id}/invitations": {
       "post": {
         "operationId": "createInvitation",
-        "summary": "Tạo EMAIL/LINK; TTL mặc định 7 ngày; Owner hoặc người được sửa kế hoạch",
+        "summary": "Tạo EMAIL/LINK; TTL mặc định 7 ngày; Chỉ Owner",
         "parameters": [
           {
             "name": "trip_id",
@@ -143,7 +143,7 @@
       },
       "get": {
         "operationId": "listInvitations",
-        "summary": "Owner hoặc người được sửa kế hoạch liệt kê, kể cả Trip archived",
+        "summary": "Chỉ Owner liệt kê, kể cả Trip archived",
         "parameters": [
           {
             "name": "trip_id",
@@ -647,6 +647,45 @@
         "description": "Nhận token liên kết (inv1_…) hoặc mã mời ngắn, không gửi cả hai."
       }
     },
+    "/trips/{trip_id}/invitations/{invitation_id}/ticket": {
+      "get": {
+        "operationId": "getInvitationTicket",
+        "summary": "Chủ chuyến xem lại mã và link QR còn hiệu lực, không dùng lượt tham gia",
+        "parameters": [
+          { "name": "trip_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "invitation_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Phiếu mời của LINK đang chờ, còn lượt và chưa hết hạn.",
+            "headers": { "Cache-Control": { "schema": { "type": "string", "const": "no-store" } } },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": { "$ref": "#/components/schemas/Ticket" },
+                    "meta": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": { "correlation_id": { "type": "string", "format": "uuid" } },
+                      "required": ["correlation_id"]
+                    }
+                  },
+                  "required": ["data", "meta"]
+                }
+              }
+            }
+          },
+          "400": { "description": "Định danh hoặc truy vấn không hợp lệ" },
+          "401": { "description": "Chưa đăng nhập" },
+          "403": { "description": "Không phải chủ chuyến" },
+          "404": { "description": "Không có quyền truy cập chuyến hoặc phiếu không còn khả dụng" },
+          "503": { "description": "Tạm thời không thể đọc phiếu" }
+        }
+      }
+    },
     "/trips/{trip_id}/invitations/{invitation_id}/revoke": {
       "post": {
         "operationId": "revokeInvitation",
@@ -1061,6 +1100,10 @@
             "maximum": 50,
             "description": "Số người tối đa vào được bằng lời mời này; EMAIL luôn là 1."
           },
+          "can_view_ticket": {
+            "type": "boolean",
+            "description": "Có thể mở lại mã và QR của LINK này qua API ticket. Mã cũ chỉ có bản băm trả về false."
+          },
           "use_count": {
             "type": "integer",
             "minimum": 0,
@@ -1193,12 +1236,30 @@
           "max_uses": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 50,
+            "maximum": 20,
             "description": "Chỉ cho LINK; mặc định 1. Lớn hơn 1 là link nhóm."
+          },
+          "replaces_invitation_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Khi thay mã, thu hồi đúng LINK còn hiệu lực này trong cùng giao dịch."
+          },
+          "expected_invitation_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
           }
         },
         "required": ["invitation_type", "expected_membership_revision"],
+        "dependentRequired": {
+          "replaces_invitation_id": ["expected_invitation_version"],
+          "expected_invitation_version": ["replaces_invitation_id"]
+        },
         "allOf": [
+          {
+            "if": { "required": ["replaces_invitation_id"] },
+            "then": { "properties": { "invitation_type": { "const": "LINK" } } }
+          },
           {
             "if": {
               "properties": {
@@ -1247,15 +1308,25 @@
           "join_code": {
             "type": "string",
             "pattern": "^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$",
-            "description": "Mã mời ngắn (Crockford base32, XXXX-XXXX) cho LINK; chỉ có ở response tạo mới đầu tiên, server chỉ lưu hash."
+            "description": "Mã mời ngắn (Crockford base32, XXXX-XXXX) cho LINK; chủ chuyến cũng có thể xem lại qua API ticket khi mã còn hiệu lực."
           },
           "share_link": {
             "type": "string",
             "format": "uri",
-            "description": "LINK: trang web `<origin>/invitations#code=XXXX-XXXX` để chia sẻ/QR; chỉ có ở response tạo mới đầu tiên."
+            "description": "LINK: trang web `<origin>/invitations#code=XXXX-XXXX` để chia sẻ/QR; chủ chuyến có thể mở lại qua API ticket."
           }
         },
         "required": ["invitation"]
+      },
+      "Ticket": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "invitation": { "$ref": "#/components/schemas/Invitation" },
+          "join_code": { "$ref": "#/components/schemas/Created/properties/join_code" },
+          "share_link": { "$ref": "#/components/schemas/Created/properties/share_link" }
+        },
+        "required": ["invitation", "join_code", "share_link"]
       },
       "Managed": {
         "type": "object",

@@ -59,6 +59,7 @@ function invitation(value: unknown) {
     // Older Trip builds send neither field; a fresh invitation may send use_count 0 or omit it.
     max_uses: row.max_uses === undefined ? 1 : requiredInteger(row.max_uses),
     use_count: row.use_count === undefined ? 0 : count(row.use_count),
+    can_view_ticket: row.can_view_ticket === true,
   };
 }
 function count(value: unknown) {
@@ -163,11 +164,13 @@ export class InvitationProxy {
     const tokenRoute = /^\/api\/v1\/invitations\/(preview|accept|decline)$/.exec(url.pathname);
     const mine = url.pathname === '/api/v1/me/invitations';
     const management =
-      /^\/api\/v1\/trips\/([^/]+)\/invitations(?:\/([^/]+)\/(revoke|resend))?$/.exec(url.pathname);
+      /^\/api\/v1\/trips\/([^/]+)\/invitations(?:\/([^/]+)\/(revoke|resend|ticket))?$/.exec(url.pathname);
+    const ticket = management?.[3] === 'ticket';
     if (
       (!tokenRoute && !management && !mine) ||
       (mine && request.method !== 'GET') ||
-      (!mine &&
+      (ticket && request.method !== 'GET') ||
+      (!mine && !ticket &&
         request.method !== 'POST' &&
         !(management && !management[2] && request.method === 'GET'))
     )
@@ -206,6 +209,9 @@ export class InvitationProxy {
       if (mine) {
         ensureQuery(url, []);
         method = 'ListMyInvitations';
+      } else if (ticket) {
+        ensureQuery(url, []);
+        method = 'GetInvitationTicket';
       } else if (request.method === 'GET') {
         ensureQuery(url, ['limit', 'cursor', 'status']);
         const limit = url.searchParams.get('limit') ?? '20';
@@ -262,13 +268,21 @@ export class InvitationProxy {
             'expires_at',
             'expected_membership_revision',
             'max_uses',
+            'replaces_invitation_id',
+            'expected_invitation_version',
           ]);
+          if (Object.hasOwn(body, 'replaces_invitation_id') || Object.hasOwn(body, 'expected_invitation_version')) {
+            if (body.invitation_type !== 'LINK' || typeof body.replaces_invitation_id !== 'string' ||
+                !uuid.test(body.replaces_invitation_id)) throw new RequestError('Invalid replacement');
+            rpc.replaces_invitation_id = body.replaces_invitation_id.toLowerCase();
+            rpc.expected_invitation_version = positive(body.expected_invitation_version);
+          }
           if (Object.hasOwn(body, 'max_uses')) {
             if (
               body.invitation_type !== 'LINK' ||
               !Number.isInteger(body.max_uses) ||
               Number(body.max_uses) < 1 ||
-              Number(body.max_uses) > 50
+              Number(body.max_uses) > 20
             )
               throw new RequestError('Invalid max uses');
             rpc.max_uses = body.max_uses;
@@ -319,6 +333,15 @@ export class InvitationProxy {
           items: ((result.items ?? []) as unknown[]).map(invitation),
           next_cursor: result.next_cursor === undefined ? null : requiredString(result.next_cursor),
         };
+      } else if (method === 'GetInvitationTicket') {
+        const item = invitation(result.invitation);
+        const link = shareLink(result.share_link);
+        const code = requiredString(result.join_code);
+        if (item.trip_id !== rpc.trip_id || item.id !== rpc.invitation_id || !item.can_view_ticket ||
+            item.invitation_type !== 'LINK' || item.status !== 'PENDING' || item.use_count >= item.max_uses ||
+            new URL(link).hash !== `#code=${code}`)
+          throw new Error('Invalid invitation ticket');
+        data = { invitation: item, join_code: code, share_link: link };
       } else if (method === 'AcceptInvitation') {
         const revisions = responseRecord(result.revisions);
         data = {

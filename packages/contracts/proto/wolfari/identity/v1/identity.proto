@@ -8,6 +8,7 @@ import "wolfari/common/v1/types.proto";
 service IdentityService {
   rpc GetInvitationIdentity(GetInvitationIdentityRequest) returns (GetInvitationIdentityResponse);
   rpc ValidateSession(ValidateSessionRequest) returns (ValidateSessionResponse);
+  rpc GetAvatarThumbnail(GetAvatarThumbnailRequest) returns (GetAvatarThumbnailResponse);
   rpc GetProfiles(GetProfilesRequest) returns (GetProfilesResponse);
   // Additive notification prerequisite; Automation-only account eligibility read.
   rpc GetNotificationEligibility(GetNotificationEligibilityRequest) returns (GetNotificationEligibilityResponse);
@@ -36,6 +37,9 @@ message ValidateSessionResponse {
   google.protobuf.Timestamp expires_at = 4;
   optional string session_family_id = 5; // Authenticated session binding for device registration.
 }
+// Only Trip may request the current thumbnail after checking both memberships.
+message GetAvatarThumbnailRequest { string user_id = 1; }
+message GetAvatarThumbnailResponse { bytes content = 1; } // WebP, empty if unavailable.
 message GetProfilesRequest {
   repeated string user_ids = 1;
 }
@@ -43,6 +47,7 @@ message Profile {
   string id = 1;
   string display_name = 2; // Projection of Identity users.full_name.
   optional string avatar = 3;
+  optional int32 avatar_version = 4; // Trip only. Never a storage key or URL.
 }
 message GetProfilesResponse {
   repeated Profile profiles = 1;

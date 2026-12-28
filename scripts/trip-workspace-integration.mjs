@@ -168,6 +168,30 @@ export async function runWorkspaceScenarios({
   ok(await tick(carried, 'COMPLETED', member), 403);
   pass('H3 finished packing reopens on more quantity or a new carrier; one rule for tick/untick');
 
+  // One editor action creates a separate packing row per active carrier.
+  const splitPath = `packing-items/${carried.id}`;
+  const splitKey = randomUUID();
+  const split = { assigned_member_id: ownerMembership, additional_member_ids: [carrier] };
+  ok(await write('PATCH', splitPath, split, member), 403);
+  for (const ids of [[], [carrier, carrier], [ownerMembership], [randomUUID()]]) {
+    ok(await write('PATCH', splitPath, { ...split, additional_member_ids: ids }), 400);
+  }
+  assert.equal((await get(`${root}/plan`, owner)).packing_items.length, 50);
+  const splitVersion = version;
+  ok(await write('PATCH', splitPath, split, owner, splitKey), 200);
+  ok(await write('PATCH', splitPath, { ...split, expected_plan_version: splitVersion }, owner, splitKey), 200);
+  assert.equal(version, splitVersion + 1);
+  const pair = (await get(`${root}/plan`, member)).packing_items.filter((row) => row.name === 'Nước');
+  assert.equal(pair.length, 2);
+  const copy = pair.find((row) => row.assigned_member_id === carrier);
+  assert.deepEqual([copy.status, copy.note, copy.due_at, copy.quantity], ['TODO', 'chai', listed[1].due_at, more.quantity]);
+  ok(await tick(copy, 'COMPLETED', member), 200);
+  assert.equal((await get(`${root}/plan`, owner)).packing_items.find((row) => row.id === carried.id).status, 'TODO');
+  const created = ok(await write('POST', 'packing-items', { name: 'Mũ nhóm', ...split }), 201);
+  assert.equal(created.assigned_member_id, ownerMembership);
+  assert.equal((await get(`${root}/plan`, member)).packing_items.filter((row) => row.name === 'Mũ nhóm').length, 2);
+  pass('Multi-carrier packing is atomic and replay-safe with independent completion');
+
   // N4
   const rights = async (user) => (await get(root, user)).permissions;
   assert.deepEqual(await rights(member), {
@@ -190,7 +214,7 @@ export async function runWorkspaceScenarios({
   const unconfirmed = await get(recapPath, member);
   assert.deepEqual(unconfirmed.activities, { planned: 0, confirmed: null });
   assert.deepEqual(unconfirmed.places, { planned: 2, confirmed: null, without_activity: 2 });
-  assert.deepEqual(unconfirmed.packing, { planned: 50, confirmed: 0 });
+  assert.deepEqual(unconfirmed.packing, { planned: 53, confirmed: 1 });
   assert.deepEqual(unconfirmed.members, { current: 2, left: 0, total: 2 });
   const activity = ok(
     await write('POST', 'activities', {
