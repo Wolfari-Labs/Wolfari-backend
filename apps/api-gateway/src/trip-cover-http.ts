@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Turns } from '@wolfari/common';
 import type { TripClient } from './trip-client';
 import { readMultipartFile } from './multipart-upload';
 import { authenticate, ensureQuery, fail, grpcFailure, json, RequestError, uuid, type SessionValidator } from './trip-http';
@@ -12,7 +13,9 @@ type Projector = (trip: unknown) => unknown;
 
 /** POST multipart `file` (JPEG/PNG ≤5 MB) replaces, GET streams, DELETE removes the trip cover. */
 export class TripCoverHttp {
-  private active = 0;
+  // Uploads are parsed in memory, so few at once; pictures being shown may arrive a pageful at a time.
+  private readonly uploads = new Turns({ size: 2, waiting: 16, waitMs: 10_000 });
+  private readonly reads = new Turns({ size: 8, waiting: 128, waitMs: 10_000 });
   constructor(
     private readonly validate: SessionValidator,
     private readonly client: Pick<TripClient, 'call'>,
@@ -24,13 +27,15 @@ export class TripCoverHttp {
     const method = request.method ?? '';
     if (!['POST', 'GET', 'DELETE'].includes(method)) return fail(response, 404, 'RESOURCE_NOT_FOUND');
     const write = method !== 'GET';
-    if (this.active >= 2) return fail(response, 503, 'SERVICE_UNAVAILABLE');
-    this.active++;
+    let end: (() => void) | null = null;
     const abort = new AbortController(), cancel = () => abort.abort();
     request.once('aborted', cancel); response.once('close', cancel);
     try {
       const auth = await authenticate(request, response, this.validate, write);
       if (!auth) return;
+      end = await (method === 'POST' ? this.uploads : this.reads).take(abort.signal);
+      if (abort.signal.aborted) return;
+      if (!end) return fail(response, 503, 'SERVICE_UNAVAILABLE', { retryable: true });
       if (!uuid.test(tripId)) throw new RequestError('Invalid scope');
       ensureQuery(url, []);
       if (method !== 'POST' && (request.headers['transfer-encoding'] || (request.headers['content-length'] && request.headers['content-length'] !== '0'))) throw new RequestError('Unexpected body');
@@ -58,6 +63,6 @@ export class TripCoverHttp {
       if (abort.signal.aborted) return;
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
       return grpcFailure(response, error, write);
-    } finally { this.active--; request.off('aborted', cancel); response.off('close', cancel); }
+    } finally { end?.(); request.off('aborted', cancel); response.off('close', cancel); }
   }
 }

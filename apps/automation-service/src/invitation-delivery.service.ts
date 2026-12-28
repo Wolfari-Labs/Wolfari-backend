@@ -26,6 +26,8 @@ import { randomUUID } from 'node:crypto';
 
 const queue = 'wolfari.automation.invitations.v1';
 const dlx = `${queue}.dlx`;
+/** At most this many per round, so a lost broker is noticed again between rounds. */
+const BATCH = 50;
 const delays = EVENT_TOPOLOGY.retry_delays_ms;
 type Context = {
   invitation_id: string;
@@ -347,6 +349,12 @@ export class InvitationDeliveryService implements OnApplicationBootstrap, OnAppl
   private async tick() {
     // SMTP and ack retries continue even when RabbitMQ is temporarily down.
     await this.broker().catch(() => this.logger.warn('INVITATION_BROKER_UNAVAILABLE'));
+    // Everything due goes out now, one after another: each is claimed only when its turn comes, so
+    // a slow mail server never lets a claim run out on one still waiting.
+    for (let sent = 0; sent < BATCH && !this.stopped; sent++) if (!(await this.deliverNext())) return;
+  }
+  /** Delivers the oldest invitation that is due; false when there is none. */
+  private async deliverNext(): Promise<boolean> {
     const rows = (
       await this.db.query<Delivery>(
         `UPDATE notification_deliveries SET claim_owner=$1,claim_until=clock_timestamp()+interval '30 seconds',updated_at=clock_timestamp(),
@@ -360,6 +368,7 @@ export class InvitationDeliveryService implements OnApplicationBootstrap, OnAppl
       )
     ).rows;
     for (const row of rows) await this.deliver(row);
+    return rows.length > 0;
   }
   private async ack(delivery: Delivery) {
     const context = delivery.private_context;
