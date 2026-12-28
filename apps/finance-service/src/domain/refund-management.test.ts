@@ -364,3 +364,68 @@ describe('refund rules', () => {
     );
   });
 });
+
+describe('money a former Holder kept', () => {
+  const reason = { ...action, reason: 'Chưa trả cho người nhận' };
+  const confirmed = { ...reason, previousHolderTransferConfirmed: true as const };
+  const unpaid: RefundState = {
+    ...state,
+    status: 'HOLDER_REPORTED',
+    nonreceiptConfirmedAt: new Date(),
+    holderReportedByUserId: member,
+  };
+  const cancel = (row: RefundState, actor: string, body: typeof reason = reason) =>
+    planRefundAction('CANCEL_REFUND', body, row, context(actor));
+  const why = (work: () => unknown) => {
+    try {
+      work();
+    } catch (error) {
+      return (error as RefundRuleError).reason;
+    }
+    throw new Error('Expected refund rule error');
+  };
+  it('lets only the current Holder cancel, and only once the money came back', () => {
+    expect(() => cancel(unpaid, holder, confirmed)).not.toThrow();
+    for (const [actor, body] of [
+      [holder, reason],
+      [owner, reason],
+      [owner, confirmed],
+    ] as const)
+      expect(why(() => cancel(unpaid, actor, body))).toBe('PREVIOUS_HOLDER_CONFIRMATION_REQUIRED');
+    for (const actor of [recipient, member])
+      denied(() => cancel(unpaid, actor, confirmed), 'PERMISSION_DENIED');
+  });
+  it('keeps every other cancel with the Owner and refuses the statement there', () => {
+    const own = { ...unpaid, holderReportedByUserId: holder };
+    for (const row of [own, state]) {
+      expect(() => cancel(row, owner)).not.toThrow();
+      denied(() => cancel(row, owner, confirmed), 'STATE_CONFLICT');
+      denied(() => cancel(row, holder, confirmed), 'PERMISSION_DENIED');
+    }
+  });
+  it('still lets the recipient confirm if the former Holder pays after all', () =>
+    expect(() =>
+      planRefundAction('CONFIRM_REFUND_RECEIVED', action, unpaid, context(recipient)),
+    ).not.toThrow());
+});
+
+describe('a requested reversal', () => {
+  const reason = { ...action, reason: 'Khoản hoàn là đúng' };
+  const asked: RefundState = {
+    ...state,
+    status: 'CONFIRMED',
+    reversalRequestedAt: new Date(),
+    reversalReason: 'Nhầm',
+  };
+  const stop = (row: RefundState, actor: string) =>
+    planRefundAction('CANCEL_REFUND_REVERSAL', reason, row, context(actor));
+  it('is refused by the recipient or withdrawn by the Holder, also after consent', () => {
+    for (const row of [asked, { ...asked, reversalConsentedAt: new Date() }])
+      for (const actor of [recipient, holder]) expect(() => stop(row, actor)).not.toThrow();
+  });
+  it('is nobody else\u2019s to stop, and only while it is open', () => {
+    for (const actor of [owner, member]) denied(() => stop(asked, actor), 'PERMISSION_DENIED');
+    denied(() => stop({ ...asked, reversalRequestedAt: null }, recipient), 'STATE_CONFLICT');
+    denied(() => stop({ ...asked, status: 'REVERSED' }, holder), 'STATE_CONFLICT');
+  });
+});

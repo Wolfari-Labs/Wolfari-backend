@@ -12,6 +12,7 @@ describe('refund HTTP projection', () => {
       'cancel',
       'request-reversal',
       'consent-reversal',
+      'cancel-reversal',
       'reverse',
     ])
       expect(refundRoute(`/api/v1/refunds/${id}/${action}`)).toEqual({

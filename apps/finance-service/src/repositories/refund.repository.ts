@@ -19,6 +19,7 @@ import { calculateBalanceAfterEntry } from '../domain/ledger-balance';
 import { calculateLedgerReversal, LedgerReversalNotAllowedError } from '../domain/ledger-reversal';
 import type {
   RefundAction,
+  RefundCancelAction,
   RefundCreate,
   RefundPage,
   RefundReasonAction,
@@ -40,10 +41,11 @@ export type RefundWriteCommand =
         | 'CANCEL_REFUND'
         | 'REQUEST_REFUND_REVERSAL'
         | 'CONSENT_REFUND_REVERSAL'
+        | 'CANCEL_REFUND_REVERSAL'
         | 'REVERSE_REFUND';
       fundId: string;
       refundId: string;
-      body: RefundAction | RefundReasonAction | RefundVerifierAction;
+      body: RefundAction | RefundReasonAction | RefundCancelAction | RefundVerifierAction;
     };
 export const isRefundWrite = (input: FundWrite): input is FundWrite & RefundWriteCommand =>
   [
@@ -55,6 +57,7 @@ export const isRefundWrite = (input: FundWrite): input is FundWrite & RefundWrit
     'CANCEL_REFUND',
     'REQUEST_REFUND_REVERSAL',
     'CONSENT_REFUND_REVERSAL',
+    'CANCEL_REFUND_REVERSAL',
     'REVERSE_REFUND',
   ].includes(input.scope);
 
@@ -305,12 +308,33 @@ export class RefundRepository {
         ).rows[0]!;
         auditDetails = { reason: body.reason };
       } else if (input.scope === 'CANCEL_REFUND') {
-        const body = input.body as RefundReasonAction;
+        const body = input.body as RefundCancelAction;
+        const formerHolder = body.previousHolderTransferConfirmed && row.holder_reported_by_user_id;
         row = (
           await client.query<RefundRow>(
             `UPDATE fund_refunds SET status='CANCELLED',cancelled_at=clock_timestamp(),cancelled_reason=$2,
            version=version+1,updated_at=clock_timestamp() WHERE id=$1 RETURNING ${columns}`,
             [row.id, body.reason],
+          )
+        ).rows[0]!;
+        auditDetails = {
+          reason: body.reason,
+          ...(formerHolder
+            ? {
+                previous_holder_transfer_confirmed: true,
+                previous_holder_user_id: formerHolder,
+                current_holder_user_id: fund.holder_user_id,
+              }
+            : {}),
+        };
+      } else if (input.scope === 'CANCEL_REFUND_REVERSAL') {
+        const body = input.body as RefundReasonAction;
+        // Only the request goes away; the refund, its ledger entry and the balance stay as they are.
+        row = (
+          await client.query<RefundRow>(
+            `UPDATE fund_refunds SET reversal_requested_at=NULL,reversal_consented_at=NULL,reversal_reason=NULL,
+           version=version+1,updated_at=clock_timestamp() WHERE id=$1 RETURNING ${columns}`,
+            [row.id],
           )
         ).rows[0]!;
         auditDetails = { reason: body.reason };

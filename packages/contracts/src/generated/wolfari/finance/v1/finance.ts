@@ -591,7 +591,11 @@ export interface RefundView {
   next_confirmer_user_id?: string | undefined;
   next_confirmation_mode?: string | undefined;
   verifier_required?: boolean | undefined;
-  available_actions?: AvailableActions | undefined;
+  available_actions?:
+    | AvailableActions
+    | undefined;
+  /** A former Holder reported paying and the recipient got nothing: only the current Holder cancels. */
+  previous_holder_confirmation_required?: boolean | undefined;
 }
 
 export interface AssignRefundVerifierRequest {
@@ -663,6 +667,7 @@ export interface CancelRefundRequest {
   reason?: string | undefined;
   expected_version?: number | undefined;
   expected_finance_version?: number | undefined;
+  previous_holder_transfer_confirmed?: boolean | undefined;
 }
 
 export interface RequestRefundReversalRequest {
@@ -678,6 +683,15 @@ export interface ConsentRefundReversalRequest {
   operation_id?: string | undefined;
   actor_user_id?: string | undefined;
   refund_id?: string | undefined;
+  expected_version?: number | undefined;
+  expected_finance_version?: number | undefined;
+}
+
+export interface CancelRefundReversalRequest {
+  operation_id?: string | undefined;
+  actor_user_id?: string | undefined;
+  refund_id?: string | undefined;
+  reason?: string | undefined;
   expected_version?: number | undefined;
   expected_finance_version?: number | undefined;
 }
@@ -722,6 +736,11 @@ export interface RequestRefundReversalResponse {
 }
 
 export interface ConsentRefundReversalResponse {
+  refund?: RefundView | undefined;
+  operation?: Operation | undefined;
+}
+
+export interface CancelRefundReversalResponse {
   refund?: RefundView | undefined;
   operation?: Operation | undefined;
 }
@@ -1844,6 +1863,11 @@ export interface FinanceServiceClient {
     metadata?: Metadata,
   ): Observable<ConsentRefundReversalResponse>;
 
+  cancelRefundReversal(
+    request: CancelRefundReversalRequest,
+    metadata?: Metadata,
+  ): Observable<CancelRefundReversalResponse>;
+
   reverseRefund(request: ReverseRefundRequest, metadata?: Metadata): Observable<ReverseRefundResponse>;
 
   listFinancialNotes(request: ListFinancialNotesRequest, metadata?: Metadata): Observable<ListFinancialNotesResponse>;
@@ -2219,6 +2243,11 @@ export interface FinanceServiceController {
     metadata?: Metadata,
   ): Promise<ConsentRefundReversalResponse> | Observable<ConsentRefundReversalResponse> | ConsentRefundReversalResponse;
 
+  cancelRefundReversal(
+    request: CancelRefundReversalRequest,
+    metadata?: Metadata,
+  ): Promise<CancelRefundReversalResponse> | Observable<CancelRefundReversalResponse> | CancelRefundReversalResponse;
+
   reverseRefund(
     request: ReverseRefundRequest,
     metadata?: Metadata,
@@ -2573,6 +2602,7 @@ export function FinanceServiceControllerMethods() {
       "cancelRefund",
       "requestRefundReversal",
       "consentRefundReversal",
+      "cancelRefundReversal",
       "reverseRefund",
       "listFinancialNotes",
       "createFinancialNote",

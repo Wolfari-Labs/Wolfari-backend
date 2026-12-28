@@ -2,6 +2,7 @@ import { fundNotOpenReason, type FinanceConflictReason } from '../finance.errors
 import type { FundSetupContext } from './fund-setup';
 import type {
   RefundAction,
+  RefundCancelAction,
   RefundCreate,
   RefundReasonAction,
   RefundStatus,
@@ -17,6 +18,7 @@ export type RefundScope =
   | 'CANCEL_REFUND'
   | 'REQUEST_REFUND_REVERSAL'
   | 'CONSENT_REFUND_REVERSAL'
+  | 'CANCEL_REFUND_REVERSAL'
   | 'REVERSE_REFUND';
 export type RefundState = {
   memberUserId: string;
@@ -73,6 +75,20 @@ export function refundPayerUserId(
     ? state.holderReportedByUserId
     : context.holderUserId;
 }
+/**
+ * A former Holder reported paying, the recipient got nothing: that money never reached today's
+ * Holder. Cancelling puts it back into the Fund, so today's Holder has to have received it.
+ */
+export function refundHeldByFormerHolder(
+  state: RefundState,
+  context: Pick<RefundContext, 'holderUserId'>,
+) {
+  return (
+    state.status === 'HOLDER_REPORTED' &&
+    state.nonreceiptConfirmedAt !== null &&
+    refundPayerUserId(state, context) !== context.holderUserId
+  );
+}
 function hasVerifier(state: RefundState, context: RefundContext, payer: string) {
   return Boolean(
     state.verifierUserId &&
@@ -118,7 +134,7 @@ export function refundConfirmer(
 }
 export function planRefundAction(
   scope: Exclude<RefundScope, 'CREATE_REFUND'>,
-  body: RefundAction | RefundReasonAction | RefundVerifierAction,
+  body: RefundAction | RefundReasonAction | RefundCancelAction | RefundVerifierAction,
   state: RefundState,
   context: RefundContext,
 ) {
@@ -170,14 +186,23 @@ export function planRefundAction(
       if (state.status !== 'HOLDER_REPORTED' || state.nonreceiptConfirmedAt)
         throw new RefundRuleError('STATE_CONFLICT', 'INVALID_TRANSITION');
       return;
-    case 'CANCEL_REFUND':
+    case 'CANCEL_REFUND': {
+      const confirmed = (body as RefundCancelAction).previousHolderTransferConfirmed;
+      if (refundHeldByFormerHolder(state, context)) {
+        if (!holder && !owner) throw new RefundRuleError('PERMISSION_DENIED');
+        if (!holder || confirmed !== true)
+          throw new RefundRuleError('STATE_CONFLICT', 'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED');
+        return;
+      }
       if (!owner) throw new RefundRuleError('PERMISSION_DENIED');
+      if (confirmed !== undefined) throw new RefundRuleError('STATE_CONFLICT');
       if (
         state.status !== 'PENDING' &&
         !(state.status === 'HOLDER_REPORTED' && state.nonreceiptConfirmedAt)
       )
         throw new RefundRuleError('STATE_CONFLICT', 'INVALID_TRANSITION');
       return;
+    }
     case 'REQUEST_REFUND_REVERSAL':
       if (!holder) throw new RefundRuleError('PERMISSION_DENIED');
       if (state.status !== 'CONFIRMED' || state.reversalRequestedAt)
@@ -186,6 +211,12 @@ export function planRefundAction(
     case 'CONSENT_REFUND_REVERSAL':
       if (!recipient) throw new RefundRuleError('PERMISSION_DENIED');
       if (state.status !== 'CONFIRMED' || !state.reversalRequestedAt || state.reversalConsentedAt)
+        throw new RefundRuleError('STATE_CONFLICT', 'INVALID_TRANSITION');
+      return;
+    case 'CANCEL_REFUND_REVERSAL':
+      // Refused by the recipient or withdrawn by the Holder: the confirmed refund simply stands.
+      if (!recipient && !holder) throw new RefundRuleError('PERMISSION_DENIED');
+      if (state.status !== 'CONFIRMED' || !state.reversalRequestedAt)
         throw new RefundRuleError('STATE_CONFLICT', 'INVALID_TRANSITION');
       return;
     case 'REVERSE_REFUND': {

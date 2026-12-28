@@ -994,6 +994,7 @@
                     "TRIP_REVIEW_REQUIRED",
                     "FUND_HOLDER",
                     "HOLDER_HANDOVER_OPEN",
+                    "UNSETTLED_HOLDER_MONEY",
                     "TRANSFER_REPORTED",
                     "PAYMENTS_OPEN",
                     "REFUNDS_OPEN",

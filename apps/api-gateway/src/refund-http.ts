@@ -29,6 +29,7 @@ type Action =
   | 'cancel'
   | 'request-reversal'
   | 'consent-reversal'
+  | 'cancel-reversal'
   | 'reverse';
 export type RefundRoute =
   { kind: 'collection'; fundId: string } | { kind: 'item'; refundId: string; action: Action };
@@ -37,7 +38,7 @@ export function refundRoute(path: string): RefundRoute | undefined {
   const collection = /^\/api\/v1\/funds\/([^/]+)\/refunds$/.exec(path);
   if (collection) return { kind: 'collection', fundId: collection[1]! };
   const item =
-    /^\/api\/v1\/refunds\/([^/]+)\/(assign-verifier|report-paid|confirm-received|confirm-nonreceipt|cancel|request-reversal|consent-reversal|reverse)$/.exec(
+    /^\/api\/v1\/refunds\/([^/]+)\/(assign-verifier|report-paid|confirm-received|confirm-nonreceipt|cancel|request-reversal|consent-reversal|cancel-reversal|reverse)$/.exec(
       path,
     );
   return item ? { kind: 'item', refundId: item[1]!, action: item[2] as Action } : undefined;
@@ -135,6 +136,7 @@ export function projectRefund(value: unknown) {
           next_confirmer_user_id: nullableIdentifier(row.next_confirmer_user_id),
           next_confirmation_mode: row.next_confirmation_mode ?? null,
           verifier_required: row.verifier_required === true,
+          previous_holder_confirmation_required: row.previous_holder_confirmation_required === true,
           ...availableActions(row.available_actions),
         }),
   };
@@ -219,12 +221,19 @@ export async function handleRefund(
     } else {
       const withReason =
         route.kind === 'item' &&
-        ['confirm-nonreceipt', 'cancel', 'request-reversal', 'reverse'].includes(route.action);
+        ['confirm-nonreceipt', 'cancel', 'request-reversal', 'cancel-reversal', 'reverse'].includes(
+          route.action,
+        );
       if (route.kind === 'item' && route.action === 'assign-verifier') {
         onlyKeys(body, ['verifier_user_id', 'expected_version', 'expected_finance_version']);
         if (!uuid.test(String(body.verifier_user_id))) throw new RequestError('Invalid verifier');
         version(body.expected_version);
         version(body.expected_finance_version);
+      } else if (route.kind === 'item' && route.action === 'cancel') {
+        const { previous_holder_transfer_confirmed: confirmed, ...rest } = body;
+        if (confirmed !== undefined && confirmed !== true)
+          throw new RequestError('Invalid previous Holder confirmation');
+        validateAction(rest, true);
       } else validateAction(body, withReason);
       const methods: Record<Action, Parameters<FinanceClient['call']>[0]> = {
         'assign-verifier': 'AssignRefundVerifier',
@@ -234,6 +243,7 @@ export async function handleRefund(
         cancel: 'CancelRefund',
         'request-reversal': 'RequestRefundReversal',
         'consent-reversal': 'ConsentRefundReversal',
+        'cancel-reversal': 'CancelRefundReversal',
         reverse: 'ReverseRefund',
       };
       method = methods[(route as Extract<RefundRoute, { kind: 'item' }>).action];

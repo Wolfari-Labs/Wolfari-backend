@@ -76,6 +76,7 @@ type CommandResponse = FinanceV1.HolderHandoverCommandResponse &
   FinanceV1.CancelRefundResponse &
   FinanceV1.RequestRefundReversalResponse &
   FinanceV1.ConsentRefundReversalResponse &
+  FinanceV1.CancelRefundReversalResponse &
   FinanceV1.ReverseRefundResponse &
   FinanceV1.CreateClosureResponse &
   FinanceV1.ConfirmClosureResponse &
@@ -495,8 +496,20 @@ export class FundCommandService {
         !row.finance_version
       )
         throw new Error('Invalid refund result');
-      const ownerScopes = ['CREATE_REFUND', 'CANCEL_REFUND', 'ASSIGN_REFUND_VERIFIER'];
-      const holderScopes = ['REPORT_REFUND_PAID', 'REQUEST_REFUND_REVERSAL', 'REVERSE_REFUND'];
+      // Money a former Holder kept: today's Holder cancels that refund, not the Owner.
+      const byHolder =
+        input.scope === 'CANCEL_REFUND' && 'previousHolderTransferConfirmed' in input.body;
+      const ownerScopes = [
+        'CREATE_REFUND',
+        'ASSIGN_REFUND_VERIFIER',
+        ...(byHolder ? [] : ['CANCEL_REFUND']),
+      ];
+      const holderScopes = [
+        'REPORT_REFUND_PAID',
+        'REQUEST_REFUND_REVERSAL',
+        'REVERSE_REFUND',
+        ...(byHolder ? ['CANCEL_REFUND'] : []),
+      ];
       const recipientScopes = ['CONFIRM_REFUND_NONRECEIPT', 'CONSENT_REFUND_REVERSAL'];
       if (
         (ownerScopes.includes(input.scope) &&

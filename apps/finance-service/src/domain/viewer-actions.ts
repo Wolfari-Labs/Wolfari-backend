@@ -34,6 +34,7 @@ import { calculateLedgerReversal, LedgerReversalNotAllowedError } from './ledger
 import {
   planRefundAction,
   refundConfirmer,
+  refundHeldByFormerHolder,
   refundNeedsVerifier,
   refundPayerUserId,
   RefundRuleError,
@@ -260,6 +261,7 @@ export function refundViewerState(row: RefundState, fund: FundFacts, authority?:
   const reason = { ...versions, reason: probeReason };
   return {
     payer_user_id: payer,
+    previous_holder_confirmation_required: refundHeldByFormerHolder(row, context),
     next_confirmer_user_id: confirmer?.userId,
     next_confirmation_mode: confirmer?.mode,
     ...(open ? { verifier_required: refundNeedsVerifier(row, context) } : {}),
@@ -291,12 +293,28 @@ export function refundViewerState(row: RefundState, fund: FundFacts, authority?:
         'CONFIRM_NONRECEIPT',
         () => planRefundAction('CONFIRM_REFUND_NONRECEIPT', reason, row, context),
       ],
-      ['CANCEL', () => planRefundAction('CANCEL_REFUND', reason, row, context)],
+      [
+        // The extra acknowledgement is stated separately, it does not hide the action.
+        'CANCEL',
+        () =>
+          planRefundAction(
+            'CANCEL_REFUND',
+            {
+              ...reason,
+              ...(refundHeldByFormerHolder(row, context)
+                ? { previousHolderTransferConfirmed: true as const }
+                : {}),
+            },
+            row,
+            context,
+          ),
+      ],
       ['REQUEST_REVERSAL', () => planRefundAction('REQUEST_REFUND_REVERSAL', reason, row, context)],
       [
         'CONSENT_REVERSAL',
         () => planRefundAction('CONSENT_REFUND_REVERSAL', versions, row, context),
       ],
+      ['CANCEL_REVERSAL', () => planRefundAction('CANCEL_REFUND_REVERSAL', reason, row, context)],
       [
         'REVERSE',
         () =>

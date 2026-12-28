@@ -614,6 +614,11 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/refunds/{id}/cancel-reversal",
+      "document": "finance-refunds.openapi.json"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/refunds/{id}/reverse",
       "document": "finance-refunds.openapi.json"
     },
@@ -1214,7 +1219,7 @@
     "qr-payment-http.ts": "0c62fea4dfbbf8175c5ec02efa78ad7f8a29e480d558f43aeea94169de075e2d",
     "readiness.controller.ts": "3e8d5e202780aa70edf95bc204bdba1f006bf9cf2ec73bbb9397d398efa35f4f",
     "recommendation-proxy.ts": "6d55eda300339016f849d9a8d1609fce8017be64611556ac51cc26c1dab54e4f",
-    "refund-http.ts": "05b8f8a5e01b84a2653413cc99cec11248993b58838e4bee7f8cde7b54ba6d44",
+    "refund-http.ts": "c4bdacc82affde0026dc8bdcd3e751f0469be43b1958f03792481008b3c18e2a",
     "travel-places-proxy.ts": "f5b296c394b2d67aebd03ecb4e6f3cf323e4fe5079d21d3c254ab25039707678",
     "travel-proxy.ts": "4d8d05ae7d848a4f9562525b61a5b75b0649d35a25cccbb1b286f97dca6509a1",
     "trip-cover-http.ts": "33f88e8ff1ed6051de2687e36464a8144735192b1194262b8bd9c5219246dc30",

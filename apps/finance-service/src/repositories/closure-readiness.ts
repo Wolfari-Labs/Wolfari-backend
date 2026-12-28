@@ -1,6 +1,10 @@
 import type { DatabaseProvider } from '@wolfari/database';
 import type { FinanceV1 } from '@wolfari/contracts/grpc';
-import { refundConfirmer, refundNeedsVerifier } from '../domain/refund-management';
+import {
+  refundConfirmer,
+  refundHeldByFormerHolder,
+  refundNeedsVerifier,
+} from '../domain/refund-management';
 import type { RefundRow } from '../projections/refund-response';
 import { issuedBeforeHandoverSql } from './handover-guards';
 import { refundColumns, refundState } from './refund.repository';
@@ -211,6 +215,8 @@ function refundTurn(
       ? holder
       : { required_role: 'RECIPIENT', required_user_id: state.memberUserId };
   // Not received after all: the Owner cancels, unless the recipient finds the money and confirms.
+  // Unless a former Holder reported paying: then today's Holder has to get that money back first.
+  if (refundHeldByFormerHolder(state, context)) return holder;
   if (state.nonreceiptConfirmedAt || !context.roster) return owner;
   const rules = {
     ...context.roster,

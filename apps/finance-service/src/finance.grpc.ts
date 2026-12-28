@@ -552,6 +552,20 @@ export class FinanceGrpcController {
       call,
     );
   }
+  @GrpcMethod('FinanceService', 'CancelRefundReversal')
+  cancelRefundReversal(
+    request: FinanceV1.CancelRefundReversalRequest,
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ) {
+    return this.refundAction(
+      'CancelRefundReversal',
+      'CANCEL_REFUND_REVERSAL',
+      request,
+      metadata,
+      call,
+    );
+  }
   @GrpcMethod('FinanceService', 'ReverseRefund')
   reverseRefund(request: FinanceV1.ReverseRefundRequest, metadata?: Metadata, call?: DeadlineCall) {
     return this.refundAction('ReverseRefund', 'REVERSE_REFUND', request, metadata, call);
@@ -565,6 +579,7 @@ export class FinanceGrpcController {
       | 'CancelRefund'
       | 'RequestRefundReversal'
       | 'ConsentRefundReversal'
+      | 'CancelRefundReversal'
       | 'ReverseRefund',
     scope:
       | 'ASSIGN_REFUND_VERIFIER'
@@ -574,6 +589,7 @@ export class FinanceGrpcController {
       | 'CANCEL_REFUND'
       | 'REQUEST_REFUND_REVERSAL'
       | 'CONSENT_REFUND_REVERSAL'
+      | 'CANCEL_REFUND_REVERSAL'
       | 'REVERSE_REFUND',
     request:
       | FinanceV1.AssignRefundVerifierRequest
@@ -583,6 +599,7 @@ export class FinanceGrpcController {
       | FinanceV1.CancelRefundRequest
       | FinanceV1.RequestRefundReversalRequest
       | FinanceV1.ConsentRefundReversalRequest
+      | FinanceV1.CancelRefundReversalRequest
       | FinanceV1.ReverseRefundRequest,
     metadata?: Metadata,
     call?: DeadlineCall,

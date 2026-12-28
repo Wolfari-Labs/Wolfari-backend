@@ -64,6 +64,7 @@ describe('lifecycle finance repository', () => {
             ],
             rowCount: 2,
           };
+        if (sql.startsWith('SELECT (SELECT count(*)')) return { rows: [{ n: 0 }], rowCount: 1 };
         if (sql.startsWith('SELECT id,contribution_id')) return { rows: [], rowCount: 0 };
         if (sql.startsWith('SELECT payment_attempt_id')) return { rows: [], rowCount: 0 };
         if (sql.startsWith('SELECT id,contribution_id FROM fund_transactions'))
@@ -149,6 +150,7 @@ describe('lifecycle finance repository', () => {
             ],
             rowCount: 2,
           };
+        if (sql.startsWith('SELECT (SELECT count(*)')) return { rows: [{ n: 0 }], rowCount: 1 };
         if (sql.startsWith('SELECT id,contribution_id')) return { rows: [], rowCount: 0 };
         if (sql.startsWith('SELECT payment_attempt_id')) return { rows: [], rowCount: 0 };
         if (sql.startsWith('SELECT id,contribution_id FROM fund_transactions'))

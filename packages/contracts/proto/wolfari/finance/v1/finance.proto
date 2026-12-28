@@ -34,6 +34,7 @@ service FinanceService {
   rpc CancelRefund(CancelRefundRequest) returns (CancelRefundResponse);
   rpc RequestRefundReversal(RequestRefundReversalRequest) returns (RequestRefundReversalResponse);
   rpc ConsentRefundReversal(ConsentRefundReversalRequest) returns (ConsentRefundReversalResponse);
+  rpc CancelRefundReversal(CancelRefundReversalRequest) returns (CancelRefundReversalResponse);
   rpc ReverseRefund(ReverseRefundRequest) returns (ReverseRefundResponse);
   rpc ListFinancialNotes(ListFinancialNotesRequest) returns (ListFinancialNotesResponse);
   rpc CreateFinancialNote(CreateFinancialNoteRequest) returns (CreateFinancialNoteResponse);
@@ -477,6 +478,8 @@ message RefundView {
   optional string next_confirmation_mode = 25;
   optional bool verifier_required = 26;
   AvailableActions available_actions = 27;
+  // A former Holder reported paying and the recipient got nothing: only the current Holder cancels.
+  optional bool previous_holder_confirmation_required = 28;
 }
 message AssignRefundVerifierRequest {
   string operation_id = 1;
@@ -536,6 +539,7 @@ message CancelRefundRequest {
   string reason = 4;
   int32 expected_version = 5;
   int32 expected_finance_version = 6;
+  optional bool previous_holder_transfer_confirmed = 7;
 }
 message RequestRefundReversalRequest {
   string operation_id = 1;
@@ -552,6 +556,14 @@ message ConsentRefundReversalRequest {
   int32 expected_version = 4;
   int32 expected_finance_version = 5;
 }
+message CancelRefundReversalRequest {
+  string operation_id = 1;
+  string actor_user_id = 2;
+  string refund_id = 3;
+  string reason = 4;
+  int32 expected_version = 5;
+  int32 expected_finance_version = 6;
+}
 message ReverseRefundRequest {
   string operation_id = 1;
   string actor_user_id = 2;
@@ -567,6 +579,7 @@ message ConfirmRefundNonreceiptResponse { oneof result { RefundView refund = 1; 
 message CancelRefundResponse { oneof result { RefundView refund = 1; wolfari.common.v1.Operation operation = 2; } }
 message RequestRefundReversalResponse { oneof result { RefundView refund = 1; wolfari.common.v1.Operation operation = 2; } }
 message ConsentRefundReversalResponse { oneof result { RefundView refund = 1; wolfari.common.v1.Operation operation = 2; } }
+message CancelRefundReversalResponse { oneof result { RefundView refund = 1; wolfari.common.v1.Operation operation = 2; } }
 message ReverseRefundResponse { oneof result { RefundView refund = 1; wolfari.common.v1.Operation operation = 2; } }
 
 message FinancialNoteView {
