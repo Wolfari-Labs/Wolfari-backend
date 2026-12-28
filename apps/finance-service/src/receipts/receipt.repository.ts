@@ -101,6 +101,34 @@ export class ReceiptRepository {
     return result.rows[0];
   }
 
+  async contributionFund(contributionId: string): Promise<string> {
+    const result = await this.db.query<{ fund_id: string }>(
+      'SELECT fund_id FROM contributions WHERE id=$1',
+      [contributionId],
+    );
+    if (!result.rows[0]) throw new FinanceReadError('RESOURCE_NOT_FOUND');
+    return result.rows[0].fund_id;
+  }
+
+  /** The current evidence, only for the contributing member and whoever holds the Fund now. */
+  async readableEvidence(
+    fund: string,
+    contributionId: string,
+    actor: string,
+  ): Promise<FinanceFile> {
+    const result = await this.db.query<FinanceFile>(
+      `SELECT ff.* FROM contributions c
+       JOIN funds f ON f.id=c.fund_id
+       JOIN finance_files ff ON ff.object_key=c.transfer_evidence_object_key
+         AND ff.contribution_id=c.id AND ff.fund_id=c.fund_id AND ff.expense_id IS NULL
+       WHERE c.id=$1 AND c.fund_id=$2 AND ($3=c.member_user_id OR $3=f.holder_user_id)
+         AND ff.state='READY' AND ff.bound_at IS NOT NULL`,
+      [contributionId, fund, actor],
+    );
+    if (!result.rows[0]) throw new FinanceReadError('RESOURCE_NOT_FOUND');
+    return result.rows[0];
+  }
+
   /** Internal business writer: caller holds Fund lock and Trip mutation guard.
    * Object must first be verified by ReceiptStorage.verify; no storage RPC inside this transaction.
    * Lock order is Fund -> file; READY is rechecked here against the cleanup claimant.

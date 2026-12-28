@@ -111,6 +111,7 @@ describe('Finance notification broker ownership and acknowledgements', () => {
     'ClosureCancelled',
     'FinanceClosed',
     'HolderHandoverRequested',
+    'HolderHandoverUpdated',
   ])(
     'dispatches %s through the same commit-before-ACK path',
     async (type) => {
@@ -118,7 +119,8 @@ describe('Finance notification broker ownership and acknowledgements', () => {
       const value = message();
       const body = JSON.parse(value.content.toString());
       body.event_type = type;
-      body.schema_version = type === 'HolderHandoverRequested' ? 2 : 1;
+      body.schema_version =
+        type === 'HolderHandoverUpdated' ? 3 : type === 'HolderHandoverRequested' ? 2 : 1;
       body.payload = {
         fund_id: body.aggregate_id,
         trip_id: body.trip_id,
@@ -134,18 +136,19 @@ describe('Finance notification broker ownership and acknowledgements', () => {
           status: 'TRANSFER_REPORTED',
           finance_version: body.aggregate_version,
         };
-      if (type === 'HolderHandoverRequested')
+      if (type.startsWith('HolderHandover'))
         body.payload = {
           fund_id: body.aggregate_id,
           trip_id: body.trip_id,
           handover_id: randomUUID(),
+          ...(type === 'HolderHandoverUpdated' ? { handover_version: 2, step: 'ACCEPTED' } : {}),
           finance_version: body.aggregate_version,
         };
       value.content = Buffer.from(JSON.stringify(body));
       receive(value);
       await drain();
       expect(h.service.process.mock.calls[0]?.[0]).toMatchObject({
-        ...(type === 'HolderHandoverRequested'
+        ...(type.startsWith('HolderHandover')
           ? { handoverId: body.payload.handover_id }
           : type !== 'ContributionUpdated'
             ? { closureId: body.payload.closure_id }
@@ -165,6 +168,7 @@ describe('Finance notification broker ownership and acknowledgements', () => {
     expect(channel.bindQueue.mock.calls).toEqual([
       [queue, 'wolfari.events.v1', 'ContributionRequested'],
       [queue, 'wolfari.events.v1', 'HolderHandoverRequested'],
+      [queue, 'wolfari.events.v1', 'HolderHandoverUpdated'],
       [queue, 'wolfari.events.v1', 'ClosureRequested'],
       [queue, 'wolfari.events.v1', 'ContributionUpdated'],
       [queue, 'wolfari.events.v1', 'ClosureCancelled'],

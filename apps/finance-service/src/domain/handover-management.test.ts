@@ -24,6 +24,7 @@ const state = (): HandoverState => ({
   snapshotFinanceVersion: 7,
   oldConfirmed: false,
   newConfirmed: false,
+  confirmationOutstanding: false,
 });
 const body = () => ({
   expectedVersion: 2,
@@ -143,6 +144,54 @@ describe('Holder handover authority and snapshot', () => {
       planHandoverAction('CANCEL_HOLDER_HANDOVER', body(), state(), context('outsider')),
     ).toThrow('PERMISSION_DENIED');
   });
+  const refusal = (work: () => unknown) => {
+    try {
+      work();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+  it.each(['owner', 'old', 'new'])(
+    'stops %s from cancelling once a party confirmed, even if the timestamps are already cleared',
+    (actor) => {
+      const confirmed = { ...state(), confirmationOutstanding: true };
+      for (const row of [{ ...confirmed, oldConfirmed: true }, confirmed])
+        expect(
+          refusal(() => planHandoverAction('CANCEL_HOLDER_HANDOVER', body(), row, context(actor))),
+        ).toMatchObject({ code: 'STATE_CONFLICT', reason: 'HANDOVER_CONFIRMED' });
+    },
+  );
+  it('lets either party dispute an outstanding confirmation, never the Owner alone', () => {
+    const confirmed = { ...state(), confirmationOutstanding: true };
+    for (const actor of ['old', 'new']) {
+      // A stale snapshot does not stop a dispute: the confirmation is what is wrong.
+      const stale = { ...confirmed, snapshotFinanceVersion: 6 };
+      expect(
+        planHandoverAction('DISPUTE_HOLDER_HANDOVER', body(), stale, context(actor)).complete,
+      ).toBe(false);
+      for (const row of [state(), { ...confirmed, status: 'NOMINATED' }])
+        expect(
+          refusal(() => planHandoverAction('DISPUTE_HOLDER_HANDOVER', body(), row, context(actor))),
+        ).toMatchObject({ code: 'STATE_CONFLICT' });
+      expect(
+        refusal(() =>
+          planHandoverAction(
+            'DISPUTE_HOLDER_HANDOVER',
+            { ...body(), expectedVersion: 1 },
+            confirmed,
+            context(actor),
+          ),
+        ),
+      ).toMatchObject({ code: 'VERSION_CONFLICT' });
+    }
+    for (const actor of ['owner', 'outsider'])
+      expect(
+        refusal(() =>
+          planHandoverAction('DISPUTE_HOLDER_HANDOVER', body(), confirmed, context(actor)),
+        ),
+      ).toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
   it('rejects archive, closing, closed and exhausted version', () => {
     for (const patch of [
       { tripArchived: true },
@@ -195,6 +244,15 @@ describe('Holder handover authority and snapshot', () => {
     expect(handoverResponse({ ...row, snapshot_stale_override: true }, 7).snapshot_stale).toBe(
       true,
     );
+    // The hidden timestamps must not look like "nobody confirmed".
+    expect(handoverResponse({ ...row, confirmation_outstanding: true }, 8)).toMatchObject({
+      old_holder_confirmed_at: undefined,
+      confirmation_outstanding: true,
+    });
+    expect(
+      handoverResponse({ ...row, status: 'COMPLETED', confirmation_outstanding: true }, 7)
+        .confirmation_outstanding,
+    ).toBe(false);
   });
   it('validates explicit snapshot version, UUID and cancellation reason', () => {
     expect(() =>
@@ -209,5 +267,14 @@ describe('Holder handover authority and snapshot', () => {
         'cancel',
       ),
     ).toThrow('VALIDATION_FAILED');
+    expect(() =>
+      parseHandoverAction({ expected_version: 1, expected_finance_version: 7 }, 'dispute'),
+    ).toThrow('VALIDATION_FAILED');
+    expect(
+      parseHandoverAction(
+        { expected_version: 1, expected_finance_version: 7, reason: ' Chưa nhận tiền ' },
+        'dispute',
+      ).reason,
+    ).toBe('Chưa nhận tiền');
   });
 });

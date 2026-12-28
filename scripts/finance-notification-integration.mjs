@@ -7,6 +7,7 @@ import amqp from 'amqplib';
 import pg from 'pg';
 import { appEnvironment, apps } from './config.mjs';
 import { runClosureInboxTests } from './finance-closure-inbox-integration.mjs';
+import { runHandoverInboxTests } from './finance-handover-inbox-integration.mjs';
 import { runReviewInboxTests } from './finance-review-inbox-integration.mjs';
 import { runTerminalInboxTests } from './finance-terminal-inbox-integration.mjs';
 
@@ -488,6 +489,18 @@ export async function runFinanceNotificationTests(h) {
     pass(
       'confirmed queued notification survives broker restart and resumes with original event identity',
     );
+    await runHandoverInboxTests(h, {
+      owner,
+      holder,
+      member,
+      setupFund,
+      write,
+      processed,
+      notifications,
+      publish,
+      storedEvent: require('../apps/finance-service/dist/outbox/finance-outbox.event.js')
+        .storedFinanceEvent,
+    });
     await runClosureInboxTests(h, {
       owner,
       holder,

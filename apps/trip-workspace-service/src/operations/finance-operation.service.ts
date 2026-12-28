@@ -37,6 +37,7 @@ const FUND_COMMANDS = [
   'REFRESH_HOLDER_HANDOVER',
   'CONFIRM_HOLDER_HANDOVER',
   'CANCEL_HOLDER_HANDOVER',
+  'DISPUTE_HOLDER_HANDOVER',
   'CREATE_CLOSURE',
   'CONFIRM_CLOSURE',
   'CANCEL_CLOSURE',
@@ -217,6 +218,7 @@ export class FinanceOperationService implements OnModuleInit, OnApplicationShutd
           'REFRESH_HOLDER_HANDOVER',
           'CONFIRM_HOLDER_HANDOVER',
           'CANCEL_HOLDER_HANDOVER',
+          'DISPUTE_HOLDER_HANDOVER',
           'CONFIRM_CLOSURE',
           'CREATE_PAYMENT_ATTEMPT',
           'RECONCILE_PAYMENT_ATTEMPT',
@@ -226,25 +228,28 @@ export class FinanceOperationService implements OnModuleInit, OnApplicationShutd
       const closingCommand = ['CONFIRM_CLOSURE', 'CANCEL_CLOSURE', 'REMIND_CLOSURE'].includes(
         input.command!,
       );
-      if (
-        trip.archived_at ||
-        (closingCommand ? !trip.closure_lock_id : Boolean(trip.closure_lock_id))
-      )
-        return fail('STATE_CONFLICT', 409);
+      // Finance forwards these reasons to the client: FINANCE_CONFLICT_REASONS must list them.
+      if (trip.archived_at) return fail('STATE_CONFLICT', 409, { reason: 'TRIP_ARCHIVED' });
+      if (closingCommand && !trip.closure_lock_id) return fail('STATE_CONFLICT', 409);
+      if (!closingCommand && trip.closure_lock_id)
+        return fail('STATE_CONFLICT', 409, { reason: 'CLOSURE_PENDING' });
       if (
         input.expected_context_revision !== undefined &&
         input.expected_context_revision !== trip.membership_revision
       )
         return fail('VERSION_CONFLICT', 409);
-      if (
-        (
-          await client.query(
-            "SELECT 1 FROM trip_operations WHERE trip_id=$1 AND state IN ('PROCESSING','PENDING_RECOVERY','NEEDS_REVIEW')",
-            [tripId],
-          )
-        ).rowCount
-      )
-        return fail('STATE_CONFLICT', 409);
+      const unfinished = (
+        await client.query<{ state: string }>(
+          "SELECT state FROM trip_operations WHERE trip_id=$1 AND state IN ('PROCESSING','PENDING_RECOVERY','NEEDS_REVIEW')",
+          [tripId],
+        )
+      ).rows;
+      if (unfinished.length)
+        return fail('STATE_CONFLICT', 409, {
+          reason: unfinished.some((row) => row.state === 'NEEDS_REVIEW')
+            ? 'OPERATION_NEEDS_REVIEW'
+            : 'OPERATION_IN_PROGRESS',
+        });
       const active = members.filter((m) => m.left_at === null);
       const owners = active.filter((m) => m.role === 'OWNER');
       if (owners.length !== 1) return fail('STATE_CONFLICT', 409);
@@ -409,6 +414,7 @@ export class FinanceOperationService implements OnModuleInit, OnApplicationShutd
         'CANCEL_REFUND','REQUEST_REFUND_REVERSAL','CONSENT_REFUND_REVERSAL','REVERSE_REFUND',
         'ASSIGN_REFUND_VERIFIER','CREATE_HOLDER_HANDOVER','ACCEPT_HOLDER_HANDOVER',
         'REFRESH_HOLDER_HANDOVER','CONFIRM_HOLDER_HANDOVER','CANCEL_HOLDER_HANDOVER',
+        'DISPUTE_HOLDER_HANDOVER',
         'CREATE_CLOSURE','CONFIRM_CLOSURE','CANCEL_CLOSURE','REMIND_CLOSURE',
         'CREATE_PAYMENT_ATTEMPT','RECONCILE_PAYMENT_ATTEMPT','RESOLVE_PAYMENT_EXCEPTION')
       AND state IN ('PROCESSING','PENDING_RECOVERY') AND next_retry_at<=clock_timestamp()

@@ -9,6 +9,7 @@ import { projectContributionRequest } from '../../../apps/api-gateway/src/contri
 import { projectExpense } from '../../../apps/api-gateway/src/expense-http';
 import { projectFund } from '../../../apps/api-gateway/src/finance-proxy';
 import { projectDeparture } from '../../../apps/api-gateway/src/membership-proxy';
+import { receiptRoute } from '../../../apps/api-gateway/src/finance-receipt-http';
 import { projectRefund } from '../../../apps/api-gateway/src/refund-http';
 
 const id = '10000000-0000-4000-8000-000000000001';
@@ -53,6 +54,8 @@ describe('Finance viewer state over HTTP', () => {
     instruction_invalid_reason: undefined,
     replaced_by_contribution_id: undefined,
     replaces_contribution_id: id,
+    transfer_evidence_available: true,
+    transfer_evidence_object_key: 'PRIVATE/key',
     available_actions: { items: ['REPORT_TRANSFER'] },
     destination_snapshot: { recipient: { account_number: 'PRIVATE' } },
   };
@@ -75,7 +78,11 @@ describe('Finance viewer state over HTTP', () => {
     );
     expect(view.contributions).toMatchObject([
       { replaced_by_contribution_id: other, available_actions: [] },
-      { replaces_contribution_id: id, available_actions: ['REPORT_TRANSFER'] },
+      {
+        replaces_contribution_id: id,
+        available_actions: ['REPORT_TRANSFER'],
+        transfer_evidence_available: true,
+      },
     ]);
     expect(JSON.stringify(view)).not.toContain('PRIVATE');
     expect(() =>
@@ -90,14 +97,32 @@ describe('Finance viewer state over HTTP', () => {
       contribution_id: id,
     });
   });
+  it('documents the evidence download at the path the router serves', () => {
+    const spec = JSON.parse(
+      readFileSync(resolve(process.cwd(), 'docs/api/finance-contributions.openapi.json'), 'utf8'),
+    );
+    const operation = spec.paths['/api/v1/contributions/{contribution_id}/evidence'].get;
+    expect(Object.keys(operation.responses['200'].content)).toEqual([
+      'image/jpeg',
+      'image/png',
+      'application/pdf',
+    ]);
+    expect(receiptRoute(`/api/v1/contributions/${id}/evidence`)).toEqual({
+      kind: 'evidence',
+      contributionId: id,
+    });
+  });
   it('omits viewer state an older Finance did not send', () => {
-    const { instruction_valid, available_actions, ...old } = replacement;
+    const { instruction_valid, available_actions, transfer_evidence_available, ...old } =
+      replacement;
     void instruction_valid;
+    void transfer_evidence_available;
     void available_actions;
     const row = projectContributionRequest({ ...request, contributions: [old] }, false)
       .contributions![0]!;
     expect(row).not.toHaveProperty('available_actions');
     expect(row).not.toHaveProperty('instruction_valid');
+    expect(row).not.toHaveProperty('transfer_evidence_available');
   });
   it('separates to transfer, awaiting confirmation and confirmed', () => {
     const zero = { amount: '0' };

@@ -51,6 +51,7 @@ export type ContributionReadRow = {
   destination_type?: 'VIETQR' | 'MOMO_SANDBOX';
   latest_payment_attempt_id?: string;
   replaces_contribution_id?: string | null;
+  transfer_evidence_available?: boolean;
 };
 export type ContributionRequestReadRow = Omit<
   NewContributionRequestRow,
@@ -88,6 +89,7 @@ export function contributionResponse(
     destination_type: row.destination_type,
     latest_payment_attempt_id: row.latest_payment_attempt_id ?? undefined,
     replaces_contribution_id: row.replaces_contribution_id ?? undefined,
+    transfer_evidence_available: row.transfer_evidence_available,
   };
 }
 export function contributionRequestReadResponse(

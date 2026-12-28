@@ -3,7 +3,7 @@
   "info": {
     "title": "Wolfari Finance Holder Handover API",
     "version": "1.0.0",
-    "description": "SRS v1.2 FR-FIN-06 Fund Holder handover. The Owner nominates an active member, the nominee accepts, both parties confirm the same valid Finance snapshot and the Holder changes once in one transaction. A changed Finance version or provider state invalidates confirmations; refresh-snapshot captures the current figures again. Cancellation keeps the current Holder. Wolfari records acknowledgements; it moves no money."
+    "description": "SRS v1.2 FR-FIN-06 Fund Holder handover. The Owner nominates an active member, the nominee accepts, both parties confirm the same valid Finance snapshot and the Holder changes once in one transaction. A changed Finance version or provider state invalidates confirmations; refresh-snapshot captures the current figures again. Cancellation keeps the current Holder and is possible only until a party confirms; after that a party first disputes the confirmation. A 409 STATE_CONFLICT may carry error.details.reason, e.g. HANDOVER_CONFIRMED, OPERATION_IN_PROGRESS or OPERATION_NEEDS_REVIEW; treat an absent or unknown reason as a generic conflict. Wolfari records acknowledgements; it moves no money."
   },
   "paths": {
     "/api/v1/funds/{fund_id}/holder-handovers": {
@@ -146,7 +146,8 @@
     },
     "/api/v1/holder-handovers/{handover_id}/cancel": {
       "post": {
-        "summary": "Owner or either party cancels before completion with a reason",
+        "summary": "Owner or either party cancels with a reason, only before anyone has confirmed",
+        "description": "While confirmation_outstanding is true nobody may cancel: 409 STATE_CONFLICT, details.reason HANDOVER_CONFIRMED. A stale or refreshed snapshot does not lift this, because the money may already have moved.",
         "parameters": [
           {
             "$ref": "#/components/parameters/HandoverId"
@@ -161,6 +162,38 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CancelInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Handover"
+          },
+          "202": {
+            "$ref": "#/components/responses/Operation"
+          }
+        }
+      }
+    },
+    "/api/v1/holder-handovers/{handover_id}/dispute": {
+      "post": {
+        "summary": "Either party reports a wrong confirmation with a reason",
+        "description": "Old or new Holder only, while ACCEPTED and confirmation_outstanding is true. Clears both confirmations and keeps the workflow ACCEPTED; the Holder, ledger, balance and Finance version do not change. Cancelling is possible again, or both parties confirm again.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/HandoverId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DisputeInput"
               }
             }
           }
@@ -304,6 +337,27 @@
           "ledger_sequence": {
             "$ref": "#/components/schemas/Amount"
           },
+          "cash_to_hand_over": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 19,
+            "nullable": true,
+            "description": "Integer VND the old Holder still has to hand over: current_balance - reported_refund_amount. Null on a snapshot captured before this field existed."
+          },
+          "reported_refund_amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 19,
+            "nullable": true,
+            "description": "Refunds the Holder reported as paid that the recipient has neither confirmed nor denied; the balance still contains them. Null on older snapshots."
+          },
+          "reported_contribution_amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$",
+            "maxLength": 19,
+            "nullable": true,
+            "description": "Contributions members reported as sent. Not in the balance and never part of cash_to_hand_over; each is settled separately with confirm-received. Null on older snapshots."
+          },
           "fingerprint": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$",
@@ -391,6 +445,10 @@
             "type": "boolean",
             "description": "True while ACCEPTED and the Finance version or fingerprint differs from the snapshot; both confirmation timestamps are then hidden."
           },
+          "confirmation_outstanding": {
+            "type": "boolean",
+            "description": "Someone confirmed since the last dispute, so nobody may cancel. Stays true when the snapshot goes stale or is refreshed and the confirmation timestamps are empty. False unless ACCEPTED. Absent from responses saved before this field existed: derive it from the confirmation timestamps."
+          },
           "accepted_at": {
             "type": "string",
             "format": "date-time",
@@ -474,6 +532,24 @@
           },
           "expected_snapshot_finance_version": {
             "$ref": "#/components/schemas/Version"
+          }
+        }
+      },
+      "DisputeInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["expected_version", "expected_finance_version", "reason"],
+        "properties": {
+          "expected_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "expected_finance_version": {
+            "$ref": "#/components/schemas/Version"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
           }
         }
       },

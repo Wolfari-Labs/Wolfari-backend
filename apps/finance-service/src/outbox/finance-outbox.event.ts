@@ -22,6 +22,7 @@ const supported = new Set([
   'ContributionRequested',
   'ContributionUpdated',
   'HolderHandoverRequested',
+  'HolderHandoverUpdated',
   'ClosureRequested',
   'ClosureCancelled',
   'FinanceClosed',

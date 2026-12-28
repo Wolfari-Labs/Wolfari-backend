@@ -6,6 +6,7 @@ import type { FundSetupContext } from '../domain/fund-setup';
 import { FinanceReadError } from '../finance.errors';
 import { prepareContributionRequest } from '../application/prepare-contribution-request';
 import { destinationSnapshot } from '../domain/destination-holder';
+import { assertNoHandover } from './handover-guards';
 import { PaymentDestinationRepository } from './payment-destination.repository';
 import {
   contributionRequestResponse,
@@ -31,6 +32,7 @@ export class ContributionCommandRepository {
       )
     ).rows[0];
     if (!fund) throw new FinanceReadError('RESOURCE_NOT_FOUND');
+    await assertNoHandover(client, input.fundId, true);
     // All destination writers take the same Fund lock. Also lock selected rows explicitly.
     const ids = [...new Set(input.body.contributions.map((item) => item.destinationId))].sort();
     await client.query(
@@ -91,6 +93,7 @@ export class ContributionCommandRepository {
         self_contribution: item.memberUserId === fund.holder_user_id,
         version: 1,
         finance_version: fund.finance_version + 1,
+        transfer_evidence_available: false,
       });
     }
     const nextVersion = fund.finance_version + 1;

@@ -34,6 +34,9 @@ const snapshot = {
   reserved_refund: '0',
   available_balance: '9223372036854775807',
   ledger_sequence: '12',
+  cash_to_hand_over: '0',
+  reported_refund_amount: '0',
+  reported_contribution_amount: '500000',
   fingerprint,
   pending_contribution_ids: [id],
   pending_refund_ids: [],
@@ -44,12 +47,12 @@ const snapshot = {
 };
 
 describe('Holder handover OpenAPI', () => {
-  it('documents the seven workflow operations and resolves every local reference', () => {
+  it('documents the eight workflow operations and resolves every local reference', () => {
     const operations = Object.values(document.paths).flatMap((item) =>
       Object.keys(item as object).filter((key) => /^(get|post|put|patch|delete)$/.test(key)),
     );
-    expect(Object.keys(document.paths)).toHaveLength(6);
-    expect(operations).toHaveLength(7);
+    expect(Object.keys(document.paths)).toHaveLength(7);
+    expect(operations).toHaveLength(8);
     const walk = (value: unknown): void => {
       if (!value || typeof value !== 'object') return;
       if ('$ref' in value) {
@@ -97,6 +100,30 @@ describe('Holder handover OpenAPI', () => {
     expect(validate({ ...accepted, status: 'TRANSFERRED' })).toBe(false);
     expect(validate({ ...accepted, snapshot: { ...snapshot, current_balance: '-1' } })).toBe(false);
   });
+  it('publishes null for hand-over amounts an older snapshot never captured', () => {
+    const { cash_to_hand_over, reported_refund_amount, reported_contribution_amount, ...old } =
+      snapshot;
+    void [cash_to_hand_over, reported_refund_amount, reported_contribution_amount];
+    const validate = schema('Handover');
+    const row = projectHandover({ ...nominated, status: 'ACCEPTED', snapshot: old });
+    expect(validate(row), JSON.stringify(validate.errors)).toBe(true);
+    expect(row.snapshot).toEqual({
+      ...old,
+      cash_to_hand_over: null,
+      reported_refund_amount: null,
+      reported_contribution_amount: null,
+    });
+    expect(row).not.toHaveProperty('confirmation_outstanding');
+    expect(() =>
+      projectHandover({ ...nominated, snapshot: { ...snapshot, cash_to_hand_over: '-1' } }),
+    ).toThrow();
+  });
+  it.each([true, false])('publishes confirmation_outstanding=%s', (confirmation_outstanding) => {
+    const validate = schema('Handover');
+    const row = projectHandover({ ...nominated, confirmation_outstanding });
+    expect(validate(row), JSON.stringify(validate.errors)).toBe(true);
+    expect(row).toMatchObject({ confirmation_outstanding });
+  });
   it('fails closed on malformed Finance responses instead of publishing them', () => {
     expect(() => projectHandover({ ...nominated, snapshot_stale: 'no' })).toThrow();
     expect(() =>
@@ -114,6 +141,11 @@ describe('Holder handover OpenAPI', () => {
     const action = schema('ActionInput');
     const confirm = schema('ConfirmInput');
     const cancel = schema('CancelInput');
+    const dispute = schema('DisputeInput');
+    expect(dispute({ expected_version: 1, expected_finance_version: 2 })).toBe(false);
+    expect(
+      dispute({ expected_version: 1, expected_finance_version: 2, reason: 'Chưa nhận tiền' }),
+    ).toBe(true);
     expect(create({ new_holder_user_id: id, expected_finance_version: 1 })).toBe(true);
     expect(create({ new_holder_user_id: 'bad', expected_finance_version: 1 })).toBe(false);
     expect(create({ new_holder_user_id: id, expected_finance_version: 1, reason: 'x' })).toBe(

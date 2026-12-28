@@ -71,6 +71,15 @@ function payload(eventType: string): Record<string, unknown> {
         handover_id: id.request,
         finance_version: 7,
       };
+    case 'HolderHandoverUpdated':
+      return {
+        fund_id: id.fund,
+        trip_id: id.trip,
+        handover_id: id.request,
+        handover_version: 2,
+        step: 'ACCEPTED',
+        finance_version: 7,
+      };
     case 'ClosureRequested':
       return {
         fund_id: id.fund,
@@ -154,16 +163,18 @@ function errorCode(work: () => void): string | undefined {
 
 describe('event contracts', () => {
   it('validates fixtures for all 20 catalogued event types', () => {
-    expect(EVENT_CATALOG).toHaveLength(20);
+    expect(EVENT_CATALOG).toHaveLength(21);
     expect(EVENT_CATALOG.filter(entry => entry.schema_version === 1)).toHaveLength(19);
     expect(EVENT_CATALOG.filter(entry => entry.schema_version === 2).map(entry => entry.event_type))
       .toEqual(['HolderHandoverRequested']);
+    expect(EVENT_CATALOG.filter(entry => entry.schema_version === 3).map(entry => entry.event_type))
+      .toEqual(['HolderHandoverUpdated']);
     for (const entry of EVENT_CATALOG)
       expect(() => validateEventForPublish(event(entry.event_type))).not.toThrow();
   });
 
   it('publishes dedicated invitation, general Automation, Price Watch and export bindings', () => {
-    expect(EVENT_TOPOLOGY.queues.map((queue) => queue.bindings.length)).toEqual([2, 2, 1, 6, 5, 1, 3]);
+    expect(EVENT_TOPOLOGY.queues.map((queue) => queue.bindings.length)).toEqual([2, 2, 1, 7, 5, 1, 3]);
     expect(EVENT_TOPOLOGY.queues.find((queue) =>
       queue.name === 'wolfari.automation.dresscode-notifications.v1')?.bindings).toEqual(['PlanUpdated']);
     expect(
@@ -175,13 +186,14 @@ describe('event contracts', () => {
       'ClosureRequested',
       'ContributionUpdated',
       'HolderHandoverRequested',
+      'HolderHandoverUpdated',
       'ClosureCancelled',
       'FinanceClosed',
     ]);
     expect(EVENT_TOPOLOGY.retry_delays_ms).toEqual([10_000, 30_000, 120_000, 300_000, 900_000]);
   });
 
-  it.each(['AccountStatusChanged', 'HolderHandoverRequested'])('accepts added optional %s fields for consumers but not publishers', (eventType) => {
+  it.each(['AccountStatusChanged', 'HolderHandoverRequested', 'HolderHandoverUpdated'])('accepts added optional %s fields for consumers but not publishers', (eventType) => {
     const value = event(eventType);
     (value.payload as Record<string, unknown>).future_optional = 'supported';
     expect(() => validateEventForConsume(value)).not.toThrow();
@@ -192,6 +204,35 @@ describe('event contracts', () => {
     const value = event('ContributionUpdated');
     (value.payload as Record<string, unknown>).status = 'REVERSED';
     expect(() => validateEventForPublish(value)).not.toThrow();
+  });
+
+  it('requires a known step and the handover version, and refuses anything else', () => {
+    const original = event('HolderHandoverUpdated');
+    const body = original.payload as Record<string, unknown>;
+    for (const step of ['ACCEPTED', 'SIDE_CONFIRMED', 'DISPUTED', 'COMPLETED', 'CANCELLED'])
+      expect(() =>
+        validateEventForPublish({ ...original, payload: { ...body, step } }),
+      ).not.toThrow();
+    for (const patch of [
+      { step: 'NOMINATED' },
+      { step: undefined },
+      { handover_version: undefined },
+      { handover_version: 0 },
+      { handover_id: undefined },
+      { fund_id: id.user },
+      { trip_id: id.user },
+      { finance_version: 8 },
+      { reason: 'private' },
+    ])
+      expect(
+        errorCode(() =>
+          validateEventForPublish({ ...original, payload: { ...body, ...patch } }),
+        ),
+      ).toBe('INVALID_EVENT');
+    for (const schema_version of [1, 2, 4])
+      expect(errorCode(() => validateEventForConsume({ ...original, schema_version }))).toBe(
+        'UNKNOWN_SCHEMA_VERSION',
+      );
   });
 
   it('requires the handover identity and consistent Fund, trip and finance version', () => {

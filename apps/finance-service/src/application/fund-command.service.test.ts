@@ -374,6 +374,22 @@ describe('time-relative validation in the command coordinator', () => {
 });
 
 describe('stored rejection sub-reason', () => {
+  it.each([
+    ['OPERATION_IN_PROGRESS', 'OPERATION_IN_PROGRESS'],
+    ['OPERATION_NEEDS_REVIEW', 'OPERATION_NEEDS_REVIEW'],
+    ['TRIP_ARCHIVED', 'TRIP_ARCHIVED'],
+    ['CLOSURE_PENDING', 'CLOSURE_PENDING'],
+    ['SOME_INTERNAL_DETAIL', undefined],
+    [undefined, undefined],
+  ])('passes only a known Trip guard reason on: %s', async (reason, expected) => {
+    const s = setup();
+    s.trip.call.mockRejectedValueOnce({
+      details: JSON.stringify({ code: 'STATE_CONFLICT', details: reason ? { reason } : null }),
+    });
+    const error = await s.service.enable(request, id, Date.now() + 2000).catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'STATE_CONFLICT', reason: expected });
+    expect(s.repo.execute).not.toHaveBeenCalled();
+  });
   it.each(['HANDOVER_IN_PROGRESS', 'CONTRIBUTION_DUE_DATE_LOCKED'])(
     'replays a REJECTED receipt with its stored conflict reason %s',
     async (reason) => {

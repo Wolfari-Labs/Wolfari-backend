@@ -13,6 +13,7 @@ import {
 import type { HandoverCreate, HandoverAction } from '../inputs/handover.input';
 import { handoverResponse, type HandoverRow } from '../projections/handover-response';
 import type { FundWrite, StoredResult } from './fund-command.repository';
+import { recordHandoverUpdate } from './handover-update-event';
 
 export type HandoverWriteCommand =
   | { scope: 'CREATE_HOLDER_HANDOVER'; fundId: string; body: HandoverCreate }
@@ -26,6 +27,17 @@ export const isHandoverWrite = (input: FundWrite): input is FundWrite & Handover
   (handoverScopes as readonly string[]).includes(input.scope);
 type Client = Pick<DatabaseProvider, 'query'>;
 
+/**
+ * A confirmation nobody disputed yet. It comes from the audit log because a refresh clears the
+ * confirmation timestamps. to_version is the handover's own version, so the order has no ties.
+ */
+const confirmationOutstandingSql = `(h.status='ACCEPTED' AND
+  COALESCE((SELECT max(a.to_version) FROM finance_audit_logs a WHERE a.fund_id=h.fund_id
+    AND a.entity_type='HolderHandover' AND a.entity_id=h.id AND a.action='CONFIRM_HOLDER_HANDOVER'),0) >
+  COALESCE((SELECT max(a.to_version) FROM finance_audit_logs a WHERE a.fund_id=h.fund_id
+    AND a.entity_type='HolderHandover' AND a.entity_id=h.id AND a.action='DISPUTE_HOLDER_HANDOVER'),0))`;
+const handoverRowSql = `to_jsonb(h)||jsonb_build_object('confirmation_outstanding',${confirmationOutstandingSql}) AS row`;
+
 /** Caller owns the Fund row lock for every write and snapshot capture. */
 export async function captureHandoverSnapshot(
   client: Client,
@@ -38,6 +50,9 @@ export async function captureHandoverSnapshot(
       'reserved_refund', COALESCE((SELECT sum(amount) FROM fund_refunds WHERE fund_id=f.id AND status IN ('PENDING','HOLDER_REPORTED')),0)::text,
       'available_balance', (f.current_balance-COALESCE((SELECT sum(amount) FROM fund_refunds WHERE fund_id=f.id AND status IN ('PENDING','HOLDER_REPORTED')),0))::text,
       'ledger_sequence', COALESCE((SELECT max(sequence) FROM fund_transactions WHERE fund_id=f.id),0)::text,
+      'cash_to_hand_over', (f.current_balance-COALESCE((SELECT sum(amount) FROM fund_refunds WHERE fund_id=f.id AND status='HOLDER_REPORTED' AND nonreceipt_confirmed_at IS NULL),0))::text,
+      'reported_refund_amount', COALESCE((SELECT sum(amount) FROM fund_refunds WHERE fund_id=f.id AND status='HOLDER_REPORTED' AND nonreceipt_confirmed_at IS NULL),0)::text,
+      'reported_contribution_amount', COALESCE((SELECT sum(amount) FROM contributions WHERE fund_id=f.id AND status='TRANSFER_REPORTED'),0)::text,
       'pending_contribution_ids', COALESCE((SELECT jsonb_agg(id ORDER BY id) FROM contributions WHERE fund_id=f.id AND status IN ('PENDING','TRANSFER_REPORTED')),'[]'::jsonb),
       'pending_refund_ids', COALESCE((SELECT jsonb_agg(id ORDER BY id) FROM fund_refunds WHERE fund_id=f.id AND (status IN ('PENDING','HOLDER_REPORTED') OR (status='CONFIRMED' AND reversal_requested_at IS NOT NULL))),'[]'::jsonb),
       'pending_expense_ids', COALESCE((SELECT jsonb_agg(id ORDER BY id) FROM fund_expenses WHERE fund_id=f.id AND deleted_at IS NULL AND status IN ('DRAFT','SUBMITTED')),'[]'::jsonb),
@@ -71,7 +86,7 @@ export class HandoverRepository {
   async find(id: string): Promise<{ row: HandoverRow; financeVersion: number } | undefined> {
     const result = (
       await this.db.query<{ row: HandoverRow; finance_version: number }>(
-        `SELECT to_jsonb(h) AS row,f.finance_version FROM fund_holder_handovers h JOIN funds f ON f.id=h.fund_id WHERE h.id=$1`,
+        `SELECT ${handoverRowSql},f.finance_version FROM fund_holder_handovers h JOIN funds f ON f.id=h.fund_id WHERE h.id=$1`,
         [id],
       )
     ).rows[0];
@@ -84,7 +99,7 @@ export class HandoverRepository {
   async list(fundId: string) {
     const rows = (
       await this.db.query<{ row: HandoverRow; finance_version: number }>(
-        `SELECT to_jsonb(h) AS row,f.finance_version FROM fund_holder_handovers h JOIN funds f ON f.id=h.fund_id WHERE h.fund_id=$1 ORDER BY h.created_at DESC,h.id DESC LIMIT 100`,
+        `SELECT ${handoverRowSql},f.finance_version FROM fund_holder_handovers h JOIN funds f ON f.id=h.fund_id WHERE h.fund_id=$1 ORDER BY h.created_at DESC,h.id DESC LIMIT 100`,
         [fundId],
       )
     ).rows;
@@ -116,6 +131,7 @@ export class HandoverRepository {
     };
     let row: HandoverRow;
     let fromVersion: number | null = null;
+    let outstanding = false;
     let financeVersion = fund.finance_version;
     if (input.scope === 'CREATE_HOLDER_HANDOVER') {
       assertCreateHandover(input.body, context);
@@ -152,12 +168,14 @@ export class HandoverRepository {
     } else {
       row = (
         await client.query<HandoverRow>(
-          'SELECT * FROM fund_holder_handovers WHERE id=$1 AND fund_id=$2 FOR UPDATE',
+          `SELECT h.*,${confirmationOutstandingSql} AS confirmation_outstanding
+           FROM fund_holder_handovers h WHERE h.id=$1 AND h.fund_id=$2 FOR UPDATE`,
           [input.handoverId, input.fundId],
         )
       ).rows[0]!;
       if (!row) throw new FinanceReadError('RESOURCE_NOT_FOUND');
       fromVersion = row.version;
+      outstanding = row.confirmation_outstanding === true;
       const plan = planHandoverAction(
         input.scope,
         input.body,
@@ -169,6 +187,7 @@ export class HandoverRepository {
           snapshotFinanceVersion: row.snapshot_finance_version,
           oldConfirmed: row.old_holder_confirmed_at !== null,
           newConfirmed: row.new_holder_confirmed_at !== null,
+          confirmationOutstanding: outstanding,
         },
         context,
       );
@@ -187,6 +206,15 @@ export class HandoverRepository {
             [row.id, input.body.reason],
           )
         ).rows[0]!;
+      } else if (input.scope === 'DISPUTE_HOLDER_HANDOVER') {
+        // Only the confirmations are withdrawn: Holder, ledger, balance and finance_version stay.
+        row = (
+          await client.query<HandoverRow>(
+            `UPDATE fund_holder_handovers SET old_holder_confirmed_at=NULL,new_holder_confirmed_at=NULL,version=version+1,updated_at=clock_timestamp() WHERE id=$1 RETURNING *`,
+            [row.id],
+          )
+        ).rows[0]!;
+        outstanding = false;
       } else {
         const snapshot = await captureHandoverSnapshot(client, input.fundId);
         // Guard also against unversioned provider-attempt state transitions.
@@ -204,6 +232,7 @@ export class HandoverRepository {
             [row.id, old, plan.complete],
           )
         ).rows[0]!;
+        outstanding = true;
         if (plan.complete) {
           financeVersion += 1;
           await client.query(
@@ -217,9 +246,14 @@ export class HandoverRepository {
           );
         }
       }
+      await recordHandoverUpdate(client, input, row, financeVersion, correlation);
     }
+    const reason =
+      input.scope === 'CANCEL_HOLDER_HANDOVER' || input.scope === 'DISPUTE_HOLDER_HANDOVER'
+        ? input.body.reason
+        : undefined;
     await client.query(
-      `INSERT INTO finance_audit_logs(fund_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,correlation_id,details) VALUES($1,$2,$3,'HolderHandover',$4,$5,$6,$7,$8::jsonb)`,
+      `INSERT INTO finance_audit_logs(fund_id,actor_user_id,action,entity_type,entity_id,from_version,to_version,correlation_id,details,reason) VALUES($1,$2,$3,'HolderHandover',$4,$5,$6,$7,$8::jsonb,$9)`,
       [
         input.fundId,
         input.actor,
@@ -234,10 +268,15 @@ export class HandoverRepository {
           snapshot_finance_version: row.snapshot_finance_version,
           old_holder_user_id: row.old_holder_user_id,
           new_holder_user_id: row.new_holder_user_id,
-          reason: input.scope === 'CANCEL_HOLDER_HANDOVER' ? input.body.reason : undefined,
+          reason,
         }),
+        reason ?? null,
       ],
     );
-    return { version: 1, tripId: input.tripId, handover: handoverResponse(row, financeVersion) };
+    return {
+      version: 1,
+      tripId: input.tripId,
+      handover: handoverResponse({ ...row, confirmation_outstanding: outstanding }, financeVersion),
+    };
   }
 }

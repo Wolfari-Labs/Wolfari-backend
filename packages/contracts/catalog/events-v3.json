@@ -1,0 +1,14 @@
+[
+  {
+    "schema_version": 3,
+    "event_type": "HolderHandoverUpdated",
+    "producer": "Finance",
+    "consumers": [
+      "Automation"
+    ],
+    "aggregate_type": "Fund",
+    "aggregate_id_field": "fund_id",
+    "version_field": "finance_version",
+    "source": "Finance Holder handover progress notification"
+  }
+]

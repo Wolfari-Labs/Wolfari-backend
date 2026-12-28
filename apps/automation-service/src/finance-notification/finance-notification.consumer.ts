@@ -113,6 +113,7 @@ export class FinanceNotificationConsumer implements OnApplicationBootstrap, OnAp
       await channel.assertQueue(`${queue}.dlq`, durable);
       await channel.bindQueue(queue, EVENT_TOPOLOGY.exchange.name, 'ContributionRequested');
       await channel.bindQueue(queue, EVENT_TOPOLOGY.exchange.name, 'HolderHandoverRequested');
+      await channel.bindQueue(queue, EVENT_TOPOLOGY.exchange.name, 'HolderHandoverUpdated');
       await channel.bindQueue(queue, EVENT_TOPOLOGY.exchange.name, 'ClosureRequested');
       await channel.bindQueue(queue, EVENT_TOPOLOGY.exchange.name, 'ContributionUpdated');
       await channel.bindQueue(queue, EVENT_TOPOLOGY.exchange.name, 'ClosureCancelled');

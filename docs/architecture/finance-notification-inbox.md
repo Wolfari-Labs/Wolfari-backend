@@ -29,6 +29,24 @@ Contribution notices use type `CONTRIBUTION_REQUESTED` and title `Yêu cầu đ�
 
 Only the ContributionUpdated event that issues a replacement carries `replaces_contribution_id`. It is resolved with `CONTRIBUTION_REISSUED` and tells the paying member once; the key `finance-reissued:<contribution_id>:<revision>:<member_id>` is written from that single event, so later edits of the same contribution create no second notice.
 
+## Handover progress
+
+`HolderHandoverRequested` tells the nominee. `HolderHandoverUpdated` (schema_version 3) then tells the current Owner, the old Holder and the new Holder, active members only and never the person who acted. Finance writes it in the same transaction as the command. The payload holds IDs, `handover_version`, `finance_version` and `step`; no names, amounts or cancellation/dispute reason.
+
+| `step` | Written when | The notice asks for |
+| --- | --- | --- |
+| `ACCEPTED` | the nominee accepts | the money to be handed over, then both sides to confirm |
+| `SIDE_CONFIRMED` | the first side confirms | the other side to check the money and confirm |
+| `DISPUTED` | a confirmation is contested or withdrawn | both sides to check the money and confirm again |
+| `COMPLETED` | the second side confirms | the new Holder to declare and confirm a receiving account |
+| `CANCELLED` | the handover is stopped | nothing; the current Holder still holds the Fund |
+
+Refreshing the snapshot writes no event. The context purpose is `HOLDER_HANDOVER_UPDATED`, whose `source_revision` is the current handover version. When it is newer than the event, the handover has moved on (a refresh counts too) and the notice is suppressed, except for `COMPLETED` and `CANCELLED`. An older `source_revision` retries.
+
+Type `HOLDER_HANDOVER_UPDATED` opens `FUND_MANAGEMENT`/`HANDOVER`. Its key `finance-handover-updated:<handover_id>:<handover_version>:<user_id>` allows one notice per person and step. Push uses the same preference group as `HOLDER_HANDOVER_REQUESTED`.
+
+Rollout: replace every Automation instance first, then Finance. Automation adds the new binding to the existing queue when it starts. If Finance is first, the event has no route, so the mandatory publish fails and the outbox keeps retrying it (at most 15 minutes apart) until the binding exists; a step that is obsolete by then is suppressed. An Automation instance older than this event moves it to the retained DLQ if it takes it from the shared queue, during a mixed rollout or after a rollback: republish the unchanged body once the new version runs. No migration is needed.
+
 ## Holder report review
 
 ContributionUpdated is an invalidation signal for current state. API081 request title/note changes emit it even when the contribution remains TRANSFER_REPORTED, without increasing contribution.version. Therefore a new event ID does not necessarily mean a new report. Finance context returns the existing contribution.version as optional `source_revision` for CONTRIBUTION_REVIEW only. Missing/invalid revision retries; the worker does not guess from Fund version or treat an older Finance response as successful suppression.
