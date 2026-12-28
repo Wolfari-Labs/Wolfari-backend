@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createHash, randomUUID } from 'node:crypto';
 import { FundQueryService } from '../application/fund-query.service';
 import { FinanceReadError, readUuid } from '../finance.errors';
-import { ReceiptRepository } from './receipt.repository';
+import { ReceiptRepository, type FinanceFile } from './receipt.repository';
 import { ReceiptStorage } from './receipt-storage';
 import { RECEIPT_KEY, validateReceipt } from './receipt-validation';
 
@@ -131,25 +131,74 @@ export class ReceiptService {
     }
   }
 
-  downloadExpense(
+  async downloadExpense(
     input: { expense_id?: string; actor_user_id?: string },
     correlation: string,
     deadline: number,
     signal: AbortSignal = new AbortController().signal,
   ) {
+    const { id, ...file } = await this.downloadAttached(
+      {
+        id: input.expense_id,
+        actor: input.actor_user_id,
+        missing: 'EXPENSE_RECEIPT_OBJECT_MISSING expense',
+        fund: (expenseId) => this.files.expenseFund(expenseId),
+        file: (fund, expenseId) => this.files.readableExpense(fund, expenseId),
+      },
+      correlation,
+      deadline,
+      signal,
+    );
+    return { expense_id: id, ...file };
+  }
+  /** Proof of transfer: the contributing member and the current Holder only. */
+  async downloadEvidence(
+    input: { contribution_id?: string; actor_user_id?: string },
+    correlation: string,
+    deadline: number,
+    signal: AbortSignal = new AbortController().signal,
+  ) {
+    const { id, ...file } = await this.downloadAttached(
+      {
+        id: input.contribution_id,
+        actor: input.actor_user_id,
+        missing: 'CONTRIBUTION_EVIDENCE_OBJECT_MISSING contribution',
+        fund: (contributionId) => this.files.contributionFund(contributionId),
+        file: (fund, contributionId, actor) =>
+          this.files.readableEvidence(fund, contributionId, actor),
+      },
+      correlation,
+      deadline,
+      signal,
+    );
+    return { contribution_id: id, ...file };
+  }
+  /** Serves the file attached to one record; the storage key never leaves this service. */
+  private downloadAttached(
+    source: {
+      id?: string;
+      actor?: string;
+      missing: string;
+      fund: (id: string) => Promise<string>;
+      file: (fund: string, id: string, actor: string) => Promise<FinanceFile>;
+    },
+    correlation: string,
+    deadline: number,
+    signal: AbortSignal,
+  ) {
     return this.bounded(async () => {
       if (signal.aborted || Date.now() >= deadline)
         throw new FinanceReadError('SERVICE_UNAVAILABLE');
-      const expenseId = readUuid(input.expense_id),
-        actor = readUuid(input.actor_user_id);
-      const fund = await this.files.expenseFund(expenseId);
+      const id = readUuid(source.id),
+        actor = readUuid(source.actor);
+      const fund = await source.fund(id);
       await this.auth.authorizeFundRead(
         fund,
         actor,
         correlation,
         Math.min(deadline, Date.now() + 1800),
       );
-      const file = await this.files.readableExpense(fund, expenseId);
+      const file = await source.file(fund, id, actor);
       let content: Buffer;
       try {
         content = await this.storage.withSignal(signal, () => this.storage.read(file));
@@ -157,9 +206,7 @@ export class ReceiptService {
         // A READY, bound attachment whose object is gone is lost data: hide it from the member
         // but record it (without the storage key). Bucket/connectivity failures stay retryable 503.
         if (['NoSuchKey', 'NoSuchObject'].includes(String((error as { code?: unknown })?.code))) {
-          this.logger.warn(
-            `EXPENSE_RECEIPT_OBJECT_MISSING expense=${expenseId} fund=${fund} correlation=${correlation}`,
-          );
+          this.logger.warn(`${source.missing}=${id} fund=${fund} correlation=${correlation}`);
           throw new FinanceReadError('RESOURCE_NOT_FOUND');
         }
         throw error;
@@ -172,11 +219,11 @@ export class ReceiptService {
         correlation,
         Math.min(deadline, Date.now() + 1800),
       );
-      // Storage IO is outside the database transaction: recheck replacement/deletion before serving.
-      const current = await this.files.readableExpense(fund, expenseId);
+      // Storage IO is outside the database transaction: recheck access and replacement before serving.
+      const current = await source.file(fund, id, actor);
       if (current.object_key !== file.object_key) throw new FinanceReadError('RESOURCE_NOT_FOUND');
       return {
-        expense_id: expenseId,
+        id,
         fund_id: fund,
         mime_type: file.mime_type,
         size_bytes: file.size_bytes,

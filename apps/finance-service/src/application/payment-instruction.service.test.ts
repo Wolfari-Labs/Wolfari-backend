@@ -24,6 +24,7 @@ function fixture(): PaymentInstructionRow {
     request_status: 'OPEN',
     destination_version: 2,
     blocked_payment: false,
+    issued_before_handover: false,
     destination_snapshot: {
       schema_version: 1,
       fund_id: id,
@@ -103,6 +104,12 @@ describe('VietQR payment instruction', () => {
       expect(() => paymentInstruction({ ...fixture(), status })).toThrow('STATE_CONFLICT');
     },
   );
+  it('refuses a code issued before a handover even when the same person holds the Fund again', () => {
+    const row = { ...fixture(), issued_before_handover: true };
+    expect(instructionProblem(fixture())).toBeUndefined();
+    expect(instructionProblem(row)).toBe('DESTINATION_HOLDER_CHANGED');
+    expect(() => paymentInstruction(row)).toThrow('STATE_CONFLICT');
+  });
   it.each([
     { fund_status: 'CLOSING' },
     { request_status: 'CLOSED' },

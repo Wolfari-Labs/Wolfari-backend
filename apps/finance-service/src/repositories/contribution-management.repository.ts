@@ -28,7 +28,7 @@ export type ManagementWrite = {
   contributionId?: string;
   body: ContributionManagementCommand;
 };
-const columns = `id,request_id,fund_id,member_user_id,amount::text,status,self_contribution,version,member_reported_at,confirmed_at,confirmed_by_user_id,waived_reason,cancelled_reason,rejected_reason,destination_snapshot->>'destination_type' AS destination_type,replaces_contribution_id`;
+const columns = `id,request_id,fund_id,member_user_id,amount::text,status,self_contribution,version,member_reported_at,confirmed_at,confirmed_by_user_id,waived_reason,cancelled_reason,rejected_reason,transfer_evidence_object_key IS NOT NULL AS transfer_evidence_available,destination_snapshot->>'destination_type' AS destination_type,replaces_contribution_id`;
 type Client = Pick<DatabaseProvider, 'query'>;
 /** All payment writers must acquire the same Fund lock before inspecting/changing children. */
 export class ContributionManagementRepository {

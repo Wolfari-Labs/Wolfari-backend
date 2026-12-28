@@ -3,7 +3,8 @@ import { describe, it, expect, vi } from 'vitest';
 import sharp from 'sharp';
 import type { ConfigService } from '@nestjs/config';
 import { ReceiptService, receiptConcurrency, DEFAULT_RECEIPT_CONCURRENCY } from './receipt.service';
-import type { ReceiptRepository } from './receipt.repository';
+import { ReceiptRepository } from './receipt.repository';
+import { FinanceReadError } from '../finance.errors';
 import type { ReceiptStorage } from './receipt-storage';
 import type { FundQueryService } from '../application/fund-query.service';
 
@@ -24,6 +25,8 @@ async function setup(concurrency?: string) {
     readable: vi.fn(),
     expenseFund: vi.fn().mockResolvedValue(id),
     readableExpense: vi.fn(),
+    contributionFund: vi.fn(),
+    readableEvidence: vi.fn(),
     claimExpired: vi.fn(),
   };
   const storage = {
@@ -82,6 +85,48 @@ describe('Receipt failure lifecycle', () => {
       content: Buffer.from('png'),
     });
     expect(result).not.toHaveProperty('object_key');
+  });
+  it('serves transfer evidence without its key and rechecks the reader after storage IO', async () => {
+    const s = await setup();
+    const contributionId = '20000000-0000-4000-8000-000000000001',
+      fundId = '20000000-0000-4000-8000-000000000002',
+      actorId = '20000000-0000-4000-8000-000000000003';
+    const file = { object_key: 'private/key', mime_type: 'image/png', size_bytes: 3 };
+    s.files.contributionFund.mockResolvedValue(fundId);
+    s.files.readableEvidence.mockResolvedValue(file);
+    s.storage.read.mockResolvedValue(Buffer.from('png'));
+    const read = () =>
+      s.service.downloadEvidence(
+        { contribution_id: contributionId, actor_user_id: actorId },
+        id,
+        Date.now() + 10000,
+      );
+    expect(await read()).toEqual({
+      contribution_id: contributionId,
+      fund_id: fundId,
+      mime_type: 'image/png',
+      size_bytes: 3,
+      content: Buffer.from('png'),
+    });
+    expect(s.files.readableEvidence.mock.calls).toEqual([
+      [fundId, contributionId, actorId],
+      [fundId, contributionId, actorId],
+    ]);
+    expect(s.auth.authorizeFundRead).toHaveBeenCalledTimes(2);
+    // The Fund changed hands while the file was being read.
+    s.files.readableEvidence
+      .mockResolvedValueOnce(file)
+      .mockRejectedValueOnce(new FinanceReadError('RESOURCE_NOT_FOUND'));
+    await expect(read()).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
+  });
+  it('limits transfer evidence to the member and the current Holder in SQL', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    await expect(
+      new ReceiptRepository({ query } as never).readableEvidence('fund', 'contribution', 'actor'),
+    ).rejects.toMatchObject({ code: 'RESOURCE_NOT_FOUND' });
+    const [sql, values] = query.mock.calls[0]!;
+    expect(sql).toContain('($3=c.member_user_id OR $3=f.holder_user_id)');
+    expect(values).toEqual(['contribution', 'fund', 'actor']);
   });
   it('keeps storage outages retryable instead of masking them as a missing receipt', async () => {
     const s = await setup();

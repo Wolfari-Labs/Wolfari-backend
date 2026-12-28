@@ -73,7 +73,8 @@ export const pushNotice = `
              (e.event_type='ContributionUpdated' AND n.type IN ('CONTRIBUTION_REVIEW',
                'CONTRIBUTION_CONFIRMED','CONTRIBUTION_REISSUED') AND e.result->>'contribution_id'=n.source_id) OR
              (e.event_type='ClosureRequested' AND n.type='CLOSURE_REQUESTED' AND e.result->>'closure_id'=n.source_id) OR
-             (e.event_type='HolderHandoverRequested' AND n.type='HOLDER_HANDOVER_REQUESTED'
+             (((e.event_type='HolderHandoverRequested' AND n.type='HOLDER_HANDOVER_REQUESTED') OR
+               (e.event_type='HolderHandoverUpdated' AND n.type='HOLDER_HANDOVER_UPDATED'))
                AND e.result->>'handover_id'=n.source_id)
            ))
         )) OR

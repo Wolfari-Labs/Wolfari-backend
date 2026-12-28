@@ -7,6 +7,7 @@ import {
   InvalidFinanceNotificationEvent,
   recipientUuid,
   type FinanceNotificationEvent,
+  type HandoverStep,
 } from './finance-notification.event';
 
 type Query = <R extends QueryResultRow = QueryResultRow>(
@@ -14,6 +15,29 @@ type Query = <R extends QueryResultRow = QueryResultRow>(
   values?: unknown[],
 ) => Promise<QueryResult<R>>;
 type InboxResult = { event_hash?: string };
+/** Lock-screen text (AC-AU01): what to do next, without names, amounts or accounts. */
+const handoverNotices: Record<HandoverStep, { title: string; body: string }> = {
+  ACCEPTED: {
+    title: 'Thủ quỹ mới đã nhận lời',
+    body: 'Thủ quỹ cũ giao tiền cho thủ quỹ mới, rồi cả hai mở mục bàn giao quỹ để xác nhận.',
+  },
+  SIDE_CONFIRMED: {
+    title: 'Một bên đã xác nhận bàn giao quỹ',
+    body: 'Bên còn lại hãy kiểm tra tiền rồi mở mục bàn giao quỹ để xác nhận.',
+  },
+  DISPUTED: {
+    title: 'Xác nhận bàn giao quỹ bị báo sai',
+    body: 'Có người báo xác nhận giao nhận tiền chưa đúng. Hai bên hãy kiểm tra lại tiền rồi xác nhận lại.',
+  },
+  COMPLETED: {
+    title: 'Đã bàn giao quỹ xong',
+    body: 'Thủ quỹ mới cần khai báo và xác nhận tài khoản nhận tiền trước khi thu tiếp.',
+  },
+  CANCELLED: {
+    title: 'Đã dừng bàn giao quỹ',
+    body: 'Thủ quỹ hiện tại vẫn giữ quỹ. Trưởng nhóm có thể đề cử lại nếu cần.',
+  },
+};
 
 @Injectable()
 export class FinanceNotificationRepository {
@@ -87,6 +111,7 @@ export class FinanceNotificationRepository {
     const closure = 'closureId' in event;
     const review = 'contributionId' in event;
     const handover = 'handoverId' in event;
+    const update = 'handoverStep' in event ? event : undefined;
     const confirmed = review && event.contributionStatus === 'CONFIRMED';
     const reissued = review && !confirmed && event.replacesContributionId !== undefined;
     const sourceId = closure
@@ -101,7 +126,7 @@ export class FinanceNotificationRepository {
       (terminal && (recipients.length > 0 || sourceRevision !== undefined)) ||
       (!closure &&
         recipients.length >
-          (handover ? 1 : review ? (confirmed ? 2 : 1) : event.contributionCount)) ||
+          (update ? 3 : handover ? 1 : review ? (confirmed ? 2 : 1) : event.contributionCount)) ||
       (review &&
         (recipients.length > 0 || sourceRevision !== undefined) &&
         (!Number.isInteger(sourceRevision) || sourceRevision! < 1 || sourceRevision! > 2147483647))
@@ -126,7 +151,9 @@ export class FinanceNotificationRepository {
             : closure
               ? 'ClosureRequested'
               : handover
-                ? 'HolderHandoverRequested'
+                ? update
+                  ? 'HolderHandoverUpdated'
+                  : 'HolderHandoverRequested'
                 : review
                   ? 'ContributionUpdated'
                   : 'ContributionRequested',
@@ -180,7 +207,9 @@ export class FinanceNotificationRepository {
               recipients,
               event.tripId,
               handover
-                ? 'Yêu cầu nhận bàn giao quỹ'
+                ? update
+                  ? handoverNotices[update.handoverStep].title
+                  : 'Yêu cầu nhận bàn giao quỹ'
                 : closure
                   ? 'Yêu cầu xác nhận đóng quỹ'
                   : confirmed
@@ -192,7 +221,9 @@ export class FinanceNotificationRepository {
                         : 'Yêu cầu đóng góp',
               // Lock-screen text stays generic: no amount, account or member name (AC-AU01).
               handover
-                ? 'Bạn được đề cử nhận bàn giao quỹ chuyến đi. Mở thông báo để xem chi tiết và phản hồi.'
+                ? update
+                  ? handoverNotices[update.handoverStep].body
+                  : 'Bạn được đề cử nhận bàn giao quỹ chuyến đi. Mở thông báo để xem chi tiết và phản hồi.'
                 : closure
                   ? 'Có yêu cầu xác nhận đóng quỹ. Mở chuyến đi để xem thông tin hiện tại.'
                   : confirmed
@@ -205,7 +236,9 @@ export class FinanceNotificationRepository {
               sourceId,
               event.eventId,
               (handover
-                ? 'HOLDER_HANDOVER_REQUESTED'
+                ? update
+                  ? 'HOLDER_HANDOVER_UPDATED'
+                  : 'HOLDER_HANDOVER_REQUESTED'
                 : closure
                   ? 'CLOSURE_REQUESTED'
                   : confirmed
@@ -216,7 +249,9 @@ export class FinanceNotificationRepository {
                         ? 'CONTRIBUTION_REVIEW'
                         : 'CONTRIBUTION_REQUESTED') satisfies NotificationType,
               handover
-                ? 'finance-handover:'
+                ? update
+                  ? 'finance-handover-updated:'
+                  : 'finance-handover:'
                 : closure
                   ? 'finance-closure:'
                   : confirmed
@@ -227,7 +262,13 @@ export class FinanceNotificationRepository {
                         ? 'finance-review:'
                         : 'finance-request:',
               closure,
-              handover ? sourceId : review ? `${sourceId}:${sourceRevision}` : event.eventId,
+              update
+                ? `${sourceId}:${update.handoverVersion}`
+                : handover
+                  ? sourceId
+                  : review
+                    ? `${sourceId}:${sourceRevision}`
+                    : event.eventId,
             ],
           )
         : undefined;
@@ -244,7 +285,13 @@ export class FinanceNotificationRepository {
             ...(closure
               ? { closure_id: sourceId, cooldown_suppressed: recipients.length - count }
               : handover
-                ? { handover_id: sourceId, duplicate_suppressed: recipients.length - count }
+                ? {
+                    handover_id: sourceId,
+                    ...(update
+                      ? { handover_version: update.handoverVersion, step: update.handoverStep }
+                      : {}),
+                    duplicate_suppressed: recipients.length - count,
+                  }
                 : review
                   ? {
                       contribution_id: sourceId,

@@ -19,6 +19,7 @@ import { FinanceReadError, type FinanceConflictReason } from '../finance.errors'
 import type { ExpenseRow } from '../projections/expense-response';
 import type { RefundRow } from '../projections/refund-response';
 import { expenseColumns, expenseState } from './expense.repository';
+import { issuedBeforeHandoverSql } from './handover-guards';
 import { reissueDestinationSql } from './payment-destination.repository';
 import { refundColumns, refundState } from './refund.repository';
 
@@ -53,6 +54,7 @@ type ContributionStateRow = {
   currency: string;
   attempts: PaymentAttemptFact[];
   has_receipt: boolean;
+  issued_before_handover: boolean;
   reissue_destination: { id: string; version: number } | null;
 };
 
@@ -112,6 +114,7 @@ export class ViewerStateRepository {
            FROM payment_attempts p WHERE p.contribution_id=c.id),'[]'::jsonb) AS attempts,
          EXISTS(SELECT 1 FROM fund_transactions t
            WHERE t.contribution_id=c.id AND t.transaction_type='CONTRIBUTION') AS has_receipt,
+         ${issuedBeforeHandoverSql('c')} AS issued_before_handover,
          (SELECT jsonb_build_object('id',d.id,'version',d.version) FROM payment_destinations d
            WHERE ${reissueDestinationSql('c.fund_id', "c.destination_snapshot->>'destination_type'")}
            ORDER BY (d.destination_type=c.destination_snapshot->>'destination_type') DESC LIMIT 1) AS reissue_destination
@@ -188,6 +191,7 @@ export class ViewerStateRepository {
       destination_version: row.destination_version,
       destination_snapshot: row.destination_snapshot,
       blocked_payment: row.has_receipt || paymentInProgress(row.attempts),
+      issued_before_handover: row.issued_before_handover,
     });
   }
 

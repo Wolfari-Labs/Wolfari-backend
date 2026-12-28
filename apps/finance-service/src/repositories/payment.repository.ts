@@ -25,6 +25,7 @@ import {
   type PaymentExceptionRow,
 } from '../projections/payment-response';
 import type { FundWrite, StoredResult } from './fund-command.repository';
+import { issuedBeforeHandoverSql } from './handover-guards';
 import type { MomoCreateResult, MomoQueryResult } from '../providers/momo-sandbox.provider';
 import { destinationHolder, previousHolderReceiptAudit } from '../domain/destination-holder';
 import { newPayosOrderCode, PAYOS_REFERENCE, payosDescription } from '../domain/payos-payment';
@@ -286,6 +287,7 @@ export class PaymentRepository {
       fund_status: string;
       request_status: string;
       contribution_status: string;
+      issued_before_handover: boolean;
     },
   ) {
     if (
@@ -293,7 +295,8 @@ export class PaymentRepository {
       !active.has(actor) ||
       row.fund_status !== 'OPEN' ||
       row.request_status !== 'OPEN' ||
-      row.contribution_status !== 'PENDING'
+      row.contribution_status !== 'PENDING' ||
+      row.issued_before_handover
     )
       return undefined;
     return (
@@ -345,10 +348,12 @@ export class PaymentRepository {
         holder_user_id: string;
         fund_status: 'OPEN' | 'CLOSING' | 'CLOSED';
         finance_version: number;
+        issued_before_handover: boolean;
       }>(
         `SELECT c.fund_id,f.trip_id,c.request_id,c.member_user_id,c.amount::text,
          c.status AS contribution_status,c.version AS contribution_version,c.destination_snapshot,
-         r.status AS request_status,f.holder_user_id,f.status AS fund_status,f.finance_version
+         r.status AS request_status,f.holder_user_id,f.status AS fund_status,f.finance_version,
+         ${issuedBeforeHandoverSql('c')} AS issued_before_handover
          FROM contributions c JOIN contribution_requests r ON r.id=c.request_id
          JOIN funds f ON f.id=c.fund_id WHERE c.id=$1 AND c.fund_id=$2 AND f.trip_id=$3
          FOR UPDATE OF f,r,c`,
@@ -381,6 +386,8 @@ export class PaymentRepository {
     });
     const amount = BigInt(row.amount);
     if (amount < 1_000n || amount > 50_000_000n) throw new FinanceReadError('STATE_CONFLICT');
+    if (row.issued_before_handover)
+      throw new FinanceReadError('STATE_CONFLICT', 'DESTINATION_HOLDER_CHANGED');
     const snapshot = this.destination(
       row.destination_snapshot,
       row.fund_id,

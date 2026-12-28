@@ -68,6 +68,47 @@ describe('Finance Automation source snapshots', () => {
     },
   );
 
+  it.each([
+    ['ACCEPTED', 'OPEN', true],
+    ['COMPLETED', 'OPEN', true],
+    ['CANCELLED', 'CLOSING', true],
+    ['NOMINATED', 'OPEN', false],
+    ['COMPLETED', 'CLOSED', false],
+  ])(
+    'reads both parties of a %s handover in %s Fund with its version',
+    async (sourceStatus, fundStatus, eligible) => {
+      const s = setup([
+        {
+          ...row(),
+          source_status: sourceStatus,
+          source_version: 4,
+          fund_status: fundStatus,
+          request_status: null,
+          request_version: null,
+          due_at: null,
+          candidates: [
+            { user_id: tripId, cutoff_micros: null },
+            { user_id: userId, cutoff_micros: null },
+          ],
+        },
+      ]);
+      expect(
+        await s.repository.find(fundId, 'HOLDER_HANDOVER_UPDATED', sourceId, deadline()),
+      ).toMatchObject({
+        sourceVersion: 4,
+        eligible,
+        candidates: eligible
+          ? [
+              { userId: tripId, cutoffMicros: null },
+              { userId, cutoffMicros: null },
+            ]
+          : [],
+      });
+      expect(s.query.mock.calls[2]?.[0]).toContain('h.old_holder_user_id');
+      expect(s.query.mock.calls[2]?.[0]).toContain('h.new_holder_user_id');
+    },
+  );
+
   it('reads a minimal stable source snapshot in a short read-only transaction', async () => {
     const s = setup();
     expect(await s.repository.find(fundId, 'CONTRIBUTION_DUE', sourceId, deadline())).toEqual({

@@ -9,7 +9,7 @@ const output = outputFlag >= 0 && process.argv[outputFlag + 1]
   ? resolve(process.argv[outputFlag + 1])
   : resolve(contractRoot, 'src/generated/events.ts');
 await mkdir(dirname(output), { recursive: true });
-for (const version of [1, 2]) {
+for (const version of [1, 2, 3]) {
   const schemaPath = `schemas/events-v${version}.schema.json`;
   const schema = JSON.parse(await readFile(resolve(contractRoot, schemaPath), 'utf8'));
   const source = await compile(schema, `WolfariEventV${version}`, {

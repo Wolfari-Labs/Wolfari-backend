@@ -22,6 +22,8 @@ export const FINANCE_CONFLICT_REASONS = [
   'TRIP_ARCHIVED',
   'INSUFFICIENT_AVAILABLE_BALANCE',
   'HANDOVER_IN_PROGRESS',
+  /** A party already confirmed handing over or receiving the money; dispute it before cancelling. */
+  'HANDOVER_CONFIRMED',
   'INVALID_TRANSITION',
   'CONTRIBUTION_DUE_DATE_LOCKED',
   /** payOS would pay into an account other than this contribution's destination. */
@@ -37,6 +39,10 @@ export const FINANCE_CONFLICT_REASONS = [
   'PAYMENT_IN_PROGRESS',
   'REQUEST_NOT_OPEN',
   'CONTRIBUTION_NOT_PENDING',
+  /** The Trip guard is held by another command that is still finishing: wait, then retry. */
+  'OPERATION_IN_PROGRESS',
+  /** An earlier command is stuck until an operator resolves it. */
+  'OPERATION_NEEDS_REVIEW',
 ] as const;
 export type FinanceConflictReason = (typeof FINANCE_CONFLICT_REASONS)[number];
 export function isFinanceConflictReason(value: unknown): value is FinanceConflictReason {

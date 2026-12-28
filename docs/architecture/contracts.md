@@ -142,7 +142,10 @@ Consumer chấp nhận field optional bổ sung trong cùng version, nhưng vẫ
 `events-v2.schema.json` / `events-v2.json`. Union v1 giữ nguyên 19 event đã phát hành;
 các producer cũ tiếp tục phát version 1. Validator chọn đúng cặp event/version,
 không chấp nhận handover version 1 hoặc tự nâng các event cũ lên version 2.
-`WolfariEventV1` giữ nguyên; `WolfariEvent` bao gồm cả v1 và event handover v2.
+`HolderHandoverUpdated` dùng `schema_version=3` (`events-v3.schema.json` / `events-v3.json`,
+vì không được thêm event vào version đã phát hành), báo tiến độ bàn giao (`step`: `ACCEPTED`, `SIDE_CONFIRMED`,
+`DISPUTED`, `COMPLETED`, `CANCELLED`) kèm `handover_version`; tổng cộng có 21 event.
+`WolfariEventV1` giữ nguyên; `WolfariEvent` bao gồm v1 và hai event handover v2, v3.
 Exchange `wolfari.events.v1` là version của topology, tiếp tục định tuyến theo
 event type; queue Finance hiện có nhận handover v2. Triển khai contracts và
 Automation hỗ trợ v2 trước khi bật producer handover; consumer cũ phải từ chối
@@ -270,3 +273,7 @@ Nine additive Finance RPCs bring the catalog to 123; events stay at 19. `Downloa
 ## Dress code writes: 16 November 2026
 
 `Trip.CreateDressCode`, `Trip.UpdateDressCode` and `Trip.DeleteDressCode` (Gateway-only, API051–053) bring the catalog to 128 RPCs; `PlanUpdated` already carried `DRESS_CODE` changes, so events and migrations are unchanged. REST adds `GET|POST /api/v1/trips/{trip_id}/dress-codes` and `PATCH|DELETE /api/v1/trips/{trip_id}/dress-codes/{dress_code_id}`; the Plan response gains `capabilities.dress_codes_write`. See [trip-dress-codes.md](trip-dress-codes.md).
+
+## Handover dispute and transfer evidence: 28 December 2026
+
+`Finance.DisputeHolderHandover` and `Finance.DownloadContributionEvidence` (Gateway-only) bring the catalog to 181 RPCs. `HolderHandoverSnapshot` gains optional `cash_to_hand_over`, `reported_refund_amount` and `reported_contribution_amount` (12–14), `HolderHandoverView` gains optional `confirmation_outstanding` (20) and `ContributionView` gains optional `transfer_evidence_available` (25). No Finance or Trip migration. A 409 from the Trip guard now carries `OPERATION_IN_PROGRESS`, `OPERATION_NEEDS_REVIEW`, `TRIP_ARCHIVED` or `CLOSURE_PENDING` in `error.details.reason`. See [Holder handover](finance-holder-handover.md).

@@ -56,6 +56,7 @@ service FinanceService {
   rpc UploadFinanceReceipt(UploadFinanceReceiptRequest) returns (UploadFinanceReceiptResponse);
   rpc DownloadFinanceReceipt(DownloadFinanceReceiptRequest) returns (DownloadFinanceReceiptResponse);
   rpc DownloadExpenseReceipt(DownloadExpenseReceiptRequest) returns (DownloadExpenseReceiptResponse);
+  rpc DownloadContributionEvidence(DownloadContributionEvidenceRequest) returns (DownloadContributionEvidenceResponse);
   rpc UpdateContributionRequest(UpdateContributionRequestRequest) returns (UpdateContributionRequestResponse);
   rpc UpdateContributionAmount(UpdateContributionAmountRequest) returns (UpdateContributionAmountResponse);
   rpc WaiveContribution(WaiveContributionRequest) returns (WaiveContributionResponse);
@@ -85,6 +86,7 @@ service FinanceService {
   rpc RefreshHolderHandover(RefreshHolderHandoverRequest) returns (RefreshHolderHandoverResponse);
   rpc ConfirmHolderHandover(ConfirmHolderHandoverRequest) returns (ConfirmHolderHandoverResponse);
   rpc CancelHolderHandover(CancelHolderHandoverRequest) returns (CancelHolderHandoverResponse);
+  rpc DisputeHolderHandover(DisputeHolderHandoverRequest) returns (DisputeHolderHandoverResponse);
   rpc ReceiveBankTransfer(ReceiveBankTransferRequest) returns (ReceiveBankTransferResponse);
   rpc ListBankTransfers(ListBankTransfersRequest) returns (ListBankTransfersResponse);
   rpc ResolveBankTransfer(ResolveBankTransferRequest) returns (ResolveBankTransferResponse);
@@ -160,6 +162,13 @@ message HolderHandoverSnapshot {
   repeated string payment_destination_ids = 9;
   string fingerprint = 10;
   repeated string pending_payment_exception_ids = 11;
+  // Digit strings. Absent on snapshots captured before these fields existed.
+  // Money the old Holder still has: current_balance - reported_refund_amount.
+  optional string cash_to_hand_over = 12;
+  // Refunds the Holder already paid out that the ledger has not deducted yet.
+  optional string reported_refund_amount = 13;
+  // Transfers members reported but nobody confirmed; not part of cash_to_hand_over.
+  optional string reported_contribution_amount = 14;
 }
 message HolderHandoverView {
   string id = 1;
@@ -181,6 +190,9 @@ message HolderHandoverView {
   optional string cancellation_reason = 17;
   google.protobuf.Timestamp created_at = 18;
   google.protobuf.Timestamp updated_at = 19;
+  // A party confirmed since the last dispute: nobody may cancel, even if the snapshot went stale
+  // or was refreshed and the *_confirmed_at fields are empty again. False unless ACCEPTED.
+  optional bool confirmation_outstanding = 20;
 }
 message ListHolderHandoversRequest { string actor_user_id = 1; string fund_id = 2; }
 message ListHolderHandoversResponse { repeated HolderHandoverView items = 1; }
@@ -216,11 +228,17 @@ message CancelHolderHandoverRequest {
   int32 expected_version = 4; int32 expected_finance_version = 5;
   string reason = 7;
 }
+message DisputeHolderHandoverRequest {
+  string actor_user_id = 1; string operation_id = 2; string handover_id = 3;
+  int32 expected_version = 4; int32 expected_finance_version = 5;
+  string reason = 7;
+}
 message CreateHolderHandoverResponse { oneof result { HolderHandoverView handover = 1; wolfari.common.v1.Operation operation = 2; } }
 message AcceptHolderHandoverResponse { oneof result { HolderHandoverView handover = 1; wolfari.common.v1.Operation operation = 2; } }
 message RefreshHolderHandoverResponse { oneof result { HolderHandoverView handover = 1; wolfari.common.v1.Operation operation = 2; } }
 message ConfirmHolderHandoverResponse { oneof result { HolderHandoverView handover = 1; wolfari.common.v1.Operation operation = 2; } }
 message CancelHolderHandoverResponse { oneof result { HolderHandoverView handover = 1; wolfari.common.v1.Operation operation = 2; } }
+message DisputeHolderHandoverResponse { oneof result { HolderHandoverView handover = 1; wolfari.common.v1.Operation operation = 2; } }
 
 message FundAuditEntry {
   string id = 1;
@@ -835,6 +853,8 @@ message ContributionView {
   optional string replaces_contribution_id = 22;
   optional string replaced_by_contribution_id = 23;
   AvailableActions available_actions = 24;
+  // A private proof of transfer is attached; read it with DownloadContributionEvidence.
+  optional bool transfer_evidence_available = 25;
 }
 message ListContributionRequestsRequest {
   string actor_user_id = 1;
@@ -1102,6 +1122,7 @@ message GetAutomationContextResponse {
   repeated wolfari.common.v1.Recipient authorized_recipients = 3;
   google.protobuf.Timestamp due_at = 4;
   // Present for CONTRIBUTION_REVIEW, _CONFIRMED and _REISSUED: current contribution version, not Fund version.
+  // Present for HOLDER_HANDOVER_UPDATED: current handover version.
   optional int32 source_revision = 5;
   // The source is still in the state its notices are about (request OPEN, contribution PENDING,
   // closure PENDING_CONFIRMATIONS…); scheduled reminders stop when it is false.
@@ -1297,6 +1318,17 @@ message DownloadExpenseReceiptRequest {
 }
 message DownloadExpenseReceiptResponse {
   string expense_id = 1;
+  string fund_id = 2;
+  string mime_type = 3;
+  int32 size_bytes = 4;
+  bytes content = 5;
+}
+message DownloadContributionEvidenceRequest {
+  string contribution_id = 1;
+  string actor_user_id = 2;
+}
+message DownloadContributionEvidenceResponse {
+  string contribution_id = 1;
   string fund_id = 2;
   string mime_type = 3;
   int32 size_bytes = 4;

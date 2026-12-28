@@ -11,6 +11,7 @@ import type {
 const contributionColumns = `c.id,c.request_id,c.fund_id,c.member_user_id,c.amount::text,c.status,
  c.self_contribution,c.member_reported_at,c.confirmed_at,c.confirmed_by_user_id,
  c.waived_reason,c.cancelled_reason,c.rejected_reason,c.version,
+ c.transfer_evidence_object_key IS NOT NULL AS transfer_evidence_available,
  c.destination_snapshot->>'destination_type' AS destination_type,
  (SELECT pa.id FROM payment_attempts pa WHERE pa.contribution_id=c.id ORDER BY pa.created_at DESC,pa.id DESC LIMIT 1) AS latest_payment_attempt_id`;
 const instant = `to_char(p.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;

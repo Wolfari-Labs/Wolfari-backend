@@ -2,6 +2,7 @@ import type { DatabaseProvider } from '@wolfari/database';
 import type { FinanceV1 } from '@wolfari/contracts/grpc';
 import { refundConfirmer, refundNeedsVerifier } from '../domain/refund-management';
 import type { RefundRow } from '../projections/refund-response';
+import { issuedBeforeHandoverSql } from './handover-guards';
 import { refundColumns, refundState } from './refund.repository';
 
 type Client = Pick<DatabaseProvider, 'query'>;
@@ -166,13 +167,14 @@ export async function closureBlockerItems(
     }));
   }
   const holder = "'HOLDER' AS role,$2::uuid AS user_id";
+  const payable = `c.destination_snapshot->>'holder_user_id'=$2::text AND NOT ${issuedBeforeHandoverSql('c')}`;
   const select = {
-    // A PENDING contribution that names a former Holder cannot be paid: the Owner reissues it.
+    // A PENDING contribution issued before a handover cannot be paid: the Owner reissues it.
     CONTRIBUTIONS_OPEN: `c.id,c.status,c.amount::text,
       CASE WHEN c.status='TRANSFER_REPORTED' THEN 'HOLDER'
-        WHEN c.destination_snapshot->>'holder_user_id'=$2::text THEN 'MEMBER' ELSE 'OWNER' END AS role,
+        WHEN ${payable} THEN 'MEMBER' ELSE 'OWNER' END AS role,
       CASE WHEN c.status='TRANSFER_REPORTED' THEN $2::uuid
-        WHEN c.destination_snapshot->>'holder_user_id'=$2::text THEN c.member_user_id END AS user_id`,
+        WHEN ${payable} THEN c.member_user_id END AS user_id`,
     EXPENSES_OPEN: `e.id,e.status,e.amount::text,
       CASE e.status WHEN 'DRAFT' THEN 'CREATOR' ELSE 'HOLDER' END AS role,
       CASE e.status WHEN 'DRAFT' THEN e.created_by_user_id ELSE $2::uuid END AS user_id`,

@@ -74,6 +74,16 @@
   {
     "package": "wolfari.finance.v1",
     "service": "FinanceService",
+    "method": "DownloadContributionEvidence",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 30000,
+    "source": "Private transfer evidence for the contributing member and the current Holder"
+  },
+  {
+    "package": "wolfari.finance.v1",
+    "service": "FinanceService",
     "method": "AssignRefundVerifier",
     "callers": [
       "ApiGateway"
@@ -150,6 +160,16 @@
     ],
     "deadline_ms": 2000,
     "source": "SRS1.2 FR-FIN06 holder handover"
+  },
+  {
+    "package": "wolfari.finance.v1",
+    "service": "FinanceService",
+    "method": "DisputeHolderHandover",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "SRS1.2 FR-FIN06 withdraw a wrong handover confirmation"
   },
   {
     "package": "wolfari.trip.v1",

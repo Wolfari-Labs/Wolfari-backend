@@ -344,7 +344,7 @@ export function canCreateContributionRequest(
   fund: FundFacts,
   authority: ViewerAuthority,
 ) {
-  if (authority.tripArchived || authority.closureLocked) return false;
+  if (authority.tripArchived || authority.closureLocked || fund.handoverAccepted) return false;
   return destinations.some((destination) =>
     allowed(() =>
       assertCanCreateContributionRequest(

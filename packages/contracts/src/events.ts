@@ -5,13 +5,14 @@ import Ajv, { type ErrorObject, type ValidateFunction } from 'ajv';
 import addFormats from 'ajv-formats';
 import type { WolfariEventV1 } from './generated/events';
 import type { WolfariEventV2 } from './generated/events-v2';
+import type { WolfariEventV3 } from './generated/events-v3';
 import { assertUuid } from './validation';
 
 const assetRoot = existsSync(resolve(__dirname, 'schemas')) ? __dirname : resolve(__dirname, '..');
-export type WolfariEvent = WolfariEventV1 | WolfariEventV2;
+export type WolfariEvent = WolfariEventV1 | WolfariEventV2 | WolfariEventV3;
 
 export interface EventCatalogEntry {
-  schema_version: 1 | 2;
+  schema_version: 1 | 2 | 3;
   event_type: string;
   producer: string;
   consumers: string[];
@@ -54,6 +55,7 @@ export const EVENT_CATALOG = Object.freeze(
     ...(JSON.parse(readFileSync(resolve(assetRoot, 'catalog/events-v1.json'), 'utf8')) as Omit<EventCatalogEntry, 'schema_version'>[])
       .map(entry => ({ ...entry, schema_version: 1 as const })),
     ...JSON.parse(readFileSync(resolve(assetRoot, 'catalog/events-v2.json'), 'utf8')) as EventCatalogEntry[],
+    ...JSON.parse(readFileSync(resolve(assetRoot, 'catalog/events-v3.json'), 'utf8')) as EventCatalogEntry[],
   ],
 );
 export const EVENT_TOPOLOGY = Object.freeze(
@@ -61,7 +63,7 @@ export const EVENT_TOPOLOGY = Object.freeze(
 );
 
 const catalogByType = new Map(EVENT_CATALOG.map(entry => [entry.event_type, entry]));
-const validators = new Map([1, 2].map(version => {
+const validators = new Map([1, 2, 3].map(version => {
   const schema = JSON.parse(readFileSync(resolve(assetRoot, `schemas/events-v${version}.schema.json`), 'utf8')) as JsonObject;
   return [version, {
     publish: createValidator(schema),
