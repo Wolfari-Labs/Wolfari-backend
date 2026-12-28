@@ -1,5 +1,6 @@
 import { readMultipartFile } from './multipart-upload';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Turns } from '@wolfari/common';
 import { FinanceClient } from './finance-client';
 import {
   authenticate,
@@ -29,7 +30,9 @@ export function receiptMultipart(request: IncomingMessage, signal: AbortSignal):
 }
 
 export class FinanceReceiptHttp {
-  private active = 0;
+  // Uploads are parsed in memory, so few at once; receipts are up to 10 MB each.
+  private readonly uploads = new Turns({ size: 2, waiting: 16, waitMs: 10_000 });
+  private readonly reads = new Turns({ size: 4, waiting: 128, waitMs: 10_000 });
   constructor(
     private readonly validateSession: SessionValidator,
     private readonly client: Pick<FinanceClient, 'callFile' | 'close'> = new FinanceClient(
@@ -42,8 +45,7 @@ export class FinanceReceiptHttp {
     const expense = route.kind === 'expense';
     if (request.method !== (upload ? 'POST' : 'GET'))
       return fail(response, 404, 'RESOURCE_NOT_FOUND');
-    if (this.active >= 2) return fail(response, 503, 'SERVICE_UNAVAILABLE');
-    this.active++;
+    let end: (() => void) | null = null;
     const cancellation = new AbortController();
     const abort = () => cancellation.abort();
     request.once('aborted', abort);
@@ -51,6 +53,9 @@ export class FinanceReceiptHttp {
     try {
       const auth = await authenticate(request, response, this.validateSession, upload);
       if (!auth) return;
+      end = await (upload ? this.uploads : this.reads).take(cancellation.signal);
+      if (cancellation.signal.aborted) return;
+      if (!end) return fail(response, 503, 'SERVICE_UNAVAILABLE', { retryable: true });
       const rawId = expense ? route.expenseId : route.fundId;
       if (!uuid.test(rawId)) throw new RequestError('Invalid receipt scope');
       const id = rawId.toLowerCase();
@@ -126,7 +131,7 @@ export class FinanceReceiptHttp {
       // Upload has no idempotency-key contract; retries may create another temporary file.
       return grpcFailure(response, error, false);
     } finally {
-      this.active--;
+      end?.();
       request.off('aborted', abort);
       response.off('close', abort);
     }

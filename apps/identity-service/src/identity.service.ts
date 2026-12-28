@@ -5,7 +5,7 @@ import { DatabaseProvider } from '@wolfari/database';
 import { currentCorrelationId, PRODUCTION_PROFILE, trialEmails } from '@wolfari/common';
 import { parseEventForPublish } from '@wolfari/contracts/events';
 import type { PoolClient } from 'pg';
-import { IdentityCrypto, digest, emailCodeHash, emailCodeMatches, hashPassword, newEmailCode, newSecret, openDelivery, passwordPolicy, sealDelivery, verifyPassword } from './identity-crypto';
+import { verifyPasswordOrDecoy, IdentityCrypto, digest, emailCodeHash, emailCodeMatches, hashPassword, newEmailCode, newSecret, openDelivery, passwordPolicy, sealDelivery, verifyPassword } from './identity-crypto';
 import { IdentityError } from './identity-error';
 import { GOOGLE_OAUTH, validateGoogleOAuthInput } from './google-oauth';
 import type { GoogleOAuth } from './google-oauth';
@@ -142,7 +142,8 @@ export class IdentityService {
     if (typeof input.password !== 'string') return fail('UNAUTHENTICATED', 401);
     const { rows } = await this.db.query<User>('SELECT u.*,c.password_hash FROM users u JOIN credentials c ON c.user_id=u.id WHERE lower(u.email)=$1', [email]);
     const user = rows[0];
-    if (!user || !(await verifyPassword(user.password_hash!, input.password)) || user.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
+    const matches = await verifyPasswordOrDecoy(user?.password_hash, input.password);
+    if (!user || !matches || user.status !== 'ACTIVE') return fail('UNAUTHENTICATED', 401);
     // Registration completes only after the emailed code or link is confirmed. Checked after
     // the password, so the answer never reveals whether an address is registered.
     if (!user.email_verified_at)

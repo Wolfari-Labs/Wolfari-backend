@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Turns } from '@wolfari/common';
 import type { TripClient } from './trip-client';
 import { readMultipartFile } from './multipart-upload';
 import {
@@ -36,7 +37,9 @@ export function dressImageRoute(path: string): ImageRoute | undefined {
   if (proposal) return { tripId: proposal[1]!, proposalId: proposal[2]! };
 }
 export class DressCodeImageHttp {
-  private active = 0;
+  // Uploads are parsed in memory, so few at once; pictures being shown may arrive a pageful at a time.
+  private readonly uploads = new Turns({ size: 2, waiting: 16, waitMs: 10_000 });
+  private readonly reads = new Turns({ size: 8, waiting: 128, waitMs: 10_000 });
   constructor(
     private readonly validate: SessionValidator,
     private readonly client: Pick<TripClient, 'call'>,
@@ -47,8 +50,7 @@ export class DressCodeImageHttp {
     const upload = !route.dressCodeId && !route.proposalId && !route.mediaId;
     if (request.method !== (upload ? 'POST' : 'GET'))
       return fail(response, 404, 'RESOURCE_NOT_FOUND');
-    if (this.active >= 2) return fail(response, 503, 'SERVICE_UNAVAILABLE');
-    this.active++;
+    let end: (() => void) | null = null;
     const abort = new AbortController(),
       cancel = () => abort.abort();
     request.once('aborted', cancel);
@@ -56,6 +58,9 @@ export class DressCodeImageHttp {
     try {
       const auth = await authenticate(request, response, this.validate, upload);
       if (!auth) return;
+      end = await (upload ? this.uploads : this.reads).take(abort.signal);
+      if (abort.signal.aborted) return;
+      if (!end) return fail(response, 503, 'SERVICE_UNAVAILABLE', { retryable: true });
       if (
         !uuid.test(route.tripId) ||
         (route.dressCodeId && !uuid.test(route.dressCodeId)) ||
@@ -123,7 +128,7 @@ export class DressCodeImageHttp {
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
       return grpcFailure(response, error, upload);
     } finally {
-      this.active--;
+      end?.();
       request.off('aborted', cancel);
       response.off('close', cancel);
     }
