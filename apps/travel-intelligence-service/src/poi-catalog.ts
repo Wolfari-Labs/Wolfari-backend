@@ -770,6 +770,13 @@ async function findNames(
   } else await add('words', filters);
   if (!named().length && q.core.join(' ').length >= 3) await add('inside', filters);
   if (!namesOnly && !hits.length) await add('fuzzy', filters);
+  // A nationwide search for "Huế" should show sights in Huế before a street called
+  // "Nguyễn Huệ" elsewhere. Keep the other matches, and order before pagination.
+  if (namesOnly && !filters.frame && !filters.regions && q.preferredProvince) {
+    const preferred = (hit: NameHit) =>
+      Number(hit.province_code === q.preferredProvince && hit.match < NAME_MATCH.TYPING);
+    hits.sort((a, b) => preferred(b) - preferred(a));
+  }
   return { cards: mergeEntities(hits), area, capped: rows.size >= TEXT_POOL, named: hits.length > 0 && isThePlace(q, hits[0]!) };
 }
 /** Fuzzy fallback threshold: 0.6 (default) pulls ~100k GIN candidates for short common words. */

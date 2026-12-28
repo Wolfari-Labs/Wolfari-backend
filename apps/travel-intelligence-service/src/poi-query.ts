@@ -139,6 +139,8 @@ export type PlaceQuery = {
   /** Folded words without the administrative area at the end; same as `words` without one. */
   core: string[];
   area: SearchArea | null;
+  /** A province typed on its own is a ranking hint, never a geographic filter. */
+  preferredProvince?: string;
   /** Kind of place asked for ("Hồ …" → nature_area, …); null for a bare proper name. */
   types: readonly string[] | null;
   /** The core only names a kind of place ("bảo tàng", "chợ đêm"): no exact name to look for. */
@@ -151,7 +153,12 @@ export function parsePlaceQuery(text: string): PlaceQuery {
   // "Đà Nẵng" alone is a name, not an area of something else.
   const core = end > 0 ? words.slice(0, end) : words;
   const type = typeOf(core, accented.slice(0, core.length));
-  return { words, accented, core, area: end > 0 ? area : null, types: type?.codes ?? null, generic: type?.bare === true };
+  const province = end === 0 && area?.codes.length === 1 && !area.local.length ? area.codes[0] : undefined;
+  return {
+    words, accented, core, area: end > 0 ? area : null,
+    ...(province ? { preferredProvince: province } : {}),
+    types: type?.codes ?? null, generic: type?.bare === true,
+  };
 }
 
 /** The query says that it looks for a worship place ("chùa Bằng", "Tran Quoc pagoda"). */

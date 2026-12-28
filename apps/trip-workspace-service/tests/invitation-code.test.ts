@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  InvitationCrypto,
   formatJoinCode,
   joinCodeHash,
   mintJoinCode,
@@ -8,6 +9,18 @@ import {
 import { budgetAmount } from '../src/trip.service';
 
 describe('invitation join codes', () => {
+  it('keeps owner tickets bound to the original trip and invitation, separate from email tokens', () => {
+    const crypto = new InvitationCrypto('ab'.repeat(32));
+    const code = mintJoinCode();
+    const encrypted = crypto.encryptCode(code, 'trip', 'one');
+    expect(crypto.decryptCode(encrypted, 'trip', 'one')).toBe(code);
+    expect(() => crypto.decryptCode(encrypted, 'other', 'one')).toThrow();
+    expect(() => crypto.decryptCode(encrypted, 'trip', 'two')).toThrow();
+    expect(() => crypto.decrypt(encrypted)).toThrow();
+    const token = crypto.mint();
+    expect(crypto.decrypt(crypto.encrypt(token))).toBe(token);
+    expect(() => crypto.decryptCode(crypto.encrypt(token), 'trip', 'one')).toThrow();
+  });
   it('mints 8 unambiguous Crockford characters', () => {
     const seen = new Set<string>();
     for (let i = 0; i < 500; i++) {

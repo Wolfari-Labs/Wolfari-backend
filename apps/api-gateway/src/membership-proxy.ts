@@ -103,6 +103,9 @@ export class MembershipProxy {
   }
   async handle(request: Request, response: ServerResponse) {
     const url = new URL(request.originalUrl ?? request.url ?? '/', 'http://localhost');
+    const avatar = /^\/api\/v1\/trips\/([^/]+)\/members\/([^/]+)\/avatar$/.exec(url.pathname);
+    if (avatar && request.method === 'GET')
+      return this.avatar(request, response, url, avatar[1]!, avatar[2]!);
     const preview =
       /^\/api\/v1\/trips\/([^/]+)\/(?:leave\/preview|members\/([^/]+)\/removal-preview)$/.exec(
         url.pathname,
@@ -161,6 +164,9 @@ export class MembershipProxy {
           items: ((result.items ?? []) as unknown[]).map((item) => ({
             ...projectMembership(item),
             display_name: optionalString(responseRecord(item).display_name),
+            ...(!responseRecord(item).left_at && responseRecord(item).avatar_version
+              ? { avatar_version: count(responseRecord(item).avatar_version) }
+              : {}),
           })),
           next_cursor: result.next_cursor ?? null,
         };
@@ -196,6 +202,35 @@ export class MembershipProxy {
     } catch (error) {
       if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
       return grpcFailure(response, error, write);
+    }
+  }
+  private async avatar(
+    request: Request,
+    response: ServerResponse,
+    url: URL,
+    tripId: string,
+    memberId: string,
+  ) {
+    const auth = await authenticate(request, response, this.validateSession, false);
+    if (!auth) return;
+    try {
+      ensureQuery(url, []);
+      if (!uuid.test(tripId) || !uuid.test(memberId)) throw new RequestError('Invalid ID');
+      const { content } = await this.client.call(
+        'GetMemberAvatar',
+        { actor_user_id: auth.actorUserId, trip_id: tripId, member_id: memberId },
+        auth.correlationId,
+      );
+      if (!Buffer.isBuffer(content) || !content.length || content.length > 64 * 1024)
+        return fail(response, 503, 'SERVICE_UNAVAILABLE');
+      response.statusCode = 200;
+      response.setHeader('Content-Type', 'image/webp');
+      response.setHeader('Cache-Control', 'private, no-store');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.end(content);
+    } catch (error) {
+      if (error instanceof RequestError) return fail(response, 400, 'VALIDATION_FAILED');
+      return grpcFailure(response, error, false);
     }
   }
   private async preview(

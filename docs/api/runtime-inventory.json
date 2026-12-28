@@ -1118,6 +1118,11 @@
       "document": "trip-invitations.openapi.json"
     },
     {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/invitations/{id}/ticket",
+      "document": "trip-invitations.openapi.json"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/trips/{id}/invitations/{id}/revoke",
       "document": "trip-invitations.openapi.json"
@@ -1135,6 +1140,11 @@
     {
       "method": "GET",
       "path": "/api/v1/trips/{id}/members",
+      "document": "trip-member-lifecycle.openapi.json"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/trips/{id}/members/{id}/avatar",
       "document": "trip-member-lifecycle.openapi.json"
     },
     {
@@ -1180,14 +1190,14 @@
     "financial-note-http.ts": "6e6bf2861cdecae8241d98a16b44d3e06300bf0fa57dd1857b8aabff6f2d2a9e",
     "handover-http.ts": "00431d6965eaba03ce5ec16468219005b5ce91da7faf937eb2f70be9076707c9",
     "identity-proxy.ts": "e38526f03bdfe2a819b15d957543199d4c87882009310531f683b19551568a7e",
-    "invitation-proxy.ts": "6980f2fe9773636e273ad1eb8e3057dfe2d3da37a1ee89a9aff9085cb58ed6e0",
-    "membership-proxy.ts": "a90be33028fd9ecf165c96b09bf7651910a6d24dca2674d0691de2d536ddfaf1",
+    "invitation-proxy.ts": "618a0ebebd9ec17b89c1b3e96d71b79a3f1fc880f077e97e41f5a4fa0bfd9597",
+    "membership-proxy.ts": "938e66bb418755a4fb07139074703b9971004c988e671dea1532ffd2155e332d",
     "notification-proxy.ts": "13689ffa1d3d730b2bd047c6c786040747794c579d605617dfbabb55d8be8aef",
     "payment-http.ts": "587526c8ce7871d10f368ba00ba46fae2d93783a8007ad9c782e5dda27856ba6",
     "payment-instruction-http.ts": "36967543d80a976ccf537b1e70088247622c36dc8a234a3af0a269e501ca9542",
     "payos-http.ts": "307083e46874e88b62dca1eb4b3cfe74504545dcee6c97b64c73d390484f73a1",
     "places-proxy.ts": "16a17e228378e795ddb0772ad0477f57ec2b81e3d4c600921088ec5f3bb95d1e",
-    "plan-items-proxy.ts": "f82717b665f43eb49ee69b776dd8a274a5945a9f61135d28958ed22b625c9814",
+    "plan-items-proxy.ts": "917e3f9a373842e3aacf87e1ecb31a0fa24ede6d5a324c1cc6a6971e8946532c",
     "plan-proxy.ts": "ddb410e9dcc785fc7748604970eeb27221e81f4b6319c6dc2c404e6cc766ae0b",
     "poi-image-http.ts": "a59a28fb096b78a53526d75f0be280bc1a0cd3437733d7a3f0f52f8c076ddb39",
     "price-watch-proxy.ts": "adea80ca24b22b9d8f1a7d2e45351dce1917f8dd61f4874e001c8c53b248ff69",

@@ -317,6 +317,16 @@ export interface GetOperationResultRequest {
   actor_user_id?: string | undefined;
 }
 
+export interface GetMemberAvatarRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  member_id?: string | undefined;
+}
+
+export interface GetMemberAvatarResponse {
+  content?: Uint8Array | undefined;
+}
+
 export interface ListMembersRequest {
   actor_user_id?: string | undefined;
   trip_id?: string | undefined;
@@ -447,7 +457,11 @@ export interface Invitation {
     | number
     | undefined;
   /** People who joined with it so far. */
-  use_count?: number | undefined;
+  use_count?:
+    | number
+    | undefined;
+  /** Active LINK with a recoverable encrypted code. */
+  can_view_ticket?: boolean | undefined;
 }
 
 export interface CreateInvitationRequest {
@@ -460,8 +474,10 @@ export interface CreateInvitationRequest {
   expected_membership_revision?:
     | number
     | undefined;
-  /** LINK only, 1-50; default 1 (one person per link). */
+  /** LINK only, 1-20; default 1 (one person per link). */
   max_uses?: number | undefined;
+  replaces_invitation_id?: string | undefined;
+  expected_invitation_version?: number | undefined;
 }
 
 export interface CreateInvitationResponse {
@@ -469,11 +485,23 @@ export interface CreateInvitationResponse {
   one_time_link?:
     | string
     | undefined;
-  /** XXXX-XXXX, returned once for LINK invitations. */
+  /** XXXX-XXXX, also available to the owner via GetInvitationTicket. */
   join_code?:
     | string
     | undefined;
   /** LINK: web page carrying the join code, for QR and sharing. */
+  share_link?: string | undefined;
+}
+
+export interface GetInvitationTicketRequest {
+  actor_user_id?: string | undefined;
+  trip_id?: string | undefined;
+  invitation_id?: string | undefined;
+}
+
+export interface GetInvitationTicketResponse {
+  invitation?: Invitation | undefined;
+  join_code?: string | undefined;
   share_link?: string | undefined;
 }
 
@@ -1353,6 +1381,8 @@ export interface TripServiceClient {
 
   manageTrip(request: ManageTripRequest, metadata?: Metadata): Observable<ManageTripResponse>;
 
+  getMemberAvatar(request: GetMemberAvatarRequest, metadata?: Metadata): Observable<GetMemberAvatarResponse>;
+
   listMembers(request: ListMembersRequest, metadata?: Metadata): Observable<ListMembersResponse>;
 
   leaveTrip(request: LeaveTripRequest, metadata?: Metadata): Observable<LeaveTripResponse>;
@@ -1369,6 +1399,11 @@ export interface TripServiceClient {
   createInvitation(request: CreateInvitationRequest, metadata?: Metadata): Observable<CreateInvitationResponse>;
 
   listInvitations(request: ListInvitationsRequest, metadata?: Metadata): Observable<ListInvitationsResponse>;
+
+  getInvitationTicket(
+    request: GetInvitationTicketRequest,
+    metadata?: Metadata,
+  ): Observable<GetInvitationTicketResponse>;
 
   previewInvitation(request: PreviewInvitationRequest, metadata?: Metadata): Observable<PreviewInvitationResponse>;
 
@@ -1551,6 +1586,11 @@ export interface TripServiceController {
     metadata?: Metadata,
   ): Promise<ManageTripResponse> | Observable<ManageTripResponse> | ManageTripResponse;
 
+  getMemberAvatar(
+    request: GetMemberAvatarRequest,
+    metadata?: Metadata,
+  ): Promise<GetMemberAvatarResponse> | Observable<GetMemberAvatarResponse> | GetMemberAvatarResponse;
+
   listMembers(
     request: ListMembersRequest,
     metadata?: Metadata,
@@ -1585,6 +1625,11 @@ export interface TripServiceController {
     request: ListInvitationsRequest,
     metadata?: Metadata,
   ): Promise<ListInvitationsResponse> | Observable<ListInvitationsResponse> | ListInvitationsResponse;
+
+  getInvitationTicket(
+    request: GetInvitationTicketRequest,
+    metadata?: Metadata,
+  ): Promise<GetInvitationTicketResponse> | Observable<GetInvitationTicketResponse> | GetInvitationTicketResponse;
 
   previewInvitation(
     request: PreviewInvitationRequest,
@@ -1837,12 +1882,14 @@ export function TripServiceControllerMethods() {
       "deleteSelectedLocation",
       "exportPlanPdf",
       "manageTrip",
+      "getMemberAvatar",
       "listMembers",
       "leaveTrip",
       "removeMember",
       "previewMemberDeparture",
       "createInvitation",
       "listInvitations",
+      "getInvitationTicket",
       "previewInvitation",
       "acceptInvitation",
       "declineInvitation",

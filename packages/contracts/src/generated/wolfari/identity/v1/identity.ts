@@ -41,6 +41,15 @@ export interface ValidateSessionResponse {
   session_family_id?: string | undefined;
 }
 
+/** Only Trip may request the current thumbnail after checking both memberships. */
+export interface GetAvatarThumbnailRequest {
+  user_id?: string | undefined;
+}
+
+export interface GetAvatarThumbnailResponse {
+  content?: Uint8Array | undefined;
+}
+
 export interface GetProfilesRequest {
   user_ids?: string[] | undefined;
 }
@@ -51,7 +60,11 @@ export interface Profile {
     | undefined;
   /** Projection of Identity users.full_name. */
   display_name?: string | undefined;
-  avatar?: string | undefined;
+  avatar?:
+    | string
+    | undefined;
+  /** Trip only. Never a storage key or URL. */
+  avatar_version?: number | undefined;
 }
 
 export interface GetProfilesResponse {
@@ -118,6 +131,8 @@ export interface IdentityServiceClient {
 
   validateSession(request: ValidateSessionRequest, metadata?: Metadata): Observable<ValidateSessionResponse>;
 
+  getAvatarThumbnail(request: GetAvatarThumbnailRequest, metadata?: Metadata): Observable<GetAvatarThumbnailResponse>;
+
   getProfiles(request: GetProfilesRequest, metadata?: Metadata): Observable<GetProfilesResponse>;
 
   /** Additive notification prerequisite; Automation-only account eligibility read. */
@@ -145,6 +160,11 @@ export interface IdentityServiceController {
     request: ValidateSessionRequest,
     metadata?: Metadata,
   ): Promise<ValidateSessionResponse> | Observable<ValidateSessionResponse> | ValidateSessionResponse;
+
+  getAvatarThumbnail(
+    request: GetAvatarThumbnailRequest,
+    metadata?: Metadata,
+  ): Promise<GetAvatarThumbnailResponse> | Observable<GetAvatarThumbnailResponse> | GetAvatarThumbnailResponse;
 
   getProfiles(
     request: GetProfilesRequest,
@@ -175,6 +195,7 @@ export function IdentityServiceControllerMethods() {
     const grpcMethods: string[] = [
       "getInvitationIdentity",
       "validateSession",
+      "getAvatarThumbnail",
       "getProfiles",
       "getNotificationEligibility",
       "getAccountEmailDelivery",

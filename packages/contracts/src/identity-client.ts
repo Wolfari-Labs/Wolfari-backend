@@ -34,6 +34,10 @@ export class IdentityClient {
     return this.call<IdentityV1.ValidateSessionRequest, IdentityV1.ValidateSessionResponse>('ValidateSession', request, correlationId);
   }
 
+  getAvatarThumbnail(request: IdentityV1.GetAvatarThumbnailRequest, correlationId: string, deadlineMs: number) {
+    return this.call<IdentityV1.GetAvatarThumbnailRequest, IdentityV1.GetAvatarThumbnailResponse>('GetAvatarThumbnail', request, correlationId, deadlineMs);
+  }
+
   getProfiles(request: IdentityV1.GetProfilesRequest, correlationId?: string, deadlineMs?: number) {
     return this.call<IdentityV1.GetProfilesRequest, IdentityV1.GetProfilesResponse>('GetProfiles', request, correlationId, deadlineMs);
   }
