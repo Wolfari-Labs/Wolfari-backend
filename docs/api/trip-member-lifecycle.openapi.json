@@ -153,6 +153,27 @@
         }
       }
     },
+    "/api/v1/trips/{trip_id}/members/{member_id}/avatar": {
+      "get": {
+        "operationId": "getMemberAvatar",
+        "summary": "Read a private thumbnail while both memberships are active in the same trip.",
+        "parameters": [
+          { "name": "trip_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          { "name": "member_id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current thumbnail, at most 96 by 96 pixels. Cache-Control private, no-store.",
+            "content": { "image/webp": { "schema": { "type": "string", "format": "binary" } } }
+          },
+          "400": { "description": "Invalid path or query" },
+          "401": { "description": "Authentication required" },
+          "403": { "description": "Session not permitted" },
+          "404": { "description": "No shared active membership, trip unavailable, or no avatar" },
+          "503": { "description": "Image or membership service unavailable" }
+        }
+      }
+    },
     "/api/v1/trips/{trip_id}/leave": {
       "post": {
         "operationId": "leaveTrip",
@@ -814,7 +835,12 @@
           "display_name": {
             "type": "string",
             "nullable": true,
-            "description": "Identity full name or null on missing profile/timeout. No email or avatar is disclosed."
+            "description": "Identity full name or null on missing profile/timeout. No email is disclosed."
+            },
+            "avatar_version": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Cache version for the member avatar endpoint. Omitted for former members, missing photos or unavailable profiles."
           },
           "id": {
             "type": "string",

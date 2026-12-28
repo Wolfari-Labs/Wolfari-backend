@@ -116,6 +116,16 @@ const nationwide = { scope: 'nationwide', radius: 5000, codes: ['restaurant', 'n
 const keys = (result: { rows: CatalogPoi[] }) => result.rows.map((r) => r.wolfari_key);
 
 describe('well-known places in a name search', () => {
+  it.each(['Huế', 'Hue', 'Huế'.normalize('NFD')])('prefers the city for %s without dropping other matches', async (query) => {
+    const pool = [
+      row('street', 'Phố đi bộ Nguyễn Huệ', { category: 'attraction', province_code: '79', aliases: ['Nguyen Hue'], tier: 1, priority: 5 }),
+      row('citadel', 'Đại Nội Huế', { category: 'attraction', province_code: '46' }),
+    ];
+    const search = (cursor?: string) => searchCatalog(fakeDb({ pools: [pool] }).db, { ...nationwide, query, limit: 1, cursor });
+    const first = await search();
+    expect(keys(first)).toEqual(['citadel']);
+    expect(keys(await search(first.next_cursor!))).toEqual(['street']);
+  });
   const sight = (key: string, name: string, over: Partial<Row> = {}) => row(key, name, { category: 'temple', explore_status: 'ELIGIBLE', role: 'DESTINATION', ...over });
   it('puts the profiled place above others of the same name, and above longer names that hold the query', async () => {
     const pool = [sight('ov-village', 'Chùa Linh Ứng'), sight('ov-main', 'Chùa Linh Ứng', { priority: 5 }), sight('ov-minor', 'Chùa Linh Ứng', { priority: 2 })];

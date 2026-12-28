@@ -53,13 +53,30 @@ export class InvitationCrypto {
     return `inv1_${randomBytes(32).toString('base64url')}`;
   }
   encrypt(token: string): string {
+    return this.seal(token, 'wolfari:invitation:v1');
+  }
+  decrypt(value: string): string {
+    const token = this.open(value, 'wolfari:invitation:v1');
+    invitationTokenHash(token);
+    return token;
+  }
+  // Keep LINK tickets separate from EMAIL delivery, even under the same service key.
+  encryptCode(code: string, tripId: string, invitationId: string): string {
+    return this.seal(code, `wolfari:invitation-code:v1:${tripId}:${invitationId}`);
+  }
+  decryptCode(value: string, tripId: string, invitationId: string): string {
+    const code = this.open(value, `wolfari:invitation-code:v1:${tripId}:${invitationId}`);
+    if (normalizeJoinCode(code) !== code) throw new Error('Invalid invitation code');
+    return code;
+  }
+  private seal(token: string, context: string): string {
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', this.key, iv);
-    cipher.setAAD(Buffer.from('wolfari:invitation:v1'));
+    cipher.setAAD(Buffer.from(context));
     const data = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
     return [iv, cipher.getAuthTag(), data].map((part) => part.toString('base64url')).join('.');
   }
-  decrypt(value: string): string {
+  private open(value: string, context: string): string {
     const parts = value.split('.');
     if (parts.length !== 3) throw new Error('Invalid invitation ciphertext');
     const [iv, tag, data] = parts.map((part) => Buffer.from(part, 'base64url')) as [
@@ -68,10 +85,9 @@ export class InvitationCrypto {
       Buffer,
     ];
     const decipher = createDecipheriv('aes-256-gcm', this.key, iv);
-    decipher.setAAD(Buffer.from('wolfari:invitation:v1'));
+    decipher.setAAD(Buffer.from(context));
     decipher.setAuthTag(tag);
-    const token = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
-    invitationTokenHash(token);
-    return token;
+    if (iv.length !== 12 || tag.length !== 16) throw new Error('Invalid invitation ciphertext');
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
   }
 }

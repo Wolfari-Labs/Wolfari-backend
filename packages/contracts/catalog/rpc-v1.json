@@ -184,6 +184,16 @@
   {
     "package": "wolfari.trip.v1",
     "service": "TripService",
+    "method": "GetMemberAvatar",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Trip membership - current member avatar"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
     "method": "ListMembers",
     "callers": [
       "ApiGateway"
@@ -230,6 +240,16 @@
     ],
     "deadline_ms": 2000,
     "source": "Trip invitations - approved vertical slice"
+  },
+  {
+    "package": "wolfari.trip.v1",
+    "service": "TripService",
+    "method": "GetInvitationTicket",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Trip invitations - active Owner ticket read"
   },
   {
     "package": "wolfari.trip.v1",
@@ -325,6 +345,16 @@
     ],
     "deadline_ms": 2000,
     "source": "DDL/API/Event v1.0 section 6 - Identity.ValidateSession"
+  },
+  {
+    "package": "wolfari.identity.v1",
+    "service": "IdentityService",
+    "method": "GetAvatarThumbnail",
+    "callers": [
+      "Trip"
+    ],
+    "deadline_ms": 2000,
+    "source": "Identity - private trip member thumbnail"
   },
   {
     "package": "wolfari.identity.v1",

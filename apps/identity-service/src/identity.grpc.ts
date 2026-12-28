@@ -5,6 +5,7 @@ import { status } from '@grpc/grpc-js';
 import type { Metadata } from '@grpc/grpc-js';
 import { RpcException } from '@nestjs/microservices';
 import { IdentityV1, RPC_CATALOG } from '@wolfari/contracts/grpc';
+import { AvatarService } from './avatar.service';
 import { IdentityError, IdentityService } from './identity.service';
 import {
   NotificationEligibilityService,
@@ -27,6 +28,7 @@ export class IdentityGrpcController implements IdentityV1.IdentityServiceControl
     private readonly identity: IdentityService,
     private readonly config: ConfigService,
     private readonly notificationEligibility: NotificationEligibilityService,
+    private readonly avatars: AvatarService,
   ) {}
 
   private authorize(method: string, metadata?: Metadata) {
@@ -94,7 +96,16 @@ export class IdentityGrpcController implements IdentityV1.IdentityServiceControl
     metadata?: Metadata,
   ): Promise<IdentityV1.GetProfilesResponse> {
     this.authorize('GetProfiles', metadata);
-    return this.execute(() => this.identity.profiles(request.user_ids));
+    const trip = metadata?.get('x-caller-service')[0] === 'Trip';
+    return this.execute(() => this.identity.profiles(request.user_ids, trip));
+  }
+
+  getAvatarThumbnail(
+    request: IdentityV1.GetAvatarThumbnailRequest,
+    metadata?: Metadata,
+  ): Promise<IdentityV1.GetAvatarThumbnailResponse> {
+    this.authorize('GetAvatarThumbnail', metadata);
+    return this.execute(async () => ({ content: await this.avatars.thumbnail(request.user_id) }));
   }
   getInvitationIdentity(
     request: IdentityV1.GetInvitationIdentityRequest,

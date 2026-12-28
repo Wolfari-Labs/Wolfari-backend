@@ -236,7 +236,7 @@ export class PlanItemsProxy {
             ? ['status']
             : route.entity_type === 'SELECTED_LOCATION'
               ? ['name', 'address', 'latitude', 'longitude', 'attribution']
-              : ['name', 'quantity', 'unit', 'note', 'category', 'assigned_member_id', 'due_at'];
+              : ['name', 'quantity', 'unit', 'note', 'category', 'assigned_member_id', 'additional_member_ids', 'due_at'];
       onlyKeys(body, ['expected_plan_version', ...fields]);
       const revision = expectedVersion(body.expected_plan_version);
       const values = Object.fromEntries(

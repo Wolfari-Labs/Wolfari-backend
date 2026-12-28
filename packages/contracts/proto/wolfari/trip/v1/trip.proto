@@ -14,6 +14,7 @@ service TripService {
   rpc DeleteSelectedLocation(DeleteSelectedLocationRequest) returns (DeleteSelectedLocationResponse);
   rpc ExportPlanPdf(ExportPlanPdfRequest) returns (ExportPlanPdfResponse);
   rpc ManageTrip(ManageTripRequest) returns (ManageTripResponse);
+  rpc GetMemberAvatar(GetMemberAvatarRequest) returns (GetMemberAvatarResponse);
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
   rpc LeaveTrip(LeaveTripRequest) returns (LeaveTripResponse);
   rpc RemoveMember(RemoveMemberRequest) returns (RemoveMemberResponse);
@@ -21,6 +22,7 @@ service TripService {
   rpc PreviewMemberDeparture(PreviewMemberDepartureRequest) returns (PreviewMemberDepartureResponse);
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);
   rpc ListInvitations(ListInvitationsRequest) returns (ListInvitationsResponse);
+  rpc GetInvitationTicket(GetInvitationTicketRequest) returns (GetInvitationTicketResponse);
   rpc PreviewInvitation(PreviewInvitationRequest) returns (PreviewInvitationResponse);
   rpc AcceptInvitation(AcceptInvitationRequest) returns (AcceptInvitationResponse);
   rpc DeclineInvitation(DeclineInvitationRequest) returns (DeclineInvitationResponse);
@@ -289,6 +291,12 @@ message GetOperationResultRequest {
   string operation_id = 1;
   optional string actor_user_id = 2; // Required for ApiGateway; initiator-only lifecycle projection.
 }
+message GetMemberAvatarRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  string member_id = 3;
+}
+message GetMemberAvatarResponse { bytes content = 1; } // Private WebP thumbnail.
 message ListMembersRequest {
   string actor_user_id = 1;
   string trip_id = 2;
@@ -379,6 +387,7 @@ message Invitation {
   optional string invited_by_user_id = 10; // The Owner who created the invitation.
   int32 max_uses = 11; // LINK: how many people may join with it; EMAIL: always 1.
   int32 use_count = 12; // People who joined with it so far.
+  optional bool can_view_ticket = 13; // Active LINK with a recoverable encrypted code.
 }
 message CreateInvitationRequest {
   string operation_id = 1;
@@ -388,13 +397,25 @@ message CreateInvitationRequest {
   optional string email = 5;
   google.protobuf.Timestamp expires_at = 6;
   int32 expected_membership_revision = 7;
-  optional int32 max_uses = 8; // LINK only, 1-50; default 1 (one person per link).
+  optional int32 max_uses = 8; // LINK only, 1-20; default 1 (one person per link).
+  optional string replaces_invitation_id = 9;
+  optional int32 expected_invitation_version = 10;
 }
 message CreateInvitationResponse {
   Invitation invitation = 1;
   optional string one_time_link = 2;
-  optional string join_code = 3; // XXXX-XXXX, returned once for LINK invitations.
+  optional string join_code = 3; // XXXX-XXXX, also available to the owner via GetInvitationTicket.
   optional string share_link = 4; // LINK: web page carrying the join code, for QR and sharing.
+}
+message GetInvitationTicketRequest {
+  string actor_user_id = 1;
+  string trip_id = 2;
+  string invitation_id = 3;
+}
+message GetInvitationTicketResponse {
+  Invitation invitation = 1;
+  string join_code = 2;
+  string share_link = 3;
 }
 message ListInvitationsRequest {
   string actor_user_id = 1;
