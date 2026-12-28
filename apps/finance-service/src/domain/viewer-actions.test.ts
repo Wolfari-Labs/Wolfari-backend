@@ -101,6 +101,24 @@ describe('refund: who paid and who confirms next (O Owner, A former Holder who p
     expect(state).not.toHaveProperty('verifier_required');
     expect(state.available_actions).toEqual({ items: ['REQUEST_REVERSAL'] });
   });
+  it('gives the cancel of money A kept to Holder B, and a waiting reversal a way out', () => {
+    const kept = { ...reported, nonreceiptConfirmedAt: new Date() };
+    const codes = (row: typeof kept, actor: string) =>
+      refundViewerState(row, fund, viewer(actor)).available_actions?.items ?? [];
+    expect(refundViewerState(kept, fund, viewer(B)).previous_holder_confirmation_required).toBe(
+      true,
+    );
+    expect(codes(kept, B)).toContain('CANCEL');
+    expect(codes(kept, O)).not.toContain('CANCEL');
+    const asked = {
+      ...reported,
+      status: 'CONFIRMED' as const,
+      reversalRequestedAt: new Date(),
+      reversalReason: 'Nhầm',
+    };
+    expect(codes(asked as typeof kept, B)).toContain('CANCEL_REVERSAL');
+    expect(codes(asked as typeof kept, asked.memberUserId)).toContain('CANCEL_REVERSAL');
+  });
   it('leaves actions out when the roster is unknown instead of claiming there are none', () => {
     expect(refundViewerState(reported, fund)).toEqual({ payer_user_id: A });
   });

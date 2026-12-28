@@ -21,6 +21,7 @@ preview below came later.
 | Fund is `CLOSING` or has a pending closure                 | blocked                                      |
 | Contribution is `TRANSFER_REPORTED`                        | blocked                                      |
 | Contribution is eligible `PENDING`                         | change to `WAIVED` with reason `MEMBER_LEFT` |
+| Former Holder still has reported transfers or an unfinished refund they reported paying | blocked (`UNSETTLED_HOLDER_MONEY`) |
 | Payment is active, uncertain or under review               | blocked                                      |
 | Payment is final `FAILED`/`EXPIRED` without reconciliation | does not block an eligible waiver            |
 | Target Refund is `PENDING`/`HOLDER_REPORTED`               | blocked                                      |

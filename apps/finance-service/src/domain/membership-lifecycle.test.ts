@@ -40,6 +40,14 @@ describe('membership lifecycle finance rules', () => {
     });
   });
 
+  it('keeps a former Holder until the group money they still have is settled', () => {
+    expect(
+      planMembershipLifecycle(
+        facts({ holdsUnsettledMoney: true, pendingContributionVersions: [1] }),
+      ),
+    ).toMatchObject({ blocked: true, blockers: ['UNSETTLED_HOLDER_MONEY'], waivePending: false });
+  });
+
   it('waives every eligible pending contribution with one Fund version advance', () => {
     expect(planMembershipLifecycle(facts({ pendingContributionVersions: [1, 4, 9] }))).toEqual({
       blocked: false,

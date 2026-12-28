@@ -10,7 +10,7 @@ const document = JSON.parse(
 );
 describe('Refund OpenAPI', () => {
   it('documents API111-119 and resolves every local reference', () => {
-    expect(Object.keys(document.paths)).toHaveLength(9);
+    expect(Object.keys(document.paths)).toHaveLength(10);
     const walk = (value: unknown): void => {
       if (!value || typeof value !== 'object') return;
       if ('$ref' in value) {

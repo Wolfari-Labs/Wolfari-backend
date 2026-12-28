@@ -181,6 +181,7 @@ export const fundCommandScope = (value: string) =>
     'CANCEL_REFUND',
     'REQUEST_REFUND_REVERSAL',
     'CONSENT_REFUND_REVERSAL',
+    'CANCEL_REFUND_REVERSAL',
     'REVERSE_REFUND',
     'CREATE_CLOSURE',
     'CONFIRM_CLOSURE',

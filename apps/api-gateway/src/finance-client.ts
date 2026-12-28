@@ -52,6 +52,7 @@ export class FinanceClient {
       | 'CancelRefund'
       | 'RequestRefundReversal'
       | 'ConsentRefundReversal'
+      | 'CancelRefundReversal'
       | 'ReverseRefund'
       | 'ListFinancialNotes'
       | 'CreateFinancialNote'

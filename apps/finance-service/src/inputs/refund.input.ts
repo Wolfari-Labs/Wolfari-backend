@@ -17,6 +17,8 @@ export type RefundCreate = {
 };
 export type RefundAction = { expectedVersion: number; expectedFinanceVersion: number };
 export type RefundReasonAction = RefundAction & { reason: string };
+/** `previousHolderTransferConfirmed`: today's Holder got back what a former Holder never paid out. */
+export type RefundCancelAction = RefundReasonAction & { previousHolderTransferConfirmed?: true };
 export type RefundVerifierAction = RefundAction & { verifierUserId: string };
 export type RefundPage = {
   fundId: string;
@@ -77,6 +79,20 @@ export function parseRefundReasonAction(input: unknown): RefundReasonAction {
     reason: text(body.reason),
     expectedVersion: version(body.expected_version),
     expectedFinanceVersion: version(body.expected_finance_version),
+  };
+}
+export function parseRefundCancelAction(input: unknown): RefundCancelAction {
+  const body = record(input, [
+    'reason',
+    'expected_version',
+    'expected_finance_version',
+    'previous_holder_transfer_confirmed',
+  ]);
+  const { previous_holder_transfer_confirmed: confirmed, ...rest } = body;
+  if (confirmed !== undefined && confirmed !== true) return invalid();
+  return {
+    ...parseRefundReasonAction(rest),
+    ...(confirmed ? { previousHolderTransferConfirmed: true as const } : {}),
   };
 }
 export function parseRefundVerifierAction(input: unknown): RefundVerifierAction {

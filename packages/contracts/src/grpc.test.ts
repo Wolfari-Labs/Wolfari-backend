@@ -105,8 +105,12 @@ describe('gRPC contracts', () => {
     });
     expect(entry('GetInvitationIdentity')?.callers).toEqual(['Trip']);
     expect(entry('GetAvatarThumbnail')?.callers).toEqual(['Trip']);
-    expect(RPC_CATALOG.find((item) => item.method === 'GetInvitationTicket')?.callers).toEqual(['ApiGateway']);
-    expect(RPC_CATALOG.find((item) => item.method === 'GetMemberAvatar')?.callers).toEqual(['ApiGateway']);
+    expect(RPC_CATALOG.find((item) => item.method === 'GetInvitationTicket')?.callers).toEqual([
+      'ApiGateway',
+    ]);
+    expect(RPC_CATALOG.find((item) => item.method === 'GetMemberAvatar')?.callers).toEqual([
+      'ApiGateway',
+    ]);
     expect(entry('GetProfiles')?.callers).toEqual(['Trip', 'Finance']);
     expect(entry('GetAccountEmailDelivery')?.callers).toEqual(['Automation']);
   });
@@ -231,7 +235,7 @@ describe('gRPC contracts', () => {
     });
   });
 
-  it('loads exactly the 181 RPCs declared by the catalog', () => {
+  it('loads exactly the 182 RPCs declared by the catalog', () => {
     const loaded = [
       [
         GRPC_PACKAGES.identity,
@@ -270,7 +274,7 @@ describe('gRPC contracts', () => {
       (entry) => `${entry.package}.${entry.service}/${entry.method}`,
     ).sort();
     expect(loadedMethods).toEqual(catalogMethods);
-    expect(RPC_CATALOG).toHaveLength(181);
+    expect(RPC_CATALOG).toHaveLength(182);
     expect(RPC_CATALOG.find((entry) => entry.method === 'GetPlanConflicts')).toMatchObject({
       callers: ['ApiGateway'],
       deadline_ms: 2000,

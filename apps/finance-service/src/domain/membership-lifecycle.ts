@@ -5,6 +5,8 @@ export type MembershipLifecycleFacts = Readonly<{
   targetIsHolder: boolean;
   closurePending: boolean;
   handoverPending?: boolean;
+  /** Group money that reached the target as a former Holder and is not settled yet. */
+  holdsUnsettledMoney?: boolean;
   hasTransferReported: boolean;
   hasBlockingPayment: boolean;
   hasBlockingRefund: boolean;
@@ -17,6 +19,7 @@ export type MembershipLifecycleBlocker =
   | 'FUND_HOLDER'
   | 'CLOSURE_PENDING'
   | 'HOLDER_HANDOVER_OPEN'
+  | 'UNSETTLED_HOLDER_MONEY'
   | 'TRANSFER_REPORTED'
   | 'PAYMENTS_OPEN'
   | 'REFUNDS_OPEN'
@@ -45,6 +48,7 @@ export function planMembershipLifecycle(facts: MembershipLifecycleFacts): Member
     ['FUND_HOLDER', facts.targetIsHolder && facts.fundStatus !== 'CLOSED'],
     ['CLOSURE_PENDING', facts.fundStatus === 'CLOSING' || facts.closurePending],
     ['HOLDER_HANDOVER_OPEN', Boolean(facts.handoverPending)],
+    ['UNSETTLED_HOLDER_MONEY', Boolean(facts.holdsUnsettledMoney)],
     ['TRANSFER_REPORTED', facts.hasTransferReported],
     ['PAYMENTS_OPEN', facts.hasBlockingPayment],
     ['REFUNDS_OPEN', facts.hasBlockingRefund],

@@ -91,8 +91,8 @@ async function validateCatalogs() {
     ]);
   const events = [...eventsV1, ...eventsV2, ...eventsV3];
   const catalogRpcKeys = rpc.map((item) => `${item.package}.${item.service}/${item.method}`).sort();
-  if (rpc.length !== 181 || new Set(catalogRpcKeys).size !== 181) {
-    throw new Error('RPC_CATALOG_INVALID: expected 181 unique RPCs');
+  if (rpc.length !== 182 || new Set(catalogRpcKeys).size !== 182) {
+    throw new Error('RPC_CATALOG_INVALID: expected 182 unique RPCs');
   }
   if (events.length !== 21 || new Set(events.map((item) => item.event_type)).size !== 21) {
     throw new Error('EVENT_CATALOG_INVALID: expected 21 unique events');
@@ -182,7 +182,9 @@ async function breaking(reference) {
     .filter((path) => path.endsWith('.proto'));
   const schemaPaths = (
     await git(['ls-tree', '-r', '--name-only', reference, '--', 'packages/contracts/schemas'])
-  ).split(/\r?\n/).filter((path) => /\/events-v\d+\.schema\.json$/.test(path));
+  )
+    .split(/\r?\n/)
+    .filter((path) => /\/events-v\d+\.schema\.json$/.test(path));
   if (!schemaPaths.length) throw new Error(`NO_BASELINE: ${reference} has no event schema`);
   if (!paths.length) throw new Error(`NO_BASELINE: ${reference} has no Protobuf contracts`);
   await mkdir(resolve(root, '.cache'), { recursive: true });
@@ -201,8 +203,11 @@ async function breaking(reference) {
     for (const path of schemaPaths) {
       const previousSchema = JSON.parse(await git(['show', `${reference}:${path}`]));
       const currentSchema = await readJson(path.replace(/^packages\/contracts\//, ''));
-      errors.push(...eventCompatibilityErrors(previousSchema, currentSchema)
-        .map((error) => `${path}: ${error}`));
+      errors.push(
+        ...eventCompatibilityErrors(previousSchema, currentSchema).map(
+          (error) => `${path}: ${error}`,
+        ),
+      );
     }
     if (errors.length)
       throw new Error(`EVENT_BREAKING_CHANGE:\n${errors.map((error) => `- ${error}`).join('\n')}`);

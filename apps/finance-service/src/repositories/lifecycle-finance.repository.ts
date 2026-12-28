@@ -206,6 +206,20 @@ export class LifecycleFinanceRepository {
         [fund.id, targetUserId],
       )
     ).rows;
+    // Money others sent to this person as a former Holder, or that they say they refunded: once they
+    // are gone nobody can settle it with today's Holder. Every writer of these rows holds the Fund lock.
+    const held =
+      fund.holder_user_id === targetUserId
+        ? 0
+        : (
+            await client.query<{ n: number }>(
+              `SELECT (SELECT count(*) FROM contributions WHERE fund_id=$1 AND status='TRANSFER_REPORTED'
+                 AND destination_snapshot->>'holder_user_id'=$2::text)::int +
+               (SELECT count(*) FROM fund_refunds WHERE fund_id=$1 AND status='HOLDER_REPORTED'
+                 AND holder_reported_by_user_id=$2::uuid)::int AS n`,
+              [fund.id, targetUserId],
+            )
+          ).rows[0]!.n;
     const contributionById = new Map(contributions.map((row) => [row.id, row]));
     const openPayments = attempts.filter((attempt) => {
       const contribution = contributionById.get(attempt.contribution_id)!;
@@ -238,6 +252,7 @@ export class LifecycleFinanceRepository {
       targetIsHolder: fund.holder_user_id === targetUserId,
       closurePending: Boolean(closures.rowCount),
       handoverPending: handovers.rows.length > 0,
+      holdsUnsettledMoney: held > 0,
       hasTransferReported: reported.length > 0,
       hasBlockingPayment: openPayments.length + openWebhooks.length > 0,
       hasBlockingRefund: openRefunds.length > 0,
@@ -251,6 +266,7 @@ export class LifecycleFinanceRepository {
       contributions,
       plan,
       counts: {
+        UNSETTLED_HOLDER_MONEY: held,
         TRANSFER_REPORTED: reported.length,
         PAYMENTS_OPEN: Math.max(openPayments.length, openWebhooks.length),
         REFUNDS_OPEN: openRefunds.length,
