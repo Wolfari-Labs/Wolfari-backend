@@ -1,4 +1,5 @@
 import { DRESSCODE_V13_DATA, DRESSCODE_V13_SOURCE_SHA256 } from './dresscode-v13-data';
+import { DISABLED_DESTINATIONS } from './dresscode-v13-destinations';
 import { DRESSCODE_V13_IMAGE_VERSION, v13StyleReferenceImage } from './dresscode-v13-images';
 import type { OutfitReferenceImage } from './outfit-assets';
 import type {
@@ -139,8 +140,20 @@ validateDresscodeV13Dataset(DRESSCODE_V13_DATA);
 export const DRESSCODE_V13_CATEGORY_BY_ID = new Map(
   DRESSCODE_V13_DATA.category_candidates.map((category) => [category.category, category]),
 );
+// Keep these styles available for manual selection without promoting them by destination.
+export const EXCLUDED_DESTINATION_STYLES = new Set(['coquette_lang_man', 'cottagecore_dong_que']);
 export const DRESSCODE_V13_DESTINATION_BY_ID = new Map(
-  DRESSCODE_V13_DATA.destination_candidates.map((destination) => [destination.id, destination]),
+  DRESSCODE_V13_DATA.destination_candidates
+    .filter((destination) => !DISABLED_DESTINATIONS.some((id) => id === destination.id))
+    .map((destination) => [
+      destination.id,
+      {
+        ...destination,
+        distinctive_ids: destination.distinctive_ids.filter(
+          (id) => !EXCLUDED_DESTINATION_STYLES.has(id),
+        ),
+      },
+    ]),
 );
 
 const sourceStyles = new Map(DRESSCODE_V13_DATA.styles.map((style) => [style.id, style]));
@@ -152,8 +165,8 @@ export function v13SourceStyleById(id: string): DresscodeV13Style | undefined {
   return sourceStyles.get(id);
 }
 
-const sourceCatalogStyles: readonly DresscodeV13CatalogItem[] =
-  DRESSCODE_V13_DATA.styles.map((style) => ({
+const sourceCatalogStyles: readonly DresscodeV13CatalogItem[] = DRESSCODE_V13_DATA.styles.map(
+  (style) => ({
     id: v13StylePersistenceId(style.id),
     style_id: style.id,
     name: style.id === 'casual_nang_dong' ? 'Casual' : style.name,
@@ -173,7 +186,8 @@ const sourceCatalogStyles: readonly DresscodeV13CatalogItem[] =
     // A source URL or a 2026 label alone does not establish a verified live trend.
     trend_status: 'UNVERIFIED',
     trend_note: style.trend_note,
-  }));
+  }),
+);
 
 // User additions extend the library without rewriting the imported editorial snapshot.
 const allStyles: readonly DresscodeV13CatalogItem[] = [
@@ -196,8 +210,7 @@ const allStyles: readonly DresscodeV13CatalogItem[] = [
     family: 'Group Beach',
     library_group: 'Theo hoạt động',
     recognition: 'Trang phục có họa tiết hoa, lá nhiệt đới đồng điệu cho cả nhóm.',
-    group_mix:
-      'Thống nhất họa tiết nhiệt đới; mỗi thành viên chọn bộ áo/quần hoặc váy phù hợp.',
+    group_mix: 'Thống nhất họa tiết nhiệt đới; mỗi thành viên chọn bộ áo/quần hoặc váy phù hợp.',
     outfit_examples: [
       'Sơ mi họa tiết nhiệt đới + quần short đồng bộ + sandal.',
       'Váy hoặc bộ áo/quần cùng họa tiết nhiệt đới của nhóm.',
