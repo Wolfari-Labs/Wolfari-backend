@@ -5,6 +5,7 @@ import { FinanceReadError, readUuid } from '../finance.errors';
 import {
   parseCreateRefund,
   parseRefundAction,
+  parseRefundCancelAction,
   parseRefundPage,
   parseRefundReasonAction,
   parseRefundVerifierAction,
@@ -23,6 +24,7 @@ type ManageRequest =
   | FinanceV1.CancelRefundRequest
   | FinanceV1.RequestRefundReversalRequest
   | FinanceV1.ConsentRefundReversalRequest
+  | FinanceV1.CancelRefundReversalRequest
   | FinanceV1.ReverseRefundRequest;
 
 @Injectable()
@@ -82,7 +84,7 @@ export class RefundService {
     if (!found) throw new FinanceReadError('RESOURCE_NOT_FOUND');
     const reason = [
       'CONFIRM_REFUND_NONRECEIPT',
-      'CANCEL_REFUND',
+      'CANCEL_REFUND_REVERSAL',
       'REQUEST_REFUND_REVERSAL',
       'REVERSE_REFUND',
     ].includes(scope);
@@ -93,16 +95,24 @@ export class RefundService {
             expected_version: request.expected_version,
             expected_finance_version: request.expected_finance_version,
           })
-        : reason
-          ? parseRefundReasonAction({
-              reason: (request as { reason?: string }).reason,
+        : scope === 'CANCEL_REFUND'
+          ? parseRefundCancelAction({
+              reason: (request as FinanceV1.CancelRefundRequest).reason,
               expected_version: request.expected_version,
               expected_finance_version: request.expected_finance_version,
+              previous_holder_transfer_confirmed: (request as FinanceV1.CancelRefundRequest)
+                .previous_holder_transfer_confirmed,
             })
-          : parseRefundAction({
-              expected_version: request.expected_version,
-              expected_finance_version: request.expected_finance_version,
-            });
+          : reason
+            ? parseRefundReasonAction({
+                reason: (request as { reason?: string }).reason,
+                expected_version: request.expected_version,
+                expected_finance_version: request.expected_finance_version,
+              })
+            : parseRefundAction({
+                expected_version: request.expected_version,
+                expected_finance_version: request.expected_finance_version,
+              });
     return this.run(
       { scope, fundId: found.fund_id, refundId, body } as RefundWriteCommand,
       readUuid(request.operation_id),

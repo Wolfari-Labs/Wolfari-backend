@@ -15,9 +15,12 @@ export function destinationSnapshot(
   fundId: string,
   holderUserId: string,
   destination: SnapshotDestination,
+  /** Fund version this was issued against: orders it with handovers without trusting a clock. */
+  issuedFinanceVersion: number,
 ) {
   return {
     schema_version: 1,
+    issued_finance_version: issuedFinanceVersion,
     destination_id: destination.id,
     fund_id: fundId,
     destination_version: destination.version,

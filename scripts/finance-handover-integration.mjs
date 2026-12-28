@@ -32,6 +32,7 @@ export async function runHandoverTests(h, helpers) {
   };
   await runOpenContributionsAfterHandover(h, helpers, mutate);
   await runFundReturnsToSameHolder(h, helpers, mutate);
+  await runRefundKeptByFormerHolder(h, helpers, mutate);
   const tripId = await newTrip();
   const enabled = await write(`/api/v1/trips/${tripId}/fund`, enableBody());
   assert.equal(enabled.status, 201);
@@ -647,6 +648,13 @@ async function runOpenContributionsAfterHandover(h, helpers, mutate) {
   assert.equal(fresh.replaces_contribution_id, anOld.id);
   assert.equal(fresh.recipient_holder_user_id, binh.id);
   assert.equal(fresh.instruction_valid, true);
+  // The server clock may be set back between a handover and the next code.
+  await query(
+    'finance',
+    "UPDATE contributions SET created_at=created_at-interval '1 hour' WHERE id=$1",
+    [fresh.id],
+  );
+  assert.equal((await find(an, fresh.id)).instruction_valid, true);
   const cancelled = await find(an, anOld.id);
   assert.equal(cancelled.status, 'CANCELLED');
   assert.equal(cancelled.replaced_by_contribution_id, fresh.id);
@@ -1180,4 +1188,155 @@ async function runFundReturnsToSameHolder(h, helpers, mutate) {
   // The first account was switched off by the handover; only the one Lan confirmed again is usable.
   ok(await collect('Hết bận', '1000', added.id), 201);
   pass('A held Trip guard says whether to wait or to ask the operator');
+}
+
+/**
+ * Lan told the Fund she refunded An, handed over the rest to Minh, and An never got the money. It
+ * goes back into the Fund only once Minh has it. A reversal nobody agrees on must not block the Fund.
+ */
+async function runRefundKeptByFormerHolder(h, helpers, mutate) {
+  const { request, query, bearer, pass } = h;
+  const { newTrip, write, enableBody } = helpers;
+  const { owner: binh, holder: lan, member: minh, outsider: an } = h.actors;
+  const tripId = await newTrip();
+  for (const user of [minh, an])
+    await query(
+      'trip',
+      "INSERT INTO trip_members(trip_id,user_id,role,joined_at) VALUES($1,$2,'MEMBER',now())",
+      [tripId, user.id],
+    );
+  const enabled = await write(`/api/v1/trips/${tripId}/fund`, enableBody());
+  assert.equal(enabled.status, 201);
+  const fundId = enabled.body.data.id,
+    base = `/api/v1/funds/${fundId}`;
+  const ok = (result, status = 200) => {
+    assert.equal(result.status, status, JSON.stringify(result.body));
+    return result.body.data;
+  };
+  const get = async (path, user = binh) => ok(await request(path, 'GET', undefined, bearer(user)));
+  const fund = () => get(`/api/v1/trips/${tripId}/fund`);
+  const version = async () => (await fund()).finance_version;
+  const send = async (path, row, user, extra = {}, key = randomUUID()) =>
+    mutate(
+      path,
+      { expected_version: row.version, expected_finance_version: await version(), ...extra },
+      user,
+      key,
+    );
+  const handOver = async (from, to, cash) => {
+    let row = ok(
+      await mutate(`${base}/holder-handovers`, {
+        new_holder_user_id: to.id,
+        expected_finance_version: await version(),
+      }),
+      201,
+    );
+    row = ok(await send(`/api/v1/holder-handovers/${row.id}/accept`, row, to));
+    assert.equal(row.snapshot.cash_to_hand_over, cash);
+    for (const user of [from, to])
+      row = ok(
+        await send(`/api/v1/holder-handovers/${row.id}/confirm`, row, user, {
+          expected_snapshot_finance_version: row.snapshot_finance_version,
+        }),
+      );
+    assert.equal(row.status, 'COMPLETED');
+  };
+  const refund = async (id, user = binh) =>
+    (await get(`${base}/refunds?limit=50`, user)).items.find((item) => item.id === id);
+  const act = async (id, name, user, extra, key) =>
+    send(`/api/v1/refunds/${id}/${name}`, await refund(id), user, extra, key);
+  const create = async (amount) =>
+    ok(
+      await mutate(`${base}/refunds`, {
+        member_user_id: an.id,
+        amount,
+        reason: 'Trả dư',
+        expected_finance_version: await version(),
+      }),
+      201,
+    ).id;
+
+  const [destination] = await query(
+    'finance',
+    'SELECT id,version FROM payment_destinations WHERE fund_id=$1',
+    [fundId],
+  );
+  ok(await send(`${base}/destinations/${destination.id}/confirm`, destination, lan));
+  let paid = ok(
+    await mutate(`${base}/contribution-requests`, {
+      title: 'Đợt 1',
+      contributions: [
+        { member_user_id: binh.id, amount: '1000000', destination_id: destination.id },
+      ],
+      expected_finance_version: await version(),
+    }),
+    201,
+  ).contributions[0];
+  paid = ok(await send(`/api/v1/contributions/${paid.id}/report-transfer`, paid, binh));
+  ok(await send(`/api/v1/contributions/${paid.id}/confirm-received`, paid, lan));
+
+  const kept = await create('200000');
+  ok(await act(kept, 'report-paid', lan));
+  await handOver(lan, minh, '800000');
+  ok(await act(kept, 'confirm-nonreceipt', an, { reason: 'Chưa nhận được' }));
+  assert.equal((await refund(kept, minh)).previous_holder_confirmation_required, true);
+  assert((await refund(kept, minh)).available_actions.includes('CANCEL'));
+  assert.equal((await refund(kept, binh)).available_actions.includes('CANCEL'), false);
+  const why = async (user, extra) => {
+    const result = await act(kept, 'cancel', user, { reason: 'Lan chưa trả', ...extra });
+    assert.equal(result.status, 409, JSON.stringify(result.body));
+    return result.body.error.details?.reason;
+  };
+  assert.equal(await why(binh, {}), 'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED');
+  assert.equal(await why(minh, {}), 'PREVIOUS_HOLDER_CONFIRMATION_REQUIRED');
+  assert.equal((await fund()).available_balance, '800000');
+  // Minh never had those 200,000, so handing the Fund on does not ask him for them.
+  await handOver(minh, binh, '800000');
+  await handOver(binh, minh, '800000');
+  const cancelKey = randomUUID(),
+    before = await refund(kept),
+    body = {
+      reason: 'Lan đã đưa lại',
+      previous_holder_transfer_confirmed: true,
+      expected_version: before.version,
+      expected_finance_version: await version(),
+    };
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      ok(await mutate(`/api/v1/refunds/${kept}/cancel`, body, minh, cancelKey)).status,
+      'CANCELLED',
+    );
+  assert.equal((await fund()).available_balance, '1000000');
+  const [audit] = await query(
+    'finance',
+    "SELECT details FROM finance_audit_logs WHERE entity_id=$1 AND action='CANCEL_REFUND'",
+    [kept],
+  );
+  assert.equal(audit.details.previous_holder_user_id, lan.id);
+  assert.equal(audit.details.current_holder_user_id, minh.id);
+  pass('Money a former Holder never refunded returns only when the current Holder has it');
+
+  const right = await create('100000');
+  ok(await act(right, 'report-paid', minh));
+  ok(await act(right, 'confirm-received', an));
+  const settled = await fund();
+  for (const [user, consent] of [
+    [an, false],
+    [minh, true],
+  ]) {
+    ok(await act(right, 'request-reversal', minh, { reason: 'Nhầm' }));
+    if (consent) ok(await act(right, 'consent-reversal', an));
+    assert.equal((await act(right, 'cancel-reversal', binh, { reason: 'Không' })).status, 403);
+    const stopped = ok(await act(right, 'cancel-reversal', user, { reason: 'Khoản hoàn đúng' }));
+    assert.equal(stopped.status, 'CONFIRMED');
+    assert.equal(stopped.reversal_requested_at, null);
+    assert.equal(stopped.reversal_consented_at, null);
+  }
+  assert.equal((await act(right, 'cancel-reversal', an, { reason: 'Lần nữa' })).status, 409);
+  assert.equal((await fund()).current_balance, settled.current_balance);
+  assert.deepEqual(
+    (await get(`${base}/closure-readiness`)).blockers.map((blocker) => blocker.kind),
+    ['BALANCE_NOT_ZERO'],
+  );
+  pass('A reversal can be refused or withdrawn and no longer keeps the Fund from closing');
 }

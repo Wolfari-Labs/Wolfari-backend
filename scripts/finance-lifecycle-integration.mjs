@@ -181,6 +181,26 @@ export async function runFinanceLifecycleTests(h, helpers) {
   assert.equal(await activeMembership(mixed.membershipId), true);
   pass('TRANSFER_REPORTED rejects the whole operation without partially waiving PENDING rows');
 
+  // The member once held the Fund: somebody paid into their account and today's Holder has not
+  // settled it yet. Leaving now would take that money out of everyone's reach.
+  const former = await setup();
+  const kept = await contribution(former.fundId, 'TRANSFER_REPORTED');
+  await query(
+    'finance',
+    `UPDATE contributions SET member_user_id=$2,
+     destination_snapshot=destination_snapshot||jsonb_build_object('holder_user_id',$3::text) WHERE id=$1`,
+    [kept, owner.id, member.id],
+  );
+  const formerPreview = await preview(former);
+  assert.equal(formerPreview.can_leave, false);
+  assert.deepEqual(formerPreview.blockers, [{ kind: 'UNSETTLED_HOLDER_MONEY', count: 1 }]);
+  assert.equal((await lifecycle(former)).status, 409);
+  assert.equal((await lifecycle({ ...former, actor: owner, remove: true })).status, 409);
+  assert.equal(await activeMembership(former.membershipId), true);
+  await query('finance', "UPDATE contributions SET status='CANCELLED' WHERE id=$1", [kept]);
+  assert.equal((await lifecycle(former)).status, 200);
+  pass('A former Holder stays until the money sent to them is settled');
+
   const payment = await setup();
   const paymentContribution = await contribution(payment.fundId);
   const attemptId = randomUUID();

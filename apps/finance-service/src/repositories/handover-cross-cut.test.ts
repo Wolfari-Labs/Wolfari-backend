@@ -143,7 +143,7 @@ describe('handover guards in financial writers', () => {
 
   describe('a contribution issued before the Fund came back to the same Holder', () => {
     const handedOver =
-      /fund_holder_handovers done WHERE done\.fund_id=c\.fund_id\s+AND done\.status='COMPLETED' AND done\.completed_at>c\.created_at/;
+      /fund_holder_handovers done WHERE done\.fund_id=c\.fund_id\s+AND done\.status='COMPLETED' AND CASE\s+WHEN c\.destination_snapshot \? 'issued_finance_version'\s+THEN done\.snapshot_finance_version>\(c\.destination_snapshot->>'issued_finance_version'\)::int\s+ELSE done\.completed_at>c\.created_at END/;
     const row = {
       fund_id: fund,
       trip_id: trip,
@@ -238,6 +238,7 @@ describe('handover guards in financial writers', () => {
           return { rows: [{ id: operation }], rowCount: 1 };
         if (sql.startsWith('SELECT id,status,version,amount::text FROM contributions'))
           return { rows: [{ id: operation, status: 'PENDING', version: 1 }], rowCount: 1 };
+        if (sql.startsWith('SELECT (SELECT count(*)')) return { rows: [{ n: 0 }], rowCount: 1 };
         if (sql.includes('INSERT INTO command_receipts'))
           return {
             rows: [

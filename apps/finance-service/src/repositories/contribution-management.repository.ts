@@ -161,7 +161,12 @@ export class ContributionManagementRepository {
                 target!.member_user_id,
                 target!.amount,
                 JSON.stringify(
-                  destinationSnapshot(input.fundId, fund.holder_user_id, destination!),
+                  destinationSnapshot(
+                    input.fundId,
+                    fund.holder_user_id,
+                    destination!,
+                    fund.finance_version,
+                  ),
                 ),
                 destination!.version,
                 target!.member_user_id === fund.holder_user_id,

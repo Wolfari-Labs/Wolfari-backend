@@ -65,7 +65,12 @@ export class ContributionCommandRepository {
     const publicContributions: FinanceV1.ContributionView[] = [];
     for (const item of prepared.contributions) {
       const dest = item.destination;
-      const snapshot = destinationSnapshot(input.fundId, fund.holder_user_id, dest);
+      const snapshot = destinationSnapshot(
+        input.fundId,
+        fund.holder_user_id,
+        dest,
+        fund.finance_version,
+      );
       const id = randomUUID();
       await client.query(
         `INSERT INTO contributions(id,request_id,fund_id,member_user_id,amount,destination_snapshot,destination_version,self_contribution)

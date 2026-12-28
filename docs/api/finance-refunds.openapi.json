@@ -102,12 +102,12 @@
     },
     "/api/v1/refunds/{refund_id}/cancel": {
       "post": {
-        "summary": "API116 Owner cancels an unpaid or disputed refund",
+        "summary": "API116 Owner cancels an unpaid or disputed refund; the current Holder does when a former Holder reported paying it",
         "parameters": [
           { "$ref": "#/components/parameters/RefundId" },
           { "$ref": "#/components/parameters/IdempotencyKey" }
         ],
-        "requestBody": { "$ref": "#/components/requestBodies/ReasonAction" },
+        "requestBody": { "$ref": "#/components/requestBodies/CancelAction" },
         "responses": {
           "200": { "$ref": "#/components/responses/Refund" },
           "202": { "$ref": "#/components/responses/Operation" }
@@ -136,6 +136,20 @@
           { "$ref": "#/components/parameters/IdempotencyKey" }
         ],
         "requestBody": { "$ref": "#/components/requestBodies/Action" },
+        "responses": {
+          "200": { "$ref": "#/components/responses/Refund" },
+          "202": { "$ref": "#/components/responses/Operation" }
+        }
+      }
+    },
+    "/api/v1/refunds/{refund_id}/cancel-reversal": {
+      "post": {
+        "summary": "Recipient refuses, or Holder withdraws, a requested reversal; the refund stays confirmed",
+        "parameters": [
+          { "$ref": "#/components/parameters/RefundId" },
+          { "$ref": "#/components/parameters/IdempotencyKey" }
+        ],
+        "requestBody": { "$ref": "#/components/requestBodies/ReasonAction" },
         "responses": {
           "200": { "$ref": "#/components/responses/Refund" },
           "202": { "$ref": "#/components/responses/Operation" }
@@ -200,6 +214,12 @@
           "application/json": { "schema": { "$ref": "#/components/schemas/ActionInput" } }
         }
       },
+      "CancelAction": {
+        "required": true,
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/CancelActionInput" } }
+        }
+      },
       "ReasonAction": {
         "required": true,
         "content": {
@@ -262,6 +282,21 @@
           "expected_version": { "$ref": "#/components/schemas/Version" },
           "expected_finance_version": { "$ref": "#/components/schemas/Version" },
           "reason": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        }
+      },
+      "CancelActionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reason", "expected_version", "expected_finance_version"],
+        "properties": {
+          "expected_version": { "$ref": "#/components/schemas/Version" },
+          "expected_finance_version": { "$ref": "#/components/schemas/Version" },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "previous_holder_transfer_confirmed": {
+            "type": "boolean",
+            "enum": [true],
+            "description": "Only with previous_holder_confirmation_required: the current Holder received this money back from the former Holder. Refused in every other case."
+          }
         }
       },
       "CreateRefundInput": {
@@ -353,6 +388,10 @@
             "type": "boolean",
             "description": "True when the Owner must assign an independent member before anyone can confirm."
           },
+          "previous_holder_confirmation_required": {
+            "type": "boolean",
+            "description": "A former Holder reported paying this refund and the recipient did not get it. Only the current Holder may cancel it, stating that the money came back."
+          },
           "available_actions": {
             "type": "array",
             "uniqueItems": true,
@@ -366,6 +405,7 @@
                 "CANCEL",
                 "REQUEST_REVERSAL",
                 "CONSENT_REVERSAL",
+                "CANCEL_REVERSAL",
                 "REVERSE"
               ]
             },

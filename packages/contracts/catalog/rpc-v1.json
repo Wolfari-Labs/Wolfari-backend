@@ -1356,6 +1356,16 @@
   {
     "package": "wolfari.finance.v1",
     "service": "FinanceService",
+    "method": "CancelRefundReversal",
+    "callers": [
+      "ApiGateway"
+    ],
+    "deadline_ms": 2000,
+    "source": "Refund reversal refusal 2026-12-29"
+  },
+  {
+    "package": "wolfari.finance.v1",
+    "service": "FinanceService",
     "method": "ReverseRefund",
     "callers": [
       "ApiGateway"
