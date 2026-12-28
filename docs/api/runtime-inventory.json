@@ -354,6 +354,11 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/contributions/{id}/evidence",
+      "document": "finance-contributions.openapi.json"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/expenses/{id}/receipt",
       "document": "finance-expenses.openapi.json"
     },
@@ -480,6 +485,11 @@
     {
       "method": "POST",
       "path": "/api/v1/holder-handovers/{id}/cancel",
+      "document": "finance-handovers.openapi.json"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/holder-handovers/{id}/dispute",
       "document": "finance-handovers.openapi.json"
     },
     {
@@ -1179,16 +1189,16 @@
     "bank-webhook-http.ts": "c18c1d9534454c9a63b28e98a8d57050ed36a101cf9eb858c0899d0ab5968b14",
     "closure-http.ts": "6a2ad47bb7cf4c148a488e0329a368727ae6963a2bfb0337a4e6c931a4f236f2",
     "contribution-management-http.ts": "583f7a9c616f294ed7b92fa75b6981aa8794f4d81bfce0514c730e5e8f86cbe0",
-    "contribution-request-http.ts": "f8c12a5bb40dbfa0a453f47513ef8903baf50b507558395fb6334e6d802295d5",
+    "contribution-request-http.ts": "a0de6eb6364a63e7528bd63b19bb39e502189fb34adb4b9cf34640825ac48c1d",
     "dress-code-image-http.ts": "df5aa1107123e0ec37fda921d763908962ecb886c1583f79720397af1af46f94",
     "dresscode-proxy.ts": "d761051c4b9e1e2054dd37d4a5122be3c0a1af2a72cc7dd77098f67af0ec7793",
     "expense-http.ts": "869718fd136d79fab6cdb75e1359ff5e155b3319bca4c5b39a67534d63fc991a",
     "finance-history-http.ts": "0a293735654fcfc3e386137310d7f74af54abc6a197836c12c9d20b8996692a2",
     "finance-proxy.ts": "7b76ec1ad453fa1e00c513a31fbeb97af364d1aaa4fcbd1a305818192105ae62",
-    "finance-receipt-http.ts": "7416b1cab6f3fc898cbb740c8eb9494a6db96239e0af81894b35aa1dd23fc197",
+    "finance-receipt-http.ts": "a362968809c3f188ce812a55f7f3ebc3848717203c46eeda7b78707a9f295d71",
     "finance-view-http.ts": "fb297506b8eaa19cfa40c2ebf60621277d2fa465aa52a70ca19106dc60d73e24",
     "financial-note-http.ts": "6e6bf2861cdecae8241d98a16b44d3e06300bf0fa57dd1857b8aabff6f2d2a9e",
-    "handover-http.ts": "00431d6965eaba03ce5ec16468219005b5ce91da7faf937eb2f70be9076707c9",
+    "handover-http.ts": "0cb04358bdd7a7e67ac1c879bcde4fad9535228f995416f2e85cd86048ef85f4",
     "identity-proxy.ts": "e38526f03bdfe2a819b15d957543199d4c87882009310531f683b19551568a7e",
     "invitation-proxy.ts": "618a0ebebd9ec17b89c1b3e96d71b79a3f1fc880f077e97e41f5a4fa0bfd9597",
     "membership-proxy.ts": "938e66bb418755a4fb07139074703b9971004c988e671dea1532ffd2155e332d",

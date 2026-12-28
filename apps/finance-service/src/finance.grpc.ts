@@ -202,17 +202,33 @@ export class FinanceGrpcController {
       call,
     );
   }
+  @GrpcMethod('FinanceService', 'DisputeHolderHandover')
+  disputeHolderHandover(
+    request: FinanceV1.HolderHandoverActionRequest,
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ) {
+    return this.handoverAction(
+      'DisputeHolderHandover',
+      'DISPUTE_HOLDER_HANDOVER',
+      request,
+      metadata,
+      call,
+    );
+  }
   private handoverAction(
     method:
       | 'AcceptHolderHandover'
       | 'RefreshHolderHandover'
       | 'ConfirmHolderHandover'
-      | 'CancelHolderHandover',
+      | 'CancelHolderHandover'
+      | 'DisputeHolderHandover',
     scope:
       | 'ACCEPT_HOLDER_HANDOVER'
       | 'REFRESH_HOLDER_HANDOVER'
       | 'CONFIRM_HOLDER_HANDOVER'
-      | 'CANCEL_HOLDER_HANDOVER',
+      | 'CANCEL_HOLDER_HANDOVER'
+      | 'DISPUTE_HOLDER_HANDOVER',
     request: FinanceV1.HolderHandoverActionRequest,
     metadata?: Metadata,
     call?: DeadlineCall,
@@ -896,6 +912,25 @@ export class FinanceGrpcController {
         if (!this.files) throw new FinanceReadError('SERVICE_UNAVAILABLE');
         return this.fileWork(call, deadline, (signal) =>
           this.files!.downloadExpense(request, correlation, deadline, signal),
+        );
+      },
+      29000,
+    );
+  }
+  @GrpcMethod('FinanceService', 'DownloadContributionEvidence')
+  downloadContributionEvidence(
+    request: FinanceV1.DownloadContributionEvidenceRequest,
+    metadata?: Metadata,
+    call?: DeadlineCall,
+  ) {
+    return this.execute(
+      'DownloadContributionEvidence',
+      metadata,
+      call,
+      (correlation, deadline) => {
+        if (!this.files) throw new FinanceReadError('SERVICE_UNAVAILABLE');
+        return this.fileWork(call, deadline, (signal) =>
+          this.files!.downloadEvidence(request, correlation, deadline, signal),
         );
       },
       29000,

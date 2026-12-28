@@ -26,6 +26,8 @@ export interface PaymentInstructionRow {
   destination_version: number;
   destination_snapshot: unknown;
   blocked_payment: boolean;
+  /** A handover of the Fund completed after this contribution was issued. */
+  issued_before_handover: boolean;
 }
 const unavailable = (): never => {
   throw new FinanceReadError('SERVICE_UNAVAILABLE');
@@ -65,7 +67,8 @@ function resolveInstruction(row: PaymentInstructionRow) {
     !Number.isFinite(Date.parse(text(snapshot.confirmed_by_holder_at)))
   )
     return unavailable();
-  if (snapshot.holder_user_id !== row.holder_user_id) return conflict('DESTINATION_HOLDER_CHANGED');
+  if (snapshot.holder_user_id !== row.holder_user_id || row.issued_before_handover)
+    return conflict('DESTINATION_HOLDER_CHANGED');
   if (snapshot.destination_type === 'MOMO_SANDBOX') return conflict('DESTINATION_UNSUPPORTED');
   if (snapshot.destination_type !== 'VIETQR' || row.currency !== 'VND' || !UUID.test(row.id))
     return unavailable();

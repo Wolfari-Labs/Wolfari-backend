@@ -59,11 +59,19 @@ export interface HandoverNotificationEvent extends Omit<
 > {
   handoverId: string;
 }
+export type HandoverStep = 'ACCEPTED' | 'SIDE_CONFIRMED' | 'DISPUTED' | 'COMPLETED' | 'CANCELLED';
+export interface HandoverUpdateNotificationEvent extends HandoverNotificationEvent {
+  handoverVersion: number;
+  handoverStep: HandoverStep;
+  /** Never told about their own action. */
+  actorUserId: string | null;
+}
 export type FinanceNoticeEvent =
   | ContributionNotificationEvent
   | ClosureNotificationEvent
   | ContributionReviewNotificationEvent
-  | HandoverNotificationEvent;
+  | HandoverNotificationEvent
+  | HandoverUpdateNotificationEvent;
 export type FinanceNotificationEvent = FinanceNoticeEvent | FinanceTerminalEvent;
 
 /** Preserve the original contribution projection/hash so processed events survive upgrades. */
@@ -93,6 +101,37 @@ export function financeNotificationEvent(value: unknown): FinanceNotificationEve
               event.operation_id ?? null,
               event.causation_id ?? null,
               event.actor_user_id ?? null,
+              event.system_actor ?? null,
+            ]),
+          )
+          .digest('hex'),
+      };
+    }
+    if (event.event_type === 'HolderHandoverUpdated') {
+      if (event.producer !== 'Finance' || event.aggregate_type !== 'Fund')
+        throw new InvalidFinanceNotificationEvent();
+      const result = {
+        eventId: recipientUuid(event.event_id),
+        fundId: recipientUuid(event.aggregate_id),
+        tripId: recipientUuid(event.trip_id),
+        handoverId: recipientUuid(event.payload.handover_id),
+        handoverVersion: event.payload.handover_version as number,
+        handoverStep: event.payload.step as HandoverStep,
+        actorUserId: event.actor_user_id ? recipientUuid(event.actor_user_id) : null,
+        version: event.aggregate_version!,
+        correlationId: recipientUuid(event.correlation_id),
+      };
+      return {
+        ...result,
+        occurredAtMs: Date.parse(event.occurred_at),
+        fingerprint: createHash('sha256')
+          .update(
+            JSON.stringify([
+              'HolderHandoverUpdated',
+              result,
+              event.occurred_at,
+              event.operation_id ?? null,
+              event.causation_id ?? null,
               event.system_actor ?? null,
             ]),
           )

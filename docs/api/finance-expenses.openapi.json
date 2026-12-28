@@ -597,7 +597,7 @@
             "properties": {
               "code": { "type": "string" },
               "message": { "type": "string" },
-              "details": { "nullable": true, "description": "May carry reason (e.g. INSUFFICIENT_AVAILABLE_BALANCE, FUND_NOT_OPEN, CLOSURE_PENDING, HANDOVER_IN_PROGRESS, INVALID_TRANSITION) for 409 STATE_CONFLICT; treat an absent or unknown reason as a generic conflict." },
+              "details": { "nullable": true, "description": "May carry reason (e.g. INSUFFICIENT_AVAILABLE_BALANCE, FUND_NOT_OPEN, CLOSURE_PENDING, HANDOVER_IN_PROGRESS, INVALID_TRANSITION, OPERATION_IN_PROGRESS, OPERATION_NEEDS_REVIEW) for 409 STATE_CONFLICT; treat an absent or unknown reason as a generic conflict." },
               "retryable": { "type": "boolean" }
             }
           },

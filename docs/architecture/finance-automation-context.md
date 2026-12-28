@@ -14,7 +14,10 @@ The source documents and protobuf do not enumerate source_type strings. This imp
 | CONTRIBUTION_DUE     | Contribution UUID         | That PENDING contribution's member                              | Current request deadline, if present |
 | CONTRIBUTION_REVIEW  | Contribution UUID         | Current Fund Holder while the contribution is TRANSFER_REPORTED | Absent                               |
 | CONTRIBUTION_REISSUED | Contribution UUID        | The member of a PENDING contribution that replaces a cancelled one | Absent                            |
+| HOLDER_HANDOVER_UPDATED | Handover UUID          | Both Holders of a handover past NOMINATED, plus the current Owner named by Trip | Absent               |
 | CLOSURE              | Closure UUID              | Required snapshot users who have not confirmed that closure     | Absent                               |
+
+HOLDER_HANDOVER_UPDATED returns the current handover version as `source_revision`, needs a Fund that is OPEN or CLOSING, and applies no historical cutoff: every recipient only has to be an active member now. The Owner is checked like the others; a Trip response that does not name one is unavailable rather than a smaller audience.
 
 Contribution purposes require both Fund and request OPEN. Closure requires Fund CLOSING and the specified closure PENDING_CONFIRMATIONS. A source must belong to the supplied Fund. CONFIRMED, WAIVED, CANCELLED and REVERSED contributions yield no audience for these purposes. A stale contribution reminder never changes into a Holder review message.
 

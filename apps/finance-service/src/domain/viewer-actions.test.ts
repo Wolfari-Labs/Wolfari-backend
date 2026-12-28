@@ -233,5 +233,8 @@ describe('fund setup and next step', () => {
     expect(canCreateContributionRequest(ready, fund, { ...viewer(O), closureLocked: true })).toBe(
       false,
     );
+    expect(
+      canCreateContributionRequest(ready, { ...fund, handoverAccepted: true }, viewer(O)),
+    ).toBe(false);
   });
 });

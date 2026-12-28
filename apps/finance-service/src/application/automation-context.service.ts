@@ -17,6 +17,7 @@ const sourceTypes: readonly AutomationSourceType[] = [
   'CONTRIBUTION_CONFIRMED',
   'CONTRIBUTION_REISSUED',
   'HOLDER_HANDOVER',
+  'HOLDER_HANDOVER_UPDATED',
   'CLOSURE',
 ];
 function unavailable(): never {
@@ -150,11 +151,13 @@ export class FinanceAutomationContextService {
     if (!snapshot) throw new FinanceReadError('RESOURCE_NOT_FOUND');
     const fingerprint = JSON.stringify(snapshot);
     const accepted = new Set<string>();
+    const candidates = [...snapshot.candidates];
+    let ownerId: string | undefined;
     let cursor = 0;
     let failed = false;
     const check = async () => {
-      while (!failed && cursor < snapshot.candidates.length) {
-        const candidate = snapshot.candidates[cursor++]!;
+      while (!failed && cursor < candidates.length) {
+        const candidate = candidates[cursor++]!;
         try {
           withinDeadline(deadline);
           let response: TripV1.GetAccessContextResponse;
@@ -170,18 +173,30 @@ export class FinanceAutomationContextService {
             return unavailable();
           }
           withinDeadline(deadline);
-          if (currentRecipient(response, snapshot, candidate)) accepted.add(candidate.userId);
+          if (currentRecipient(response, snapshot, candidate)) {
+            accepted.add(candidate.userId);
+            ownerId = response.owner_user_id;
+          }
         } catch (error) {
           failed = true;
           throw error;
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(8, snapshot.candidates.length) }, check));
+    await Promise.all(Array.from({ length: Math.min(8, candidates.length) }, check));
+    if (sourceType === 'HOLDER_HANDOVER_UPDATED' && accepted.size) {
+      // Finance does not store the Owner: Trip names the current one, checked like the others.
+      if (!ownerId || !UUID.test(ownerId)) return unavailable();
+      const userId = ownerId.toLowerCase();
+      if (!candidates.some((candidate) => candidate.userId === userId)) {
+        candidates.push({ userId, cutoffMicros: null });
+        await check();
+      }
+    }
     withinDeadline(deadline);
     const current = await read();
     if (!current || JSON.stringify(current) !== fingerprint) return unavailable();
-    const recipients = snapshot.candidates
+    const recipients = candidates
       .filter((candidate) => accepted.has(candidate.userId))
       .map((candidate) => ({ user_id: candidate.userId }));
     return {
@@ -193,9 +208,12 @@ export class FinanceAutomationContextService {
       }[snapshot.fundStatus],
       authorized_recipients: recipients,
       eligible: snapshot.eligible,
-      ...(['CONTRIBUTION_REVIEW', 'CONTRIBUTION_CONFIRMED', 'CONTRIBUTION_REISSUED'].includes(
-        sourceType,
-      )
+      ...([
+        'CONTRIBUTION_REVIEW',
+        'CONTRIBUTION_CONFIRMED',
+        'CONTRIBUTION_REISSUED',
+        'HOLDER_HANDOVER_UPDATED',
+      ].includes(sourceType)
         ? { source_revision: snapshot.sourceVersion }
         : {}),
       due_at:

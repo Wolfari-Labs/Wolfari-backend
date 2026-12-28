@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ExpenseRepository } from './expense.repository';
 import { ClosureRepository } from './closure.repository';
+import { ContributionCommandRepository } from './contribution-command.repository';
+import { closureBlockerItems } from './closure-readiness';
+import { PaymentInstructionRepository } from './payment-instruction.repository';
+import { PaymentRepository } from './payment.repository';
 import { LifecycleFinanceRepository } from './lifecycle-finance.repository';
 
 const fund = '10000000-0000-4000-8000-000000000001';
@@ -62,6 +66,38 @@ describe('handover guards in financial writers', () => {
     },
   );
 
+  it('blocks a new contribution request only while a handover is ACCEPTED, under the Fund lock', async () => {
+    const calls: { sql: string; values?: unknown[] }[] = [];
+    const client = {
+      query: vi.fn(async (sql: string, values?: unknown[]) => {
+        calls.push({ sql, values });
+        if (sql.includes('FROM funds'))
+          return { rows: [{ holder_user_id: owner, status: 'OPEN', finance_version: 3 }] };
+        if (sql.includes('FROM fund_holder_handovers')) return { rows: [{ id: operation }] };
+        throw new Error('Unexpected query after handover guard');
+      }),
+    };
+    await expect(
+      new ContributionCommandRepository().create(
+        client as never,
+        {
+          scope: 'CREATE_CONTRIBUTION_REQUEST',
+          operationId: operation,
+          actor: owner,
+          tripId: trip,
+          fundId: fund,
+          hash: 'a'.repeat(64),
+          body: { contributions: [], expectedFinanceVersion: 3 },
+        } as never,
+        authority,
+        operation,
+      ),
+    ).rejects.toMatchObject({ code: 'STATE_CONFLICT', reason: 'HANDOVER_IN_PROGRESS' });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.sql).toContain('FOR UPDATE');
+    expect(calls[1]?.values).toEqual([fund, ['ACCEPTED']]);
+  });
+
   it('blocks closure even for a merely nominated handover before capturing a snapshot', async () => {
     const calls: { sql: string; values?: unknown[] }[] = [];
     const client = {
@@ -103,6 +139,89 @@ describe('handover guards in financial writers', () => {
     expect(calls).toHaveLength(2);
     expect(calls[0]?.sql).toContain('FOR UPDATE');
     expect(calls[1]?.values).toEqual([fund, ['NOMINATED', 'ACCEPTED']]);
+  });
+
+  describe('a contribution issued before the Fund came back to the same Holder', () => {
+    const handedOver =
+      /fund_holder_handovers done WHERE done\.fund_id=c\.fund_id\s+AND done\.status='COMPLETED' AND done\.completed_at>c\.created_at/;
+    const row = {
+      fund_id: fund,
+      trip_id: trip,
+      request_id: operation,
+      member_user_id: next,
+      amount: '500000',
+      contribution_status: 'PENDING',
+      contribution_version: 1,
+      request_status: 'OPEN',
+      holder_user_id: owner,
+      fund_status: 'OPEN',
+      finance_version: 3,
+      destination_snapshot: {
+        schema_version: 1,
+        fund_id: fund,
+        destination_id: operation,
+        destination_version: 1,
+        destination_type: 'VIETQR',
+        holder_user_id: owner,
+        confirmed_by_holder_at: '2026-11-12T00:00:00Z',
+        recipient: { bank_code: 'VCB', account_number: '001', account_name: 'LAN' },
+      },
+    };
+    const pay = (issued: boolean) => {
+      const writes: string[] = [];
+      const reads: string[] = [];
+      const client = {
+        query: vi.fn(async (sql: string) => {
+          (/^\s*(INSERT|UPDATE)/.test(sql) ? writes : reads).push(sql);
+          if (sql.includes('AS issued_before_handover'))
+            return { rows: [{ ...row, issued_before_handover: issued }], rowCount: 1 };
+          // An open payOS link from before the handover would otherwise be handed out again.
+          if (sql.includes("p.provider='PAYOS'"))
+            return { rows: [{ id: operation, status: 'PENDING' }], rowCount: 1 };
+          return { rows: [], rowCount: 0 };
+        }),
+      };
+      const run = new PaymentRepository(client as never).execute(
+        client as never,
+        {
+          scope: 'CREATE_PAYMENT_ATTEMPT',
+          operationId: operation,
+          actor: next,
+          tripId: trip,
+          fundId: fund,
+          contributionId: operation,
+          hash: 'a'.repeat(64),
+          body: { provider: 'PAYOS', expectedVersion: 1, expectedFinanceVersion: 3 },
+        } as never,
+        { ...authority, actorUserId: next },
+        operation,
+      );
+      return { run, writes, reads };
+    };
+    it('gets no new payment attempt and no old payment link', async () => {
+      const stale = pay(true);
+      await expect(stale.run).rejects.toMatchObject({
+        code: 'STATE_CONFLICT',
+        reason: 'DESTINATION_HOLDER_CHANGED',
+      });
+      expect(stale.writes).toEqual([]);
+      expect(stale.reads.some((sql) => handedOver.test(sql))).toBe(true);
+    });
+    it('is waiting for the Owner, not the member, before a closure', async () => {
+      const query = vi.fn().mockResolvedValue({ rows: [] });
+      await closureBlockerItems({ query } as never, fund, 'CONTRIBUTIONS_OPEN', {
+        holderUserId: owner,
+        currentBalance: '0',
+        fundStatus: 'OPEN',
+        financeVersion: 3,
+      });
+      expect(query.mock.calls[0]![0]).toMatch(handedOver);
+    });
+    it('is computed in the same read as the payment instruction', async () => {
+      const query = vi.fn().mockResolvedValue({ rows: [] });
+      await new PaymentInstructionRepository({ query } as never).read(operation, next, fund);
+      expect(query.mock.calls[0]![0]).toMatch(handedOver);
+    });
   });
 
   it('blocks departure of the incoming Holder before waiving contributions', async () => {

@@ -23,6 +23,7 @@ export class FinanceClient {
       | 'RefreshHolderHandover'
       | 'ConfirmHolderHandover'
       | 'CancelHolderHandover'
+      | 'DisputeHolderHandover'
       | 'CreateQrSandboxPayment'
       | 'GetQrSandboxPayment'
       | 'CreatePaymentAttempt'
@@ -121,7 +122,11 @@ export class FinanceClient {
     );
   }
   callFile(
-    methodName: 'UploadFinanceReceipt' | 'DownloadFinanceReceipt' | 'DownloadExpenseReceipt',
+    methodName:
+      | 'UploadFinanceReceipt'
+      | 'DownloadFinanceReceipt'
+      | 'DownloadExpenseReceipt'
+      | 'DownloadContributionEvidence',
     request: RpcMessage,
     correlation: string,
     signal: AbortSignal,

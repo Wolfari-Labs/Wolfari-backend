@@ -30,7 +30,7 @@ export function parseHandoverAction(
     expected_snapshot_finance_version?: unknown;
     reason?: unknown;
   },
-  kind: 'accept' | 'refresh' | 'confirm' | 'cancel',
+  kind: 'accept' | 'refresh' | 'confirm' | 'cancel' | 'dispute',
 ): HandoverAction {
   const body: HandoverAction = {
     expectedVersion: version(input.expected_version),
@@ -38,7 +38,7 @@ export function parseHandoverAction(
   };
   if (kind === 'confirm')
     body.expectedSnapshotFinanceVersion = version(input.expected_snapshot_finance_version);
-  if (kind === 'cancel') {
+  if (kind === 'cancel' || kind === 'dispute') {
     if (
       typeof input.reason !== 'string' ||
       !input.reason.trim() ||

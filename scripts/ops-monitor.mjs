@@ -180,6 +180,7 @@ export function monitor(io = host) {
           'ContributionRequested',
           'ContributionUpdated',
           'HolderHandoverRequested',
+          'HolderHandoverUpdated',
           'ClosureRequested',
           'ClosureCancelled',
           'FinanceClosed',
