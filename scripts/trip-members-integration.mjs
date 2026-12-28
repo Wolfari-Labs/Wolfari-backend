@@ -177,6 +177,57 @@ export async function runMembershipTests(ctx) {
     );
   try {
     const s = await setup();
+    const photo = `${s.path}/members/${s.m.id}/avatar`;
+    const readPhoto = (actor, path = photo) => request(path, 'GET', undefined, bearer(actor));
+    ok(await readPhoto(owner), 404);
+    const sharp = createRequire(new URL('../apps/identity-service/package.json', import.meta.url))('sharp');
+    const setPhoto = async (color) => {
+      const profile = await request('/api/v1/me', 'GET', undefined, bearer(member));
+      let key = null;
+      if (color) {
+        const image = await sharp({ create: { width: 240, height: 160, channels: 3, background: color } }).png().toBuffer();
+        const upload = new FormData();
+        upload.set('file', new Blob([image], { type: 'image/png' }), 'avatar.png');
+        const uploaded = await request('/api/v1/me/avatar', 'POST', upload, bearer(member));
+        ok(uploaded, 201);
+        key = uploaded.body.data.object_key;
+      }
+      const saved = await request('/api/v1/me', 'PATCH', {
+        avatar_object_key: key, expected_version: profile.body.data.version,
+      }, bearer(member));
+      ok(saved, 200);
+      return saved.body.data.version;
+    };
+    const readMember = async (suffix = '') => {
+      const list = await request(`${s.path}/members${suffix}`, 'GET', undefined, bearer(owner));
+      ok(list, 200);
+      return list.body.data.items.find((item) => item.id === s.m.id);
+    };
+    const version = await setPhoto('#2266aa');
+    const profile = await readMember();
+    assert.equal(profile.avatar_version, version);
+    assert(!JSON.stringify(profile).includes('avatars/'));
+    const first = await readPhoto(owner);
+    ok(first, 200);
+    assert.equal(first.headers.get('content-type'), 'image/webp');
+    assert.equal(first.headers.get('cache-control'), 'private, no-store');
+    const info = await sharp(first.body).metadata();
+    assert.deepEqual([info.format, info.width, info.height], ['webp', 96, 96]);
+    ok(await request(photo), 401);
+    ok(await readPhoto(other), 404);
+    ok(await readPhoto(admin), 404);
+    ok(await readPhoto(owner, photo + '?user_id=' + member.id), 400);
+    const separate = await setup('Another trip');
+    ok(await readPhoto(owner, `${separate.path}/members/${s.m.id}/avatar`), 404);
+    await setPhoto(null);
+    assert.equal((await readMember()).avatar_version, undefined);
+    ok(await readPhoto(owner), 404);
+    const changed = await setPhoto('#dd4400');
+    assert.equal((await readMember()).avatar_version, changed);
+    const second = await readPhoto(owner);
+    ok(second, 200);
+    assert(!first.body.equals(second.body));
+    pass('Private thumbnails follow profile changes and require two active memberships in the same trip');
     ok(await grant(s), 200);
     await query(
       'trip',
@@ -235,6 +286,10 @@ export async function runMembershipTests(ctx) {
       'trip_id',
     ]);
     assert.equal(ended.body.data.state, 'SUCCEEDED');
+    ok(await readPhoto(owner), 404);
+    ok(await readPhoto(member, `${s.path}/members/${ownerRow.id}/avatar`), 404);
+    assert.equal((await readMember('?include_left=true')).avatar_version, undefined);
+    pass('Departed memberships cannot read or expose a thumbnail');
     const after = await getTrip(s.trip.id);
     assert.equal(after.membership_revision, before.membership_revision + 1);
     assert.equal(after.export_revision, before.export_revision + 1);

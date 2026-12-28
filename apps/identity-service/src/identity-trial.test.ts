@@ -41,7 +41,7 @@ describe('Identity trial registration at the service boundary', () => {
     headers.set('x-caller-service', 'ApiGateway');
     headers.set('x-service-secret', 'x'.repeat(32));
     headers.set('x-correlation-id', '20000000-0000-4000-8000-000000000002');
-    const controller = new IdentityGrpcController(service, config, {} as never);
+    const controller = new IdentityGrpcController(service, config, {} as never, {} as never);
     const request = { access_token: access };
     const result = await controller.validateSession(request, headers).catch((err: RpcException) => err.getError());
     expect(result).toEqual({ code: status.PERMISSION_DENIED, message: 'EMAIL_VERIFICATION_REQUIRED' });

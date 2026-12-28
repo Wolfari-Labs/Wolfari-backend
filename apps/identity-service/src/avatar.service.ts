@@ -48,6 +48,23 @@ export class AvatarService implements OnApplicationShutdown {
 
   async read(key: string) { return this.minio.getObject(BUCKET, key); }
 
+  /** Only Trip may request this derivative. Never accept a storage key from a caller. */
+  async thumbnail(userId: string | undefined) {
+    if (!userId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId))
+      throw new IdentityError('VALIDATION_FAILED', 400);
+    const { rows } = await this.db.query<{ avatar_object_key: string | null }>(
+      "SELECT avatar_object_key FROM users WHERE id=$1 AND status='ACTIVE'", [userId],
+    );
+    const key = rows[0]?.avatar_object_key;
+    if (!key || !key.startsWith(`users/${userId}/avatars/`)) return Buffer.alloc(0);
+    const stream = await this.read(key);
+    const image = sharp({ limitInputPixels: 2048 * 2048 })
+      .resize(96, 96, { fit: 'cover', withoutEnlargement: true })
+      .webp({ quality: 80 });
+    stream.on('error', (error) => image.destroy(error));
+    return stream.pipe(image).toBuffer();
+  }
+
   async cleanupOrphans() {
     try {
       for await (const object of this.minio.listObjectsV2(BUCKET, 'users/', true)) {

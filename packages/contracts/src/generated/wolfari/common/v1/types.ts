@@ -110,7 +110,11 @@ export interface Membership {
     | Timestamp
     | undefined;
   /** Authorized ListMembers enrichment, never email. */
-  display_name?: string | undefined;
+  display_name?:
+    | string
+    | undefined;
+  /** Active memberships only. Not an access credential. */
+  avatar_version?: number | undefined;
 }
 
 export interface AccessContext {

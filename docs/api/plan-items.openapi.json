@@ -1391,6 +1391,13 @@
             "type": ["string", "null"],
             "format": "uuid"
           },
+          "additional_member_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "format": "uuid" },
+            "description": "Kèm assigned_member_id. Mỗi ID bổ sung phải là thành viên khác đang tham gia. Tạo một dòng TODO riêng cho mỗi người trong cùng giao dịch. Phản hồi là dòng chính, đọc lại Plan để lấy tất cả các dòng."
+          },
           "due_at": {
             "type": ["string", "null"],
             "format": "date-time"
@@ -1431,6 +1438,13 @@
           "assigned_member_id": {
             "type": ["string", "null"],
             "format": "uuid"
+          },
+          "additional_member_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "format": "uuid" },
+            "description": "Kèm assigned_member_id. Mỗi ID bổ sung phải là thành viên khác đang tham gia. Tạo một dòng TODO riêng cho mỗi người trong cùng giao dịch. Phản hồi là dòng chính, đọc lại Plan để lấy tất cả các dòng."
           },
           "due_at": {
             "type": ["string", "null"],

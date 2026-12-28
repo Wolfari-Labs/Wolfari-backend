@@ -9,6 +9,7 @@ Phạm vi: quản lý lời mời (chỉ Owner), gia nhập nhóm bằng token/m
 | Endpoint                                                   | Quyền                   | Kết quả                                   |
 | ---------------------------------------------------------- | ----------------------- | ----------------------------------------- |
 | `POST /trips/{trip_id}/invitations`                        | Owner đang hoạt động    | 201, invitation và link một lần           |
+| `GET /trips/{trip_id}/invitations/{invitation_id}/ticket` | Owner đang hoạt động    | Mã và link của LINK còn hiệu lực          |
 | `GET /trips/{trip_id}/invitations`                         | Owner đang hoạt động    | Trang tối đa 100 invitation               |
 | `POST /invitations/preview`                                | Người nhận đã đăng nhập | Projection giới hạn, không tiêu thụ token |
 | `POST /invitations/accept`                                 | Người nhận đã đăng nhập | Membership mới và revisions               |
@@ -17,7 +18,7 @@ Phạm vi: quản lý lời mời (chỉ Owner), gia nhập nhóm bằng token/m
 | `POST /trips/{trip_id}/invitations/{invitation_id}/resend` | Owner đang hoạt động    | EMAIL xoay token và tăng version          |
 | `GET /me/invitations`                                      | Người nhận đã đăng nhập | Tối đa 20 lời mời EMAIL đang chờ của tôi  |
 
-Mutation bắt buộc UUID `Idempotency-Key`; preview không cần. Create nhận `invitation_type`, `email` chỉ cho EMAIL, `expires_at` tùy chọn, `max_uses` tùy chọn (chỉ LINK, 1–50, mặc định 1) và `expected_membership_revision`. Revoke/resend nhận `expected_version`. Unknown field, query trùng, UUID/version không hợp lệ bị từ chối. Không có Admin bypass hay quyền quản lý cho Plan Editor (mọi chính sách sửa lịch trình): chỉ Owner thấy `can_invite`.
+Mutation bắt buộc UUID `Idempotency-Key`; preview không cần. Create nhận `invitation_type`, `email` chỉ cho EMAIL, `expires_at` tùy chọn, `max_uses` tùy chọn (chỉ LINK, 1–20, mặc định 1) và `expected_membership_revision`. Revoke/resend nhận `expected_version`. Unknown field, query trùng, UUID/version không hợp lệ bị từ chối. Không có Admin bypass hay quyền quản lý cho Plan Editor (mọi chính sách sửa lịch trình): chỉ Owner thấy `can_invite`.
 
 EMAIL so khớp email chuẩn hóa với Identity và yêu cầu đã xác minh khi preview/accept/decline. Ngoài token, người nhận đó trả lời được bằng `invitation_id` lấy từ `GET /me/invitations` (chính email đã xác minh là bằng chứng, giống link trong email); LINK không bao giờ trả lời bằng ID. LINK cho phép tài khoản ACTIVE chưa xác minh email. LINK một lần (mặc định): accept hoặc decline đầu tiên giải quyết lời mời. Link nhóm (`max_uses` > 1): mỗi tài khoản vào một lần, lời mời ở PENDING tới lượt cuối rồi ACCEPTED; decline chỉ là bỏ qua cho người đó. Người nhận không cần membership hiện có. Token sai hoặc sai người nhận trả 404 giống hệt nhau; hết hạn/terminal/busy guard/hết lượt trả 409. Trip bị xóa trả 404; archived chỉ cho phép Owner liệt kê và replay hợp lệ, không mutation mới.
 
@@ -48,7 +49,10 @@ Lần nhập mã gặp `INVITATION_*` cũng tính vào giới hạn 10 lần/15 
 ## Token, trạng thái và replay
 
 - Token là `inv1_` + 32 byte ngẫu nhiên base64url; lưu SHA-256 có namespace riêng. TTL mặc định 7 ngày, expiry tùy chọn phải ở tương lai tại thời điểm thực thi sau khóa.
-- `one_time_link` chỉ có ở response create đầu tiên, không được lưu trong receipt. Replay create không trả lại link. Nếu LINK bị mất response, thu hồi và tạo mới; EMAIL nhận qua email hoặc resend.
+- `one_time_link` chỉ có ở response create đầu tiên, không được lưu trong receipt. Replay create không trả lại link. Nếu mất response, Owner mở lại phiếu LINK qua `GET .../ticket`. EMAIL nhận qua email hoặc resend.
+- LINK mới lưu bản băm để đối chiếu và bản mã AES-256-GCM trong `delivery_token_ciphertext` với ngữ cảnh riêng gắn Trip ID và invitation ID. Chỉ Owner hiện tại đọc được khi LINK còn PENDING, còn hạn và còn lượt. API trả `Cache-Control: no-store`. Không tăng lượt khi xem. Danh sách chỉ có gợi ý mã và `can_view_ticket`.
+- ACK gửi email chỉ xóa bản mã EMAIL. LINK được xóa bản mã khi thu hồi, hết hạn, hết lượt hoặc kết thúc. Cần giữ ổn định `TRIP_INVITATION_TOKEN_KEY` giữa các phiên bản và các máy chủ Trip.
+- Mã cũ chỉ có bản băm vẫn dùng được nhưng không thể xem lại. Để thay một LINK, gửi `replaces_invitation_id` và `expected_invitation_version` vào thao tác tạo mới. Thu hồi mã được chọn và tạo mã mới trong cùng giao dịch. Các LINK khác không bị ảnh hưởng.
 - Resend chỉ EMAIL/PENDING/chưa hết hạn: giữ ID và expiry, version tăng 1, token cũ lập tức vô hiệu. Terminal không trở lại PENDING.
 - Một EMAIL chuẩn hóa chỉ có một PENDING trong mỗi Trip. Create materialize các lời mời đã hết hạn trước khi kiểm tra trùng. Không mời lại user đang là thành viên hoạt động.
 - Accept tạo `trip_members.id` mới, role MEMBER, không khôi phục membership/editor cũ. `accepted_member_id` liên kết lần gia nhập gốc.

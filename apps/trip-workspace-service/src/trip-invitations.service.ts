@@ -117,6 +117,8 @@ function view(row: InvitationRow): TripV1.Invitation {
     expires_at: stamp(row.expires_at),
     resolved_at: row.resolved_at ? stamp(row.resolved_at) : undefined,
     code_hint: row.code_hint ?? undefined,
+    can_view_ticket: row.invitation_type === 'LINK' && row.status === 'PENDING' &&
+      row.use_count < row.max_uses && !!row.delivery_token_ciphertext && !!row.code_hash,
     invited_by_user_id: row.invited_by_user_id,
     max_uses: row.max_uses,
     use_count: row.use_count,
@@ -124,14 +126,14 @@ function view(row: InvitationRow): TripV1.Invitation {
 }
 /** A LINK may admit several people; it stays PENDING until the last use. */
 const groupLink = (row: InvitationRow) => row.invitation_type === 'LINK' && row.max_uses > 1;
-/** LINK only; 1 (default) keeps the SRS single-use invitation, up to 50 makes a group link. */
+/** LINK only; 1 (default) keeps the SRS single-use invitation, up to 20 makes a group link. */
 function requestedUses(input: TripV1.CreateInvitationRequest): number {
   if (input.max_uses === undefined) return 1;
   if (
     input.invitation_type !== 'LINK' ||
     !Number.isInteger(input.max_uses) ||
     input.max_uses < 1 ||
-    input.max_uses > 50
+    input.max_uses > 20
   )
     return fail('VALIDATION_FAILED', 400);
   return input.max_uses;
@@ -393,6 +395,12 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
       return fail('VALIDATION_FAILED', 400);
     const expiry = requestedExpiry(input.expires_at);
     const maxUses = requestedUses(input);
+    const replacing = input.replaces_invitation_id !== undefined || input.expected_invitation_version !== undefined;
+    if (replacing && email) return fail('VALIDATION_FAILED', 400);
+    const replacement = replacing ? {
+      id: accessUuid(input.replaces_invitation_id),
+      version: accessRevision(input.expected_invitation_version),
+    } : undefined;
     const requestHash = hash({
       actor,
       command: 'CREATE_INVITATION',
@@ -403,6 +411,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
       expected,
       // Only present when chosen, so receipts written before group links still replay.
       ...(input.max_uses === undefined ? {} : { maxUses }),
+      ...(replacement ? { replacement } : {}),
     });
     // Remote lookup is outside SQL locks. Outage means no local business mutation.
     const recipient = email
@@ -448,8 +457,29 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         ).rowCount
       )
         return fail('STATE_CONFLICT', 409);
+      // Rotate only the selected LINK. A failed insert or stale version rolls everything back.
+      if (replacement) {
+        const old = (await client.query<InvitationRow>(
+          "SELECT * FROM invitations WHERE id=$1 AND trip_id=$2 AND invitation_type='LINK'",
+          [replacement.id, tripId],
+        )).rows[0];
+        if (!old) return fail('RESOURCE_NOT_FOUND', 404);
+        if (old.version !== replacement.version)
+          return fail('VERSION_CONFLICT', 409, { invitation_version: old.version });
+        if (old.status !== 'PENDING' || old.version >= maximumRevision || old.use_count >= old.max_uses)
+          return fail('STATE_CONFLICT', 409);
+        const revoked = (await client.query<InvitationRow>(
+          `UPDATE invitations SET status='REVOKED',resolved_by_user_id=$2,resolved_at=clock_timestamp(),
+             version=version+1,delivery_token_ciphertext=NULL,delivery_token_expires_at=NULL
+           WHERE id=$1 AND expires_at>clock_timestamp() RETURNING *`,
+          [old.id, actor],
+        )).rows[0];
+        if (!revoked) return fail('STATE_CONFLICT', 409);
+        await this.audit(client, revoked, 'INVITATION_REVOKED', actor, correlation);
+      }
+      const id = randomUUID();
       const token = this.crypto.mint();
-      // Link invitations also get a short code people can read out or type; only a digest is kept.
+      // A digest supports lookup. Only an explicit owner read decrypts a LINK code.
       let code: string | undefined;
       if (!email)
         for (let attempt = 0; attempt < 5 && !code; attempt++) {
@@ -462,8 +492,8 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
       if (!email && !code) return fail('SERVICE_UNAVAILABLE', 503);
       const row = (
         await client.query<InvitationRow>(
-          `INSERT INTO invitations(trip_id,email,invited_by_user_id,token_hash,expires_at,invitation_type,delivery_token_ciphertext,delivery_token_expires_at,code_hash,code_hint,max_uses,created_at)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,clock_timestamp()) RETURNING *`,
+          `INSERT INTO invitations(trip_id,email,invited_by_user_id,token_hash,expires_at,invitation_type,delivery_token_ciphertext,delivery_token_expires_at,code_hash,code_hint,max_uses,id,created_at)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,clock_timestamp()) RETURNING *`,
           [
             tripId,
             email,
@@ -471,11 +501,12 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
             invitationTokenHash(token),
             expiresAt,
             input.invitation_type,
-            email ? this.crypto.encrypt(token) : null,
-            email ? expiresAt : null,
+            code ? this.crypto.encryptCode(code, tripId, id) : this.crypto.encrypt(token),
+            expiresAt,
             code ? joinCodeHash(code) : null,
             code ? code.slice(4) : null,
             maxUses,
+            id,
           ],
         )
       ).rows[0]!;
@@ -488,6 +519,32 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
         one_time_link: this.link(token),
         ...(code ? { join_code: formatJoinCode(code), share_link: this.shareLink(code) } : {}),
       };
+    });
+  }
+  /** Non-consuming owner read. No secrets in invitation lists, receipts, events or audit. */
+  async ticket(input: TripV1.GetInvitationTicketRequest): Promise<TripV1.GetInvitationTicketResponse> {
+    const actor = accessUuid(input.actor_user_id);
+    const tripId = accessUuid(input.trip_id);
+    const id = accessUuid(input.invitation_id);
+    return this.db.withTransaction(async (client) => {
+      const trip = await this.lock(client, tripId);
+      await this.inviter(client, tripId, actor);
+      if (trip.archived_at) return fail('RESOURCE_NOT_FOUND', 404);
+      const row = (await client.query<InvitationRow>(
+        `SELECT * FROM invitations WHERE trip_id=$1 AND id=$2 AND invitation_type='LINK'
+           AND status='PENDING' AND use_count<max_uses AND expires_at>clock_timestamp()
+           AND delivery_token_expires_at>clock_timestamp()`,
+        [tripId, id],
+      )).rows[0];
+      if (!row?.delivery_token_ciphertext || !row.code_hash) return fail('RESOURCE_NOT_FOUND', 404);
+      let code: string;
+      try {
+        code = this.crypto.decryptCode(row.delivery_token_ciphertext, tripId, id);
+      } catch {
+        return fail('SERVICE_UNAVAILABLE', 503);
+      }
+      if (joinCodeHash(code) !== row.code_hash) return fail('SERVICE_UNAVAILABLE', 503);
+      return { invitation: view(row), join_code: formatJoinCode(code), share_link: this.shareLink(code) };
     });
   }
   async list(
@@ -929,7 +986,7 @@ export class TripInvitationsService implements OnModuleInit, OnApplicationShutdo
     const id = accessUuid(input.invitation_id),
       version = accessRevision(input.invitation_version);
     const updated = await this.db.query(
-      `UPDATE invitations SET delivery_token_ciphertext=NULL,delivery_token_expires_at=NULL WHERE id=$1 AND version=$2`,
+      `UPDATE invitations SET delivery_token_ciphertext=NULL,delivery_token_expires_at=NULL WHERE id=$1 AND version=$2 AND invitation_type='EMAIL'`,
       [id, version],
     );
     return { acknowledged: updated.rowCount === 1 };

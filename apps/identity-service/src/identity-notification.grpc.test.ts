@@ -27,6 +27,7 @@ function setup(expected: unknown = secret) {
     { profiles } as never,
     config as never,
     { get } as never,
+    { thumbnail: vi.fn().mockResolvedValue(Buffer.from('thumbnail')) } as never,
   );
   return { get, profiles, config, controller };
 }
@@ -209,6 +210,18 @@ describe('Automation-only notification eligibility RPC', () => {
       'Caller is not authorized',
     );
     expect(s.get).not.toHaveBeenCalled();
+  });
+
+  it('allows only Trip to request private thumbnails', async () => {
+    const { controller } = setup();
+    const headers = metadata();
+    const read = () => controller.getAvatarThumbnail({ user_id: userId }, headers);
+    expect(read).toThrow(RpcException);
+    headers.set('x-caller-service', 'Finance');
+    headers.set('x-service-secret', 'synthetic-trip-identity-secret-0000');
+    expect(read).toThrow(RpcException);
+    headers.set('x-caller-service', 'Trip');
+    expect(await read()).toEqual({ content: Buffer.from('thumbnail') });
   });
 
   it('does not broaden the existing GetProfiles caller allowlist', async () => {
