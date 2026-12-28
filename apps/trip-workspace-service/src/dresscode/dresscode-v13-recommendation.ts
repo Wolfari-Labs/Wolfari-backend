@@ -7,6 +7,7 @@ import type {
 import { calculateConceptRankingScore } from './concept-ranking';
 import {
   DRESSCODE_V13_CATALOG_VERSION,
+  EXCLUDED_DESTINATION_STYLES,
   DRESSCODE_V13_CATEGORY_BY_ID,
   DRESSCODE_V13_DESTINATION_BY_ID,
   DRESSCODE_V13_MAPPINGS,
@@ -74,7 +75,9 @@ export function v13MappingsForActivity(
   const categories = v13Categories(activity);
   const mappings = DRESSCODE_V13_MAPPINGS.filter((mapping) =>
     destination
-      ? mapping.scope === 'Destination' && mapping.scope_id === destination
+      ? mapping.scope === 'Destination' &&
+        mapping.scope_id === destination &&
+        !EXCLUDED_DESTINATION_STYLES.has(mapping.style_id)
       : mapping.scope === 'Category' && categories.includes(mapping.scope_id),
   );
   if (mappings.some((mapping) => mapping.style_id === CASUAL_STYLE_ID)) return mappings;
@@ -288,14 +291,38 @@ export function recommendOutfits(
       if (result) (result.kind === 'special' ? special : normal).push(result);
     }
   }
-  const candidates = [...normal, ...special];
+  // Both previews share the cap, even when no ordinary outfit is eligible.
+  const maxSpecial = 2;
+  const destination = visits[0]?.destination_id;
+  const distinctive =
+    destination && visits.every((visit) => visit.destination_id === destination)
+      ? (DRESSCODE_V13_DESTINATION_BY_ID.get(destination)?.distinctive_ids ?? [])
+      : [];
+  const heritage = distinctive
+    .filter((id) => special.some((item) => item.id === id))
+    .slice(0, destination === 'hue_dai_noi' ? maxSpecial : 1);
+  const priority = (item: ConceptSuggestion) => {
+    const index = heritage.findIndex((id) => id === item.id);
+    return index < 0 ? heritage.length : index;
+  };
+  const limitedSpecial = special
+    .sort((a, b) => priority(a) - priority(b) || sortScore(a, b))
+    .slice(0, maxSpecial);
+  const candidates = [...normal, ...limitedSpecial];
   const topScoredOutfits = candidates
     .filter((outfit) => Number.isFinite(outfit.score))
-    .sort((a, b) => b.score - a.score || compareId(a.id, b.id))
-    .slice(0, 3);
+    .sort((a, b) => priority(a) - priority(b) || b.score - a.score || compareId(a.id, b.id))
+    .slice(0, 3)
+    .sort(
+      (a, b) =>
+        Number(b.kind === 'special') - Number(a.kind === 'special') ||
+        b.score - a.score ||
+        compareId(a.id, b.id),
+    );
   const selectedOutfits = [...candidates]
     .sort(
       (a, b) =>
+        priority(a) - priority(b) ||
         (scopeType === 'ACTIVITY'
           ? Number(b.kind === 'special') - Number(a.kind === 'special')
           : 0) ||

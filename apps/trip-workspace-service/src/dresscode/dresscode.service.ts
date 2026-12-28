@@ -1,3 +1,4 @@
+import { geoapifyDresscodeCategory } from './dresscode-v13-policy';
 import { Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { status as grpcStatus } from '@grpc/grpc-js';
@@ -186,8 +187,10 @@ const TYPE_CATEGORY: Record<string, string> = {
   TRANSPORT: 'transport_hub',
 };
 export function categoryForActivity(
-  activity: Pick<Activity, 'activity_type' | 'metadata'>,
+  activity: Pick<Activity, 'activity_type' | 'metadata'> & Partial<Pick<Activity, 'provider'>>,
 ): string {
+  const mapped = geoapifyDresscodeCategory(activity);
+  if (mapped) return mapped;
   const metadata = activity.metadata ?? {};
   const categories = Array.isArray(metadata.categories) ? metadata.categories : [];
   for (const candidate of [metadata.category, ...categories]) {
@@ -562,10 +565,10 @@ export class DresscodeService {
       timezone: snapshot.access.timezone,
       activities: snapshot.activities.map((activity) => {
         const metadata = activity.metadata ?? {};
-        const candidates = [
-          metadata.category,
-          ...(Array.isArray(metadata.categories) ? metadata.categories : []),
-        ];
+        const mapped = geoapifyDresscodeCategory(activity);
+        const candidates = mapped
+          ? [mapped]
+          : [metadata.category, ...(Array.isArray(metadata.categories) ? metadata.categories : [])];
         const categoryCandidates = candidates.flatMap((candidate) => {
           if (typeof candidate !== 'string') return [];
           const normalized = candidate.trim().toLowerCase();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DRESSCODE_V13_DATA,
+  DRESSCODE_V13_DESTINATION_BY_ID,
   DRESSCODE_V13_MAPPINGS,
   DRESSCODE_V13_OUTFIT_IDS,
   DRESSCODE_V13_STYLES,
@@ -12,7 +13,8 @@ import {
 } from './dresscode-v13-catalog';
 import {
   DRESSCODE_V13_DESTINATION_BINDINGS,
-  DRESSCODE_V13_UNBOUND_DESTINATION_IDS,
+  DESTINATION_RULES,
+  DISABLED_DESTINATIONS,
   v13DestinationIdForPlace,
 } from './dresscode-v13-destinations';
 
@@ -118,6 +120,19 @@ describe('v13 source catalog', () => {
     expect(dresscodeV13CatalogView()[0]!.outfit_examples).not.toContain('changed on caller');
   });
 
+  it('activates exactly the 18 local rules and excludes only Da Lat and Bau Trang', () => {
+    expect(new Set(DESTINATION_RULES.map(([id]) => id))).toEqual(
+      new Set(DRESSCODE_V13_DESTINATION_BY_ID.keys()),
+    );
+    expect(DRESSCODE_V13_DESTINATION_BY_ID.size).toBe(18);
+    for (const row of DRESSCODE_V13_DESTINATION_BINDINGS) {
+      expect(DRESSCODE_V13_DESTINATION_BY_ID.has(row.destination_id)).toBe(true);
+      expect(v13DestinationIdForPlace(row.provider, row.provider_place_id)).toBe(
+        row.destination_id,
+      );
+    }
+  });
+
   it('uses reviewed provider pairs without promoting a whole park to a more specific destination', () => {
     expect(v13DestinationIdForPlace('WOLFARI', 'dn-pho-co-hoi-an')).toBe('hoi_an_old_town');
     expect(v13DestinationIdForPlace('WOLFARI', 'dn-ba-na-hills')).toBeNull();
@@ -127,7 +142,8 @@ describe('v13 source catalog', () => {
     expect(
       new Set([
         ...DRESSCODE_V13_DESTINATION_BINDINGS.map((binding) => binding.destination_id),
-        ...DRESSCODE_V13_UNBOUND_DESTINATION_IDS,
+        ...DESTINATION_RULES.map(([id]) => id),
+        ...DISABLED_DESTINATIONS,
       ]),
     ).toEqual(
       new Set(DRESSCODE_V13_DATA.destination_candidates.map((destination) => destination.id)),
