@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ConceptRecommendationResult, OutfitActivityContext } from './concept-recommendation';
 import { DRESSCODE_V13_MAPPINGS, dresscodeV13CatalogView } from './dresscode-v13-catalog';
-import { v13DestinationId, v13Gate, v13Trend, v13Weather } from './dresscode-v13-policy';
+import {
+  v13Categories,
+  v13DestinationId,
+  v13Gate,
+  v13Trend,
+  v13Weather,
+} from './dresscode-v13-policy';
 import { recommendOutfits, v13MappingsForActivity } from './dresscode-v13-recommendation';
 
 const NOW = new Date('2026-12-10T03:00:00.000Z');
@@ -43,7 +49,163 @@ const hoiAn = (overrides: Partial<OutfitActivityContext> = {}) =>
     ...overrides,
   });
 
+describe('Geoapify dresscode categories', () => {
+  it.each([
+    [['tourism', 'tourism.sights', 'tourism.sights.castle'], 'historic'],
+    [['tourism.attraction', 'religion.place_of_worship.buddhism'], 'temple'],
+    [['entertainment', 'entertainment.museum'], 'museum'],
+    [['catering.cafe'], 'cafe'],
+    [['tourism.attraction.viewpoint'], 'viewpoint'],
+    [['leisure.park.nature_reserve', 'leisure.park'], 'nature_area'],
+  ] as const)('maps %j to %s before ranking', (categories, category) => {
+    const visit = activity({
+      provider: 'GEOAPIFY',
+      provider_place_id: 'external',
+      metadata: { categories },
+    });
+    expect(v13Categories(visit)).toEqual([category]);
+    expect(v13DestinationId(visit)).toBeNull();
+    expect(recommendOutfits([visit], 'ACTIVITY', OPTIONS).top_scored_outfits).toEqual(
+      recommendOutfits([activity({ metadata: { category } })], 'ACTIVITY', OPTIONS)
+        .top_scored_outfits,
+    );
+  });
+  it('respects provider, verified category and path boundaries', () => {
+    const visit = activity({
+      provider: 'GEOAPIFY',
+      metadata: { categories: ['catering.barber', null, 'tourism.information'] },
+    });
+    expect(v13Categories(visit)).toEqual([]);
+    visit.metadata = { categories: ['catering.bar'] };
+    expect(v13Categories({ ...visit, provider: 'WOLFARI' })).toEqual([]);
+    expect(v13Categories({ ...visit, verified_category: 'museum' })).toEqual(['museum']);
+  });
+});
+
+describe('local outfits at saved places', () => {
+  const cases = [
+    ['Ngọ Môn', 'Phường Phú Xuân, Hương Thuỷ, Việt Nam', 'hue_dai_noi', 'ao_nhat_binh'],
+    ['Hoàng Thành Huế', 'Huế', 'hue_dai_noi', 'ao_nhat_binh'],
+    ['Phố cổ Hội An', 'Quảng Nam', 'hoi_an_old_town', 'ao_dai'],
+    ['French Village', 'Bà Nà Hills, Đà Nẵng', 'ba_na_french_village', 'co_phuc_chau_au_ba_na'],
+    ['Bản Cát Cát', 'Sa Pa', 'sa_pa_cat_cat', 'trang_phuc_mong'],
+    ['Bản Tả Phìn', 'Lào Cai', 'sa_pa_ta_phin', 'trang_phuc_dao_do'],
+    ['Làng Lô Lô Chải', 'Lũng Cú', 'lo_lo_chai', 'trang_phuc_lo_lo'],
+    ['Bản Lác', 'Mai Châu', 'mai_chau_ban_lac', 'ao_com_vay_thai'],
+    ['Bản người Thái', 'Mộc Châu', 'moc_chau_thai_village', 'ao_com_vay_thai'],
+    ['Bản Pác Ngòi', 'Ba Bể', 'ba_be_pac_ngoi', 'ao_cham_tay'],
+    ['Thác Bản Giốc', 'Cao Bằng', 'ban_gioc', 'ao_cham_tay'],
+    ['Buôn Akô Dhông', 'Buôn Ma Thuột', 'ako_dhong', 'trang_phuc_e_de'],
+    ['Làng Ta Lang', 'Tây Giang', 'ta_lang_tay_giang', 'trang_phuc_co_tu'],
+    ['Chùa Som Rong', 'Sóc Trăng', 'som_rong', 'trang_phuc_khmer_nam_bo'],
+    ['Tháp Pô Klong Garai', 'Phan Rang', 'po_klong_garai', 'trang_phuc_cham'],
+    ['Hội Lim', 'Bắc Ninh', 'hoi_lim', 'ao_tu_than'],
+    ['Cồn Sơn', 'Cần Thơ', 'mekong_con_son_thoi_son', 'ao_ba_ba'],
+    ['Cồn Thới Sơn', 'Mỹ Tho', 'mekong_con_son_thoi_son', 'ao_ba_ba'],
+    ['Tam Cốc', 'Ninh Bình', 'tam_coc', 'ao_dai'],
+    ['Bãi Sao', 'Phú Quốc', 'phu_quoc_beach', 'do_bo_di_bien'],
+  ] as const;
+  for (const provider of ['WOLFARI', 'GEOAPIFY']) {
+    it.each(cases)(provider + ' matches %s in %s', (name, address, id, style) => {
+      const visit = activity({
+        provider,
+        provider_place_id: 'saved-id',
+        name,
+        address: name + ', ' + address,
+        metadata: null,
+        activity_type: 'PHOTO',
+      });
+      expect(v13DestinationId(visit)).toBe(id);
+      const result = recommendOutfits([visit], 'ACTIVITY', OPTIONS);
+      expect(result.discovery_outfits.map((item) => item.id)).toContain(style);
+      expect(result.top_scored_outfits?.map((item) => item.id)).toContain(style);
+    });
+  }
+  it.each([
+    ['Đồi chè Cầu Đất', 'Đà Lạt'],
+    ['Bàu Trắng', 'Mũi Né'],
+    ['Làng Pháp', 'Hà Nội'],
+    ['Tam Coc Gym', 'Ninh Bình'],
+    ['Bà Nà Hills', 'Đà Nẵng'],
+    ['Ngọ Môn', ''],
+    ['Cồn Sơn', 'Sóc Trăng'],
+    ['Bãi Sao', 'Đà Nẵng'],
+  ])('uses ordinary category suggestions for %s in %s', (name, address) => {
+    const visit = activity({
+      provider: 'GEOAPIFY',
+      provider_place_id: 'saved-id',
+      name,
+      address,
+      activity_type: 'PHOTO',
+    });
+    expect(v13DestinationId(visit)).toBeNull();
+    expect(v13MappingsForActivity(visit).every((row) => row.scope === 'Category')).toBe(true);
+  });
+});
+
 describe('v13 recommendation integration', () => {
+  it.each([
+    'ov-386b0ff9-3b48-46fd-83f7-9fd71832901d',
+    'ov-ed5d9f0f-f2e7-4eaf-af0a-42d6f23a411f',
+    'ov-ed46596b-8308-487f-bbdd-6cf3a16f2730',
+  ])('recommends Hue heritage outfits without requiring photography at %s', (key) => {
+    const visit = activity({
+      provider: 'WOLFARI',
+      provider_place_id: key,
+      metadata: { category: 'historic' },
+    });
+    expect(v13DestinationId(visit)).toBe('hue_dai_noi');
+    const top = (activity_type: string) =>
+      recommendOutfits([{ ...visit, activity_type }], 'ACTIVITY', OPTIONS).top_scored_outfits?.map(
+        (item) => item.id,
+      );
+    expect(top('SIGHTSEEING')).toEqual(top('PHOTO'));
+    expect(top('SIGHTSEEING')).toEqual(
+      expect.arrayContaining(['ao_nhat_binh', 'ao_tac_tay_thung']),
+    );
+  });
+
+  it.each(['ACTIVITY', 'SESSION', 'DAY', 'TRIP'] as const)(
+    'reserves room for ordinary outfits in %s',
+    (scope) => {
+      const visit = activity({
+        provider: 'WOLFARI',
+        provider_place_id: 'ov-386b0ff9-3b48-46fd-83f7-9fd71832901d',
+        metadata: { category: 'historic' },
+      });
+      const result = recommendOutfits([visit], scope, OPTIONS);
+      expect(result.top_scored_outfits?.map((item) => item.kind)).toEqual([
+        'special',
+        'special',
+        'normal',
+      ]);
+      for (const list of [items(result), result.top_scored_outfits!]) {
+        expect(list).toHaveLength(3);
+        expect(list.filter((item) => item.kind === 'normal')).toHaveLength(1);
+        expect(
+          list
+            .filter((item) => item.kind === 'special')
+            .map((item) => item.id)
+            .sort(),
+        ).toEqual(['ao_nhat_binh', 'ao_tac_tay_thung']);
+      }
+      const allowed = new Set(['ao_nhat_binh', 'ao_tac_tay_thung', 'ao_ngu_than', 'ao_dai']);
+      const rules = Object.fromEntries(
+        v13MappingsForActivity(visit)
+          .filter((row) => !allowed.has(row.style_id))
+          .map((row) => [row.outfit_id, { status: 'BLOCK' }]),
+      );
+      const blocked = recommendOutfits(
+        [{ ...visit, metadata: { category: 'historic', dresscode_rules: rules } }],
+        scope,
+        OPTIONS,
+      );
+      expect(blocked.outfits).toEqual([]);
+      expect(blocked.discovery_outfits).toHaveLength(2);
+      expect(blocked.top_scored_outfits).toHaveLength(2);
+    },
+  );
+
   it('keeps colors independent and carries canonical reference images into recommendations', () => {
     const catalog = dresscodeV13CatalogView();
     expect(catalog).toHaveLength(62);
@@ -100,22 +262,22 @@ describe('v13 recommendation integration', () => {
     expect(new Set(items(result).map((item) => item.id)).size).toBe(items(result).length);
   });
 
-  it('provides a score-only top three before the existing distinctive/editor selection', () => {
+  it('displays the local style first while preserving the original scores', () => {
     const result = recommendOutfits([hoiAn()], 'ACTIVITY', OPTIONS);
     expect(items(result).map((item) => item.id)).toEqual([
-      'casual_nang_dong',
-      'ao_dai',
-      'coquette_lang_man',
-    ]);
-    expect(result.top_scored_outfits?.map((item) => item.id)).toEqual([
       'casual_nang_dong',
       'retro_70s',
       'ao_dai',
     ]);
+    expect(result.top_scored_outfits?.map((item) => item.id)).toEqual([
+      'ao_dai',
+      'casual_nang_dong',
+      'retro_70s',
+    ]);
     const [first, second, third] = result.top_scored_outfits!;
-    expect(first!.score).toBeGreaterThan(second!.score);
     expect(second!.score).toBeGreaterThan(third!.score);
-    expect(third).toEqual(result.discovery_outfits.find((item) => item.id === 'ao_dai'));
+    expect(third!.score).toBeGreaterThan(first!.score);
+    expect(first).toEqual(result.discovery_outfits.find((item) => item.id === 'ao_dai'));
     expect(result.top_scored_outfits!.every((item) => Number.isFinite(item.score))).toBe(true);
     expect(recommendOutfits([hoiAn(), hoiAn()], 'ACTIVITY', OPTIONS).top_scored_outfits).toEqual(
       result.top_scored_outfits,
@@ -165,15 +327,30 @@ describe('v13 recommendation integration', () => {
     ).toBe(false);
   });
 
-  it('requires a photo context for coquette even at an exact destination', () => {
-    const ordinary = recommendOutfits(
-      [hoiAn({ activity_type: 'SIGHTSEEING' })],
-      'ACTIVITY',
-      OPTIONS,
+  it('keeps only ao dai distinctive at Hoi An and Tam Coc even for photos', () => {
+    const manual = ['coquette_lang_man', 'cottagecore_dong_que'];
+    expect(dresscodeV13CatalogView().map((item) => item.id)).toEqual(
+      expect.arrayContaining(manual),
     );
-    const photo = recommendOutfits([hoiAn()], 'ACTIVITY', OPTIONS);
-    expect(items(ordinary).some((item) => item.id === 'coquette_lang_man')).toBe(false);
-    expect(items(photo).some((item) => item.id === 'coquette_lang_man')).toBe(true);
+    for (const visit of [
+      hoiAn(),
+      activity({
+        provider: 'GEOAPIFY',
+        provider_place_id: 'tam-coc',
+        name: 'Tam Coc',
+        address: 'Ninh Binh',
+      }),
+    ]) {
+      for (const activity_type of ['SIGHTSEEING', 'PHOTO', 'PICNIC']) {
+        const place = { ...visit, activity_type };
+        const result = recommendOutfits([place], 'ACTIVITY', OPTIONS);
+        expect(result.discovery_outfits.map((item) => item.id)).toEqual(['ao_dai']);
+        expect(v13MappingsForActivity(place).some((row) => manual.includes(row.style_id))).toBe(
+          false,
+        );
+        expect(result.top_scored_outfits?.some((item) => manual.includes(item.id))).toBe(false);
+      }
+    }
   });
 
   it('cannot use an ordinary duplicate mapping to bypass the photo gate', () => {
