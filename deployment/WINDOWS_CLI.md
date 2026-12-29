@@ -11,7 +11,7 @@ wolfari deploy
 
 3. Đối chiếu bản đang chạy, hai đầu main, CI, package, attempt, artifact, hạn dùng, SHA-256 ZIP và tar, cấu hình 06, migration, trạng thái máy chủ và phiên. Tại lời nhắc của P0, chỉ gõ `PUBLISH` khi chấp nhận **đúng cặp và digest vừa trình**. Sau năm phút phải xem lại kế hoạch. Bỏ trống hoặc Ctrl+C trước khi xác nhận để hủy.
 4. Giữ terminal mở. Chờ dòng **Review deployments**. Chọn **production → Approve and deploy** trong 15 phút trên trang GitHub được mở. Nếu trình duyệt lỗi, mở đường dẫn CLI vừa in. Dùng `wolfari deploy --no-browser` từ đầu nếu chỉ muốn nhận link. Không duyệt ở dòng Preflight.
-5. Chờ báo đóng quyền, kiểm tra cặp SHA, receipt và health. Đối chiếu thêm `wolfari status`, HTTPS, asset và API theo [checklist](../WOLFARI_MANUAL_CHECKLIST.md). Nếu bị gián đoạn, đọc mục khôi phục bên dưới trước mọi lần thử tiếp theo.
+5. Chờ báo đóng quyền, kiểm tra cặp SHA, receipt và health. Đối chiếu thêm `wolfari status`, HTTPS, asset và API theo [checklist](PAIRED_RELEASE.md#nghiệm-thu-production). Nếu bị gián đoạn, đọc mục khôi phục bên dưới trước mọi lần thử tiếp theo.
 
 **Package** là run đóng gói. **Promote** là run triển khai, có ID khác. Chỉ link promote trong thông báo yêu cầu duyệt mới dùng cho production. Không cần nhập SHA, ID hay tải ZIP khi vận hành bình thường. CLI không tự phê duyệt, đóng gói lại hoặc sửa cấu hình.
 
@@ -29,7 +29,7 @@ Chỉ dùng chuỗi migration nối tiếp của nhánh phát hành. Năm file V
 
 1. Kiểm tra cặp SHA đã review, CI và gói của hai đầu main. Chạy `python -I deployment/test-forward-65.py` với image PostgreSQL 17 đã có trên máy. Bài thử dùng container riêng không có mạng, kiểm tra sáu lần rollback, dữ liệu mẫu và checksum. Chạy `python3 -I deployment/test-release-window.py` trên Linux và `node --test scripts/release-ops.test.mjs`.
 2. Cập nhật launcher từ bản đã review. Chạy `wolfari plan` ở chế độ chỉ đọc. Kiểm tra đúng bộ 59 → 65, bản nguồn, checksum, hai SHA, digest tar, cấu hình và sức khỏe. Mọi sai lệch phải được điều tra trước khi tiếp tục. Phiên chỉ được mở từ đúng bản đang chạy đã ghim. Không sửa lịch sử migration.
-3. Chờ duyệt lịch bảo trì. Trước khi nâng cấp, ngăn ghi mới, đối chiếu outbox, chụp bản sao mã hóa tại mốc bảo trì và kiểm tra phục hồi riêng theo [hướng dẫn VPS](../WOLFARI_VPS_DEPLOY.md). Giữ bản phát hành nguồn và cấu hình tương ứng. Việc sao lưu có thể làm gián đoạn dịch vụ. Dừng nếu chưa xác nhận được khả năng phục hồi.
+3. Chờ duyệt lịch bảo trì. Trước khi nâng cấp, ngăn ghi mới, đối chiếu outbox, chụp bản sao mã hóa tại mốc bảo trì và kiểm tra phục hồi riêng theo [hướng dẫn VPS](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/WOLFARI_VPS_DEPLOY.md). Giữ bản phát hành nguồn và cấu hình tương ứng. Việc sao lưu có thể làm gián đoạn dịch vụ. Dừng nếu chưa xác nhận được khả năng phục hồi.
 4. Chạy lại kế hoạch với đúng gói. Chỉ sau khi duyệt mới dùng `wolfari deploy`, xác nhận `MIGRATE 59 TO 65` rồi `PUBLISH`, sau đó duyệt environment production của đúng phiên trên GitHub. Installer dừng các dịch vụ ghi trước khi nâng. Mỗi file có transaction riêng, cả bốn DB không cùng một transaction.
 5. Nếu lỗi sau khi bắt đầu ghi, giữ các dịch vụ ghi dừng. Đối chiếu receipt từng DB, link current, bản prepared và nhật ký. Đóng quyền đúng phiên. Không tự chạy lại SQL hay trỏ về binary cũ. Phục hồi đồng bộ từ cùng mốc vào môi trường cách ly, kiểm tra đủ 59 receipt và dữ liệu trước khi chuyển lại theo kế hoạch phục hồi đã duyệt.
 6. Sau thành công, xác minh quyền đã đóng, đúng hai SHA, 65 receipt, health, readiness, outbox, HTTPS và asset. Kiểm tra đọc chuyến, quỹ, địa điểm và cài đặt thông báo trước khi mở lại lưu lượng.
@@ -57,7 +57,7 @@ Sau khi merge bản sửa CLI, chờ CI và gói mới cho đúng hai đầu mai
 
 Chọn thời gian bảo trì. `wolfari deploy` yêu cầu nhập riêng `MIGRATE V026` rồi `PUBLISH` trước khi chờ duyệt production trên GitHub. Installer thực thi migration khi đã dừng dịch vụ ghi. Các điểm cũ giữ giá trị `NULL` cho đến khi người dùng sắp xếp. Không chạy SQL thủ công. Các lần phát hành cùng schema chỉ cần `PUBLISH` và duyệt GitHub.
 
-**Rủi ro phục hồi.** CLI không tạo backup. Khuyến nghị [sao lưu và thử phục hồi](../WOLFARI_VPS_DEPLOY.md) trước bảo trì. Nếu bỏ qua, không có bản sao mới để phục hồi dữ liệu. Lỗi SQL trước COMMIT sẽ hoàn tác giao dịch V026. Sau COMMIT, lỗi khởi động hoặc smoke có thể giữ dịch vụ ghi ở trạng thái dừng. Giữ bảo trì, đối chiếu lịch sử, journal và biên nhận trước khi sửa tiếp. Không tự đổi symlink về bản cũ hoặc chạy lại deploy.
+**Rủi ro phục hồi.** CLI không tạo backup. Khuyến nghị [sao lưu và thử phục hồi](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/WOLFARI_VPS_DEPLOY.md) trước bảo trì. Nếu bỏ qua, không có bản sao mới để phục hồi dữ liệu. Lỗi SQL trước COMMIT sẽ hoàn tác giao dịch V026. Sau COMMIT, lỗi khởi động hoặc smoke có thể giữ dịch vụ ghi ở trạng thái dừng. Giữ bảo trì, đối chiếu lịch sử, journal và biên nhận trước khi sửa tiếp. Không tự đổi symlink về bản cũ hoặc chạy lại deploy.
 
 ## Cài lần đầu
 

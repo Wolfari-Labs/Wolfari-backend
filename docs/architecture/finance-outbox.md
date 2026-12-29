@@ -4,7 +4,7 @@ Finance business writers already insert events in the same transaction as their 
 
 ## Source contract and rollout
 
-The implementation follows [SRS 2.3](../Wolfari_SRS_v2.3_ChinhThuc.docx) sections 9.1-9.2 and [DDL/API/Event 1.1](../Wolfari_DDL_API_Event_Specification_v1.1_ChinhThuc.docx) section 7.1, the existing Finance V001 outbox schema, [event catalog](../../packages/contracts/catalog/events-v1.json) and [topology](../../packages/contracts/catalog/topology-v1.json). No migration, event type or protobuf change is required.
+The implementation follows [SRS 2.3](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/Wolfari_SRS_v2.3_ChinhThuc.docx) sections 9.1-9.2 and [DDL/API/Event 1.1](../Wolfari_DDL_API_Event_Specification_v1.1_ChinhThuc.docx) section 7.1, the existing Finance V001 outbox schema, [event catalog](../../packages/contracts/catalog/events-v1.json) and [topology](../../packages/contracts/catalog/topology-v1.json). No migration, event type or protobuf change is required.
 
 Only ContributionRequested, ContributionUpdated, ClosureRequested, ClosureCancelled and FinanceClosed may be published. Each stored envelope must pass the strict producer validator, including producer=Finance, Fund identity/version and payload invariants. The relay preserves event_id, occurred_at (including PostgreSQL microseconds), aggregate version, causal/operation identifiers and payload. Sibling events and explicit closure reminders can share a Fund version; the relay never coalesces them by version.
 

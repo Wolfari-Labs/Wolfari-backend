@@ -69,7 +69,7 @@ chứng từ, concurrence, rollback và recovery. Kết quả chạy được gh
 kiểm chứng; sự tồn tại của test không có nghĩa đã chạy đạt trên máy/CI.
 
 Cập nhật28/10/2026: API085/086, expense/refund/closure, callbacks mock và Finance
-membership obligations đã có runtime; xem [validation demo1](demo-1-backend-validation.md).
+membership obligations đã có runtime; xem [validation demo1](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/demo-1-backend-validation.md).
 Provider/đối soát ngân hàng thật và Finance notification delivery vẫn chưa hoàn tất.
 Demo bật membership lifecycle; không suy tích hợp Finance thật từ suite membership fixture.
-Web quỹ cơ bản còn cần [tích hợp](demo-1-web-handoff.md); các màn Finance mở rộng hoãn sau demo1.
+Web quỹ cơ bản còn cần [tích hợp](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/demo-1-web-handoff.md); các màn Finance mở rộng hoãn sau demo1.

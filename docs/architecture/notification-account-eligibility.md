@@ -4,7 +4,7 @@ Identity.GetNotificationEligibility is a read-only internal RPC for Automation. 
 
 ## Requirement and implementation convention
 
-[SRS 2.3](../Wolfari_SRS_v2.3_ChinhThuc.docx), FR-AU01 and section 9.2, requires valid recipient accounts and current source authorization before dispatch. The existing Finance.GetAutomationContext resolves eligible source recipients and Trip membership, but does not inspect Identity account state. GetProfiles returns profile data without account state and is not authorized for Automation. GetInvitationIdentity is restricted to Trip and also exposes email. A background consumer has no end-user access token for ValidateSession.
+[SRS 2.3](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/Wolfari_SRS_v2.3_ChinhThuc.docx), FR-AU01 and section 9.2, requires valid recipient accounts and current source authorization before dispatch. The existing Finance.GetAutomationContext resolves eligible source recipients and Trip membership, but does not inspect Identity account state. GetProfiles returns profile data without account state and is not authorized for Automation. GetInvitationIdentity is restricted to Trip and also exposes email. A background consumer has no end-user access token for ValidateSession.
 
 This additive method supplies that missing dependency without widening the existing profile or invitation lookup callers. The exact RPC name, bounded batch, boolean projection and conservative deletion-timestamp check are implementation conventions introduced for this change and require normal contract review; they are not quoted as existing methods in the source specification. No schema, event, migration, REST route or new credential is introduced.
 

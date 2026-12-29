@@ -99,4 +99,4 @@ API070–089 đã có foundation/runtime cho setup, reads, quản lý đợt thu
 
 Expense, receipts, notes, reversal, refunds, closure, payment mock đã có Backend và regression riêng; không gọi chúng “chưa triển khai Backend” vì Web còn thiếu. Không nâng thành phần bắt buộc demo1. Mọi provider tiền thật, provider giá thật, Finance relay, push, Reminder, Travel/DSS, Export/Share, Admin và production còn trong backlog sau demo.
 
-Kết quả kiểm chứng ở [validation](demo-1-backend-validation.md). Việc tiếp theo là [bàn giao Web](demo-1-web-handoff.md), không triển khai Web/Mobile trong nhánh này.
+Kết quả kiểm chứng ở [validation](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/demo-1-backend-validation.md). Việc tiếp theo là [bàn giao Web](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/demo-1-web-handoff.md), không triển khai Web/Mobile trong nhánh này.

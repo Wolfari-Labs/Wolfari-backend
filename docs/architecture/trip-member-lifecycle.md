@@ -148,4 +148,4 @@ another user is masked. Failed command replay retains the terminal failure.
 
 See [handoff/runbook](trip-member-lifecycle-handoff.md),
 [OpenAPI](../api/trip-member-lifecycle.openapi.json) and
-[validation](trip-member-lifecycle-validation.md).
+[validation](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/trip-member-lifecycle-validation.md).

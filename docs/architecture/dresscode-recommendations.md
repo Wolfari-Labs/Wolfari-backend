@@ -226,7 +226,7 @@ Không tuyên bố đã có kết quả khảo sát hoặc ưu thế thực nghi
 
 ## 9. Kiểm chứng và vận hành
 
-Kết quả thực tế và giới hạn được ghi trong [nghiệm thu backend](dresscode-validation.md).
+Kết quả thực tế và giới hạn được ghi trong [nghiệm thu backend](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/dresscode-validation.md).
 
 Migration riêng của tính năng:
 

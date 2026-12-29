@@ -79,7 +79,7 @@ corepack pnpm contracts:check
 corepack pnpm contracts:rest
 ```
 
-See [contract checks](docs/architecture/contracts.md), [local demo acceptance](docs/architecture/local-demo-acceptance.md) and [Web and Gateway checks](docs/architecture/web-new-readiness.md) for the scope of each test. Run integration tests only against isolated infrastructure.
+See [contract checks](docs/architecture/contracts.md), [local demo checks](docs/architecture/local-demo.md) and [Web and Gateway checks](docs/architecture/web-new-readiness.md) for the scope of each test. Run integration tests only against isolated infrastructure.
 
 ## Development and operations
 

@@ -99,8 +99,8 @@ Delivery replay chỉ lỗi SMTP retry đã hết; không replay source invalid/
 ## Tích hợp và bàn giao
 
 Gộp hướng dẫn từ `trip-invitations-handoff.md`; trạng thái nhánh/CI của mốc review
-01/10/2026 là lịch sử, không đại diện checkout hiện tại. Xem [kiểm chứng](trip-invitations-validation.md)
-và [hồ sơ chốt 02/10](../releases/2026-10-02-documentation-baseline.md).
+01/10/2026 là lịch sử, không đại diện checkout hiện tại. Xem [kiểm chứng](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/trip-invitations-validation.md)
+và [hồ sơ chốt 02/10](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/releases/2026-10-02-documentation-baseline.md).
 
 - Frontend dùng OpenAPI, không tự khai actor/role/email verification; retry 503
   với cùng Idempotency-Key. Không kỳ vọng link ở replay create và không log token.

@@ -113,4 +113,4 @@ authorization at download time, release configuration and operational review.
 
 See [Trip lifecycle design](trip-member-lifecycle.md),
 [handoff/runbook](trip-member-lifecycle-handoff.md) and
-[historical plus current validation](trip-member-lifecycle-validation.md).
+[historical plus current validation](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/trip-member-lifecycle-validation.md).

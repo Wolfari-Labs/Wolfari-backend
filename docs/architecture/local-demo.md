@@ -1,9 +1,5 @@
 # Wolfari demo local — Windows, Docker infrastructure và Node apps
 
-> **Readiness 02/11/2026:** chạy cặp Web `feat/demo-1-readiness-web` + Backend `feat/demo-1-readiness-backend` (Backend đã ghép `origin/main`). Runbook này chỉ dành localhost trên Windows. Cặp SHA, PASS/FAIL/NOT_RUN và bằng chứng hiện hành nằm trong [báo cáo readiness Web](../../../Wolfari-web/docs/demo-readiness-validation.md). Không xem lệnh local là CI/reviewer/main verification.
-
-> Backend demo1: [phụ lục v1.0](demo-1-addendum-v1.0.md), [validation](demo-1-backend-validation.md), [handoff Web](demo-1-web-handoff.md). Nâng demo cũ: dừng demo, chạy lại `demo:init` để thêm cấu hình thiếu mà giữ secrets, rồi `demo:start` áp dụng **Trip V003**. Không reset dữ liệu. Gateway `/health/ready` chỉ kiểm core Identity/Trip; `/health/dependencies` thêm Finance/Automation. `demo:check` còn kiểm broker/SMTP với retry15 giây, không thay acceptance.
-
 `corepack pnpm demo:accounts` đọc email thực tế trong journal và trạng thái Identity bằng READ ONLY, không in mật khẩu/tạo session. Không giả định journal cũ dùng email cố định. Mật khẩu tại `.local/demo/seed.json` có thể cũ nếu đã đổi trong UI; dùng password reset qua Mailpit, không chạy seed để ép password. Account đã tồn tại nhưng không đăng nhập bằng journal được sẽ báo `DEMO_CREDENTIALS_UNUSABLE`, không reset ngầm.
 
 `corepack pnpm demo:acceptance` build và kiểm thử API5 actor bằng hạ tầng riêng, tự dọn tài nguyên test; không cần demo đang chạy. Operation202/timeout/NEEDS_REVIEW xử lý theo [runbook](demo-1-addendum-v1.0.md#6-seedaccount-và-operation-recovery); retry CLI phải dùng `--demo` để tránh chọn development.
@@ -37,23 +33,18 @@ corepack pnpm demo:check
 corepack pnpm demo:accounts
 ```
 
-`demo:check` đợi health tối đa90 giây sau kiểm tra hạ tầng, rồi broker/SMTP tối đa15 giây. Mọi service dùng V001; Trip thêm V002–V003, Finance thêm V002; Automation thêm V002–V005. Readiness không thay thế nghiệm thu liên service. Không chạy `db:migrate` thông thường để migrate demo: lệnh đó vẫn phục vụ development.
+Chạy `corepack pnpm demo:check` để kiểm tra hạ tầng và các dịch vụ. Xem lịch sử migration trong từng thư mục `apps/*/migrations`. Lệnh `db:migrate` dùng cấu hình development.
 
-Terminal 3 tại `Wolfari-web`:
+Terminal 3 tại `Wolfari-web-new`. Các biến dưới đây chỉ áp dụng cho phiên PowerShell này. Cấu hình demo của Backend dùng Gateway ở cổng 13000 và origin Web ở cổng 5273.
 
 ```powershell
 corepack pnpm install --frozen-lockfile
-corepack pnpm demo:dev
+$env:VITE_DATA_MODE = "api"
+$env:VITE_API_PROXY_TARGET = "http://127.0.0.1:13000"
+corepack pnpm exec vite --host localhost --port 5273 --strictPort
 ```
 
-Mở http://localhost:5273/login?returnTo=%2Ftrips. Khi cần bản build, Ctrl+C Web dev rồi:
-
-```powershell
-corepack pnpm demo:build
-corepack pnpm demo:preview
-```
-
-Không chạy dev và preview đồng thời trên 5273. Web demo luôn dùng Gateway, output `dist-demo/` riêng. `vite preview` chỉ phục vụ nghiệm thu local.
+Mở http://localhost:5273 và kiểm tra yêu cầu `/api/v1` trong trình duyệt. Xem [cấu hình demo](../../scripts/demo-config.mjs) khi cần đối chiếu cổng và origin.
 
 ## Demo kiểm thử Quỹ và Price Watch bằng Backend
 
@@ -184,9 +175,9 @@ corepack pnpm finance:notification:test
 
 Các harness tạo project test riêng, có thể seed SQL/fault injection rồi tự dọn tài nguyên của chính chúng. `trip:members:test` có Finance protocol fixture; `finance:test`/`finance:lifecycle:test` dùng Trip và Finance thật. Không mô tả fixture thành tích hợp thật.
 
-Web Gateway hiện có leave/remove, selected editors, quỹ TEST, inbox/read/preferences và Price Watch. Map/Dress/Packing chỉ đọc, Admin là placeholder; không suy có Web expense/refund/closure/payment writer. Price Watch chạy service/DB/worker thật nhưng provider `MOCK_FLIGHT`. MoMo mock chỉ được phép trong `NODE_ENV=test`; demo thường giữ `MOMO_SANDBOX_MODE=disabled`, không nới guard này. Finance outbox/inbox đã có implementation và suite riêng; shared deployment, push/FCM, Reminder, provider giá thật và Travel/Export vẫn ngoài nghiệm thu này.
+Đối chiếu các tính năng đã bật với cấu hình demo. Dùng dữ liệu thử riêng khi kiểm tra thanh toán, thông báo và nguồn giá vé.
 
-Kết quả máy đọc được: `.local/demo/reports/{seed,api}-latest.json`; Web: `test-results/live-{dev,preview}/results.json`. [Báo cáo nghiệm thu](local-demo-acceptance.md) ghi ngày/SHA, câu lệnh, kết quả và bốn nhóm trạng thái. Log không chứa response auth, cookies hoặc URL token. Không bật browser trace/HAR cho các bài Auth.
+Kết quả máy đọc được: `.local/demo/reports/{seed,api}-latest.json`. Log không chứa response auth, cookies hoặc URL token. Không bật browser trace/HAR cho các bài Auth.
 
 ## Dừng, chạy lại và reset
 
@@ -211,7 +202,7 @@ Reset xác minh manifest, Compose labels, instance ID, allowlist tên volume và
 
 Chuyển sang development: dừng demo, dùng các lệnh `env:init/infra:up/db:migrate/dev` hiện có của Backend và `dev` của Web. Lưu ý Web `dev` mặc định fixture. Việc đổi môi trường không copy `.env` và không đổi mật khẩu database. Hai hệ có cổng riêng nhưng cùng checkout/build artifacts; tránh chạy build/hot reload đồng thời trên cùng source nếu cần phiên demo ổn định.
 
-## Troubleshooting và hướng container hóa sau
+## Xử lý sự cố
 
 | Hiện tượng                        | Xử lý                                                                                              |
 | --------------------------------- | -------------------------------------------------------------------------------------------------- |
@@ -224,5 +215,3 @@ Chuyển sang development: dừng demo, dùng các lệnh `env:init/infra:up/db:
 | 429                               | Giới hạn demo tăng có chặn 1–20, không vô hiệu limiter; xem số lần thao tác và chờ cửa sổ giới hạn |
 | Mail chưa đến                     | Xem Mailpit 18025, Identity/Automation `/health/dependencies`, Automation `/health/invitations`    |
 | Seed/API lỗi                      | Xem báo cáo redacted và journal cục bộ; không đổi idempotency key để thử lại mù quáng              |
-
-Để container hóa sau cần Dockerfile app, service DNS thay loopback, transport TLS/mTLS, cấu hình secrets, reverse proxy/HTTPS, readiness/dependency và persistent storage phù hợp. Các guard hiện tại cố ý chặn internal plaintext production; không gỡ guard chỉ để deploy domain. Demo1 không đổi ownership/kiến trúc; Trip V003 và contract additive được ghi ở phụ lục, không sửa migration baseline hoặc DOCX đã chốt. API additive `session_id` và hai cấu hình link Identity được ghi trong tài liệu runtime.

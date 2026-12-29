@@ -18,7 +18,7 @@ Trước lần dùng đầu, quản trị viên đối chiếu bản đã duyệ
 2. **Đọc và đối chiếu.** Lấy số run của gói thành công trong Actions. Chạy `plan` bên dưới. Kiểm tra bản đang chạy, hai SHA mới, CI push, artifact ID, hạn dùng và SHA-256 của tar. Digest ZIP do GitHub cấp dùng để kiểm lớp ngoài. Dừng khi gặp thay đổi schema ngoài phạm vi đã review, thiếu reviewer hoặc approval còn sót.
 3. **Mở phiên.** Chạy `publish` cùng số run. Với [Trip V025 lên V026](WINDOWS_CLI.md#riêng-lần-nâng-trip-v025-lên-v026), xem rủi ro phục hồi và gõ `MIGRATE V026` khi đã chấp thuận bảo trì. Chỉ nhập `PUBLISH` sau khi đồng ý đúng cặp và digest hiển thị. Giữ terminal mở. CLI dành một số thứ tự workflow cho tài khoản, phiên, SHA và artifact, bật công tắc, dispatch rồi đợi đúng job. Marker rỗng root 0600 có thuộc tính phiên riêng chỉ được tạo khi job chờ duyệt. Hệ thống file cần hỗ trợ user xattr. Riêng V026, CLI kiểm tra lại bản gốc, hai danh sách checksum migration và bảng thật dưới khóa, tạo quyền migration trước quyền cài đặt cho cùng digest. Đóng phiên hoặc `recover` thu hồi cả hai quyền của đúng phiên.
 4. **Duyệt trên GitHub.** Chờ CLI hiện hướng dẫn duyệt, mở đúng link rồi chọn **Review deployments → production → Approve and deploy** trong 15 phút. Không duyệt sớm. Job kiểm tra lại hai đầu main, CI và artifact, sau đó SFTP và cài dưới khóa. Đổi bản có một khoảng gián đoạn khi dừng và khởi động bảy app. Cùng bản đang chạy chỉ smoke.
-5. **Nghiệm thu.** Đợi workflow kết thúc và CLI báo `Closed. DEPLOY_ENABLED=false`. Kiểm tra phiên bản, PID, health và [checklist](../WOLFARI_MANUAL_CHECKLIST.md). Kiểm tra callback, asset, CSRF 401 JSON và health công khai 404. Không gọi nhà cung cấp thật chỉ để thử deploy.
+5. **Nghiệm thu.** Đợi workflow kết thúc và CLI báo `Closed. DEPLOY_ENABLED=false`. Kiểm tra phiên bản, PID, health và [checklist](PAIRED_RELEASE.md#nghiệm-thu-production). Kiểm tra callback, asset, CSRF 401 JSON và health công khai 404. Không gọi nhà cung cấp thật chỉ để thử deploy.
 
 PowerShell 5.1 trong thư mục Backend
 
@@ -45,9 +45,16 @@ wolfari-ops doctor
 wolfari-ops disk
 ```
 
+## Nghiệm thu production
+
+- Đối chiếu SHA Backend và Web, biên nhận phát hành và trạng thái đóng phiên. Kiểm tra `wolfari status` và `wolfari health`.
+- Xác minh HTTPS, asset và callback trên đúng tên miền. Kiểm tra endpoint yêu cầu đăng nhập trả 401 cho khách và đường dẫn health công khai vẫn bị chặn.
+- Dùng tài khoản kiểm thử được phép để kiểm tra đăng nhập, mở chuyến đi, bản đồ và quỹ. Ghi lại thời gian, cặp SHA, kết quả và lỗi đã che dữ liệu riêng tư.
+- Ghi `NOT RUN` cho các phép thử chưa thực hiện, kể cả OAuth, email thật, thông báo trên thiết bị hoặc khôi phục dữ liệu. Khi có lỗi, đối chiếu trạng thái thực trước khi thử lại.
+
 ## Khi có lỗi
 
 - **CI hoặc gói.** Kiểm tra workflow, sự kiện push và cả hai SHA. Gói cũ không có `candidate.json`, hết hạn, sai attempt hay sai digest đều bị từ chối. Chỉ khi có lý do đóng gói lại mới dùng `node scripts/release-ops.mjs package --rebuild`. Không dùng lại một run promote. Có push xen vào thì xem lại diff và chọn đúng gói.
 - **Hết giờ hoặc mất kết nối.** Từ chối hoặc hủy đúng run đang đợi duyệt. Nếu installer có thể đang chạy, chờ trạng thái cuối và kiểm tra khóa trước. Chạy `node scripts/release-ops.mjs recover` từ máy khởi tạo để thu hồi marker đúng phiên và đóng công tắc. Lệnh có thay đổi trạng thái, không cấp thêm quyền. Biên nhận phiên nằm ngoài Git tại `%LOCALAPPDATA%\wolfari\release-window.json` trên Windows. Giữ file này đến khi đóng xong. Mất kết nối không tự hủy job đã xếp hàng. Khi không xác định được chủ phiên, đối chiếu với người vận hành trước khi can thiệp.
-- **SSH, installer hoặc smoke.** Đối chiếu host key qua kênh độc lập. Nếu thiếu biên nhận cuối, kiểm tra `current`, `.prepared`, PID và health trước mọi hành động. Không retry, tự đổi symlink, xóa bản cũ hay cấp quyền migration. Giữ nguyên cách khôi phục khi schema tương thích trong [hướng dẫn VPS](../WOLFARI_VPS_DEPLOY.md).
+- **SSH, installer hoặc smoke.** Đối chiếu host key qua kênh độc lập. Nếu thiếu biên nhận cuối, kiểm tra `current`, `.prepared`, PID và health trước mọi hành động. Không retry, tự đổi symlink, xóa bản cũ hay cấp quyền migration. Giữ nguyên cách khôi phục khi schema tương thích trong [hướng dẫn VPS](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/WOLFARI_VPS_DEPLOY.md).
 - **Một service lỗi.** Xem [mã lỗi và giới hạn](WOLFARI_OPS.md). Chỉ khi đã xác định nguyên nhân và được phép gây gián đoạn cho Identity mới dùng `wolfari-ops restart identity --execute`. Lệnh này thay đổi production.

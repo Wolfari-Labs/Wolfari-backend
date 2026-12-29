@@ -4,7 +4,7 @@ Finance.GetAutomationContext is a read-only internal RPC for Automation. It reso
 
 ## Requirements and source convention
 
-The existing [Finance protobuf](../../packages/contracts/proto/wolfari/finance/v1/finance.proto) and [RPC catalog](../../packages/contracts/catalog/rpc-v1.json) define the request, minimal response, Automation-only caller and 2-second transport deadline. Business rules come from [SRS 2.3](../Wolfari_SRS_v2.3_ChinhThuc.docx), sections 5.2, 5.7 and 5.8, and [DDL/API/Event 1.1](../Wolfari_DDL_API_Event_Specification_v1.1_ChinhThuc.docx), section 6.
+The existing [Finance protobuf](../../packages/contracts/proto/wolfari/finance/v1/finance.proto) and [RPC catalog](../../packages/contracts/catalog/rpc-v1.json) define the request, minimal response, Automation-only caller and 2-second transport deadline. Business rules come from [SRS 2.3](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/Wolfari_SRS_v2.3_ChinhThuc.docx), sections 5.2, 5.7 and 5.8, and [DDL/API/Event 1.1](../Wolfari_DDL_API_Event_Specification_v1.1_ChinhThuc.docx), section 6.
 
 The source documents and protobuf do not enumerate source_type strings. This implementation defines the following closed convention for callers; it adds no protobuf field, event type or schema migration.
 

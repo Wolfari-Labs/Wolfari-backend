@@ -1,29 +1,29 @@
 # Tài liệu Wolfari
 
-Chọn tài liệu theo mục đích bên dưới. Hướng dẫn vận hành, thiết kế chức năng và báo cáo kiểm chứng có vai trò khác nhau; số liệu theo ngày/SHA không phải trạng thái của HEAD hiện tại.
+Chọn hướng dẫn theo môi trường và chức năng. Các liên kết đến commit Git ghi lại kết quả ở thời điểm kiểm thử.
 
 ## Bắt đầu và vận hành
 
 - [README repository](../README.md): cài đặt và các lệnh kiểm tra chính.
 - [Cấu trúc và ranh giới repository](architecture/repository-bootstrap.md).
 - [Môi trường development](architecture/development-environment.md): cấu hình, cổng, health check và xử lý lỗi.
-- [Demo Web + Backend local](architecture/local-demo.md) và [runbook nghiệm thu](architecture/local-demo-acceptance.md).
-- [Single-host trial](../deployment/README.md) và [kiểm chứng triển khai](../deployment/VERIFICATION.md).
+- [Demo Web + Backend local](architecture/local-demo.md).
+- [Single-host trial](../deployment/README.md) và [phát hành Backend và Web](../deployment/PAIRED_RELEASE.md).
 - [Database/migration](database/README.md), [ERD](erd/), [Protobuf/event](architecture/contracts.md).
 
-## Baseline chính thức
+## Tài liệu hiện hành
 
-Bộ được chốt ngày 02/10/2026; phê duyệt tài liệu không xác nhận runtime, CI, AT/NFR hay production đã đạt.
+SRS v2.4 bổ sung BR-FN05 về bàn giao thủ quỹ. Hồ sơ chốt ngày 02/10/2026 ghi nhận SRS v2.3 cùng ERD v1.2 và đặc tả API v1.1.
 
 | Tài liệu                                                                      | Vai trò                                          |
 | ----------------------------------------------------------------------------- | ------------------------------------------------ |
-| [SRS v2.3](Wolfari_SRS_v2.3_ChinhThuc.docx)                                   | Yêu cầu, quyền, lifecycle và NFR/AT              |
+| [SRS v2.4](Wolfari_SRS_v2.4.docx)                                             | Yêu cầu, quyền, lifecycle và NFR/AT              |
 | [ERD Database v1.2](Wolfari_ERD_Database_v1.2_ChinhThuc.docx)                 | Dữ liệu, constraints/index và ownership          |
 | [DDL/API/Event v1.1](Wolfari_DDL_API_Event_Specification_v1.1_ChinhThuc.docx) | Catalog thiết kế và phạm vi handler tại mốc chốt |
 
-[Checksum DOCX](SHA256SUMS.txt), [hồ sơ chốt](releases/2026-10-02-documentation-baseline.md) và [baseline thiết kế](architecture/design-baseline.md). Migration thực thi nằm tại `apps/<service>/migrations`; không dùng hình ERD/DOCX thay SQL.
+[Checksum DOCX](SHA256SUMS.txt) và [baseline thiết kế](architecture/design-baseline.md). Migration thực thi nằm tại `apps/<service>/migrations`; không dùng hình ERD/DOCX thay SQL.
 
-Phụ lục sau baseline: [Demo 1 v1.0](architecture/demo-1-addendum-v1.0.md), [bàn giao Web](architecture/demo-1-web-handoff.md) và [phản hồi từ chối đóng góp](architecture/finance-contribution-requests.md#phản-hồi-từ-chối-demo-1). Giữ ba DOCX/checksum cho đến lần cập nhật baseline được phê duyệt.
+Xem thêm [quy tắc từ chối đóng góp](architecture/finance-contribution-requests.md#phản-hồi-từ-chối-demo-1).
 
 ## Thiết kế chức năng
 
@@ -62,19 +62,3 @@ Phụ lục sau baseline: [Demo 1 v1.0](architecture/demo-1-addendum-v1.0.md), [
 - Finance: [Fund](api/finance-fund.openapi.json), [Contributions](api/finance-contributions.openapi.json), [Payments](api/finance-payments.openapi.json), [Receipts](api/finance-receipts.openapi.json), [Expenses](api/finance-expenses.openapi.json), [Notes](api/finance-notes.openapi.json), [Refunds](api/finance-refunds.openapi.json), [Closures](api/finance-closures.openapi.json), [History](api/finance-history.openapi.json).
 - Travel/Automation: [Places](api/places.openapi.json), [Travel Route](api/travel-route.openapi.json), [Price Watch](api/price-watch.openapi.yaml), [Notification](api/notification.openapi.yaml).
 - [Postman Finance/Price Watch](api/finance-price-watch.postman_collection.json), [workspace contracts](../packages/contracts/README.md).
-
-## Kiểm chứng theo snapshot và lịch sử
-
-- [Main sync 16/11/2026](history/main-sync-2026-11-16.md): merge trial + main, conflict resolutions, current local verification and remaining deploy gates.
-
-Giữ nguyên kết quả, ngày, SHA và giới hạn trong các báo cáo. PASS local không thay CI, live Backend/provider, kiểm tra thủ công hoặc production.
-
-- [Database](database/validation.md), [Identity](architecture/identity-validation.md), [Trip core](architecture/trip-core-validation.md).
-- [Plan access](architecture/trip-plan-access-control-validation.md), [Invitations](architecture/trip-invitations-validation.md), [Membership lifecycle](architecture/trip-member-lifecycle-validation.md).
-- [Price Watch](architecture/price-watch-validation.md), [Notification](architecture/notification-management-validation.md).
-- [Demo 1 Backend](architecture/demo-1-backend-validation.md), [Web + Backend readiness 02–03/11/2026](architecture/demo-readiness-runtime.md).
-- [Hồ sơ đồng bộ 01–02/10/2026](history/documentation-update-2026-10-02.md), [nguồn cũ và cách khôi phục](history/README.md).
-
-Không xóa migration, manifest, contract sinh tự động, DOCX hoặc bằng chứng kiểm chứng chỉ vì ít được mở. Không commit `.env`, credentials, raw log nhạy cảm hoặc dữ liệu demo.
-
-[Triển khai Travel DSS](implementation/travel-dss/README.md).

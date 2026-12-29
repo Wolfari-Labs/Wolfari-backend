@@ -4,7 +4,7 @@ Automation consumes `ContributionRequested` for currently eligible debtors, `Clo
 
 ## Source and scope
 
-The business baseline is [SRS 2.3](../Wolfari_SRS_v2.3_ChinhThuc.docx), FR-FN02/FR-FN08/FR-AU01 and sections 9.1/9.4/9.5, with event payloads in [DDL/API/Event 1.1](../Wolfari_DDL_API_Event_Specification_v1.1_ChinhThuc.docx). Queue names, the consumer name, generic content and rolling-window rule below are implementation conventions for review, not new assertions of source-document approval. Retention and production acceptance remain open.
+The business baseline is [SRS 2.3](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/Wolfari_SRS_v2.3_ChinhThuc.docx), FR-FN02/FR-FN08/FR-AU01 and sections 9.1/9.4/9.5, with event payloads in [DDL/API/Event 1.1](../Wolfari_DDL_API_Event_Specification_v1.1_ChinhThuc.docx). Queue names, the consumer name, generic content and rolling-window rule below are implementation conventions for review, not new assertions of source-document approval. Retention and production acceptance remain open.
 
 The request writer inserts all contributions and their IDs in one Finance transaction. No existing API adds or reassigns debtors within an existing request; new obligations need a new request. Consequently the current request audience is a subset of the original event audience. A later join adds no obligation, and Finance excludes a rejoined membership newer than its old contribution. Revisit this invariant before adding any recipient-editing API. The actor is included when they are also an eligible debtor.
 

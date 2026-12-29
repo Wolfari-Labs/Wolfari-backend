@@ -1,6 +1,6 @@
 # Wolfari single-host deployment
 
-Use the [VPS runbook](../WOLFARI_VPS_DEPLOY.md) for Ubuntu 24.04 x86_64 on OCI E5.Flex. Production pairs `Wolfari-backend` and `Wolfari-web-new` from two reviewed commit SHAs. A local build, the trial profile and the [local verification report](VERIFICATION.md) do not certify the live host.
+Use the [VPS runbook](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/WOLFARI_VPS_DEPLOY.md) for Ubuntu 24.04 x86_64 on OCI E5.Flex. Production pairs `Wolfari-backend` and `Wolfari-web-new` from two reviewed commit SHAs. Verify the deployed pair using the [production checks](PAIRED_RELEASE.md#nghiệm-thu-production).
 
 Use the [paired release guide](PAIRED_RELEASE.md) for updates and [wolfari-ops](WOLFARI_OPS.md) for bounded diagnostics. Only bootstrap a new host manually.
 

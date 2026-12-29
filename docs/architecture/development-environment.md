@@ -84,4 +84,4 @@ Build trước unit tests để có output của các workspace package được
 - `MIGRATION_LOCK_TIMEOUT`: runner khác giữ khóa; chờ tiến trình đó kết thúc.
 - Thiếu migration: chạy `db:status`, `db:migrate` rồi kiểm tra lại. DB phục hồi thì readiness tự về 200.
 
-Không xóa volume để chữa lỗi xác thực. Xem [hướng dẫn database](../database/README.md) và [kết quả kiểm tra](../database/validation.md).
+Không xóa volume để chữa lỗi xác thực. Xem [hướng dẫn database](../database/README.md) và [kết quả kiểm tra](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/database/validation.md).

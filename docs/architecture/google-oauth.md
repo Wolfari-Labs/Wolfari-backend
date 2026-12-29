@@ -1,6 +1,6 @@
 # Google OAuth — Backend và bàn giao Web-new
 
-Backend cung cấp API003 đăng nhập Google, API170 xác thực lại và API169 liên kết Google. Hợp đồng đầy đủ ở [Identity OpenAPI](../api/identity.openapi.yaml); kết quả kiểm chứng phải đọc ở [Identity validation](identity-validation.md). Web-new có nút đăng nhập, callback và thao tác liên kết trong Hồ sơ. Native Google Sign-In trên mobile, unlink Google và sử dụng reauth cho API015/API163 chưa thuộc phạm vi này.
+Backend cung cấp API003 đăng nhập Google, API170 xác thực lại và API169 liên kết Google. Hợp đồng đầy đủ ở [Identity OpenAPI](../api/identity.openapi.yaml); kết quả kiểm chứng phải đọc ở [Identity validation](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/docs/architecture/identity-validation.md). Web-new có nút đăng nhập, callback và thao tác liên kết trong Hồ sơ. Native Google Sign-In trên mobile, unlink Google và sử dụng reauth cho API015/API163 chưa thuộc phạm vi này.
 
 ## Cấu hình Identity
 
@@ -31,7 +31,7 @@ GOOGLE_OAUTH_REDIRECT_URIS=https://wolfari.thepiece.io.vn/auth/google/callback
 
 `GOOGLE_OAUTH_TOKEN_URL` và `GOOGLE_OAUTH_CERTS_URL` chỉ nhận HTTP loopback khi `NODE_ENV=test`. Không đưa client secret, authorization code, ID token, access/refresh token hay PKCE verifier vào Git, URL phân tích, log hoặc screenshot. Client ID có thể cung cấp cho Web. Client secret chỉ thuộc Identity.
 
-Sau khi sửa cấu hình, chạy kiểm tra cấu hình của môi trường đang dùng và khởi động lại đúng tiến trình. Với VPS xem [runbook triển khai](../../WOLFARI_VPS_DEPLOY.md); cấu hình hợp lệ và khởi động thành công chưa phải nghiệm thu OAuth thật.
+Sau khi sửa cấu hình, chạy kiểm tra cấu hình của môi trường đang dùng và khởi động lại đúng tiến trình. Với VPS xem [runbook triển khai](https://github.com/Wolfari-Labs/Wolfari-backend/blob/51cd1e283019aded1eb4362758ce92441e9b0847/WOLFARI_VPS_DEPLOY.md); cấu hình hợp lệ và khởi động thành công chưa phải nghiệm thu OAuth thật.
 
 ## Hợp đồng và hành vi
 
